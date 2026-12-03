@@ -25,6 +25,12 @@ Get the mod JAR from [GitHub Releases](https://github.com/codemorra/sheeper/rele
 
 Each boss has an elemental appearance and its own health bar, size, and health settings.
 
+### Lava arena prototype
+
+Run `/sheeper lava_portal <pos>` as an operator in the Overworld. Use the bottom of the opening for `<pos>` and leave a clear area three blocks wide and three blocks high with a solid floor. Enter from the north or south.
+
+The portal leads to a shared lava arena in `sheeper:arenas`. Walk into the return portal on the arrival platform to go back to your own entrance, even after logging out and restarting the world. The arena protects its terrain from mining, placement and explosions.
+
 ### Shared arena rules
 
 Water and Lightning both build a local arena. An opening wave pushes players outward without dealing damage. The sides slow players crossing in either direction, and the arena recedes after defeat.
