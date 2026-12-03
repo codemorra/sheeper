@@ -187,14 +187,29 @@ public final class GameTestContext implements AutoCloseable {
     }
 
     TestPlayer player(ServerLevel playerLevel, Vec3 position) {
-        TestPlayer player = new TestPlayer(playerLevel, position);
+        return attachPlayer(new TestPlayer(playerLevel, position));
+    }
+
+    TestPlayer attachPlayer(TestPlayer player) {
         players.add(player);
         player.registerServerPlayer();
+        ServerLevel playerLevel = player.getLevel();
         playerLevel.addNewPlayer(player);
         expect(playerLevel.players().contains(player)
                 && playerLevel.getServer().getPlayerList().getPlayer(player.getUUID()) == player,
                 "Test player must participate in both world ticks and server UUID lookups");
         return player;
+    }
+
+    void disconnectPlayer(TestPlayer player) {
+        players.remove(player);
+        removePlayer(player);
+    }
+
+    private void removePlayer(TestPlayer player) {
+        MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player));
+        player.getLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+        player.unregisterServerPlayer();
     }
 
     SheeperEntity sheeper(int x, int y, int z, boolean baby, boolean ai) {
@@ -283,9 +298,7 @@ public final class GameTestContext implements AutoCloseable {
         MinecraftForge.EVENT_BUS.unregister(this);
         clearEntities();
         for (TestPlayer player : players) {
-            MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player));
-            player.getLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
-            player.unregisterServerPlayer();
+            removePlayer(player);
         }
         originalConfigs.forEach((spec, original) -> spec.setConfig(original));
         for (int index = ruleRestorers.size() - 1; index >= 0; index--) {

@@ -39,7 +39,11 @@ public final class TestPlayer extends ServerPlayer {
     float foodDamage;
 
     TestPlayer(ServerLevel level, Vec3 position) {
-        super(level.getServer(), level, new GameProfile(UUID.randomUUID(), "SheeperTest"), null);
+        this(level, position, new GameProfile(UUID.randomUUID(), "SheeperTest"));
+    }
+
+    TestPlayer(ServerLevel level, Vec3 position, GameProfile profile) {
+        super(level.getServer(), level, profile, null);
         anchor = position;
         Connection sink = new Connection(PacketFlow.SERVERBOUND) {
             @Override
@@ -115,6 +119,14 @@ public final class TestPlayer extends ServerPlayer {
     public void standAt(Vec3 position) {
         anchor = position;
         setPos(position.x, position.y, position.z);
+    }
+
+    @Override
+    public void teleportTo(ServerLevel level, double x, double y, double z, float yaw, float pitch) {
+        super.teleportTo(level, x, y, z, yaw, pitch);
+        if (getLevel() == level) {
+            anchor = position();
+        }
     }
 
     @Override
