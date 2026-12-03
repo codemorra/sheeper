@@ -183,11 +183,16 @@ public final class GameTestContext implements AutoCloseable {
     }
 
     public TestPlayer player(int x, int y, int z) {
-        TestPlayer player = new TestPlayer(level, point(x, y, z));
+        return player(level, point(x, y, z));
+    }
+
+    TestPlayer player(ServerLevel playerLevel, Vec3 position) {
+        TestPlayer player = new TestPlayer(playerLevel, position);
         players.add(player);
         player.registerServerPlayer();
-        level.addNewPlayer(player);
-        expect(level.players().contains(player) && level.getServer().getPlayerList().getPlayer(player.getUUID()) == player,
+        playerLevel.addNewPlayer(player);
+        expect(playerLevel.players().contains(player)
+                && playerLevel.getServer().getPlayerList().getPlayer(player.getUUID()) == player,
                 "Test player must participate in both world ticks and server UUID lookups");
         return player;
     }
@@ -279,7 +284,7 @@ public final class GameTestContext implements AutoCloseable {
         clearEntities();
         for (TestPlayer player : players) {
             MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player));
-            level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+            player.getLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
             player.unregisterServerPlayer();
         }
         originalConfigs.forEach((spec, original) -> spec.setConfig(original));
