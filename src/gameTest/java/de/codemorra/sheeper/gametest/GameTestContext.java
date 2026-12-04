@@ -76,14 +76,14 @@ public final class GameTestContext implements AutoCloseable {
         clearEntities();
         for (ForgeConfigSpec spec : List.of(SheeperConfig.SPEC, LavaSheeperConfig.SPEC,
                 LightningSheeperConfig.SPEC, WaterSheeperConfig.SPEC)) {
-            CommentedConfig original = ConfigTracker.INSTANCE.configSets().get(ModConfig.Type.COMMON).stream()
+            CommentedConfig original = ConfigTracker.INSTANCE.configSets().get(ModConfig.Type.SERVER).stream()
                     .filter(config -> config.getSpec() == spec)
-                    .findFirst().orElseThrow(() -> new IllegalStateException("Sheeper common config is not loaded"))
-                    .getConfigData();
+                    .findFirst().map(ModConfig::getConfigData)
+                    .orElseThrow(() -> new IllegalStateException("Sheeper server config is not loaded"));
             originalConfigs.put(spec, original);
         }
-        // ConfigValue.set() on a file-backed spec autosaves. Isolate every common
-        // specification in memory so scenes never modify the installed boss files.
+        // ConfigValue.set() on a file-backed spec autosaves. Isolate each server
+        // spec in memory so scenes never modify the test world's config files.
         originalConfigs.keySet().forEach(spec -> {
             CommentedConfig sceneConfig = CommentedConfig.inMemory();
             spec.correct(sceneConfig);

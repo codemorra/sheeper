@@ -48,11 +48,10 @@ public class SheeperMod {
         ModSounds.register(context.getModEventBus());
         context.getModEventBus().addListener(this::registerEntityAttributes);
         context.getModEventBus().addListener(this::commonSetup);
-        context.registerConfig(ModConfig.Type.COMMON, LavaSheeperConfig.SPEC, LavaSheeperConfig.FILE_NAME);
-        context.registerConfig(ModConfig.Type.COMMON, LightningSheeperConfig.SPEC, LightningSheeperConfig.FILE_NAME);
-        context.registerConfig(ModConfig.Type.COMMON, WaterSheeperConfig.SPEC, WaterSheeperConfig.FILE_NAME);
-        // Keep the existing file as Forge's primary common entry for integrations.
-        context.registerConfig(ModConfig.Type.COMMON, SheeperConfig.SPEC);
+        context.registerConfig(ModConfig.Type.SERVER, SheeperConfig.SPEC, SheeperConfig.FILE_NAME);
+        context.registerConfig(ModConfig.Type.SERVER, LavaSheeperConfig.SPEC, LavaSheeperConfig.FILE_NAME);
+        context.registerConfig(ModConfig.Type.SERVER, WaterSheeperConfig.SPEC, WaterSheeperConfig.FILE_NAME);
+        context.registerConfig(ModConfig.Type.SERVER, LightningSheeperConfig.SPEC, LightningSheeperConfig.FILE_NAME);
         context.registerConfig(ModConfig.Type.CLIENT, SheeperClientConfig.SPEC);
         LOGGER.info("SheeperMod initialized");
     }
@@ -69,6 +68,7 @@ public class SheeperMod {
      * @param event The entity attribute creation event used to register attributes
      */
     private void registerEntityAttributes(EntityAttributeCreationEvent event) {
+        // World configs load later. Each boss applies its configured health when created on the server.
         event.put(ModEntities.SHEEPER.get(), Sheep.createAttributes().build());
         event.put(ModEntities.LAVA_SHEEPER.get(), ElementalSheeperEntity.createBossAttributes().build());
         event.put(ModEntities.LIGHTNING_SHEEPER.get(), ElementalSheeperEntity.createBossAttributes().build());

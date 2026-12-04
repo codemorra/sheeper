@@ -20,7 +20,7 @@ public final class WaterArenaBoundaryDrag {
     private WaterArenaBoundaryDrag() {
     }
 
-    /** Common configs are server-owned; prediction receives the same values with the arena geometry. */
+    /** Client-side movement prediction uses the values received with the arena geometry. */
     public static void receive(double width, double strength) {
         clientSettings = new Settings(width, strength);
     }

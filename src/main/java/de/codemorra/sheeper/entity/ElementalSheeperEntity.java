@@ -114,7 +114,7 @@ public class ElementalSheeperEntity extends Sheep {
     }
 
     /**
-     * Stores strength independently of installation-wide base settings.
+     * Stores strength independently of the world's base settings.
      *
      * @param multiplier finite, positive strength multiplier
      * @throws IllegalArgumentException if the multiplier is not finite and positive

@@ -46,8 +46,8 @@ public class RawSheeperMuttonItem extends Item {
      */
     @Override
     public void onDestroyed(ItemEntity entity, DamageSource source) {
-        if (SheeperConfig.MUTTON_FIRE_ENABLED.get() && source.isFire() && !entity.isRemoved()
-                && entity.getLevel() instanceof ServerLevel level) {
+        if (entity.getLevel() instanceof ServerLevel level && source.isFire() && !entity.isRemoved()
+                && SheeperConfig.MUTTON_FIRE_ENABLED.get()) {
             detonate(entity, level);
         }
     }
