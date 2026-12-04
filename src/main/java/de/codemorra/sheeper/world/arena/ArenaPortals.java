@@ -133,6 +133,10 @@ public final class ArenaPortals {
 
     private void retire(ServerLevel overworld, ServerLevel arenas, ArenaSlots slots, Structure portal) {
         slots.reservationForPortal(portal.anchor()).ifPresent(reservation -> slots.requestCleanup(arenas, reservation));
+        removeStructure(overworld, arenas, slots, portal);
+    }
+
+    void removeStructure(ServerLevel overworld, ServerLevel arenas, ArenaSlots slots, Structure portal) {
         for (var entry : portal.blocks().entrySet()) {
             BlockPos pos = entry.getKey();
             if (overworld.getBlockState(pos) == entry.getValue()

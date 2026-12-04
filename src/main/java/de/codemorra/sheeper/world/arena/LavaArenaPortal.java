@@ -3,6 +3,8 @@ package de.codemorra.sheeper.world.arena;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import javax.annotation.Nullable;
+
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.block.LavaPortalBlock;
 import de.codemorra.sheeper.registry.ModBlocks;
@@ -169,15 +171,14 @@ public final class LavaArenaPortal {
     }
 
     private static boolean returnToOverworld(ServerPlayer player) {
-        ServerLevel overworld = player.getServer().overworld();
         CompoundTag visit = player.getPersistentData().getCompound(VISIT);
-        Vec3 arrival = null;
-        if (visit.contains("Portal", Tag.TAG_LONG)) {
-            BlockPos anchor = BlockPos.of(visit.getLong("Portal"));
-            if (Level.isInSpawnableBounds(anchor)) {
-                arrival = findSafeLanding(player, overworld, anchor.north(), 4);
-            }
-        }
+        return returnToOverworld(player, visit.contains("Portal", Tag.TAG_LONG) ? BlockPos.of(visit.getLong("Portal")) : null);
+    }
+
+    static boolean returnToOverworld(ServerPlayer player, @Nullable BlockPos anchor) {
+        ServerLevel overworld = player.getServer().overworld();
+        Vec3 arrival = anchor != null && Level.isInSpawnableBounds(anchor)
+                ? findSafeLanding(player, overworld, anchor.north(), 4) : null;
         if (arrival == null) {
             BlockPos sharedSpawn = overworld.getSharedSpawnPos();
             BlockPos insideBorder = overworld.getWorldBorder().clampToBounds(sharedSpawn.getX(), sharedSpawn.getY(),

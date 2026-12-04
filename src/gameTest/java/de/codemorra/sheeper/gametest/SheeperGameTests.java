@@ -68,6 +68,7 @@ public final class SheeperGameTests {
         ArenaSlotGameTests.add(scenarios);
         LavaPortalGameTests.add(scenarios);
         ArenaEncounterGameTests.add(scenarios);
+        PortalCollapseGameTests.add(scenarios);
 
         List<TestFunction> tests = scenarios.stream().map(scenario -> {
             String name = "sheeper." + scenario.name();

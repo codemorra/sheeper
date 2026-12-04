@@ -14,12 +14,14 @@ import de.codemorra.sheeper.config.SheeperConfig;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.entity.SheeperEntity;
 import de.codemorra.sheeper.entity.WaterSheeperEntity;
+import de.codemorra.sheeper.event.ArenaPortalCollapsedEvent;
 import de.codemorra.sheeper.world.WaterArenaData;
 import de.codemorra.sheeper.registry.ModEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -35,6 +37,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.PlayLevelSoundEvent;
 import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -55,6 +58,8 @@ public final class GameTestContext implements AutoCloseable {
     final GameTestHelper helper;
     public final ServerLevel level;
     final List<Explosion> explosions = new ArrayList<>();
+    final List<PlayLevelSoundEvent.AtPosition> explosionSounds = new ArrayList<>();
+    final List<ArenaPortalCollapsedEvent> collapsedPortals = new ArrayList<>();
     private final List<TestPlayer> players = new ArrayList<>();
     private final Map<ForgeConfigSpec, CommentedConfig> originalConfigs = new LinkedHashMap<>();
     private final List<Runnable> ruleRestorers = new ArrayList<>();
@@ -133,6 +138,21 @@ public final class GameTestContext implements AutoCloseable {
     public void onExplosion(ExplosionEvent.Detonate event) {
         if (event.getLevel() == level && bounds.contains(event.getExplosion().getPosition())) {
             explosions.add(event.getExplosion());
+        }
+    }
+
+    @SubscribeEvent
+    public void onExplosionSound(PlayLevelSoundEvent.AtPosition event) {
+        if (event.getLevel() == level && event.getSound() == SoundEvents.GENERIC_EXPLODE
+                && bounds.contains(event.getPosition())) {
+            explosionSounds.add(event);
+        }
+    }
+
+    @SubscribeEvent
+    public void onPortalCollapsed(ArenaPortalCollapsedEvent event) {
+        if (event.overworld() == level && bounds.contains(Vec3.atCenterOf(event.reservation().portal()))) {
+            collapsedPortals.add(event);
         }
     }
 
