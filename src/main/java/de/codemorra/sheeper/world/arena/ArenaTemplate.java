@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 /** Describes reusable terrain in coordinates relative to the arena's minimum corner. */
 interface ArenaTemplate {
@@ -15,6 +16,13 @@ interface ArenaTemplate {
 
     /** Returns the relative position of the arriving player's feet. */
     BlockPos arrival();
+
+    /** Returns the relative volume reserved for safe arrival and access to the exit. */
+    default BoundingBox entranceProtection() {
+        BlockPos arrival = arrival();
+        return BoundingBox.fromCorners(arrival.offset(-3, -arrival.getY(), -3),
+                arrival.offset(3, size().getY() - arrival.getY() - 1, 4));
+    }
 
     /** Returns the atmosphere within the placed arena. */
     default ArenaAtmosphere atmosphere() {

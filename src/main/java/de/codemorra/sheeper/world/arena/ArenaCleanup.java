@@ -106,7 +106,7 @@ final class ArenaCleanup {
                 if (chunk.getBlockState(block).isAir()) {
                     continue;
                 }
-                if (!level.setBlock(block, Blocks.AIR.defaultBlockState(), REMOVE_FLAGS)) {
+                if (!ArenaProtection.setInfrastructureBlock(level, block, Blocks.AIR.defaultBlockState(), REMOVE_FLAGS)) {
                     throw new IllegalStateException("Could not clear arena block at " + block);
                 }
                 removedBlocks = true;

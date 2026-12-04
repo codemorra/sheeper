@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import javax.annotation.Nullable;
+
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.SharedConstants;
@@ -50,6 +52,12 @@ public final class ArenaSlots extends SavedData {
             BlockPos origin, BlockPos min, BlockPos max, BlockPos portal, long seed, int targetArea, int actualArea) {
         BoundingBox footprint() {
             return BoundingBox.fromCorners(min, max);
+        }
+
+        private boolean covers(BlockPos pos) {
+            return pos.getX() >= min.getX() && pos.getX() <= max.getX()
+                    && pos.getY() >= min.getY() && pos.getY() <= max.getY()
+                    && pos.getZ() >= min.getZ() && pos.getZ() <= max.getZ();
         }
     }
 
@@ -137,6 +145,41 @@ public final class ArenaSlots extends SavedData {
     /** Returns the current state only while the same arena instance owns the slot. */
     public Optional<State> state(Reservation reservation) {
         return current(reservation).map(slot -> slot.state);
+    }
+
+    @Nullable
+    ArenaPlacement placementAt(BlockPos pos) {
+        Slot slot = slotAt(pos);
+        if (slot == null || slot.state == State.RELEASING) {
+            return null;
+        }
+        ArenaPlacement placement = slot.placement();
+        return placement.contains(pos) ? placement : null;
+    }
+
+    boolean protects(BlockPos pos) {
+        if (!readable) {
+            return true;
+        }
+        Slot slot = slotAt(pos);
+        return slot != null && (slot.state == State.RELEASING || pos.getY() == slot.reservation.min().getY()
+                || slot.placement().contains(pos));
+    }
+
+    Optional<ArenaPlacement> readyPlacement(Reservation reservation) {
+        return current(reservation).filter(slot -> slot.state == State.READY).map(Slot::placement);
+    }
+
+    @Nullable
+    private Slot slotAt(BlockPos pos) {
+        if (readable) {
+            for (Slot slot : slots.values()) {
+                if (slot.reservation != null && slot.reservation.covers(pos)) {
+                    return slot;
+                }
+            }
+        }
+        return null;
     }
 
     /** Stops any remaining build work and persists the cleanup obligation before terrain may be removed. */
