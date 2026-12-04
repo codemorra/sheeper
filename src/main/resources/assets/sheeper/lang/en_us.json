@@ -13,6 +13,7 @@
   "portal.sheeper.lava.unavailable": "The Sheeper arena dimension is unavailable.",
   "portal.sheeper.lava.blocked": "The lava arena entrance or return portal is blocked.",
   "portal.sheeper.lava.building": "The lava arena is being built. Stay in the portal to enter when it is ready.",
+  "portal.sheeper.lava.encounter_over": "This arena encounter has ended. The entrance is closed.",
   "portal.sheeper.lava.no_safe_return": "There is no safe landing near the entrance or the Overworld spawn.",
   "item.sheeper.sheeper_spawn_egg": "Sheeper Spawn Egg",
   "item.sheeper.raw_sheeper_mutton": "Raw Sheeper Mutton",

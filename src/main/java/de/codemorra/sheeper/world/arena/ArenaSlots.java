@@ -7,8 +7,10 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import javax.annotation.Nullable;
@@ -25,6 +27,8 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -41,6 +45,8 @@ public final class ArenaSlots extends SavedData {
     private final Map<Long, Slot> slots = new LinkedHashMap<>();
     private final Map<BlockPos, Slot> portals = new LinkedHashMap<>();
     private final ArenaPortals portalStructures = new ArenaPortals();
+    private final Map<UUID, Slot> bosses = new LinkedHashMap<>();
+    private final Set<Slot> returnWindows = new LinkedHashSet<>();
     private final ArrayDeque<Slot> builds = new ArrayDeque<>();
     private final ArrayDeque<Slot> cleanups = new ArrayDeque<>();
     private long nextSlotId;
@@ -173,6 +179,97 @@ public final class ArenaSlots extends SavedData {
                 && slot.placement().contains(player.blockPosition())).isPresent();
     }
 
+    /** Associates an existing, tracked boss with a ready arena and persists the association. */
+    public boolean startEncounter(ServerLevel level, Reservation reservation, LivingEntity boss) {
+        Slot slot = current(reservation).orElse(null);
+        UUID bossId = boss.getUUID();
+        if (slot == null || slot.state != State.READY || boss.level != level || !boss.isAlive()
+                || level.getEntity(bossId) != boss || !slot.placement().contains(boss.blockPosition())) {
+            return false;
+        }
+        if (slot.encounter != null) {
+            return slot.encounter.phase() == ArenaEncounter.Phase.ACTIVE && slot.encounter.bossId().equals(bossId);
+        }
+        if (bosses.containsKey(bossId)) {
+            return false;
+        }
+        if (boss instanceof Mob mob) {
+            mob.setPersistenceRequired();
+        }
+        // The entity is stored separately from the slot. Flush it before committing its UUID.
+        level.save(null, true, false);
+        saveEncounter(level, slot, new ArenaEncounter(bossId, ArenaEncounter.Phase.ACTIVE, 0));
+        bosses.put(bossId, slot);
+        return true;
+    }
+
+    /** Records a registered boss's defeat and opens its return window once. */
+    public boolean recordVictory(ServerLevel level, UUID bossId) {
+        if (!readable) {
+            return false;
+        }
+        Slot slot = bosses.get(bossId);
+        if (slot == null || slot.state != State.READY || slot.encounter.phase() != ArenaEncounter.Phase.ACTIVE) {
+            return false;
+        }
+        saveEncounter(level, slot, new ArenaEncounter(bossId, ArenaEncounter.Phase.VICTORY, ArenaEncounter.RETURN_TICKS));
+        returnWindows.add(slot);
+        return true;
+    }
+
+    /** Returns the encounter only while this reservation still owns its arena slot. */
+    public Optional<ArenaEncounter> encounter(Reservation reservation) {
+        return current(reservation).map(slot -> slot.encounter);
+    }
+
+    /** Allows the active boss to regenerate while there are no living visitors in its arena. */
+    public boolean mayRegenerate(ServerLevel level, UUID bossId) {
+        Slot slot = bosses.get(bossId);
+        return readable && slot != null && slot.state == State.READY
+                && slot.encounter.phase() == ArenaEncounter.Phase.ACTIVE
+                && level.players().stream().noneMatch(player -> player.isAlive()
+                        && slot.placement().contains(player.blockPosition()));
+    }
+
+    boolean hasVictory(Reservation reservation) {
+        return encounter(reservation).filter(encounter -> encounter.phase() == ArenaEncounter.Phase.VICTORY).isPresent();
+    }
+
+    /** A chunk may still contain the pre-defeat entity when the victory checkpoint reached disk first. */
+    public boolean isDefeatedBoss(UUID bossId) {
+        Slot slot = bosses.get(bossId);
+        return readable && slot != null && slot.encounter.phase() == ArenaEncounter.Phase.VICTORY;
+    }
+
+    private void saveEncounter(ServerLevel level, Slot slot, ArenaEncounter encounter) {
+        ArenaEncounter previous = slot.encounter;
+        slot.encounter = encounter;
+        setDirty();
+        try {
+            checkpoint(level);
+        } catch (IllegalStateException failure) {
+            slot.encounter = previous;
+            throw failure;
+        }
+    }
+
+    private void tickReturnWindows(ServerLevel level) {
+        var windows = returnWindows.iterator();
+        while (windows.hasNext()) {
+            Slot slot = windows.next();
+            ArenaEncounter encounter = slot.encounter;
+            int remaining = encounter.remainingReturnTicks() - 1;
+            ArenaEncounter next = new ArenaEncounter(encounter.bossId(), encounter.phase(), remaining);
+            if (remaining == 0) {
+                saveEncounter(level, slot, next);
+                windows.remove();
+            } else {
+                slot.encounter = next;
+                setDirty();
+            }
+        }
+    }
+
     /** Stages the inputs for the next new Lava arena reservation. */
     public void selectLavaPreview(ServerLevel level, int area, long seed) {
         requireReadable();
@@ -273,6 +370,7 @@ public final class ArenaSlots extends SavedData {
                 throw failure;
             }
             builds.remove(slot);
+            returnWindows.remove(slot);
             slot.placement = null;
             slot.cursor = 0;
             cleanups.addLast(slot);
@@ -292,6 +390,9 @@ public final class ArenaSlots extends SavedData {
             throw failure;
         }
         portals.remove(slot.reservation.portal());
+        if (slot.encounter != null) {
+            bosses.remove(slot.encounter.bossId());
+        }
         slot.clear();
     }
 
@@ -320,6 +421,7 @@ public final class ArenaSlots extends SavedData {
         if (!cleanups.isEmpty()) {
             tickCleanup(level);
         }
+        tickReturnWindows(level);
     }
 
     private void tickCleanup(ServerLevel level) {
@@ -393,6 +495,14 @@ public final class ArenaSlots extends SavedData {
                     throw new IllegalArgumentException("Conflicting saved arena slots");
                 }
                 data.nextSlotId = Math.max(data.nextSlotId, slot.id + 1);
+                if (slot.encounter != null) {
+                    if (data.bosses.putIfAbsent(slot.encounter.bossId(), slot) != null) {
+                        throw new IllegalArgumentException("Conflicting saved arena bosses");
+                    }
+                    if (slot.state == State.READY && slot.encounter.remainingReturnTicks() > 0) {
+                        data.returnWindows.add(slot);
+                    }
+                }
                 if (slot.state == State.BUILDING) {
                     // Recheck the chunk markers from the beginning. An autosave may have only
                     // persisted some of the chunks counted in the previous process.
@@ -455,6 +565,7 @@ public final class ArenaSlots extends SavedData {
         private Reservation reservation;
         private ArenaPlacement placement;
         private ArenaCleanup cleanup;
+        private ArenaEncounter encounter;
         private State state = State.FREE;
         private int progress;
         private int cursor;
@@ -469,6 +580,7 @@ public final class ArenaSlots extends SavedData {
             reservation = null;
             placement = null;
             cleanup = null;
+            encounter = null;
             progress = 0;
             cursor = 0;
         }
@@ -508,6 +620,9 @@ public final class ArenaSlots extends SavedData {
                 tag.putInt("TargetArea", reservation.targetArea());
                 tag.putInt("ActualArea", reservation.actualArea());
                 tag.putInt("Progress", progress);
+                if (encounter != null) {
+                    tag.put("Encounter", encounter.save());
+                }
             }
             return tag;
         }
@@ -530,6 +645,12 @@ public final class ArenaSlots extends SavedData {
                     throw new IllegalArgumentException("Invalid saved arena reservation");
                 }
                 slot.progress = tag.getInt("Progress");
+                if (tag.contains("Encounter", Tag.TAG_COMPOUND)) {
+                    if (slot.state == State.BUILDING) {
+                        throw new IllegalArgumentException("Encounter in an unfinished arena");
+                    }
+                    slot.encounter = ArenaEncounter.load(tag.getCompound("Encounter"));
+                }
             }
             return slot;
         }

@@ -8,8 +8,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.level.LevelEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -36,6 +39,23 @@ public final class SheeperArenaEvents {
             } else if (Level.OVERWORLD.equals(level.dimension())) {
                 LavaArenaPortal.tick(level);
             }
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onBossDeath(LivingDeathEvent event) {
+        var entity = event.getEntity();
+        if (entity.level instanceof ServerLevel level && SheeperArenas.DIMENSION.equals(level.dimension())) {
+            ArenaSlots.get(level).recordVictory(level, entity.getUUID());
+        }
+    }
+
+    @SubscribeEvent
+    public static void onEntityJoin(EntityJoinLevelEvent event) {
+        if (event.loadedFromDisk() && event.getLevel() instanceof ServerLevel level
+                && SheeperArenas.DIMENSION.equals(level.dimension())
+                && ArenaSlots.get(level).isDefeatedBoss(event.getEntity().getUUID())) {
+            event.setCanceled(true);
         }
     }
 
