@@ -1,6 +1,10 @@
 package de.codemorra.sheeper.world.arena;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.block.LavaPortalBlock;
 import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -16,129 +20,278 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/** Builds the prototype portal and routes players between the overworld and the fixed arena. */
+/** Binds the prototype Lava portal to the shared arena lifecycle. */
 public final class LavaArenaPortal {
-    private static final String RETURN_POINT = SheeperMod.MODID + ":lava_portal_return";
+    private static final String VISIT = SheeperMod.MODID + ":arena_visit";
+    private static final int PLACEMENT_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
     private LavaArenaPortal() {
     }
 
-    /**
-     * Places or completes a two-block portal framed in polished blackstone.
-     * Checks the full opening before changing any blocks.
-     *
-     * @param level world containing the portal
-     * @param base bottom block of the portal opening
-     * @return whether the portal has solid footing and fits in the available space
-     */
-    public static boolean place(ServerLevel level, BlockPos base) {
-        if (!hasSafeFloor(level, base.below())) {
+    /** Creates and registers an Overworld prototype with all of its frame blocks. */
+    public static boolean placeEntrance(ServerLevel level, BlockPos base) {
+        ServerLevel arenas = arenaLevel(level);
+        if (!Level.OVERWORLD.equals(level.dimension()) || arenas == null) {
             return false;
         }
-        BlockPos left = base.west();
-        BlockPos right = base.east().above(2);
-        for (BlockPos pos : BlockPos.betweenClosed(left, right)) {
+        ArenaSlots slots = ArenaSlots.get(arenas);
+        ArenaPortals catalog = slots.portalStructures();
+        ArenaPortals.Structure existing = catalog.anchor(base);
+        if (existing != null) {
+            return existing.isIntact(level);
+        }
+        ArenaPortals.Structure portal = structure(base);
+        if (!fits(level, portal) || !catalog.add(portal)) {
+            return false;
+        }
+        try {
+            // Record membership first so a partially written structure can be retired after a crash.
+            catalog.markForValidation(arenas, slots, portal);
+        } catch (IllegalStateException failure) {
+            catalog.remove(portal);
+            throw failure;
+        }
+        return placeBlocks(level, portal);
+    }
+
+    /** Places the prototype return portal in its protected arena entrance. */
+    public static boolean place(ServerLevel level, BlockPos base) {
+        ArenaPortals.Structure portal = structure(base);
+        return SheeperArenas.DIMENSION.equals(level.dimension()) && fits(level, portal) && placeBlocks(level, portal);
+    }
+
+    private static ArenaPortals.Structure structure(BlockPos base) {
+        Map<BlockPos, BlockState> blocks = new LinkedHashMap<>();
+        for (BlockPos pos : BlockPos.betweenClosed(base.west(), base.east().above(2))) {
+            Block block = pos.getX() == base.getX() && pos.getY() < base.getY() + 2
+                    ? ModBlocks.LAVA_PORTAL.get() : Blocks.POLISHED_BLACKSTONE_BRICKS;
+            blocks.put(pos.immutable(), block.defaultBlockState());
+        }
+        return new ArenaPortals.Structure(base, ArenaSlots.LAVA, blocks);
+    }
+
+    private static boolean fits(ServerLevel level, ArenaPortals.Structure portal) {
+        if (!hasSafeFloor(level, portal.anchor().below())) {
+            return false;
+        }
+        return portal.blocks().entrySet().stream().allMatch(entry -> {
+            BlockPos pos = entry.getKey();
             if (!level.isInWorldBounds(pos) || !level.getWorldBorder().isWithinBounds(pos)) {
                 return false;
             }
             BlockState current = level.getBlockState(pos);
-            if (!current.isAir() && current != portalState(base, pos)) {
+            return current.isAir() || current == entry.getValue();
+        });
+    }
+
+    private static boolean placeBlocks(ServerLevel level, ArenaPortals.Structure portal) {
+        for (var entry : portal.blocks().entrySet()) {
+            if (level.getBlockState(entry.getKey()) != entry.getValue()
+                    && !ArenaProtection.setInfrastructureBlock(level, entry.getKey(), entry.getValue(), PLACEMENT_FLAGS)) {
                 return false;
-            }
-        }
-        for (BlockPos pos : BlockPos.betweenClosed(left, right)) {
-            BlockState state = portalState(base, pos);
-            if (level.getBlockState(pos) != state) {
-                ArenaProtection.setInfrastructureBlock(level, pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
             }
         }
         return true;
     }
 
-    private static BlockState portalState(BlockPos base, BlockPos pos) {
-        return (pos.getX() == base.getX() && pos.getY() < base.getY() + 2
-                ? ModBlocks.LAVA_PORTAL.get() : Blocks.POLISHED_BLACKSTONE_BRICKS).defaultBlockState();
+    /** Routes a player after contact with an opening block. */
+    public static void travel(ServerPlayer player, BlockPos contact) {
+        ServerLevel source = player.getLevel();
+        if (Level.OVERWORLD.equals(source.dimension())) {
+            enterArena(player, contact);
+        } else if (SheeperArenas.DIMENSION.equals(source.dimension())) {
+            ArenaPlacement placement = ArenaProtection.placementAt(source, contact);
+            if (placement != null) {
+                BlockPos exit = placement.arrival().south(3);
+                if (contact.equals(exit) || contact.equals(exit.above())) {
+                    leave(player);
+                }
+            }
+        }
     }
 
-    /** Routes a player after portal contact, keeping the return point in the player's save. */
-    public static void travel(ServerPlayer player, Vec3 departure) {
-        var dimension = player.getLevel().dimension();
-        if (dimension.equals(Level.OVERWORLD)) {
-            enterArena(player, departure);
-        } else if (dimension.equals(SheeperArenas.DIMENSION)) {
+    private static void enterArena(ServerPlayer player, BlockPos contact) {
+        ServerLevel source = player.getLevel();
+        ServerLevel arenas = arenaLevel(source);
+        if (arenas == null) {
+            message(player, "unavailable");
+            return;
+        }
+        ArenaSlots slots = ArenaSlots.get(arenas);
+        ArenaPortals catalog = slots.portalStructures();
+        ArenaPortals.Structure portal = catalog.at(contact);
+        if (portal == null || !portal.element().equals(ArenaSlots.LAVA) || !portal.isIntact(source)) {
+            return;
+        }
+        var reservation = slots.reserveLavaPortal(arenas, portal.anchor()).orElse(null);
+        if (reservation == null) {
+            message(player, "unavailable");
+        } else if (slots.state(reservation).orElseThrow() == ArenaSlots.State.BUILDING) {
+            if (catalog.waiting().put(player.getUUID(), contact.immutable()) == null) {
+                message(player, "building");
+            }
+        } else {
+            arrive(player, arenas, slots, reservation);
+        }
+    }
+
+    private static void arrive(ServerPlayer player, ServerLevel arenas, ArenaSlots slots,
+            ArenaSlots.Reservation reservation) {
+        ArenaPlacement placement = slots.readyPlacement(reservation).orElse(null);
+        if (placement == null) {
+            return;
+        }
+        Vec3 arrival = Vec3.atBottomCenterOf(placement.arrival());
+        if (!isSafeLanding(player, arenas, arrival) || !place(arenas, placement.arrival().south(3))) {
+            message(player, "blocked");
+            return;
+        }
+        CompoundTag visit = new CompoundTag();
+        visit.putLong("Portal", reservation.portal().asLong());
+        visit.putUUID("Arena", reservation.id());
+        player.getPersistentData().put(VISIT, visit);
+        if (!teleport(player, arenas, arrival)) {
+            player.getPersistentData().remove(VISIT);
+        }
+    }
+
+    /** Returns an arena visitor to the shared portal site, with an Overworld spawn fallback. */
+    public static boolean leave(ServerPlayer player) {
+        return SheeperArenas.DIMENSION.equals(player.getLevel().dimension()) && returnToOverworld(player);
+    }
+
+    private static boolean returnToOverworld(ServerPlayer player) {
+        ServerLevel overworld = player.getServer().overworld();
+        CompoundTag visit = player.getPersistentData().getCompound(VISIT);
+        Vec3 arrival = null;
+        if (visit.contains("Portal", Tag.TAG_LONG)) {
+            BlockPos anchor = BlockPos.of(visit.getLong("Portal"));
+            if (Level.isInSpawnableBounds(anchor)) {
+                arrival = findSafeLanding(player, overworld, anchor.north(), 4);
+            }
+        }
+        if (arrival == null) {
+            BlockPos sharedSpawn = overworld.getSharedSpawnPos();
+            BlockPos insideBorder = overworld.getWorldBorder().clampToBounds(sharedSpawn.getX(), sharedSpawn.getY(),
+                    sharedSpawn.getZ());
+            BlockPos spawn = overworld.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                    insideBorder);
+            arrival = findSafeLanding(player, overworld, spawn, 16);
+            if (arrival == null) {
+                arrival = createFallbackLanding(player, overworld, insideBorder);
+            }
+        }
+        if (arrival == null) {
+            message(player, "no_safe_return");
+            return false;
+        }
+        if (!teleport(player, overworld, arrival)) {
+            return false;
+        }
+        player.getPersistentData().remove(VISIT);
+        return true;
+    }
+
+    /** Recovers a returning player whose original portal or arena ceased to exist while offline. */
+    public static void onLogin(ServerPlayer player) {
+        ServerLevel level = player.getLevel();
+        if (!SheeperArenas.DIMENSION.equals(level.dimension())) {
+            player.getPersistentData().remove(VISIT);
+            return;
+        }
+        CompoundTag visit = player.getPersistentData().getCompound(VISIT);
+        ArenaSlots slots = ArenaSlots.get(level);
+        BlockPos anchor = BlockPos.of(visit.getLong("Portal"));
+        ArenaPortals.Structure portal = slots.portalStructures().anchor(anchor);
+        var reservation = slots.reservationForPortal(anchor).orElse(null);
+        if (!slots.isReadable() || portal == null || reservation == null || !visit.hasUUID("Arena")
+                || !reservation.id().equals(visit.getUUID("Arena")) || !slots.containsPlayer(reservation, player)
+                || !portal.isIntact(player.getServer().overworld())) {
             returnToOverworld(player);
         }
     }
 
-    private static void enterArena(ServerPlayer player, Vec3 departure) {
-        ServerLevel destination = player.getLevel().getServer().getLevel(SheeperArenas.DIMENSION);
-        if (destination == null) {
-            player.displayClientMessage(Component.translatable("portal.sheeper.lava.unavailable"), true);
-            return;
-        }
-        var arena = SheeperArenas.lava(destination);
-        arena.prepare(destination);
-        Vec3 arrival = Vec3.atBottomCenterOf(arena.arrival());
-        if (!isSafeLanding(player, destination, arrival) || !place(destination, arena.arrival().south(3))) {
-            player.displayClientMessage(Component.translatable("portal.sheeper.lava.blocked"), true);
-            return;
-        }
-
-        CompoundTag data = player.getPersistentData();
-        Tag previous = data.get(RETURN_POINT);
-        CompoundTag stored = new CompoundTag();
-        stored.putDouble("X", departure.x);
-        stored.putDouble("Y", departure.y);
-        stored.putDouble("Z", departure.z);
-        stored.putFloat("Yaw", player.getYRot());
-        stored.putFloat("Pitch", player.getXRot());
-        data.put(RETURN_POINT, stored);
-        if (!teleport(player, destination, arrival, 0, 0)) {
-            if (previous == null) {
-                data.remove(RETURN_POINT);
-            } else {
-                data.put(RETURN_POINT, previous);
-            }
+    /** Preserves the return site while vanilla creates the replacement player after death. */
+    public static void copyVisitOnDeath(ServerPlayer original, ServerPlayer replacement) {
+        if (SheeperArenas.DIMENSION.equals(original.getLevel().dimension())) {
+            CompoundTag visit = original.getPersistentData().getCompound(VISIT);
+            replacement.getPersistentData().put(VISIT, visit.copy());
         }
     }
 
-    private static void returnToOverworld(ServerPlayer player) {
-        ServerLevel overworld = player.getLevel().getServer().overworld();
-        CompoundTag data = player.getPersistentData();
-        CompoundTag stored = data.getCompound(RETURN_POINT);
-        Vec3 arrival = null;
-        if (stored.contains("X", Tag.TAG_DOUBLE) && stored.contains("Y", Tag.TAG_DOUBLE)
-                && stored.contains("Z", Tag.TAG_DOUBLE)) {
-            Vec3 recorded = new Vec3(stored.getDouble("X"), stored.getDouble("Y"), stored.getDouble("Z"));
-            if (Double.isFinite(recorded.x) && Double.isFinite(recorded.y) && Double.isFinite(recorded.z)
-                    && Level.isInSpawnableBounds(new BlockPos(recorded))) {
-                arrival = isSafeLanding(player, overworld, recorded)
-                        ? recorded : findSafeLanding(player, overworld, new BlockPos(recorded));
-            }
-        }
-        if (arrival == null) {
-            BlockPos spawn = overworld.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                    overworld.getSharedSpawnPos());
-            arrival = findSafeLanding(player, overworld, spawn);
-        }
-        if (arrival == null) {
-            player.displayClientMessage(Component.translatable("portal.sheeper.lava.no_safe_return"), true);
-        } else if (teleport(player, overworld, arrival, stored.getFloat("Yaw"), stored.getFloat("Pitch"))) {
-            data.remove(RETURN_POINT);
+    /** Resolves the arena visit once vanilla has completed respawning the player. */
+    public static void onRespawn(ServerPlayer player) {
+        if (player.getPersistentData().contains(VISIT)) {
+            returnToOverworld(player);
         }
     }
 
-    private static Vec3 findSafeLanding(ServerPlayer player, ServerLevel level, BlockPos center) {
-        return BlockPos.findClosestMatch(center, 4, 4, pos -> isSafeLanding(player, level, Vec3.atBottomCenterOf(pos)))
+    /** Advances pending visitors and retires damaged portal structures in loaded chunks. */
+    public static void tick(ServerLevel overworld) {
+        ServerLevel arenas = arenaLevel(overworld);
+        if (arenas == null) {
+            return;
+        }
+        ArenaSlots slots = ArenaSlots.get(arenas);
+        ArenaPortals catalog = slots.portalStructures();
+        if (!slots.isReadable()) {
+            return;
+        }
+        var waiting = catalog.waiting().entrySet().iterator();
+        while (waiting.hasNext()) {
+            var entry = waiting.next();
+            ServerPlayer player = overworld.getServer().getPlayerList().getPlayer(entry.getKey());
+            ArenaPortals.Structure portal = catalog.at(entry.getValue());
+            if (player == null || !player.isAlive() || player.isSpectator() || player.isPassenger()
+                    || player.isVehicle() || player.getLevel() != overworld || portal == null
+                    || !LavaPortalBlock.touches(player, entry.getValue()) || !portal.isIntact(overworld)) {
+                waiting.remove();
+                continue;
+            }
+            var reservation = slots.reservationForPortal(portal.anchor()).orElse(null);
+            if (reservation == null || slots.state(reservation).orElseThrow() != ArenaSlots.State.BUILDING) {
+                waiting.remove();
+                if (reservation != null) {
+                    arrive(player, arenas, slots, reservation);
+                }
+            }
+        }
+        catalog.validate(overworld, arenas, slots);
+    }
+
+    private static ServerLevel arenaLevel(ServerLevel level) {
+        return level.getServer().getLevel(SheeperArenas.DIMENSION);
+    }
+
+    private static void message(ServerPlayer player, String status) {
+        player.displayClientMessage(Component.translatable("portal.sheeper.lava." + status), true);
+    }
+
+    private static Vec3 findSafeLanding(ServerPlayer player, ServerLevel level, BlockPos center, int radius) {
+        return BlockPos.findClosestMatch(center, radius, 4, pos -> isSafeLanding(player, level, Vec3.atBottomCenterOf(pos)))
                 .map(Vec3::atBottomCenterOf).orElse(null);
+    }
+
+    private static Vec3 createFallbackLanding(ServerPlayer player, ServerLevel level, BlockPos spawn) {
+        // A void or obstructed spawn can need a floor. Only add one in an otherwise empty column.
+        BlockPos high = new BlockPos(spawn.getX(), level.getMaxBuildHeight() - 4, spawn.getZ());
+        return BlockPos.findClosestMatch(high, 8, 1, pos -> {
+            Vec3 feet = Vec3.atBottomCenterOf(pos);
+            var body = player.getDimensions(Pose.STANDING).makeBoundingBox(feet);
+            return isWithinBorder(level, body) && level.isInWorldBounds(pos.above())
+                    && level.isEmptyBlock(pos.below()) && level.isEmptyBlock(pos) && level.isEmptyBlock(pos.above())
+                    && !level.getBlockCollisions(player, body).iterator().hasNext();
+        }).filter(pos -> level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState()))
+                .map(Vec3::atBottomCenterOf).filter(point -> isSafeLanding(player, level, point)).orElse(null);
     }
 
     private static boolean isSafeLanding(ServerPlayer player, ServerLevel level, Vec3 point) {
         var body = player.getDimensions(Pose.STANDING).makeBoundingBox(point);
         if (!level.isInWorldBounds(new BlockPos(point.x, body.maxY, point.z))
-                || !level.getWorldBorder().isWithinBounds(body)
+                || !isWithinBorder(level, body)
                 || !hasSafeFloor(level, new BlockPos(point.x, point.y - 0.01, point.z))) {
             return false;
         }
@@ -146,12 +299,18 @@ public final class LavaArenaPortal {
                 new BlockPos(body.maxX, body.maxY, body.maxZ))) {
             BlockState state = level.getBlockState(pos);
             if (state.is(BlockTags.FIRE) || state.is(Blocks.POWDER_SNOW) || state.is(Blocks.SWEET_BERRY_BUSH)
-                    || state.is(Blocks.WITHER_ROSE)) {
+                    || state.is(Blocks.WITHER_ROSE) || state.is(ModBlocks.LAVA_PORTAL.get())) {
                 return false;
             }
         }
         // Check terrain only so players can share the same arrival platform.
         return !level.getBlockCollisions(player, body).iterator().hasNext() && !level.containsAnyLiquid(body);
+    }
+
+    private static boolean isWithinBorder(ServerLevel level, AABB body) {
+        var border = level.getWorldBorder();
+        return body.minX >= border.getMinX() && body.maxX <= border.getMaxX()
+                && body.minZ >= border.getMinZ() && body.maxZ <= border.getMaxZ();
     }
 
     private static boolean hasSafeFloor(ServerLevel level, BlockPos floor) {
@@ -160,14 +319,15 @@ public final class LavaArenaPortal {
                 && state.isFaceSturdy(level, floor, Direction.UP);
     }
 
-    private static boolean teleport(ServerPlayer player, ServerLevel level, Vec3 point, float yaw, float pitch) {
-        player.teleportTo(level, point.x, point.y, point.z, yaw, pitch);
+    private static boolean teleport(ServerPlayer player, ServerLevel level, Vec3 point) {
+        player.teleportTo(level, point.x, point.y, point.z, player.getYRot(), player.getXRot());
         if (player.getLevel() != level) {
             return false;
         }
         player.setDeltaMovement(Vec3.ZERO);
         player.hurtMarked = true;
         player.resetFallDistance();
+        player.setPortalCooldown();
         return true;
     }
 }

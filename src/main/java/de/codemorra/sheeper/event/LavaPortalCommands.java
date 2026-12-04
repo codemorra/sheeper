@@ -6,6 +6,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.world.arena.ArenaSizeLimits;
+import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.LavaArenaPortal;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.commands.CommandSourceStack;
@@ -36,7 +37,9 @@ public final class LavaPortalCommands {
                                 ArenaSizeLimits.MAX_AREA)).then(Commands.argument("seed", LongArgumentType.longArg())
                                         .executes(context -> select(context.getSource(),
                                                 IntegerArgumentType.getInteger(context, "area"),
-                                                LongArgumentType.getLong(context, "seed")))))));
+                                                LongArgumentType.getLong(context, "seed"))))))
+                .then(Commands.literal("arena_leave").executes(context ->
+                        LavaArenaPortal.leave(context.getSource().getPlayerOrException()) ? 1 : 0)));
     }
 
     private static int select(CommandSourceStack source, int area, long seed) throws CommandSyntaxException {
@@ -44,9 +47,7 @@ public final class LavaPortalCommands {
         if (level == null) {
             throw new SimpleCommandExceptionType(Component.translatable("portal.sheeper.lava.unavailable")).create();
         }
-        if (!SheeperArenas.selectLava(level, area, seed)) {
-            throw new SimpleCommandExceptionType(Component.translatable("command.sheeper.lava_preview.selected")).create();
-        }
+        ArenaSlots.get(level).selectLavaPreview(level, area, seed);
         source.sendSuccess(Component.translatable("command.sheeper.lava_preview.ready", area, seed), true);
         return 1;
     }
@@ -55,7 +56,7 @@ public final class LavaPortalCommands {
         if (!source.getLevel().dimension().equals(Level.OVERWORLD)) {
             throw new SimpleCommandExceptionType(Component.translatable("command.sheeper.lava_portal.overworld")).create();
         }
-        if (!LavaArenaPortal.place(source.getLevel(), pos)) {
+        if (!LavaArenaPortal.placeEntrance(source.getLevel(), pos)) {
             throw new SimpleCommandExceptionType(Component.translatable("command.sheeper.lava_portal.space")).create();
         }
         source.sendSuccess(Component.translatable("command.sheeper.lava_portal.created",

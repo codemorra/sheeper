@@ -70,7 +70,8 @@ public final class ArenaProtection {
 
     /** Coremod hook for vanilla block changes, including changes with no Forge interaction event. */
     public static boolean deniesBlockWrite(Level level, BlockPos pos, @Nullable BlockState state) {
-        if (!(level instanceof ServerLevel serverLevel) || !SheeperArenas.DIMENSION.equals(level.dimension())) {
+        if (!(level instanceof ServerLevel serverLevel)
+                || (!SheeperArenas.DIMENSION.equals(level.dimension()) && !Level.OVERWORLD.equals(level.dimension()))) {
             return false;
         }
         Write write = AUTHORIZED_WRITE.get();
@@ -79,7 +80,8 @@ public final class ArenaProtection {
             AUTHORIZED_WRITE.remove();
             return false;
         }
-        return ArenaSlots.get(serverLevel).protects(pos);
+        return Level.OVERWORLD.equals(level.dimension()) ? ArenaPortals.deniesWrite(serverLevel, pos, state)
+                : ArenaSlots.get(serverLevel).protects(pos);
     }
 
     private record Write(ServerLevel level, BlockPos pos, BlockState state) {
