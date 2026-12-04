@@ -8,6 +8,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -17,6 +18,7 @@ import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
+import de.codemorra.sheeper.event.ArenaPortalCollapsedEvent;
 import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
@@ -33,6 +35,7 @@ import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraftforge.common.MinecraftForge;
 
 /** Owns the durable reservations, queued builds and cleanup of the shared arena dimension. */
 public final class ArenaSlots extends SavedData {
@@ -46,7 +49,7 @@ public final class ArenaSlots extends SavedData {
     private final Map<BlockPos, Slot> portals = new LinkedHashMap<>();
     private final ArenaPortals portalStructures = new ArenaPortals();
     private final Map<UUID, Slot> bosses = new LinkedHashMap<>();
-    private final Set<Slot> returnWindows = new LinkedHashSet<>();
+    private final Set<Slot> closingEncounters = new LinkedHashSet<>();
     private final ArrayDeque<Slot> builds = new ArrayDeque<>();
     private final ArrayDeque<Slot> cleanups = new ArrayDeque<>();
     private long nextSlotId;
@@ -213,7 +216,7 @@ public final class ArenaSlots extends SavedData {
             return false;
         }
         saveEncounter(level, slot, new ArenaEncounter(bossId, ArenaEncounter.Phase.VICTORY, ArenaEncounter.RETURN_TICKS));
-        returnWindows.add(slot);
+        closingEncounters.add(slot);
         return true;
     }
 
@@ -232,13 +235,13 @@ public final class ArenaSlots extends SavedData {
     }
 
     boolean hasVictory(Reservation reservation) {
-        return encounter(reservation).filter(encounter -> encounter.phase() == ArenaEncounter.Phase.VICTORY).isPresent();
+        return encounter(reservation).filter(encounter -> encounter.phase() != ArenaEncounter.Phase.ACTIVE).isPresent();
     }
 
     /** A chunk may still contain the pre-defeat entity when the victory checkpoint reached disk first. */
     public boolean isDefeatedBoss(UUID bossId) {
         Slot slot = bosses.get(bossId);
-        return readable && slot != null && slot.encounter.phase() == ArenaEncounter.Phase.VICTORY;
+        return readable && slot != null && slot.encounter.phase() != ArenaEncounter.Phase.ACTIVE;
     }
 
     private void saveEncounter(ServerLevel level, Slot slot, ArenaEncounter encounter) {
@@ -253,20 +256,85 @@ public final class ArenaSlots extends SavedData {
         }
     }
 
-    private void tickReturnWindows(ServerLevel level) {
-        var windows = returnWindows.iterator();
-        while (windows.hasNext()) {
-            Slot slot = windows.next();
-            ArenaEncounter encounter = slot.encounter;
-            int remaining = encounter.remainingReturnTicks() - 1;
-            ArenaEncounter next = new ArenaEncounter(encounter.bossId(), encounter.phase(), remaining);
-            if (remaining == 0) {
+    private void tickClosingEncounters(ServerLevel level) {
+        ServerLevel overworld = level.getServer().overworld();
+        // Retirement changes this set, and teleports fire Forge callbacks.
+        for (Slot slot : List.copyOf(closingEncounters)) {
+            if (slot.state != State.READY) {
+                continue;
+            }
+            switch (slot.encounter.phase()) {
+                case VICTORY -> tickReturnWindow(level, overworld, slot);
+                case COLLAPSING -> tickCollapse(level, overworld, slot);
+                case RETIRING -> retireWonPortal(level, overworld, slot);
+                case ACTIVE -> throw new IllegalStateException("Active encounter scheduled for closing");
+            }
+        }
+    }
+
+    private void tickReturnWindow(ServerLevel level, ServerLevel overworld, Slot slot) {
+        ArenaEncounter encounter = slot.encounter;
+        Reservation reservation = slot.reservation;
+        var players = level.getPlayers(player -> player.isAlive() && containsPlayer(reservation, player));
+        if (players.isEmpty()) {
+            startCollapse(level, overworld, slot);
+            return;
+        }
+        int previous = encounter.remainingReturnTicks();
+        if (previous > 1) {
+            slot.encounter = new ArenaEncounter(encounter.bossId(), encounter.phase(), previous - 1);
+            setDirty();
+            return;
+        }
+        if (previous == 1) {
+            saveEncounter(level, slot, new ArenaEncounter(encounter.bossId(), encounter.phase(), 0));
+        } else if (level.getGameTime() % 20 != 0) {
+            // Retry a blocked or cancelled teleport without repeating the search on every tick.
+            return;
+        }
+        boolean everyoneReturned = true;
+        for (ServerPlayer player : players) {
+            everyoneReturned &= LavaArenaPortal.returnToOverworld(player, reservation.portal());
+        }
+        if (everyoneReturned) {
+            startCollapse(level, overworld, slot);
+        }
+    }
+
+    private void startCollapse(ServerLevel level, ServerLevel overworld, Slot slot) {
+        saveEncounter(level, slot, new ArenaEncounter(slot.encounter.bossId(), ArenaEncounter.Phase.COLLAPSING,
+                ArenaEncounter.COLLAPSE_TICKS));
+        ArenaPortalCollapse.blast(overworld, slot.reservation.portal(), false);
+    }
+
+    private void tickCollapse(ServerLevel level, ServerLevel overworld, Slot slot) {
+        ArenaEncounter encounter = slot.encounter;
+        int remaining = encounter.remainingTicks() - 1;
+        if (remaining == 0) {
+            // Claim the finale before emitting it. Replay after a crash only removes the structure.
+            saveEncounter(level, slot, new ArenaEncounter(encounter.bossId(), ArenaEncounter.Phase.RETIRING, 0));
+            ArenaPortalCollapse.blast(overworld, slot.reservation.portal(), true);
+            retireWonPortal(level, overworld, slot);
+        } else {
+            ArenaEncounter next = new ArenaEncounter(encounter.bossId(), ArenaEncounter.Phase.COLLAPSING, remaining);
+            if (remaining % ArenaPortalCollapse.PULSE_INTERVAL == 0) {
                 saveEncounter(level, slot, next);
-                windows.remove();
+                ArenaPortalCollapse.blast(overworld, slot.reservation.portal(), false);
             } else {
                 slot.encounter = next;
                 setDirty();
             }
+        }
+    }
+
+    private void retireWonPortal(ServerLevel level, ServerLevel overworld, Slot slot) {
+        Reservation reservation = slot.reservation;
+        ArenaPortals.Structure portal = portalStructures.anchor(reservation.portal());
+        if (portal != null) {
+            portalStructures.removeStructure(overworld, level, this, portal);
+        }
+        if (requestCleanup(level, reservation)) {
+            MinecraftForge.EVENT_BUS.post(new ArenaPortalCollapsedEvent(overworld, reservation));
         }
     }
 
@@ -370,7 +438,7 @@ public final class ArenaSlots extends SavedData {
                 throw failure;
             }
             builds.remove(slot);
-            returnWindows.remove(slot);
+            closingEncounters.remove(slot);
             slot.placement = null;
             slot.cursor = 0;
             cleanups.addLast(slot);
@@ -421,7 +489,7 @@ public final class ArenaSlots extends SavedData {
         if (!cleanups.isEmpty()) {
             tickCleanup(level);
         }
-        tickReturnWindows(level);
+        tickClosingEncounters(level);
     }
 
     private void tickCleanup(ServerLevel level) {
@@ -499,8 +567,8 @@ public final class ArenaSlots extends SavedData {
                     if (data.bosses.putIfAbsent(slot.encounter.bossId(), slot) != null) {
                         throw new IllegalArgumentException("Conflicting saved arena bosses");
                     }
-                    if (slot.state == State.READY && slot.encounter.remainingReturnTicks() > 0) {
-                        data.returnWindows.add(slot);
+                    if (slot.state == State.READY && slot.encounter.phase() != ArenaEncounter.Phase.ACTIVE) {
+                        data.closingEncounters.add(slot);
                     }
                 }
                 if (slot.state == State.BUILDING) {

@@ -29,7 +29,9 @@ Each boss has an elemental appearance and its own health bar, size, and health s
 
 Run `/sheeper lava_portal <pos>` as an operator in the Overworld. Use the bottom of the opening for `<pos>` and leave a clear area three blocks wide and three blocks high with a solid floor. Enter from the north or south.
 
-Each portal leads to its own lava arena in `sheeper:arenas`. Stay in the opening while the first visit builds the arena. Players using the same entrance share their arena and return to the same spot near its Overworld portal. Use the return portal or run `/sheeper arena_leave`. The entrance and its frame are protected while anyone is in the arena. Breaking an empty portal releases the arena for reuse.
+Each portal leads to its own lava arena in `sheeper:arenas`. Stay in the opening while the first visit builds the arena. Players using the same entrance share their arena and return to the same spot near its Overworld portal. Use the return portal or run `/sheeper arena_leave`. Before victory, the entrance and its frame are protected while anyone is in the arena. Breaking an empty portal releases the arena for reuse.
+
+After a registered boss is defeated, the entrance closes and visitors have up to 90 seconds to return. The portal stays protected until its five-second collapse has finished and the arena is released. The blasts knock nearby players back and leave the surrounding blocks intact.
 
 Run `/sheeper lava_preview <area> <seed>` to set the layout for the next new lava arena. New selections accept 2,500–20,000 horizontal blocks² inside the rim, including lakes and obstacles. By default, new arenas use a random seed and `arena.targetArea` in `config/sheeper/lava.toml`, which defaults to 10,000 blocks². An existing portal keeps its reserved layout.
 

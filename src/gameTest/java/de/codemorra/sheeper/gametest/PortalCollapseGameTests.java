@@ -1,0 +1,146 @@
+package de.codemorra.sheeper.gametest;
+
+import java.util.List;
+import java.util.function.Consumer;
+
+import de.codemorra.sheeper.config.LavaSheeperConfig;
+import de.codemorra.sheeper.world.arena.ArenaEncounter;
+import de.codemorra.sheeper.world.arena.ArenaSlots;
+import de.codemorra.sheeper.world.arena.LavaArenaPortal;
+import de.codemorra.sheeper.world.arena.SheeperArenas;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+
+final class PortalCollapseGameTests {
+    private PortalCollapseGameTests() {
+    }
+
+    static void add(List<SheeperGameTests.Scenario> tests) {
+        tests.add(new SheeperGameTests.Scenario("portal_collapse_preserves_frame_until_final_blast", 490,
+                PortalCollapseGameTests::collapse));
+        tests.add(new SheeperGameTests.Scenario("portal_collapse_returns_visitors_at_deadline", 2150,
+                PortalCollapseGameTests::deadline));
+    }
+
+    private static void collapse(GameTestContext context) {
+        BlockPos portal = context.pos(12, 1, 12);
+        ServerLevel overworld = context.level;
+        TestPlayer observer = context.player(overworld, Vec3.atBottomCenterOf(portal.north(2)));
+        var bystander = context.spawn(EntityType.PIG, 10, 1, 11);
+        bystander.setNoAi(true);
+        BlockPos neighbor = portal.east(2);
+        overworld.setBlockAndUpdate(neighbor, Blocks.GOLD_BLOCK.defaultBlockState());
+
+        afterVictory(context, portal, encounter -> {
+            context.at(120, () -> context.expect(LavaArenaPortal.leave(encounter.visitor()),
+                    "The last visitor must be able to leave before the deadline"));
+            context.at(121, () -> {
+                var state = encounter.slots().encounter(encounter.reservation()).orElseThrow();
+                context.expect(state.phase() == ArenaEncounter.Phase.COLLAPSING
+                        && state.remainingTicks() == ArenaEncounter.COLLAPSE_TICKS,
+                        "The five-second collapse must start on the first tick with no visitors");
+                context.expect(particles(observer, ParticleTypes.EXPLOSION) == 1,
+                        "The first warning must produce one small explosion particle");
+                context.expect(observer.motionPackets.stream().anyMatch(packet -> packet.getZa() < 0),
+                        "The first warning must push the observer away from the portal");
+            });
+            context.at(220, () -> {
+                context.expect(encounter.slots().encounter(encounter.reservation()).orElseThrow().remainingTicks() == 1,
+                        "The portal must survive until the full collapse time has elapsed");
+                context.expect(portalBlocks(portal).stream().noneMatch(overworld::isEmptyBlock)
+                        && !overworld.destroyBlock(portal.west().above(), true)
+                        && !overworld.setBlockAndUpdate(portal.above(), Blocks.OBSIDIAN.defaultBlockState()),
+                        "All opening and frame blocks must survive the warning blasts and attempted writes");
+                context.expect(particles(observer, ParticleTypes.EXPLOSION) == 5
+                        && particles(observer, ParticleTypes.EXPLOSION_EMITTER) == 0
+                        && context.explosionSounds.size() == 5, "The portal must emit one small blast per second");
+            });
+            context.at(221, () -> {
+                context.expect(portalBlocks(portal).stream().allMatch(overworld::isEmptyBlock)
+                        && encounter.slots().state(encounter.reservation()).orElseThrow() == ArenaSlots.State.RELEASING,
+                        "The finale must remove the whole portal and queue cleanup immediately");
+                context.expect(particles(observer, ParticleTypes.EXPLOSION_EMITTER) == 1
+                        && context.explosionSounds.size() == 6
+                        && context.explosionSounds.get(5).getNewVolume() > context.explosionSounds.get(0).getNewVolume(),
+                        "The finale must emit one larger, louder blast");
+                context.near(observer.getHealth(), observer.getMaxHealth(), "The effects must preserve the observer's health");
+                context.near(bystander.getHealth(), bystander.getMaxHealth(), "The effects must preserve the bystander's health");
+                context.expect(overworld.getBlockState(neighbor).is(Blocks.GOLD_BLOCK),
+                        "The effects must preserve nearby blocks");
+                context.expect(context.entities(ItemEntity.class).isEmpty(), "The frame must leave no item drops");
+                context.expect(context.explosions.isEmpty(), "The effects must not run a damaging explosion");
+                context.expect(context.collapsedPortals.size() == 1
+                        && context.collapsedPortals.get(0).reservation().portal().equals(portal),
+                        "Completion must expose the original anchor for a later reward");
+            });
+            context.at(450, () -> {
+                context.expect(encounter.slots().state(encounter.reservation()).isEmpty()
+                        && encounter.slots().reservationForPortal(portal).isEmpty()
+                        && particles(observer, ParticleTypes.EXPLOSION_EMITTER) == 1,
+                        "Cleanup must release the slot without replaying the finale");
+                context.pass();
+            });
+        });
+    }
+
+    private static void deadline(GameTestContext context) {
+        BlockPos portal = context.pos(12, 1, 12);
+        afterVictory(context, portal, encounter -> {
+            context.at(1899, () -> context.expect(encounter.visitor().getLevel() != context.level
+                    && encounter.slots().encounter(encounter.reservation()).orElseThrow().remainingReturnTicks() == 1,
+                    "A visitor must retain the full return window"));
+            context.at(1900, () -> {
+                context.expect(encounter.visitor().getLevel() == context.level
+                        && encounter.visitor().position().distanceToSqr(Vec3.atBottomCenterOf(portal)) <= 16,
+                        "The visitor must be returned safely at the deadline");
+                var state = encounter.slots().encounter(encounter.reservation()).orElseThrow();
+                context.expect(state.phase() == ArenaEncounter.Phase.COLLAPSING
+                        && state.remainingTicks() == ArenaEncounter.COLLAPSE_TICKS,
+                        "A successful forced return must start the collapse in the same tick");
+            });
+            context.at(2001, () -> {
+                context.expect(portalBlocks(portal).stream().allMatch(context.level::isEmptyBlock),
+                        "The portal must be gone after the forced return and collapse");
+                context.pass();
+            });
+        });
+    }
+
+    private static void afterVictory(GameTestContext context, BlockPos portal, Consumer<WonEncounter> assertions) {
+        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        ServerLevel arenas = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
+        ArenaSlots slots = ArenaSlots.get(arenas);
+        context.expect(LavaArenaPortal.placeEntrance(context.level, portal), "The encounter needs an Overworld portal");
+        TestPlayer visitor = context.player(context.level, Vec3.atBottomCenterOf(portal));
+        visitor.move(MoverType.SELF, Vec3.ZERO);
+        context.at(100, () -> {
+            var reservation = slots.reservationForPortal(portal).orElseThrow();
+            context.expect(visitor.getLevel() == arenas, "The visitor must reach the arena");
+            var boss = EntityType.PIG.create(arenas);
+            boss.setNoAi(true);
+            boss.setPos(visitor.position().add(2, 0, 0));
+            context.expect(arenas.addFreshEntity(boss) && slots.startEncounter(arenas, reservation, boss)
+                    && boss.hurt(DamageSource.OUT_OF_WORLD, 100), "The vanilla test boss must be registered and defeated");
+            assertions.accept(new WonEncounter(slots, reservation, visitor));
+        });
+    }
+
+    private static List<BlockPos> portalBlocks(BlockPos anchor) {
+        return BlockPos.betweenClosedStream(anchor.west(), anchor.east().above(2)).map(BlockPos::immutable).toList();
+    }
+
+    private static long particles(TestPlayer player, ParticleOptions type) {
+        return player.particlePackets.stream().filter(packet -> packet.getParticle() == type).count();
+    }
+
+    private record WonEncounter(ArenaSlots slots, ArenaSlots.Reservation reservation, TestPlayer visitor) {
+    }
+}
