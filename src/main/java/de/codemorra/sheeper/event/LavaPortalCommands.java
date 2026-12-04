@@ -1,9 +1,13 @@
 package de.codemorra.sheeper.event;
 
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.world.arena.ArenaSizeLimits;
 import de.codemorra.sheeper.world.arena.LavaArenaPortal;
+import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
@@ -26,7 +30,25 @@ public final class LavaPortalCommands {
                 .then(Commands.literal("lava_portal").requires(source -> source.hasPermission(2))
                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                 .executes(context -> place(context.getSource(),
-                                        BlockPosArgument.getLoadedBlockPos(context, "pos"))))));
+                                        BlockPosArgument.getLoadedBlockPos(context, "pos")))))
+                .then(Commands.literal("lava_preview").requires(source -> source.hasPermission(2))
+                        .then(Commands.argument("area", IntegerArgumentType.integer(ArenaSizeLimits.MIN_AREA,
+                                ArenaSizeLimits.MAX_AREA)).then(Commands.argument("seed", LongArgumentType.longArg())
+                                        .executes(context -> select(context.getSource(),
+                                                IntegerArgumentType.getInteger(context, "area"),
+                                                LongArgumentType.getLong(context, "seed")))))));
+    }
+
+    private static int select(CommandSourceStack source, int area, long seed) throws CommandSyntaxException {
+        var level = source.getServer().getLevel(SheeperArenas.DIMENSION);
+        if (level == null) {
+            throw new SimpleCommandExceptionType(Component.translatable("portal.sheeper.lava.unavailable")).create();
+        }
+        if (!SheeperArenas.selectLava(level, area, seed)) {
+            throw new SimpleCommandExceptionType(Component.translatable("command.sheeper.lava_preview.selected")).create();
+        }
+        source.sendSuccess(Component.translatable("command.sheeper.lava_preview.ready", area, seed), true);
+        return 1;
     }
 
     private static int place(CommandSourceStack source, BlockPos pos) throws CommandSyntaxException {

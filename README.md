@@ -31,6 +31,8 @@ Run `/sheeper lava_portal <pos>` as an operator in the Overworld. Use the bottom
 
 The portal leads to a shared lava arena in `sheeper:arenas`. Walk into the return portal on the arrival platform to go back to your own entrance, even after logging out and restarting the world. The arena protects its terrain from mining, placement and explosions.
 
+To compare layouts, use a fresh test world for each variant. Run `/sheeper lava_preview <area> <seed>` before entering the first lava portal. New selections accept 2,500–20,000 horizontal blocks² inside the rim, including lakes and obstacles. Without the command, the arena uses the world seed and `arena.targetArea` in `config/sheeper/lava.toml`, which defaults to 10,000 blocks². Existing worlds keep their selected layout, including larger previews and the original fixed arena.
+
 ### Shared arena rules
 
 Water and Lightning both build a local arena. An opening wave pushes players outward without dealing damage. The sides slow players crossing in either direction, and the arena recedes after defeat.

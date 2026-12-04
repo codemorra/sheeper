@@ -9,6 +9,8 @@
   "command.sheeper.lava_portal.created": "Created a lava portal at %s %s %s.",
   "command.sheeper.lava_portal.overworld": "Lava portals can be created in the Overworld only.",
   "command.sheeper.lava_portal.space": "The portal needs a clear 3-block-wide, 3-block-high space and a solid floor below the opening.",
+  "command.sheeper.lava_preview.ready": "Selected lava arena area %s and seed %s. Enter an Overworld lava portal to build it.",
+  "command.sheeper.lava_preview.selected": "This world already has a lava arena or a different selection. Use a fresh test world for another preview.",
   "portal.sheeper.lava.unavailable": "The Sheeper arena dimension is unavailable.",
   "portal.sheeper.lava.blocked": "The lava arena entrance or return portal is blocked.",
   "portal.sheeper.lava.no_safe_return": "There is no safe landing near the entrance or the Overworld spawn.",

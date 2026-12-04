@@ -41,7 +41,7 @@ final class LavaArenaGameTests {
         context.expect(level != null, "The Sheeper datapack dimension must be available");
         context.expect(!level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING),
                 "The arena should be tested with mob griefing disabled");
-        SheeperArenas.LAVA.prepare(level);
+        SheeperArenas.lava(level).prepare(level);
         return level;
     }
 
@@ -92,24 +92,20 @@ final class LavaArenaGameTests {
 
     private static void prepareArena(GameTestContext context) {
         ServerLevel level = preparedLevel(context);
-        var arena = SheeperArenas.LAVA;
+        var arena = SheeperArenas.lava(level);
         BlockPos arrival = arena.arrival();
         context.expect(level.getBlockState(arrival.below()).is(Blocks.STONE)
                 && level.isEmptyBlock(arrival) && level.isEmptyBlock(arrival.above()),
                 "The arrival platform must have a safe floor and room to stand");
-        context.expect(level.getFluidState(new BlockPos(12, 99, 15)).is(Fluids.LAVA)
-                && level.getFluidState(new BlockPos(35, 99, 32)).is(Fluids.LAVA),
-                "Both basins must contain vanilla lava");
-        context.expect(level.getBlockState(new BlockPos(15, 100, 23)).is(Blocks.MAGMA_BLOCK)
-                && level.getBlockState(new BlockPos(1, 105, 24)).is(Blocks.BASALT),
-                "The floor must contain magma and the rim must rise above the basin");
-        context.expect(level.getBlockState(new BlockPos(0, 105, 24)).is(Blocks.BARRIER)
-                && level.getBlockState(new BlockPos(24, 119, 24)).is(Blocks.BARRIER)
-                && level.getBlockState(new BlockPos(24, 96, 24)).is(Blocks.BEDROCK),
-                "The sides, roof and foundation must enclose the arena");
+        context.expect(level.getFluidState(findLava(level, arrival)).is(Fluids.LAVA),
+                "The seeded basin must contain vanilla lava");
+        context.expect(level.getBlockState(arrival.above(18)).is(Blocks.BARRIER)
+                && level.getBlockState(arrival.below(5)).is(Blocks.BEDROCK),
+                "The roof and foundation must enclose the arena");
         int minY = level.getMinBuildHeight();
         int maxY = level.getMaxBuildHeight() - 1;
-        context.expect(level.getChunk(-1, 1).isYSpaceEmpty(minY, maxY)
+        context.expect(arrival.getX() > 0 && arrival.getZ() > 0
+                && level.getChunk(-1, 1).isYSpaceEmpty(minY, maxY)
                 && level.getChunk(3, 1).isYSpaceEmpty(minY, maxY), "Chunks outside the arena must remain empty");
 
         BlockPos platform = arrival.below();
@@ -126,7 +122,7 @@ final class LavaArenaGameTests {
 
     private static void protectTerrain(GameTestContext context) {
         ServerLevel level = preparedLevel(context);
-        BlockPos arrival = SheeperArenas.LAVA.arrival();
+        BlockPos arrival = SheeperArenas.lava(level).arrival();
         BlockPos floor = arrival.below();
         TestPlayer player = context.player(level, Vec3.atBottomCenterOf(arrival));
         context.expect(!player.gameMode.destroyBlock(floor) && level.getBlockState(floor).is(Blocks.STONE),
@@ -157,7 +153,7 @@ final class LavaArenaGameTests {
         context.expect(player.gameMode.useItem(player, level, water, hand) == InteractionResult.FAIL
                 && player.getItemInHand(hand).is(Items.WATER_BUCKET) && level.isEmptyBlock(arrival),
                 "Emptying a bucket must leave the arena dry");
-        BlockPos lava = new BlockPos(12, 99, 15);
+        BlockPos lava = findLava(level, arrival);
         player.standAt(Vec3.atBottomCenterOf(lava.above(2)));
         ItemStack bucket = new ItemStack(Items.BUCKET);
         player.setItemInHand(hand, bucket);
@@ -178,7 +174,7 @@ final class LavaArenaGameTests {
 
     private static void containTeleports(GameTestContext context) {
         ServerLevel level = preparedLevel(context);
-        BlockPos arrival = SheeperArenas.LAVA.arrival();
+        BlockPos arrival = SheeperArenas.lava(level).arrival();
         TestPlayer player = context.player(level, Vec3.atBottomCenterOf(arrival));
         Vec3 inside = Vec3.atBottomCenterOf(arrival.east(2));
         Vec3 aboveRoof = inside.add(0, 24, 0);
@@ -186,8 +182,8 @@ final class LavaArenaGameTests {
                 && ForgeEventFactory.onChorusFruitTeleport(player, aboveRoof.x, aboveRoof.y, aboveRoof.z).isCanceled(),
                 "Chorus fruit must only allow targets inside the shell");
 
-        // Put the landing center just inside the wall so the player's body would overlap it.
-        Vec3 wall = new Vec3(1.1, inside.y, inside.z);
+        // A center below the roof still leaves the player's body intersecting it.
+        Vec3 wall = inside.add(0, 17.9, 0);
         ThrownEnderpearl pearl = new ThrownEnderpearl(level, player);
         pearl.setPos(inside);
         context.expect(!ForgeEventFactory.onEnderPearlLand(player, inside.x, inside.y, inside.z, pearl, 5, null)
@@ -204,5 +200,10 @@ final class LavaArenaGameTests {
                 new EntityTeleportEvent.TeleportCommand(player, aboveRoof.x, aboveRoof.y, aboveRoof.z)),
                 "Operator teleport commands must remain available");
         context.pass();
+    }
+
+    private static BlockPos findLava(ServerLevel level, BlockPos arrival) {
+        return BlockPos.findClosestMatch(arrival.below(2), 80, 0,
+                pos -> level.getFluidState(pos).is(Fluids.LAVA)).orElseThrow();
     }
 }

@@ -16,6 +16,7 @@ import de.codemorra.sheeper.entity.WaterArenaGameTests;
 import de.codemorra.sheeper.entity.WaterAttackGameTests;
 import de.codemorra.sheeper.entity.WaterEnvironmentGameTests;
 import de.codemorra.sheeper.entity.WaterLifecycleGameTests;
+import de.codemorra.sheeper.world.arena.ArenaTemplateGameTests;
 
 import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.GameTestInfo;
@@ -62,6 +63,7 @@ public final class SheeperGameTests {
         LightningGameTests.add(scenarios);
         DataGameTests.add(scenarios);
         LavaArenaGameTests.add(scenarios);
+        ArenaTemplateGameTests.add(scenarios);
         LavaPortalGameTests.add(scenarios);
 
         List<TestFunction> tests = scenarios.stream().map(scenario -> {
