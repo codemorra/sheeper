@@ -1,0 +1,374 @@
+package de.codemorra.sheeper.world.arena;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayDeque;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.util.ResourceLocations;
+import net.minecraft.SharedConstants;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.storage.LevelResource;
+
+/** Owns the durable reservations and queued builds of the shared arena dimension. */
+public final class ArenaSlots extends SavedData {
+    private static final String FILE_NAME = "sheeper_arena_slots";
+    private static final int PLACEMENT_Y = 96;
+    private static final int CHUNKS_PER_TICK = 4;
+    private static final int FORMAT = 1;
+    private static final ResourceLocation LAVA = ResourceLocations.create(SheeperMod.MODID, "lava");
+
+    private final Map<Long, Slot> slots = new LinkedHashMap<>();
+    private final Map<BlockPos, Slot> portals = new LinkedHashMap<>();
+    private final ArrayDeque<Slot> builds = new ArrayDeque<>();
+    private long nextSlotId;
+    private boolean readable = true;
+
+    public enum State {
+        BUILDING, READY, RELEASING, FREE
+    }
+
+    /** Frozen inputs and measured footprint for one use of a slot. Portal positions are in the overworld. */
+    public record Reservation(long slotId, UUID id, ResourceLocation element, ResourceLocation template,
+            BlockPos origin, BlockPos min, BlockPos max, BlockPos portal, long seed, int targetArea, int actualArea) {
+        BoundingBox footprint() {
+            return BoundingBox.fromCorners(min, max);
+        }
+    }
+
+    private ArenaSlots() {
+    }
+
+    /** Gets arena data without silently replacing an unreadable reservation file. */
+    public static ArenaSlots get(ServerLevel level) {
+        if (!SheeperArenas.DIMENSION.equals(level.dimension())) {
+            throw new IllegalArgumentException("Slot data belongs to the Sheeper arena dimension");
+        }
+        var storage = level.getDataStorage();
+        ArenaSlots data = storage.get(ArenaSlots::load, FILE_NAME);
+        if (data == null) {
+            data = new ArenaSlots();
+            Path world = level.getServer().getWorldPath(LevelResource.ROOT);
+            Path file = DimensionType.getStorageFolder(level.dimension(), world).resolve("data/" + FILE_NAME + ".dat");
+            data.readable = Files.notExists(file);
+            storage.set(FILE_NAME, data);
+        }
+        return data;
+    }
+
+    /**
+     * Reserves a clean cell or returns the current reservation for the same overworld portal.
+     * The saved layout wins over later area or seed requests.
+     *
+     * @return the reservation, or empty when the portal is releasing or the world border leaves no room
+     */
+    public Optional<Reservation> reserveLava(ServerLevel level, BlockPos overworldPortal, int area, long seed) {
+        requireReadable();
+        Slot existing = portals.get(overworldPortal);
+        if (existing != null) {
+            return existing.state == State.RELEASING ? Optional.empty() : Optional.of(existing.reservation);
+        }
+        if (!ArenaSizeLimits.allows(area)) {
+            throw new IllegalArgumentException("Invalid area for a new arena: " + area);
+        }
+
+        LavaArenaTemplate template = new LavaArenaTemplate(area, seed);
+        Slot slot = null;
+        for (Slot candidate : slots.values()) {
+            if (candidate.state == State.FREE && candidate.cell.fits(level.getWorldBorder())
+                    && candidate.cell.contains(place(template, candidate.cell).footprint())) {
+                slot = candidate;
+                break;
+            }
+        }
+        boolean newSlot = slot == null;
+        if (newSlot) {
+            var cells = slots.values().stream().map(existingSlot -> existingSlot.cell).toList();
+            var cell = ArenaGrid.find(level.getWorldBorder(), ArenaShape.MAX_HALF_SPAN, cells);
+            if (cell.isEmpty()) {
+                return Optional.empty();
+            }
+            slot = new Slot(nextSlotId++, cell.get());
+            slots.put(slot.id, slot);
+        }
+
+        ArenaPlacement placement = place(template, slot.cell);
+        BoundingBox footprint = placement.footprint();
+        Reservation reservation = new Reservation(slot.id, UUID.randomUUID(), LAVA, template.id(), placement.origin(),
+                new BlockPos(footprint.minX(), footprint.minY(), footprint.minZ()),
+                new BlockPos(footprint.maxX(), footprint.maxY(), footprint.maxZ()),
+                overworldPortal.immutable(), seed, area, template.area());
+        slot.reservation = reservation;
+        slot.placement = placement;
+        slot.state = State.BUILDING;
+        setDirty();
+        try {
+            checkpoint(level);
+        } catch (IllegalStateException failure) {
+            slot.clear();
+            if (newSlot) {
+                slots.remove(slot.id);
+                nextSlotId--;
+            }
+            throw failure;
+        }
+        portals.put(reservation.portal(), slot);
+        builds.addLast(slot);
+        return Optional.of(reservation);
+    }
+
+    /** Returns the current state only while the same arena instance owns the slot. */
+    public Optional<State> state(Reservation reservation) {
+        return current(reservation).map(slot -> slot.state);
+    }
+
+    /** Stops any remaining build work and persists the cleanup obligation before terrain may be removed. */
+    public boolean requestCleanup(ServerLevel level, Reservation reservation) {
+        Slot slot = current(reservation).orElse(null);
+        if (slot == null) {
+            return false;
+        }
+        if (slot.state != State.RELEASING) {
+            State previous = slot.state;
+            slot.state = State.RELEASING;
+            setDirty();
+            try {
+                checkpoint(level);
+            } catch (IllegalStateException failure) {
+                slot.state = previous;
+                throw failure;
+            }
+            builds.remove(slot);
+            slot.placement = null;
+        }
+        return true;
+    }
+
+    /** Called after the cleanup job has removed the terrain, chunk markers and entities. */
+    boolean finishCleanup(ServerLevel level, Reservation reservation) {
+        Slot slot = current(reservation).orElse(null);
+        if (slot == null || slot.state != State.RELEASING) {
+            return false;
+        }
+        // Persist the cleaned chunks before recording a reusable cell.
+        level.getChunkSource().save(true);
+        slot.state = State.FREE;
+        setDirty();
+        try {
+            checkpoint(level);
+        } catch (IllegalStateException failure) {
+            slot.state = State.RELEASING;
+            throw failure;
+        }
+        slot.clear();
+        portals.remove(reservation.portal());
+        return true;
+    }
+
+    /** Advances pending placements on the arena dimension's server thread. */
+    public void tick(ServerLevel level) {
+        if (!readable) {
+            return;
+        }
+        for (int i = 0; i < CHUNKS_PER_TICK && !builds.isEmpty(); i++) {
+            Slot slot = builds.removeFirst();
+            ArenaPlacement placement = slot.placement();
+            placement.prepareChunk(level, slot.cursor++);
+            slot.progress = Math.max(slot.progress, slot.cursor);
+            if (slot.cursor < placement.chunkCount()) {
+                builds.addLast(slot);
+            } else {
+                // A saved READY state must never outrun asynchronous chunk writes.
+                level.getChunkSource().save(true);
+                slot.state = State.READY;
+                slot.placement = null;
+            }
+            setDirty();
+        }
+    }
+
+    private Optional<Slot> current(Reservation reservation) {
+        requireReadable();
+        Slot slot = slots.get(reservation.slotId());
+        return slot != null && slot.reservation != null && reservation.id().equals(slot.reservation.id())
+                ? Optional.of(slot) : Optional.empty();
+    }
+
+    private static ArenaPlacement place(LavaArenaTemplate template, ArenaGrid.Cell cell) {
+        BlockPos arrival = template.arrival();
+        return new ArenaPlacement(template, new BlockPos(cell.x() - arrival.getX(), PLACEMENT_Y,
+                cell.z() - arrival.getZ()));
+    }
+
+    private void requireReadable() {
+        if (!readable) {
+            throw new IllegalStateException("Arena slot data could not be loaded");
+        }
+    }
+
+    private void checkpoint(ServerLevel level) {
+        level.getDataStorage().save();
+        if (isDirty()) {
+            throw new IllegalStateException("Could not save arena slot data");
+        }
+    }
+
+    static ArenaSlots load(CompoundTag tag) {
+        ArenaSlots data = new ArenaSlots();
+        try {
+            if (tag.getInt("Format") != FORMAT) {
+                throw new IllegalArgumentException("Unsupported arena slot data format");
+            }
+            for (Tag entry : tag.getList("Slots", Tag.TAG_COMPOUND)) {
+                Slot slot = Slot.load((CompoundTag) entry);
+                if (data.slots.putIfAbsent(slot.id, slot) != null
+                        || data.slots.values().stream().anyMatch(other -> other != slot && slot.cell.overlaps(other.cell))
+                        || (slot.reservation != null && data.portals.putIfAbsent(slot.reservation.portal(), slot) != null)) {
+                    throw new IllegalArgumentException("Conflicting saved arena slots");
+                }
+                data.nextSlotId = Math.max(data.nextSlotId, slot.id + 1);
+                if (slot.state == State.BUILDING) {
+                    // Recheck the chunk markers from the beginning. An autosave may have only
+                    // persisted some of the chunks counted in the previous process.
+                    data.builds.addLast(slot);
+                }
+            }
+        } catch (IllegalArgumentException failure) {
+            data.readable = false;
+            SheeperMod.LOGGER.error("Could not load arena reservations", failure);
+        }
+        return data;
+    }
+
+    @Override
+    public CompoundTag save(CompoundTag tag) {
+        ListTag entries = new ListTag();
+        slots.values().forEach(slot -> entries.add(slot.save()));
+        tag.putInt("Format", FORMAT);
+        tag.put("Slots", entries);
+        return tag;
+    }
+
+    @Override
+    public void save(File file) {
+        if (!isDirty() || !readable) {
+            return;
+        }
+        CompoundTag root = new CompoundTag();
+        root.put("data", save(new CompoundTag()));
+        root.putInt("DataVersion", SharedConstants.getCurrentVersion().getDataVersion().getVersion());
+        Path target = file.toPath();
+        try {
+            Path temporary = Files.createTempFile(target.getParent(), FILE_NAME, ".tmp");
+            try {
+                NbtIo.writeCompressed(root, temporary.toFile());
+                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                setDirty(false);
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
+        } catch (IOException failure) {
+            SheeperMod.LOGGER.error("Could not save arena reservations to {}", file, failure);
+        }
+    }
+
+    private static final class Slot {
+        private final long id;
+        private final ArenaGrid.Cell cell;
+        private Reservation reservation;
+        private ArenaPlacement placement;
+        private State state = State.FREE;
+        private int progress;
+        private int cursor;
+
+        Slot(long id, ArenaGrid.Cell cell) {
+            this.id = id;
+            this.cell = cell;
+        }
+
+        void clear() {
+            state = State.FREE;
+            reservation = null;
+            placement = null;
+            progress = 0;
+            cursor = 0;
+        }
+
+        ArenaPlacement placement() {
+            if (placement == null) {
+                if (!LavaArenaTemplate.ID.equals(reservation.template())) {
+                    throw new IllegalArgumentException("Unknown arena template " + reservation.template());
+                }
+                LavaArenaTemplate template = new LavaArenaTemplate(reservation.targetArea(), reservation.seed());
+                ArenaPlacement restored = new ArenaPlacement(template, reservation.origin());
+                if (template.area() != reservation.actualArea()
+                        || !restored.footprint().equals(reservation.footprint())) {
+                    throw new IllegalStateException("Arena template no longer matches reservation " + reservation.id());
+                }
+                placement = restored;
+            }
+            return placement;
+        }
+
+        CompoundTag save() {
+            CompoundTag tag = new CompoundTag();
+            tag.putLong("Slot", id);
+            tag.putInt("CellX", cell.x());
+            tag.putInt("CellZ", cell.z());
+            tag.putInt("CellHalfSize", cell.halfSize());
+            tag.putString("State", state.name());
+            if (state != State.FREE) {
+                tag.putUUID("Instance", reservation.id());
+                tag.putString("Element", reservation.element().toString());
+                tag.putString("Template", reservation.template().toString());
+                tag.putLong("Origin", reservation.origin().asLong());
+                tag.putLong("Min", reservation.min().asLong());
+                tag.putLong("Max", reservation.max().asLong());
+                tag.putLong("Portal", reservation.portal().asLong());
+                tag.putLong("Seed", reservation.seed());
+                tag.putInt("TargetArea", reservation.targetArea());
+                tag.putInt("ActualArea", reservation.actualArea());
+                tag.putInt("Progress", progress);
+            }
+            return tag;
+        }
+
+        static Slot load(CompoundTag tag) {
+            Slot slot = new Slot(tag.getLong("Slot"),
+                    new ArenaGrid.Cell(tag.getInt("CellX"), tag.getInt("CellZ"), tag.getInt("CellHalfSize")));
+            slot.state = State.valueOf(tag.getString("State"));
+            if (slot.id < 0 || slot.cell.halfSize() <= ArenaGrid.BUFFER
+                    || slot.cell.x() <= slot.cell.halfSize() || slot.cell.z() <= slot.cell.halfSize()) {
+                throw new IllegalArgumentException("Invalid saved arena cell");
+            }
+            if (slot.state != State.FREE) {
+                slot.reservation = new Reservation(slot.id, tag.getUUID("Instance"),
+                        ResourceLocation.tryParse(tag.getString("Element")), ResourceLocation.tryParse(tag.getString("Template")),
+                        BlockPos.of(tag.getLong("Origin")), BlockPos.of(tag.getLong("Min")), BlockPos.of(tag.getLong("Max")),
+                        BlockPos.of(tag.getLong("Portal")), tag.getLong("Seed"), tag.getInt("TargetArea"), tag.getInt("ActualArea"));
+                if (slot.reservation.element() == null || slot.reservation.template() == null
+                        || !slot.cell.contains(slot.reservation.footprint())) {
+                    throw new IllegalArgumentException("Invalid saved arena reservation");
+                }
+                slot.progress = tag.getInt("Progress");
+            }
+            return slot;
+        }
+    }
+}
