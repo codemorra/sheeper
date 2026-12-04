@@ -6,21 +6,31 @@ import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.SheeperGameTests;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Explosion;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.ForgeEventFactory;
+import net.minecraftforge.event.level.PistonEvent;
 
 public final class ArenaSlotGameTests {
     private ArenaSlotGameTests() {
@@ -31,6 +41,8 @@ public final class ArenaSlotGameTests {
         tests.add(new SheeperGameTests.Scenario("arena_slots_resume_placements", ArenaSlotGameTests::slots));
         tests.add(new SheeperGameTests.Scenario("arena_cleanup_resumes_and_reuses_clean_cells", 640,
                 ArenaSlotGameTests::cleanup));
+        tests.add(new SheeperGameTests.Scenario("arena_instances_protect_terrain_and_entrances",
+                ArenaSlotGameTests::protectInstances));
     }
 
     private static void grid(GameTestContext context) {
@@ -119,9 +131,9 @@ public final class ArenaSlotGameTests {
                     && slots.state(neighbor).orElseThrow() == ArenaSlots.State.READY,
                     "Both arenas must be built before testing cleanup");
             player.teleportTo(level, floor.getX() + 0.5, floor.getY() + 1, floor.getZ() + 0.5, 0, 0);
-            level.setBlock(chest, Blocks.CHEST.defaultBlockState(), Block.UPDATE_KNOWN_SHAPE);
+            ArenaProtection.setInfrastructureBlock(level, chest, Blocks.CHEST.defaultBlockState(), Block.UPDATE_KNOWN_SHAPE);
             ((ChestBlockEntity) level.getBlockEntity(chest)).setItem(0, new ItemStack(Items.STICK));
-            level.setBlock(lava, Blocks.LAVA.defaultBlockState(), Block.UPDATE_KNOWN_SHAPE);
+            ArenaProtection.setInfrastructureBlock(level, lava, Blocks.LAVA.defaultBlockState(), Block.UPDATE_KNOWN_SHAPE);
             level.scheduleTick(chest, Blocks.CHEST, 12000);
             level.scheduleTick(lava, Fluids.LAVA, 12000);
             var item = new ItemEntity(level, chest.getX() + 0.5, chest.getY() + 2, chest.getZ() + 0.5,
@@ -179,6 +191,72 @@ public final class ArenaSlotGameTests {
                         "A new layout must build successfully in the cleaned slot");
                 context.pass();
             });
+        });
+    }
+
+    private static void protectInstances(GameTestContext context) {
+        context.rule(GameRules.RULE_MOBGRIEFING, true);
+        ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
+        ArenaSlots slots = ArenaSlots.get(level);
+        BlockPos portal = context.pos(5, 1, 5);
+        var first = slots.reserveLava(level, portal, 2500, 39).orElseThrow();
+        var second = slots.reserveLava(level, portal.east(4), 2500, 88).orElseThrow();
+        BlockPos arrival = arrival(first);
+        BlockPos floor = arrival.below();
+        BlockPos field = arrival.east(8).above(5);
+        BlockPos exit = arrival.south(3);
+
+        context.expect(!ArenaProtection.setBossBlock(level, first, field, Blocks.STONE.defaultBlockState()),
+                "Boss edits must wait until the arena is ready");
+        context.at(100, () -> {
+            context.expect(level.getBlockState(floor).is(Blocks.STONE) && level.isEmptyBlock(field),
+                    "The generator must still build protected arenas");
+            context.expect(LavaArenaPortal.place(level, exit) && !level.isEmptyBlock(exit),
+                    "Infrastructure must be able to place a return portal inside the protected entrance");
+
+            var player = context.player(8, 1, 8);
+            player.teleportTo(level, arrival.getX() + 0.5, arrival.getY(), arrival.getZ() + 0.5, 0, 0);
+            context.expect(!player.gameMode.destroyBlock(floor), "Players must not mine the entrance floor");
+            BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(floor).add(0, 0.5, 0), Direction.UP, floor, false);
+            for (var item : List.of(Items.STONE, Items.FLINT_AND_STEEL, Items.WATER_BUCKET)) {
+                ItemStack stack = new ItemStack(item);
+                player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+                context.expect(!player.gameMode.useItemOn(player, level, stack, InteractionHand.MAIN_HAND, hit)
+                        .consumesAction() && stack.getCount() == 1 && stack.getDamageValue() == 0,
+                        "Player placement, ignition and bucket use must be blocked before changing the held item");
+            }
+            ItemStack bow = new ItemStack(Items.BOW);
+            player.setItemInHand(InteractionHand.MAIN_HAND, bow);
+            context.expect(player.gameMode.useItemOn(player, level, bow, InteractionHand.MAIN_HAND, hit)
+                    == InteractionResult.PASS, "Aiming at arena terrain must still allow use of the bow");
+            context.expect(level.isEmptyBlock(arrival)
+                    && ForgeEventFactory.onChorusFruitTeleport(player, arrival(second).getX() + 0.5,
+                            arrival(second).getY(), arrival(second).getZ() + 0.5).isCanceled(),
+                    "Player interactions must keep the entrance clear and teleports inside the same arena");
+
+            context.expect(ArenaProtection.setBossBlock(level, first, field, Blocks.PISTON.defaultBlockState()),
+                    "An explicit boss edit must be allowed in its own combat area");
+            context.expect(MinecraftForge.EVENT_BUS.post(new PistonEvent.Pre(level, field, Direction.EAST,
+                    PistonEvent.PistonMoveType.EXTEND)), "Indirect piston movement must be blocked");
+            context.expect(!level.removeBlock(field, false) && !level.destroyBlock(field, true)
+                    && !level.setBlockAndUpdate(arrival, Blocks.FIRE.defaultBlockState()),
+                    "Vanilla writes without a player interaction must remain protected");
+            level.explode(null, field.getX() + 0.5, field.getY() + 0.5, field.getZ() + 0.5, 2,
+                    Explosion.BlockInteraction.DESTROY);
+            context.expect(level.getBlockState(field).is(Blocks.PISTON),
+                    "Explosions must preserve the instance's blocks");
+            context.expect(!ArenaProtection.setBossBlock(level, first, floor, Blocks.AIR.defaultBlockState())
+                    && !ArenaProtection.setBossBlock(level, first, arrival, Blocks.STONE.defaultBlockState())
+                    && !ArenaProtection.setBossBlock(level, first, exit, Blocks.AIR.defaultBlockState())
+                    && !ArenaProtection.setBossBlock(level, first, arrival.above(18), Blocks.AIR.defaultBlockState())
+                    && !ArenaProtection.setBossBlock(level, second, field, Blocks.AIR.defaultBlockState()),
+                    "Boss edits must preserve the entrance, exit, shell and other instances");
+            context.expect(ArenaProtection.setBossBlock(level, first, field, Blocks.AIR.defaultBlockState())
+                    && level.isEmptyBlock(field), "The boss can remove its own combat terrain again");
+            BlockPos outside = first.min().west(32);
+            context.expect(level.setBlockAndUpdate(outside, Blocks.STONE.defaultBlockState())
+                    && level.destroyBlock(outside, false), "The guard must only protect concrete arena bounds");
+            context.pass();
         });
     }
 

@@ -60,6 +60,10 @@ public final class SheeperArenas {
             ArenaPlacement placement = existingLava(serverLevel);
             return placement != null && placement.contains(pos);
         }
+        return isNearLavaPrototype(pos);
+    }
+
+    static boolean isNearLavaPrototype(BlockPos pos) {
         return LEGACY_LAVA.contains(pos) || (pos.getY() >= LAVA_CENTER.getY()
                 && pos.getY() < LAVA_CENTER.getY() + LavaArenaTemplate.HEIGHT
                 && Math.abs(pos.getX() - LAVA_CENTER.getX()) <= ArenaShape.MAX_HALF_SPAN

@@ -51,7 +51,7 @@ public final class LavaArenaPortal {
         for (BlockPos pos : BlockPos.betweenClosed(left, right)) {
             BlockState state = portalState(base, pos);
             if (level.getBlockState(pos) != state) {
-                level.setBlock(pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                ArenaProtection.setInfrastructureBlock(level, pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
             }
         }
         return true;

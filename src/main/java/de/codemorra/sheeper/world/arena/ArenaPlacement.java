@@ -15,11 +15,14 @@ public final class ArenaPlacement {
     private final ArenaTemplate template;
     private final BlockPos origin;
     private final BoundingBox bounds;
+    private final BoundingBox entrance;
 
     ArenaPlacement(ArenaTemplate template, BlockPos origin) {
         this.template = template;
         this.origin = origin.immutable();
         bounds = BoundingBox.fromCorners(this.origin, this.origin.offset(template.size()).offset(-1, -1, -1));
+        BoundingBox localEntrance = template.entranceProtection();
+        entrance = localEntrance.moved(origin.getX(), origin.getY(), origin.getZ());
     }
 
     /** Returns the player's feet position on the completed arena's arrival platform. */
@@ -53,6 +56,16 @@ public final class ArenaPlacement {
     /** Returns whether the block is inside the arena volume, including its shell. */
     public boolean contains(BlockPos pos) {
         return bounds.isInside(pos) && template.containsColumn(pos.getX() - origin.getX(), pos.getZ() - origin.getZ());
+    }
+
+    /** Returns whether the template reserves this position for its entrance and exit access. */
+    public boolean protectsEntrance(BlockPos pos) {
+        return entrance.isInside(pos);
+    }
+
+    boolean allowsBossEdit(BlockPos pos) {
+        return pos.getY() > bounds.minY() && pos.getY() < bounds.maxY() && !protectsEntrance(pos)
+                && template.isInsideShell(pos.getX() - origin.getX(), pos.getZ() - origin.getZ());
     }
 
     ArenaAtmosphere atmosphereAt(BlockPos pos) {
@@ -133,14 +146,14 @@ public final class ArenaPlacement {
                 for (int y = origin.getY(); y <= bounds.maxY(); y++) {
                     var state = template.blockAt(localX, y - origin.getY(), localZ);
                     pos.set(x, y, z);
-                    if (level.getBlockState(pos) != state && !level.setBlock(pos, state, flags)) {
+                    if (level.getBlockState(pos) != state && !ArenaProtection.setInfrastructureBlock(level, pos, state, flags)) {
                         throw new IllegalStateException("Could not place arena block at " + pos);
                     }
                 }
             }
         }
         // Write it last so an interrupted placement can retry this chunk.
-        if (!level.setBlock(marker, Blocks.BEDROCK.defaultBlockState(), flags)) {
+        if (!ArenaProtection.setInfrastructureBlock(level, marker, Blocks.BEDROCK.defaultBlockState(), flags)) {
             throw new IllegalStateException("Could not mark arena chunk " + chunk);
         }
     }
