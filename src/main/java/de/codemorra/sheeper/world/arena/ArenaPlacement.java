@@ -31,6 +31,10 @@ public final class ArenaPlacement {
         return bounds.isInside(pos);
     }
 
+    ArenaAtmosphere atmosphereAt(BlockPos pos) {
+        return contains(pos) ? template.atmosphere() : ArenaAtmosphere.NEUTRAL;
+    }
+
     /** Returns whether the entire volume fits inside the one-block arena shell. */
     public boolean containsInterior(AABB volume) {
         return volume.minX >= bounds.minX() + 1 && volume.maxX <= bounds.maxX()

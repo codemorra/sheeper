@@ -21,6 +21,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.entity.EntityTeleportEvent;
+import net.minecraftforge.event.level.LevelEvent;
 
 /** Covers lava arena preparation and protection with mob griefing disabled. */
 final class LavaArenaGameTests {
@@ -31,6 +32,8 @@ final class LavaArenaGameTests {
         tests.add(new SheeperGameTests.Scenario("lava_arena_prepares_once_in_void", LavaArenaGameTests::prepareArena));
         tests.add(new SheeperGameTests.Scenario("lava_arena_protects_terrain", LavaArenaGameTests::protectTerrain));
         tests.add(new SheeperGameTests.Scenario("lava_arena_contains_item_teleports", LavaArenaGameTests::containTeleports));
+        tests.add(new SheeperGameTests.Scenario("arena_dimension_stays_dry_during_overworld_storm",
+                LavaArenaGameTests::neutralDimension));
     }
 
     private static ServerLevel preparedLevel(GameTestContext context) {
@@ -40,6 +43,51 @@ final class LavaArenaGameTests {
                 "The arena should be tested with mob griefing disabled");
         SheeperArenas.LAVA.prepare(level);
         return level;
+    }
+
+    private static void neutralDimension(GameTestContext context) {
+        ServerLevel overworld = context.level;
+        ServerLevel arena = overworld.getServer().getLevel(SheeperArenas.DIMENSION);
+        context.expect(arena != null, "The arena dimension must be available");
+        var type = arena.dimensionType();
+        context.expect(type.effectsLocation().equals(SheeperArenas.DIMENSION.location())
+                && !type.hasSkyLight() && type.hasFixedTime() && type.timeOfDay(0) == type.timeOfDay(12000),
+                "The arena type must use its own effects and a fixed time without natural skylight");
+
+        var data = overworld.getServer().getWorldData().overworldData();
+        int previousClearTime = data.getClearWeatherTime();
+        int previousRainTime = data.getRainTime();
+        int previousThunderTime = data.getThunderTime();
+        boolean previouslyRaining = data.isRaining();
+        boolean previouslyThundering = data.isThundering();
+        float previousRain = overworld.getRainLevel(1);
+        float previousThunder = overworld.getThunderLevel(1);
+
+        overworld.setWeatherParameters(0, 6000, true, true);
+        overworld.setRainLevel(1);
+        overworld.setThunderLevel(1);
+        // Simulate the weather inherited by a level when vanilla constructs it in a rainy world.
+        arena.setRainLevel(1);
+        arena.setThunderLevel(1);
+        MinecraftForge.EVENT_BUS.post(new LevelEvent.Load(arena));
+        context.at(8, () -> {
+            try {
+                context.expect(overworld.isRaining() && overworld.isThundering(),
+                        "Changing arena weather must leave the overworld storm active");
+                context.expect(arena.getRainLevel(0) == 0 && arena.getRainLevel(1) == 0
+                        && arena.getThunderLevel(0) == 0 && arena.getThunderLevel(1) == 0,
+                        "The arena must stay dry after loading and ticking during an overworld storm");
+            } finally {
+                data.setClearWeatherTime(previousClearTime);
+                data.setRainTime(previousRainTime);
+                data.setThunderTime(previousThunderTime);
+                data.setRaining(previouslyRaining);
+                data.setThundering(previouslyThundering);
+                overworld.setRainLevel(previousRain);
+                overworld.setThunderLevel(previousThunder);
+            }
+            context.pass();
+        });
     }
 
     private static void prepareArena(GameTestContext context) {

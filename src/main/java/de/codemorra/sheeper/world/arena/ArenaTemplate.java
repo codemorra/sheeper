@@ -12,6 +12,11 @@ interface ArenaTemplate {
     /** Returns the relative position of the arriving player's feet. */
     BlockPos arrival();
 
+    /** Returns the atmosphere within the placed arena. */
+    default ArenaAtmosphere atmosphere() {
+        return ArenaAtmosphere.NEUTRAL;
+    }
+
     /** Returns the block state at an in-bounds template position. */
     BlockState blockAt(int x, int y, int z);
 }

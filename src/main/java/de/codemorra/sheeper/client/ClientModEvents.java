@@ -23,8 +23,10 @@ import de.codemorra.sheeper.client.particle.WaterMineWaveParticle;
 import de.codemorra.sheeper.client.particle.LightningSurfaceSparkParticle;
 import de.codemorra.sheeper.registry.ModParticles;
 import de.codemorra.sheeper.util.ResourceLocations;
+import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.RegisterDimensionSpecialEffectsEvent;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
 import net.minecraftforge.client.event.RegisterParticleProvidersEvent;
@@ -37,6 +39,11 @@ import net.minecraftforge.fml.common.Mod;
  */
 @Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public class ClientModEvents {
+    @SubscribeEvent
+    public static void registerDimensionEffects(RegisterDimensionSpecialEffectsEvent event) {
+        event.register(SheeperArenas.DIMENSION.location(), new ArenaDimensionEffects());
+    }
+
     @SubscribeEvent
     public static void setupArenaLookups(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {

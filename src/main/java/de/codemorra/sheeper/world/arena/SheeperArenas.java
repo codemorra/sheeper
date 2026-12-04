@@ -15,4 +15,9 @@ public final class SheeperArenas {
 
     private SheeperArenas() {
     }
+
+    /** Resolves the local atmosphere for a camera position in the arena dimension. */
+    public static ArenaAtmosphere atmosphereAt(BlockPos pos) {
+        return LAVA.atmosphereAt(pos);
+    }
 }
