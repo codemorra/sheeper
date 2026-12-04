@@ -144,6 +144,11 @@ public final class LavaArenaPortal {
         if (placement == null) {
             return;
         }
+        if (slots.hasVictory(reservation)) {
+            message(player, "encounter_over");
+            player.setPortalCooldown();
+            return;
+        }
         Vec3 arrival = Vec3.atBottomCenterOf(placement.arrival());
         if (!isSafeLanding(player, arenas, arrival) || !place(arenas, placement.arrival().south(3))) {
             message(player, "blocked");
@@ -195,7 +200,7 @@ public final class LavaArenaPortal {
         return true;
     }
 
-    /** Recovers a returning player whose original portal or arena ceased to exist while offline. */
+    /** Returns offline visitors when their original encounter or reservation has ended. */
     public static void onLogin(ServerPlayer player) {
         ServerLevel level = player.getLevel();
         if (!SheeperArenas.DIMENSION.equals(level.dimension())) {
@@ -209,7 +214,7 @@ public final class LavaArenaPortal {
         var reservation = slots.reservationForPortal(anchor).orElse(null);
         if (!slots.isReadable() || portal == null || reservation == null || !visit.hasUUID("Arena")
                 || !reservation.id().equals(visit.getUUID("Arena")) || !slots.containsPlayer(reservation, player)
-                || !portal.isIntact(player.getServer().overworld())) {
+                || slots.hasVictory(reservation) || !portal.isIntact(player.getServer().overworld())) {
             returnToOverworld(player);
         }
     }

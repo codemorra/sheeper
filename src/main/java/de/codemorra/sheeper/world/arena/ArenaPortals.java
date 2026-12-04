@@ -61,7 +61,7 @@ public final class ArenaPortals {
         return anchors.get(pos);
     }
 
-    /** Returns whether the registered member belongs to a portal with players in its arena. */
+    /** Returns whether the portal has visitors or is awaiting retirement after a victory. */
     public static boolean protects(ServerLevel overworld, BlockPos pos) {
         if (!Level.OVERWORLD.equals(overworld.dimension())) {
             return false;
@@ -72,7 +72,7 @@ public final class ArenaPortals {
         }
         ArenaSlots slots = ArenaSlots.get(arenas);
         Structure portal = slots.portalStructures().at(pos);
-        return portal != null && (!slots.isReadable() || isOccupied(arenas, slots, portal));
+        return portal != null && (!slots.isReadable() || keepsPortal(arenas, slots, portal));
     }
 
     static boolean deniesWrite(ServerLevel overworld, BlockPos pos, @Nullable BlockState state) {
@@ -86,7 +86,7 @@ public final class ArenaPortals {
         if (portal == null || state == portal.blocks().get(pos)) {
             return false;
         }
-        if (!slots.isReadable() || isOccupied(arenas, slots, portal)) {
+        if (!slots.isReadable() || keepsPortal(arenas, slots, portal)) {
             return true;
         }
         catalog.markForValidation(arenas, slots, portal);
@@ -115,7 +115,7 @@ public final class ArenaPortals {
                 overworld.getChunkSource().save(true);
                 pendingValidation.remove(portal.anchor());
                 slots.setDirty();
-            } else if (!isOccupied(arenas, slots, portal)) {
+            } else if (!keepsPortal(arenas, slots, portal)) {
                 retire(overworld, arenas, slots, portal);
             }
         }
@@ -123,7 +123,7 @@ public final class ArenaPortals {
             // Detect damage made outside the normal block write path when those chunks load.
             for (Structure portal : List.copyOf(anchors.values())) {
                 if (!pendingValidation.contains(portal.anchor()) && portal.hasLoadedDamage(overworld)
-                        && !isOccupied(arenas, slots, portal)) {
+                        && !keepsPortal(arenas, slots, portal)) {
                     markForValidation(arenas, slots, portal);
                     retire(overworld, arenas, slots, portal);
                 }
@@ -153,10 +153,10 @@ public final class ArenaPortals {
         }
     }
 
-    private static boolean isOccupied(ServerLevel arenas, ArenaSlots slots, Structure portal) {
+    private static boolean keepsPortal(ServerLevel arenas, ArenaSlots slots, Structure portal) {
         var reservation = slots.reservationForPortal(portal.anchor()).orElse(null);
-        return reservation != null && arenas.players().stream().anyMatch(player -> player.isAlive()
-                && slots.containsPlayer(reservation, player));
+        return reservation != null && (slots.hasVictory(reservation) || arenas.players().stream().anyMatch(
+                player -> player.isAlive() && slots.containsPlayer(reservation, player)));
     }
 
     Map<UUID, BlockPos> waiting() {
