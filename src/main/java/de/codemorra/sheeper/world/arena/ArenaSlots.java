@@ -26,7 +26,7 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.storage.LevelResource;
 
-/** Owns the durable reservations and queued builds of the shared arena dimension. */
+/** Owns the durable reservations, queued builds and cleanup of the shared arena dimension. */
 public final class ArenaSlots extends SavedData {
     private static final String FILE_NAME = "sheeper_arena_slots";
     private static final int PLACEMENT_Y = 96;
@@ -37,6 +37,7 @@ public final class ArenaSlots extends SavedData {
     private final Map<Long, Slot> slots = new LinkedHashMap<>();
     private final Map<BlockPos, Slot> portals = new LinkedHashMap<>();
     private final ArrayDeque<Slot> builds = new ArrayDeque<>();
+    private final ArrayDeque<Slot> cleanups = new ArrayDeque<>();
     private long nextSlotId;
     private boolean readable = true;
 
@@ -146,28 +147,28 @@ public final class ArenaSlots extends SavedData {
         }
         if (slot.state != State.RELEASING) {
             State previous = slot.state;
+            int previousProgress = slot.progress;
             slot.state = State.RELEASING;
+            slot.progress = 0;
             setDirty();
             try {
                 checkpoint(level);
             } catch (IllegalStateException failure) {
                 slot.state = previous;
+                slot.progress = previousProgress;
                 throw failure;
             }
             builds.remove(slot);
             slot.placement = null;
+            slot.cursor = 0;
+            cleanups.addLast(slot);
         }
         return true;
     }
 
-    /** Called after the cleanup job has removed the terrain, chunk markers and entities. */
-    boolean finishCleanup(ServerLevel level, Reservation reservation) {
-        Slot slot = current(reservation).orElse(null);
-        if (slot == null || slot.state != State.RELEASING) {
-            return false;
-        }
-        // Persist the cleaned chunks before recording a reusable cell.
-        level.getChunkSource().save(true);
+    private void finishCleanup(ServerLevel level, Slot slot) {
+        // Flush both terrain and the separate entity storage before making the cell reusable.
+        level.save(null, true, false);
         slot.state = State.FREE;
         setDirty();
         try {
@@ -176,30 +177,57 @@ public final class ArenaSlots extends SavedData {
             slot.state = State.RELEASING;
             throw failure;
         }
+        portals.remove(slot.reservation.portal());
         slot.clear();
-        portals.remove(reservation.portal());
-        return true;
     }
 
-    /** Advances pending placements on the arena dimension's server thread. */
+    /** Advances pending placements and cleanup on the arena dimension's server thread. */
     public void tick(ServerLevel level) {
         if (!readable) {
             return;
         }
         for (int i = 0; i < CHUNKS_PER_TICK && !builds.isEmpty(); i++) {
-            Slot slot = builds.removeFirst();
+            Slot slot = builds.getFirst();
             ArenaPlacement placement = slot.placement();
-            placement.prepareChunk(level, slot.cursor++);
-            slot.progress = Math.max(slot.progress, slot.cursor);
-            if (slot.cursor < placement.chunkCount()) {
-                builds.addLast(slot);
-            } else {
+            placement.prepareChunk(level, slot.cursor);
+            if (slot.cursor + 1 == placement.chunkCount()) {
                 // A saved READY state must never outrun asynchronous chunk writes.
                 level.getChunkSource().save(true);
                 slot.state = State.READY;
                 slot.placement = null;
             }
+            slot.progress = Math.max(slot.progress, ++slot.cursor);
+            builds.removeFirst();
+            if (slot.state == State.BUILDING) {
+                builds.addLast(slot);
+            }
             setDirty();
+        }
+        if (!cleanups.isEmpty()) {
+            tickCleanup(level);
+        }
+    }
+
+    private void tickCleanup(ServerLevel level) {
+        Slot slot = cleanups.getFirst();
+        if (slot.cleanup == null) {
+            slot.cleanup = new ArenaCleanup(slot.reservation.footprint());
+        }
+        ArenaCleanup cleanup = slot.cleanup;
+        if (cleanup.hasPlayers(level)) {
+            // Recheck earlier chunks after the players leave the area.
+            cleanup.restartPass();
+            cleanups.addLast(cleanups.removeFirst());
+            return;
+        }
+        boolean complete = cleanup.advance(level, CHUNKS_PER_TICK);
+        if (cleanup.progress() > slot.progress) {
+            slot.progress = cleanup.progress();
+            setDirty();
+        }
+        if (complete) {
+            finishCleanup(level, slot);
+            cleanups.removeFirst();
         }
     }
 
@@ -247,6 +275,10 @@ public final class ArenaSlots extends SavedData {
                     // Recheck the chunk markers from the beginning. An autosave may have only
                     // persisted some of the chunks counted in the previous process.
                     data.builds.addLast(slot);
+                } else if (slot.state == State.RELEASING) {
+                    // Scan from the beginning. Saved progress does not guarantee that terrain
+                    // and entity files had both flushed before an interruption.
+                    data.cleanups.addLast(slot);
                 }
             }
         } catch (IllegalArgumentException failure) {
@@ -293,6 +325,7 @@ public final class ArenaSlots extends SavedData {
         private final ArenaGrid.Cell cell;
         private Reservation reservation;
         private ArenaPlacement placement;
+        private ArenaCleanup cleanup;
         private State state = State.FREE;
         private int progress;
         private int cursor;
@@ -306,6 +339,7 @@ public final class ArenaSlots extends SavedData {
             state = State.FREE;
             reservation = null;
             placement = null;
+            cleanup = null;
             progress = 0;
             cursor = 0;
         }
