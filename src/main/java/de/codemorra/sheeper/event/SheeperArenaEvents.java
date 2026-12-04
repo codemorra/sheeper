@@ -2,10 +2,13 @@ package de.codemorra.sheeper.event;
 
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
+import de.codemorra.sheeper.world.arena.LavaArenaPortal;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -27,9 +30,34 @@ public final class SheeperArenaEvents {
 
     @SubscribeEvent
     public static void onLevelTick(TickEvent.LevelTickEvent event) {
-        if (event.phase == TickEvent.Phase.END && event.level instanceof ServerLevel level
-                && SheeperArenas.DIMENSION.equals(level.dimension())) {
-            ArenaSlots.get(level).tick(level);
+        if (event.phase == TickEvent.Phase.END && event.level instanceof ServerLevel level) {
+            if (SheeperArenas.DIMENSION.equals(level.dimension())) {
+                ArenaSlots.get(level).tick(level);
+            } else if (Level.OVERWORLD.equals(level.dimension())) {
+                LavaArenaPortal.tick(level);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            LavaArenaPortal.onLogin(player);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onClone(PlayerEvent.Clone event) {
+        if (event.isWasDeath() && event.getOriginal() instanceof ServerPlayer original
+                && event.getEntity() instanceof ServerPlayer replacement) {
+            LavaArenaPortal.copyVisitOnDeath(original, replacement);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            LavaArenaPortal.onRespawn(player);
         }
     }
 }

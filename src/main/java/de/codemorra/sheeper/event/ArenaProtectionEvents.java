@@ -2,6 +2,7 @@ package de.codemorra.sheeper.event;
 
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.world.arena.ArenaProtection;
+import de.codemorra.sheeper.world.arena.ArenaPortals;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -35,7 +36,7 @@ public final class ArenaProtectionEvents {
 
     @SubscribeEvent
     public static void onBreak(BlockEvent.BreakEvent event) {
-        if (isProtected(event.getLevel(), event.getPos())) {
+        if (protectsBlock(event.getLevel(), event.getPos())) {
             event.setCanceled(true);
         }
     }
@@ -116,26 +117,27 @@ public final class ArenaProtectionEvents {
     @SubscribeEvent
     public static void onPiston(PistonEvent.Pre event) {
         var level = event.getLevel();
-        if (!isArenaLevel(level)) {
+        if (!(level instanceof ServerLevel world)
+                || (!isArenaLevel(world) && !Level.OVERWORLD.equals(world.dimension()))) {
             return;
         }
-        if (isProtected(level, event.getPos()) || isProtected(level, event.getFaceOffsetPos())) {
+        if (protectsBlock(level, event.getPos()) || protectsBlock(level, event.getFaceOffsetPos())) {
             event.setCanceled(true);
             return;
         }
         var structure = event.getStructureHelper();
         if (structure != null && structure.resolve()
-                && (structure.getToDestroy().stream().anyMatch(pos -> isProtected(level, pos))
-                        || structure.getToPush().stream().anyMatch(pos -> isProtected(level, pos)
-                                || isProtected(level, pos.relative(structure.getPushDirection()))))) {
+                && (structure.getToDestroy().stream().anyMatch(pos -> protectsBlock(level, pos))
+                        || structure.getToPush().stream().anyMatch(pos -> protectsBlock(level, pos)
+                                || protectsBlock(level, pos.relative(structure.getPushDirection()))))) {
             event.setCanceled(true);
         }
     }
 
     @SubscribeEvent
     public static void onExplosion(ExplosionEvent.Detonate event) {
-        if (event.getLevel() instanceof ServerLevel level && isArenaLevel(level)) {
-            event.getAffectedBlocks().removeIf(pos -> ArenaProtection.protects(level, pos));
+        if (event.getLevel() instanceof ServerLevel level) {
+            event.getAffectedBlocks().removeIf(pos -> protectsBlock(level, pos));
         }
     }
 
@@ -171,6 +173,13 @@ public final class ArenaProtectionEvents {
 
     private static boolean isProtected(LevelAccessor level, BlockPos pos) {
         return level instanceof Level world && ArenaProtection.protects(world, pos);
+    }
+
+    private static boolean protectsBlock(LevelAccessor level, BlockPos pos) {
+        if (level instanceof ServerLevel world && Level.OVERWORLD.equals(world.dimension())) {
+            return ArenaPortals.protects(world, pos);
+        }
+        return isProtected(level, pos);
     }
 
     private static boolean isArenaLevel(LevelAccessor level) {
