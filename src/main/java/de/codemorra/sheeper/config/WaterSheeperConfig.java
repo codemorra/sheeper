@@ -2,10 +2,7 @@ package de.codemorra.sheeper.config;
 
 import net.minecraftforge.common.ForgeConfigSpec;
 
-/**
- * Installation-wide water Sheeper settings in their own common configuration
- * file.
- */
+/** World-specific water boss and arena settings. */
 public final class WaterSheeperConfig {
     public static final String FILE_NAME = "sheeper/water.toml";
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();

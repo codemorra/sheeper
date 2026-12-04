@@ -7,6 +7,7 @@ import net.minecraftforge.common.ForgeConfigSpec;
  * Distances are measured in blocks and angles in degrees.
  */
 public class SheeperConfig {
+    public static final String FILE_NAME = "sheeper/general.toml";
     public static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
 
     /** Adult Sheeper detection, observation and self-explosions (sheeper). */

@@ -78,8 +78,11 @@ public class PrimedSheeperWool extends PrimedTnt {
      */
     @Override
     protected void explode() {
+        if (level.isClientSide) {
+            return;
+        }
         float strength = SheeperConfig.WOOL_PRIMED_STRENGTH.get().floatValue();
-        if (!level.isClientSide && strength > 0.0F) {
+        if (strength > 0.0F) {
             level.explode(this, getX(), getY(0.0625D), getZ(), strength, Explosion.BlockInteraction.BREAK);
         }
     }

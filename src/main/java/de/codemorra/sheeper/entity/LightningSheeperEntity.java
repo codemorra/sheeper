@@ -331,6 +331,9 @@ public class LightningSheeperEntity extends ElementalSheeperEntity {
     /** Shocks the player only when a direct melee attack takes health or absorption. */
     @Override
     public boolean hurt(DamageSource source, float amount) {
+        if (level.isClientSide) {
+            return super.hurt(source, amount);
+        }
         float healthBefore = getHealth() + getAbsorptionAmount();
         boolean canRetaliate = LightningSheeperConfig.LIGHTNING_CHARGE_RETALIATION_ENABLED.get()
                 && specialAttacks.hasChargeRetaliation()

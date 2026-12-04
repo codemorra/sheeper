@@ -293,7 +293,7 @@ public class SheeperEntity extends Sheep {
      */
     @Override
     public void playAmbientSound() {
-        if (!isAggressive() && findApproachingTarget() == null) {
+        if (!level.isClientSide && !isAggressive() && findApproachingTarget() == null) {
             super.playAmbientSound();
         }
     }

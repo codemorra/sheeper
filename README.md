@@ -33,7 +33,7 @@ Each portal leads to its own lava arena in `sheeper:arenas`. Stay in the opening
 
 After a registered boss is defeated, the entrance closes and visitors have up to 90 seconds to return. The portal stays protected until its five-second collapse has finished and the arena is released. The blasts knock nearby players back and leave the surrounding blocks intact.
 
-Run `/sheeper lava_preview <area> <seed>` to set the layout for the next new lava arena. New selections accept 2,500–20,000 horizontal blocks² inside the rim, including lakes and obstacles. By default, new arenas use a random seed and `arena.targetArea` in `config/sheeper/lava.toml`, which defaults to 10,000 blocks². An existing portal keeps its reserved layout.
+Run `/sheeper lava_preview <area> <seed>` to set the layout for the next new lava arena. New selections accept 2,500–20,000 horizontal blocks² inside the rim, including lakes and obstacles. By default, new arenas use a random seed and `arena.targetArea` in `<world>/serverconfig/sheeper/lava.toml`, which defaults to 10,000 blocks². An existing portal keeps its reserved layout.
 
 ### Shared arena rules
 
@@ -76,12 +76,14 @@ Water and Lightning both build a local arena. An opening wave pushes players out
 
 | File | What it controls |
 | --- | --- |
-| `config/sheeper-common.toml` | Regular Sheeper, spawning, breeding, wool, carpets, and mutton |
-| `config/sheeper/lava.toml` | Lava boss size and health |
-| `config/sheeper/water.toml`, `config/sheeper/lightning.toml` | Boss settings, arena rules, attacks, and their enable switches |
+| `<world>/serverconfig/sheeper/general.toml` | Regular Sheeper, spawning, breeding, wool, carpets, and mutton |
+| `<world>/serverconfig/sheeper/lava.toml` | Lava arena target area, boss size, and boss health |
+| `<world>/serverconfig/sheeper/water.toml`, `<world>/serverconfig/sheeper/lightning.toml` | Boss settings, arena rules, attacks, and their enable switches |
 | `config/sheeper-client.toml` | Local fog, visuals, particles, and sound volumes |
 
 In multiplayer, the server controls gameplay settings and each client controls its presentation. Durations use seconds and damage uses health points.
+
+Each world loads its gameplay files on startup. Forge also applies file changes it detects while the world is running. Reopen the world or restart the server to ensure saved edits are loaded. Boss size and maximum health update on subsequent server ticks. Arenas retain the layout they captured, and timers captured when an action starts keep their current countdown. Clients receive live arena and boss updates through the game's existing synchronization.
 
 ## Development
 

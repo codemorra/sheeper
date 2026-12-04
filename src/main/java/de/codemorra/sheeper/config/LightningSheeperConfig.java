@@ -2,10 +2,7 @@ package de.codemorra.sheeper.config;
 
 import net.minecraftforge.common.ForgeConfigSpec;
 
-/**
- * Installation-wide lightning Sheeper settings in their own common
- * configuration file.
- */
+/** World-specific lightning boss and arena settings. */
 public final class LightningSheeperConfig {
     public static final String FILE_NAME = "sheeper/lightning.toml";
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();

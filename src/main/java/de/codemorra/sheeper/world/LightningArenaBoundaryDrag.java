@@ -28,7 +28,7 @@ public final class LightningArenaBoundaryDrag {
         clientLookup = lookup;
     }
 
-    /** Client-side movement prediction uses the server's common config values. */
+    /** Client-side movement prediction uses the values received with the storm geometry. */
     public static void receive(double width, double strength) {
         clientSettings = new Settings(width, strength);
     }

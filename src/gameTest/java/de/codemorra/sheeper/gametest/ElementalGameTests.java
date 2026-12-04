@@ -1,10 +1,14 @@
 package de.codemorra.sheeper.gametest;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
+import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.config.LightningSheeperConfig;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
@@ -18,6 +22,9 @@ import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraftforge.fml.config.ConfigTracker;
+import net.minecraftforge.fml.config.ModConfig;
 
 /**
  * Elemental boss lifecycle, independent configuration, and outbound boss bars.
@@ -30,6 +37,28 @@ final class ElementalGameTests {
         tests.add(new SheeperGameTests.Scenario("elemental_boss_configuration", ElementalGameTests::configuration));
         tests.add(new SheeperGameTests.Scenario("elemental_boss_bars", ElementalGameTests::bossBars));
         tests.add(new SheeperGameTests.Scenario("elemental_boss_strength_persistence", ElementalGameTests::strength));
+    }
+
+    private static void checkWorldConfigFiles(GameTestContext context) {
+        var configs = ConfigTracker.INSTANCE.fileMap().values().stream()
+                .filter(config -> config.getModId().equals(SheeperMod.MODID))
+                .collect(Collectors.toMap(ModConfig::getFileName, ModConfig::getType));
+        context.expect(configs.equals(Map.of(
+                "sheeper/general.toml", ModConfig.Type.SERVER,
+                "sheeper/lava.toml", ModConfig.Type.SERVER,
+                "sheeper/water.toml", ModConfig.Type.SERVER,
+                "sheeper/lightning.toml", ModConfig.Type.SERVER,
+                "sheeper-client.toml", ModConfig.Type.CLIENT)), "Unexpected Sheeper config registrations: " + configs);
+
+        Path serverConfig = context.level.getServer().getWorldPath(LevelResource.ROOT)
+                .resolve("serverconfig").toAbsolutePath().normalize();
+        for (ModConfig config : ConfigTracker.INSTANCE.configSets().get(ModConfig.Type.SERVER)) {
+            if (config.getModId().equals(SheeperMod.MODID)) {
+                Path file = config.getFullPath().toAbsolutePath().normalize();
+                context.expect(file.equals(serverConfig.resolve(config.getFileName())) && Files.isRegularFile(file),
+                        "Expected a world-local config file, got " + file);
+            }
+        }
     }
 
     private static void strength(GameTestContext context) {
@@ -73,6 +102,7 @@ final class ElementalGameTests {
     }
 
     private static void configuration(GameTestContext context) {
+        checkWorldConfigFiles(context);
         context.set(LavaSheeperConfig.LAVA_SIZE, 1.0D);
         context.set(LightningSheeperConfig.LIGHTNING_SIZE, 2.0D);
         context.set(WaterSheeperConfig.WATER_SIZE, 3.0D);
