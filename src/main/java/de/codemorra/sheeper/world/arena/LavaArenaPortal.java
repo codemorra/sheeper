@@ -21,7 +21,6 @@ import net.minecraft.world.phys.Vec3;
 /** Builds the prototype portal and routes players between the overworld and the fixed arena. */
 public final class LavaArenaPortal {
     private static final String RETURN_POINT = SheeperMod.MODID + ":lava_portal_return";
-    private static final BlockPos EXIT = SheeperArenas.LAVA.arrival().south(3);
 
     private LavaArenaPortal() {
     }
@@ -79,10 +78,10 @@ public final class LavaArenaPortal {
             player.displayClientMessage(Component.translatable("portal.sheeper.lava.unavailable"), true);
             return;
         }
-        var arena = SheeperArenas.LAVA;
+        var arena = SheeperArenas.lava(destination);
         arena.prepare(destination);
         Vec3 arrival = Vec3.atBottomCenterOf(arena.arrival());
-        if (!isSafeLanding(player, destination, arrival) || !place(destination, EXIT)) {
+        if (!isSafeLanding(player, destination, arrival) || !place(destination, arena.arrival().south(3))) {
             player.displayClientMessage(Component.translatable("portal.sheeper.lava.blocked"), true);
             return;
         }

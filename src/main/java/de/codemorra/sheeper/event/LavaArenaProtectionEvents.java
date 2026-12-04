@@ -3,6 +3,7 @@ package de.codemorra.sheeper.event;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.SolidBucketItem;
 import net.minecraft.world.level.Level;
@@ -34,14 +35,14 @@ public final class LavaArenaProtectionEvents {
 
     @SubscribeEvent
     public static void onPlace(BlockEvent.EntityPlaceEvent event) {
-        if (!(event.getEntity() instanceof Player player) || !isArenaLevel(event.getLevel())) {
+        if (!(event.getEntity() instanceof Player player)) {
             return;
         }
-        var arena = SheeperArenas.LAVA;
-        if (arena.contains(player.blockPosition()) || arena.contains(event.getPos())
+        var level = event.getLevel();
+        if (isProtected(level, player.blockPosition()) || isProtected(level, event.getPos())
                 || (event instanceof BlockEvent.EntityMultiPlaceEvent multiPlace
                         && multiPlace.getReplacedBlockSnapshots().stream()
-                                .anyMatch(snapshot -> arena.contains(snapshot.getPos())))) {
+                                .anyMatch(snapshot -> isProtected(level, snapshot.getPos())))) {
             event.setCanceled(true);
         }
     }
@@ -65,8 +66,11 @@ public final class LavaArenaProtectionEvents {
 
     @SubscribeEvent
     public static void onExplosion(ExplosionEvent.Detonate event) {
-        if (isArenaLevel(event.getLevel())) {
-            event.getAffectedBlocks().removeIf(SheeperArenas.LAVA::contains);
+        if (event.getLevel() instanceof ServerLevel level && isArenaLevel(level)) {
+            var arena = SheeperArenas.existingLava(level);
+            if (arena != null) {
+                event.getAffectedBlocks().removeIf(arena::contains);
+            }
         }
     }
 
@@ -87,8 +91,12 @@ public final class LavaArenaProtectionEvents {
     }
 
     private static boolean leavesArena(Player player, Vec3 target) {
-        return isProtected(player.getLevel(), player.blockPosition())
-                && !SheeperArenas.LAVA.containsInterior(player.getBoundingBox().move(target.subtract(player.position())));
+        if (!(player.getLevel() instanceof ServerLevel level) || !isArenaLevel(level)) {
+            return false;
+        }
+        var arena = SheeperArenas.existingLava(level);
+        return arena != null && arena.contains(player.blockPosition())
+                && !arena.containsInterior(player.getBoundingBox().move(target.subtract(player.position())));
     }
 
     private static boolean targetsArena(Level level, BlockHitResult hit) {
@@ -97,7 +105,7 @@ public final class LavaArenaProtectionEvents {
     }
 
     private static boolean isProtected(LevelAccessor level, BlockPos pos) {
-        return isArenaLevel(level) && SheeperArenas.LAVA.contains(pos);
+        return level instanceof Level world && isArenaLevel(world) && SheeperArenas.protectsLavaPosition(world, pos);
     }
 
     private static boolean isArenaLevel(LevelAccessor level) {

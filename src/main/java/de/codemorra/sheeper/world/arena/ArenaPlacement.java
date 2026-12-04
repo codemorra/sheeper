@@ -3,6 +3,7 @@ package de.codemorra.sheeper.world.arena;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -28,7 +29,7 @@ public final class ArenaPlacement {
 
     /** Returns whether the block is inside the arena volume, including its shell. */
     public boolean contains(BlockPos pos) {
-        return bounds.isInside(pos);
+        return bounds.isInside(pos) && template.containsColumn(pos.getX() - origin.getX(), pos.getZ() - origin.getZ());
     }
 
     ArenaAtmosphere atmosphereAt(BlockPos pos) {
@@ -37,9 +38,19 @@ public final class ArenaPlacement {
 
     /** Returns whether the entire volume fits inside the one-block arena shell. */
     public boolean containsInterior(AABB volume) {
-        return volume.minX >= bounds.minX() + 1 && volume.maxX <= bounds.maxX()
+        if (!(volume.minX >= bounds.minX() && volume.maxX <= bounds.maxX() + 1
                 && volume.minY >= bounds.minY() + 1 && volume.maxY <= bounds.maxY()
-                && volume.minZ >= bounds.minZ() + 1 && volume.maxZ <= bounds.maxZ();
+                && volume.minZ >= bounds.minZ() && volume.maxZ <= bounds.maxZ() + 1)) {
+            return false;
+        }
+        for (int x = Mth.floor(volume.minX); x < Mth.ceil(volume.maxX); x++) {
+            for (int z = Mth.floor(volume.minZ); z < Mth.ceil(volume.maxZ); z++) {
+                if (!template.isInsideShell(x - origin.getX(), z - origin.getZ())) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /**
@@ -68,8 +79,11 @@ public final class ArenaPlacement {
         int minZ = Math.max(origin.getZ(), chunk.getMinBlockZ());
         int maxX = Math.min(bounds.maxX(), chunk.getMaxBlockX());
         int maxZ = Math.min(bounds.maxZ(), chunk.getMaxBlockZ());
-        BlockPos marker = new BlockPos(minX, origin.getY() - 1, minZ);
-        if (level.getBlockState(marker).is(Blocks.BEDROCK)) {
+        int markerY = origin.getY() - 1;
+        var marker = BlockPos.betweenClosedStream(minX, markerY, minZ, maxX, markerY, maxZ)
+                .filter(pos -> template.containsColumn(pos.getX() - origin.getX(), pos.getZ() - origin.getZ()))
+                .map(BlockPos::immutable).findFirst().orElse(null);
+        if (marker == null || level.getBlockState(marker).is(Blocks.BEDROCK)) {
             return;
         }
 
@@ -77,8 +91,13 @@ public final class ArenaPlacement {
         int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
         for (int x = minX; x <= maxX; x++) {
             for (int z = minZ; z <= maxZ; z++) {
+                int localX = x - origin.getX();
+                int localZ = z - origin.getZ();
+                if (!template.containsColumn(localX, localZ)) {
+                    continue;
+                }
                 for (int y = origin.getY(); y <= bounds.maxY(); y++) {
-                    var state = template.blockAt(x - origin.getX(), y - origin.getY(), z - origin.getZ());
+                    var state = template.blockAt(localX, y - origin.getY(), localZ);
                     pos.set(x, y, z);
                     if (level.getBlockState(pos) != state) {
                         level.setBlock(pos, state, flags);
