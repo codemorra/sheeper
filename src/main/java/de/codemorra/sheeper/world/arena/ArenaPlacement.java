@@ -27,6 +27,29 @@ public final class ArenaPlacement {
         return origin.offset(template.arrival());
     }
 
+    BlockPos origin() {
+        return origin;
+    }
+
+    /** Measures the occupied columns, including the outer ridge and barrier shell. */
+    BoundingBox footprint() {
+        int minX = bounds.maxX();
+        int minZ = bounds.maxZ();
+        int maxX = bounds.minX();
+        int maxZ = bounds.minZ();
+        for (int x = bounds.minX(); x <= bounds.maxX(); x++) {
+            for (int z = bounds.minZ(); z <= bounds.maxZ(); z++) {
+                if (template.containsColumn(x - origin.getX(), z - origin.getZ())) {
+                    minX = Math.min(minX, x);
+                    minZ = Math.min(minZ, z);
+                    maxX = Math.max(maxX, x);
+                    maxZ = Math.max(maxZ, z);
+                }
+            }
+        }
+        return new BoundingBox(minX, origin.getY() - 1, minZ, maxX, bounds.maxY(), maxZ);
+    }
+
     /** Returns whether the block is inside the arena volume, including its shell. */
     public boolean contains(BlockPos pos) {
         return bounds.isInside(pos) && template.containsColumn(pos.getX() - origin.getX(), pos.getZ() - origin.getZ());
@@ -64,14 +87,25 @@ public final class ArenaPlacement {
         if (!level.dimension().equals(SheeperArenas.DIMENSION)) {
             throw new IllegalArgumentException("Arena placement requires the Sheeper dimension");
         }
-        ChunkPos firstChunk = new ChunkPos(origin);
-        ChunkPos lastChunk = new ChunkPos(SectionPos.blockToSectionCoord(bounds.maxX()),
-                SectionPos.blockToSectionCoord(bounds.maxZ()));
-        for (int chunkX = firstChunk.x; chunkX <= lastChunk.x; chunkX++) {
-            for (int chunkZ = firstChunk.z; chunkZ <= lastChunk.z; chunkZ++) {
-                prepareChunk(level, new ChunkPos(chunkX, chunkZ));
-            }
+        int count = chunkCount();
+        for (int index = 0; index < count; index++) {
+            prepareChunk(level, index);
         }
+    }
+
+    int chunkCount() {
+        int rows = SectionPos.blockToSectionCoord(bounds.maxZ()) - SectionPos.blockToSectionCoord(origin.getZ()) + 1;
+        return chunkColumns() * rows;
+    }
+
+    void prepareChunk(ServerLevel level, int index) {
+        ChunkPos first = new ChunkPos(origin);
+        int columns = chunkColumns();
+        prepareChunk(level, new ChunkPos(first.x + index % columns, first.z + index / columns));
+    }
+
+    private int chunkColumns() {
+        return SectionPos.blockToSectionCoord(bounds.maxX()) - SectionPos.blockToSectionCoord(origin.getX()) + 1;
     }
 
     private void prepareChunk(ServerLevel level, ChunkPos chunk) {
@@ -99,13 +133,15 @@ public final class ArenaPlacement {
                 for (int y = origin.getY(); y <= bounds.maxY(); y++) {
                     var state = template.blockAt(localX, y - origin.getY(), localZ);
                     pos.set(x, y, z);
-                    if (level.getBlockState(pos) != state) {
-                        level.setBlock(pos, state, flags);
+                    if (level.getBlockState(pos) != state && !level.setBlock(pos, state, flags)) {
+                        throw new IllegalStateException("Could not place arena block at " + pos);
                     }
                 }
             }
         }
         // Write it last so an interrupted placement can retry this chunk.
-        level.setBlock(marker, Blocks.BEDROCK.defaultBlockState(), flags);
+        if (!level.setBlock(marker, Blocks.BEDROCK.defaultBlockState(), flags)) {
+            throw new IllegalStateException("Could not mark arena chunk " + chunk);
+        }
     }
 }
