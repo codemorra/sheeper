@@ -28,7 +28,6 @@ import net.minecraftforge.client.model.pipeline.VertexConsumerWrapper;
 public class ElementalFleeceLayer extends SheepFurLayer {
     private static final ResourceLocation SHEEP_FUR = ResourceLocations.create("minecraft",
             "textures/entity/sheep/sheep_fur.png");
-    private static final ResourceLocation MAGMA = ResourceLocations.create("minecraft", "block/magma");
     private static final ResourceLocation WATER = ResourceLocations.create("minecraft", "block/water_flow");
     private static final ResourceLocation LIGHTNING = ResourceLocations.create("minecraft",
             "textures/entity/creeper/creeper_armor.png");
@@ -59,12 +58,6 @@ public class ElementalFleeceLayer extends SheepFurLayer {
 
         float surfaceOffset = boss.getSizeMultiplier() * 0.002F;
         switch (boss.getElement()) {
-            case LAVA -> {
-                float pulse = 0.85F + 0.15F * Mth.sin(age * 0.06F);
-                fleece.renderToBuffer(poses, blockSurface(buffers, MAGMA, surfaceOffset, 0.0F),
-                        LightTexture.FULL_BRIGHT,
-                        OverlayTexture.NO_OVERLAY, pulse, pulse, pulse, 0.7F);
-            }
             case LIGHTNING -> {
                 float pulse = 0.6F + 0.3F * Mth.sin(age * 0.07F);
                 VertexConsumer sparks = new TiledFleeceVertexConsumer(
@@ -101,7 +94,7 @@ public class ElementalFleeceLayer extends SheepFurLayer {
      * frame and resource-pack textures, rather than sampling a full animation
      * strip.
      */
-    private static VertexConsumer blockSurface(
+    public static VertexConsumer blockSurface(
             MultiBufferSource buffers, ResourceLocation texture, float surfaceOffset, float flowOffset) {
         TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(texture);
         return new TiledFleeceVertexConsumer(

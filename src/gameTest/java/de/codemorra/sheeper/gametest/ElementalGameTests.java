@@ -9,18 +9,14 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import de.codemorra.sheeper.SheeperMod;
-import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.config.LightningSheeperConfig;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.entity.ElementalSheeperEntity;
-import de.codemorra.sheeper.entity.LightningSheeperEntity;
-import de.codemorra.sheeper.entity.WaterSheeperEntity;
 import de.codemorra.sheeper.registry.ModEntities;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
 import net.minecraft.world.BossEvent;
-import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraftforge.fml.config.ConfigTracker;
@@ -96,46 +92,37 @@ final class ElementalGameTests {
         ElementalSheeperEntity lightning = context.spawn(ModEntities.LIGHTNING_SHEEPER.get(), 15, 1, 8);
         lightning.tick();
         return List.of(
-                context.spawn(ModEntities.LAVA_SHEEPER.get(), 8, 1, 8),
                 lightning,
                 context.readyForCombat(context.spawn(ModEntities.WATER_SHEEPER.get(), 8, 1, 15)));
     }
 
     private static void configuration(GameTestContext context) {
         checkWorldConfigFiles(context);
-        context.set(LavaSheeperConfig.LAVA_SIZE, 1.0D);
         context.set(LightningSheeperConfig.LIGHTNING_SIZE, 2.0D);
         context.set(WaterSheeperConfig.WATER_SIZE, 3.0D);
-        context.set(LavaSheeperConfig.LAVA_MAX_HEALTH, 200.0D);
         context.set(LightningSheeperConfig.LIGHTNING_MAX_HEALTH, 120.0D);
         context.set(WaterSheeperConfig.WATER_MAX_HEALTH, 150.0D);
         List<ElementalSheeperEntity> bosses = bosses(context);
-        float[] sizes = { 1.0F, 2.0F, 3.0F };
-        float[] health = { 200.0F, 120.0F, 150.0F };
+        float[] sizes = { 2.0F, 3.0F };
+        float[] health = { 120.0F, 150.0F };
         for (int index = 0; index < bosses.size(); index++) {
             ElementalSheeperEntity boss = bosses.get(index);
             checkSize(context, boss, sizes[index]);
             checkHealth(context, boss, health[index], health[index]);
-            if (boss instanceof WaterSheeperEntity || boss instanceof LightningSheeperEntity) {
-                // Seed partial health directly because this scene does not start combat.
-                boss.setHealth(health[index] * 0.75F);
-            } else {
-                boss.hurt(DamageSource.GENERIC, health[index] * 0.25F);
-            }
+            // Seed partial health directly because this scene does not start combat.
+            boss.setHealth(health[index] * 0.75F);
             checkHealth(context, boss, health[index], health[index] * 0.75F);
         }
-        // Exercise both shrinking and growing maxima while one element stays unchanged.
-        context.set(LavaSheeperConfig.LAVA_SIZE, 2.5D);
+        // Exercise independently growing and shrinking maxima.
         context.set(LightningSheeperConfig.LIGHTNING_SIZE, 1.5D);
-        context.set(LavaSheeperConfig.LAVA_MAX_HEALTH, 80.0D);
         context.set(LightningSheeperConfig.LIGHTNING_MAX_HEALTH, 240.0D);
+        context.set(WaterSheeperConfig.WATER_SIZE, 2.5D);
+        context.set(WaterSheeperConfig.WATER_MAX_HEALTH, 80.0D);
         context.at(3, () -> {
-            checkSize(context, bosses.get(0), 2.5F);
-            checkSize(context, bosses.get(1), 1.5F);
-            checkSize(context, bosses.get(2), 3.0F);
-            checkHealth(context, bosses.get(0), 80.0F, 60.0F);
-            checkHealth(context, bosses.get(1), 240.0F, 180.0F);
-            checkHealth(context, bosses.get(2), 150.0F, 112.5F);
+            checkSize(context, bosses.get(0), 1.5F);
+            checkSize(context, bosses.get(1), 2.5F);
+            checkHealth(context, bosses.get(0), 240.0F, 180.0F);
+            checkHealth(context, bosses.get(1), 80.0F, 60.0F);
             context.pass();
         });
     }
@@ -165,24 +152,22 @@ final class ElementalGameTests {
         TestPlayer player = context.player(3, 1, 3);
         player.bossPackets.clear();
         List<ElementalSheeperEntity> bosses = bosses(context);
-        List<BossEvent.BossBarColor> colors = List.of(BossEvent.BossBarColor.RED,
-                BossEvent.BossBarColor.YELLOW, BossEvent.BossBarColor.BLUE);
+        List<BossEvent.BossBarColor> colors = List.of(BossEvent.BossBarColor.YELLOW, BossEvent.BossBarColor.BLUE);
         BossBarView view = new BossBarView();
         // The arena bosses send their bars when their arenas update.
-        bosses.get(0).startSeenByPlayer(player);
-        bosses.get(2).tick();
+        var water = bosses.get(1);
+        water.tick();
         drainBossPackets(player, view);
-        context.expect(view.bars.size() == 3, "Each boss must add its own bar within its display range");
+        context.expect(view.bars.size() == 2, "Each boss must add its own bar within its display range");
         for (int index = 0; index < bosses.size(); index++) {
             Bar bar = view.named(bosses.get(index).getDisplayName().getString());
             context.expect(bar != null && bar.color() == colors.get(index) && bar.progress() == 1.0F,
                     "Each boss bar must start full with its element's color and display name");
         }
-        ElementalSheeperEntity lava = bosses.get(0);
-        lava.setCustomName(Component.literal("Renamed elemental boss"));
-        lava.hurt(DamageSource.GENERIC, lava.getMaxHealth() * 0.25F);
+        ElementalSheeperEntity lightning = bosses.get(0);
+        lightning.setCustomName(Component.literal("Renamed elemental boss"));
+        lightning.setHealth(lightning.getMaxHealth() * 0.75F);
         context.at(3, () -> {
-            var water = bosses.get(2);
             String waterName = water.getDisplayName().getString();
             player.standAt(context.point(27, 1, 15));
             water.tick();
@@ -200,22 +185,11 @@ final class ElementalGameTests {
             Bar renamed = view.named("Renamed elemental boss");
             context.expect(renamed != null && Math.abs(renamed.progress() - 0.75F) < 0.001F,
                     "Boss packets must update the displayed name and health fraction");
-            lava.stopSeenByPlayer(player);
-            drainBossPackets(player, view);
-            context.expect(view.bars.size() == 2 && view.named("Renamed elemental boss") == null,
-                    "Leaving tracking must remove that boss's bar");
-            lava.startSeenByPlayer(player);
-            drainBossPackets(player, view);
-            context.expect(view.bars.size() == 3 && view.named("Renamed elemental boss") != null,
-                    "Tracking again must restore that boss's bar");
-            bosses.get(1).discard();
-            drainBossPackets(player, view);
-            context.expect(view.bars.size() == 2, "Discarding a living boss must remove its bar");
-            lava.discard();
+            lightning.discard();
             drainBossPackets(player, view);
             context.expect(view.bars.size() == 1 && view.named("Renamed elemental boss") == null,
                     "Removing another boss must preserve the remaining bar");
-            bosses.get(2).discard();
+            water.discard();
             drainBossPackets(player, view);
             context.expect(view.bars.isEmpty(), "Removing the final boss must clear its bar");
             context.pass();

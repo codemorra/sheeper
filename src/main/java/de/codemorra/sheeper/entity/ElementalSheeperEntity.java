@@ -3,7 +3,6 @@ package de.codemorra.sheeper.entity;
 import java.util.List;
 import javax.annotation.Nullable;
 
-import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.config.LightningSheeperConfig;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import net.minecraft.core.BlockPos;
@@ -48,7 +47,6 @@ public class ElementalSheeperEntity extends Sheep {
 
     /** Element identity is fixed by the registered entity type. */
     public enum Element {
-        LAVA(BossEvent.BossBarColor.RED, DyeColor.BLACK, ParticleTypes.SMALL_FLAME),
         LIGHTNING(BossEvent.BossBarColor.YELLOW, DyeColor.GRAY, ParticleTypes.ELECTRIC_SPARK),
         WATER(BossEvent.BossBarColor.BLUE, DyeColor.CYAN, ParticleTypes.DRIPPING_WATER);
 
@@ -64,7 +62,6 @@ public class ElementalSheeperEntity extends Sheep {
 
         float configuredSize() {
             return switch (this) {
-                case LAVA -> LavaSheeperConfig.LAVA_SIZE.get().floatValue();
                 case LIGHTNING -> LightningSheeperConfig.LIGHTNING_SIZE.get().floatValue();
                 case WATER -> WaterSheeperConfig.WATER_SIZE.get().floatValue();
             };
@@ -72,7 +69,6 @@ public class ElementalSheeperEntity extends Sheep {
 
         double configuredMaxHealth() {
             return switch (this) {
-                case LAVA -> LavaSheeperConfig.LAVA_MAX_HEALTH.get();
                 case LIGHTNING -> LightningSheeperConfig.LIGHTNING_MAX_HEALTH.get();
                 case WATER -> WaterSheeperConfig.WATER_MAX_HEALTH.get();
             };
@@ -312,22 +308,6 @@ public class ElementalSheeperEntity extends Sheep {
         double radial = Math.max(0, Math.hypot(player.getX() - origin.x, player.getZ() - origin.z) - radius);
         double vertical = Math.max(0, Math.max(minimumY - player.getY(), player.getY() - maximumY));
         return radial * radial + vertical * vertical;
-    }
-
-    @Override
-    public void startSeenByPlayer(ServerPlayer player) {
-        super.startSeenByPlayer(player);
-        if (element == Element.LAVA) {
-            bossEvent.addPlayer(player);
-        }
-    }
-
-    @Override
-    public void stopSeenByPlayer(ServerPlayer player) {
-        super.stopSeenByPlayer(player);
-        if (element == Element.LAVA) {
-            bossEvent.removePlayer(player);
-        }
     }
 
     /** Cleans up the bar for every removal path, including chunk unloading. */

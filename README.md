@@ -15,11 +15,14 @@ Get the mod JAR from [GitHub Releases](https://github.com/codemorra/sheeper/rele
 - Babies approach even while watched, bump players, and explode when hurt.
 - Shear adults for explosive wool. Adults that detonate themselves leave no wool or meat.
 
+## Lava Sheeper
+
+Use the Lava Sheeper Spawn Egg in the Creative inventory or run `/summon sheeper:lava_sheeper` to spawn a sheep-sized hostile Lava Sheeper. It pursues players and is immune to fire and lava. Its base health, follow range, and movement speed are configured under `[mob]` in `<world>/serverconfig/sheeper/lava.toml`.
+
 ## Elemental bosses
 
 | Boss | Summon command |
 | --- | --- |
-| Lava | `/summon sheeper:lava_sheeper` |
 | Water | `/summon sheeper:water_sheeper` |
 | Lightning | `/summon sheeper:lightning_sheeper` |
 

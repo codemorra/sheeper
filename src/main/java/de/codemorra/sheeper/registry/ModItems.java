@@ -37,6 +37,10 @@ public class ModItems {
                     0xEF8FFF,
                     new Item.Properties().tab(CreativeModeTab.TAB_MISC)));
 
+    public static final RegistryObject<ForgeSpawnEggItem> LAVA_SHEEPER_SPAWN_EGG = ITEMS.register("lava_sheeper_spawn_egg",
+            () -> new ForgeSpawnEggItem(ModEntities.LAVA_SHEEPER, 0x39211C, 0xF57C23,
+                    new Item.Properties().tab(CreativeModeTab.TAB_MISC)));
+
     // Raw Sheeper Mutton item registration
     public static final RegistryObject<Item> RAW_SHEEPER_MUTTON = ITEMS.register("raw_sheeper_mutton",
             () -> new RawSheeperMuttonItem(new Item.Properties()
