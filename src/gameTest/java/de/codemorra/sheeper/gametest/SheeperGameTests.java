@@ -25,6 +25,7 @@ import net.minecraftforge.gametest.GameTestHolder;
 
 /**
  * Registers required gameplay regressions in separate, sequential batches.
+ * A run started by {@code verifySelectedGameTests} registers only its selection.
  * Each batch has one scene so settings and explosions cannot affect another
  * test.
  * The shared test_arena template is 24 x 9 x 24 blocks with a bedrock floor.
@@ -76,7 +77,10 @@ public final class SheeperGameTests {
 
     @GameTestGenerator
     public static Collection<TestFunction> suite() {
-        List<Scenario> scenarios = GameTestCatalog.scenarios();
+        // Only verifySelectedGameTests sets the selection file; every other run keeps the full suite.
+        String selection = System.getProperty(GameTestSelection.FILE_PROPERTY);
+        List<Scenario> scenarios = selection == null ? GameTestCatalog.scenarios()
+                : GameTestSelection.load(GameTestCatalog.scenarios(), Path.of(selection));
 
         List<TestFunction> tests = scenarios.stream().map(scenario -> {
             String name = scenario.id();

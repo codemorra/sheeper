@@ -117,6 +117,16 @@ minecraft {
             }
         }
 
+        // Same GameTestServer as above, but isolated from the full run: verifySelectedGameTests
+        // registers only the resolved selection and writes to its own directories.
+        selectedGameTestServer {
+            parent runs.gameTestServer
+            property 'forge.logging.console.level', 'info'
+            workingDirectory project.layout.buildDirectory.dir('gametest-selected/run').get().asFile
+            property 'sheeper.gameTestReportDirectory', project.layout.buildDirectory.dir('reports/gametest-selected').get().asFile
+            property 'sheeper.gameTestSelection', project.layout.buildDirectory.file('gametest-selected/selection.txt').get().asFile
+        }
+
         data {
             // example of overriding the workingDirectory set in configureEach above
             workingDirectory project.file('run-data')

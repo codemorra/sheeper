@@ -99,10 +99,12 @@ Use JDK 17 and the included Gradle wrapper.
 | Command | Purpose |
 | --- | --- |
 | `./gradlew build` | Build the mod JAR in `build/libs/` |
-| `./gradlew verifyMod` | Build, validate resources, and run the GameTests |
+| `./gradlew verifyMod` | Build, validate resources, check the GameTest tooling, and run all GameTests |
+| `./gradlew listGameTests` | List all GameTests with their groups (no server is started) |
+| `./gradlew verifySelectedGameTests -PgameTest=<tests> -PgameTestGroups=<groups>` | Run only the selected GameTests; either parameter may be omitted |
 | `./gradlew runClient` | Launch the development client |
 
-GameTests use a fresh test world. Results are written to `build/reports/gametest/results.xml`.
+GameTests use a fresh test world. Results are written to `build/reports/gametest/results.xml`; targeted runs write to `build/reports/gametest-selected/` instead and never replace `verifyMod`.
 
 ## License
 
