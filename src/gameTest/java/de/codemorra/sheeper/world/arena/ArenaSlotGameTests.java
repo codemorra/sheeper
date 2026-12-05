@@ -33,6 +33,19 @@ import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.level.PistonEvent;
 
 public final class ArenaSlotGameTests {
+    /** Latest scene tick by which freshly reserved arenas must have been built. */
+    private static final int BUILD_DEADLINE = 200;
+    /** Period in which a player inside a releasing arena must keep its cleanup from starting. */
+    private static final int PLAYER_WAIT_TICKS = 12;
+    /**
+     * Latest scene ticks of the cleanup test's stages; its timeout is 640 ticks. Entities of the forced
+     * fixture chunk load asynchronously from disk, which can take many ticks while the server catches up.
+     */
+    private static final int CLEANUP_PROGRESS_DEADLINE = 260;
+    private static final int CLEANUP_DEADLINE = 500;
+    private static final int CHUNK_LOAD_DEADLINE = 540;
+    private static final int REBUILD_DEADLINE = 640;
+
     private ArenaSlotGameTests() {
     }
 
@@ -87,33 +100,33 @@ public final class ArenaSlotGameTests {
         context.expect(slots.reserveLava(level, firstPortal, LavaSheeperConfig.LAVA_TARGET_AREA.get(), 99)
                 .orElseThrow().equals(first), "A configuration change must preserve the portal's saved layout");
 
-        context.at(8, () -> reloadBuild(context, level, slots, first, second));
+        // Reload while the first placement is incomplete but has already saved progress.
+        context.awaitCondition(1, 40, "the first placement to save build progress",
+                () -> "BUILDING".equals(snapshot(slots, first).getString("State"))
+                        && snapshot(slots, first).getInt("Progress") > 0,
+                () -> describe(snapshot(slots, first)), () -> reloadBuild(context, level, first, second));
     }
 
-    private static void reloadBuild(GameTestContext context, ServerLevel level, ArenaSlots slots,
-            ArenaSlots.Reservation first, ArenaSlots.Reservation second) {
-        CompoundTag checkpoint = slots.save(new CompoundTag());
-        CompoundTag saved = savedSlot(checkpoint, first);
-        context.expect("BUILDING".equals(saved.getString("State")) && saved.getInt("Progress") > 0,
-                "The saved reservation must record incomplete terrain and its progress");
-        // Model a metadata save ahead of the actual chunk writes.
+    private static void reloadBuild(GameTestContext context, ServerLevel level, ArenaSlots.Reservation first,
+            ArenaSlots.Reservation second) {
         var layout = new LavaArenaTemplate(first.targetArea(), first.seed());
         var placement = new ArenaPlacement(layout, first.origin());
-        saved.putInt("Progress", placement.chunkCount() - 1);
-        ArenaSlots resumed = ArenaSlots.load(checkpoint);
-        level.getDataStorage().set("sheeper_arena_slots", resumed);
+        // Model a metadata save ahead of the actual chunk writes.
+        ArenaSlots resumed = SavedArenaSlots.reload(level,
+                checkpoint -> SavedArenaSlots.slot(checkpoint, first).putInt("Progress", placement.chunkCount() - 1));
         context.expect(resumed.reserveLava(level, first.portal(), 20000, 67).orElseThrow().equals(first),
                 "Reloading must preserve the portal binding and all frozen inputs");
 
-        context.at(100, () -> {
-            context.expect(resumed.state(first).orElseThrow() == ArenaSlots.State.READY
-                    && resumed.state(second).orElseThrow() == ArenaSlots.State.READY,
-                    "Both placements must finish after reloading");
-            context.expect(level.getBlockState(placement.arrival().below()).is(Blocks.STONE)
-                    && level.getBlockState(placement.arrival().above(18)).is(Blocks.BARRIER),
-                    "Resuming must rebuild chunks that the metadata counted before they reached disk");
-            context.pass();
-        });
+        context.awaitCondition(context.tick() + 1, BUILD_DEADLINE, "both placements to finish after reloading",
+                () -> resumed.state(first).orElseThrow() == ArenaSlots.State.READY
+                        && resumed.state(second).orElseThrow() == ArenaSlots.State.READY,
+                () -> "first " + resumed.state(first) + ", second " + resumed.state(second), () -> {
+                    context.expect(level.getBlockState(placement.arrival().below()).is(Blocks.STONE),
+                            "Resuming must rebuild the arrival floor that the metadata counted before it reached disk");
+                    context.expect(level.getBlockState(placement.arrival().above(18)).is(Blocks.BARRIER),
+                            "Resuming must rebuild the shell that the metadata counted before it reached disk");
+                    context.pass();
+                });
     }
 
     private static void cleanup(GameTestContext context) {
@@ -128,10 +141,10 @@ public final class ArenaSlotGameTests {
         ChunkPos fixtureChunk = new ChunkPos(chest);
         var player = context.player(8, 1, 8);
 
-        context.at(100, () -> {
-            context.expect(slots.state(reservation).orElseThrow() == ArenaSlots.State.READY
-                    && slots.state(neighbor).orElseThrow() == ArenaSlots.State.READY,
-                    "Both arenas must be built before testing cleanup");
+        context.awaitCondition(1, BUILD_DEADLINE, "both arenas to be built before testing cleanup",
+                () -> slots.state(reservation).orElseThrow() == ArenaSlots.State.READY
+                        && slots.state(neighbor).orElseThrow() == ArenaSlots.State.READY,
+                () -> "released " + slots.state(reservation) + ", neighbor " + slots.state(neighbor), () -> {
             player.teleportTo(level, floor.getX() + 0.5, floor.getY() + 1, floor.getZ() + 0.5, 0, 0);
             ArenaProtection.setInfrastructureBlock(level, chest, Blocks.CHEST.defaultBlockState(), Block.UPDATE_KNOWN_SHAPE);
             ((ChestBlockEntity) level.getBlockEntity(chest)).setItem(0, new ItemStack(Items.STICK));
@@ -148,52 +161,78 @@ public final class ArenaSlotGameTests {
             level.save(null, true, false);
 
             context.expect(slots.requestCleanup(level, reservation)
-                    && slots.state(reservation).orElseThrow() == ArenaSlots.State.RELEASING
-                    && slots.reserveLava(level, portal, ArenaSizeLimits.MIN_AREA, 74).isEmpty(),
+                    && slots.state(reservation).orElseThrow() == ArenaSlots.State.RELEASING,
+                    "A cleanup request must mark the arena as releasing");
+            context.expect(slots.reserveLava(level, portal, ArenaSizeLimits.MIN_AREA, 74).isEmpty(),
                     "A releasing arena must keep the slot and prevent reservation at its portal");
-            context.at(112, () -> {
-                context.expect(snapshot(slots, reservation).getInt("Progress") == 0
-                        && level.getBlockState(chest).is(Blocks.CHEST) && !player.isRemoved(),
-                        "Cleanup must wait while a player remains and preserve the arena contents");
+            // A fixed period: cleanup must not start at all while the player stays inside.
+            context.at(context.tick() + PLAYER_WAIT_TICKS, () -> {
+                context.expect(snapshot(slots, reservation).getInt("Progress") == 0,
+                        "Cleanup must wait while a player remains in the arena");
+                context.expect(level.getBlockState(chest).is(Blocks.CHEST) && !player.isRemoved(),
+                        "Cleanup must preserve the arena contents and the player while waiting");
                 BlockPos safe = context.pos(8, 1, 8);
                 player.teleportTo(context.level, safe.getX() + 0.5, safe.getY(), safe.getZ() + 0.5, 0, 0);
-                reloadCleanup(context, level, slots, reservation, 113);
+                reloadCleanup(context, level, slots, reservation, neighbor, portal, chest, lava, floor, fixtureChunk);
             });
         });
+    }
 
-        context.at(460, () -> {
-            ArenaSlots resumed = ArenaSlots.get(level);
-            context.expect(resumed.state(reservation).isEmpty()
-                    && resumed.state(neighbor).orElseThrow() == ArenaSlots.State.READY
-                    && level.getBlockState(arrival(neighbor).below()).is(Blocks.STONE),
-                    "Only the released slot must become available");
-            level.setChunkForced(fixtureChunk.x, fixtureChunk.z, true);
-        });
-        context.at(480, () -> {
-            context.expect(level.areEntitiesLoaded(fixtureChunk.toLong()), "The cleaned fixture chunk must be loaded");
-            context.expect(level.getBlockState(chest).isAir() && level.getBlockEntity(chest) == null
-                    && level.getFluidState(lava).isEmpty() && level.getBlockState(floor).isAir(),
-                    "The released arena must contain no terrain, container or lava");
-            context.expect(!level.getBlockTicks().hasScheduledTick(chest, Blocks.CHEST)
-                    && !level.getFluidTicks().hasScheduledTick(lava, Fluids.LAVA),
-                    "The released arena must contain no scheduled block or liquid ticks");
-            context.expect(level.getEntities((Entity) null, new AABB(chest).inflate(8, level.getHeight(), 8),
-                    entity -> entity instanceof ItemEntity || entity instanceof Arrow).isEmpty(),
-                    "The released arena must contain no item drops or projectile");
-            level.setChunkForced(fixtureChunk.x, fixtureChunk.z, false);
-
-            ArenaSlots resumed = ArenaSlots.get(level);
-            var reused = resumed.reserveLava(level, portal, 5000, 2).orElseThrow();
-            context.expect(reused.slotId() == reservation.slotId() && !reused.id().equals(reservation.id())
-                    && reused.seed() == 2 && reused.targetArea() == 5000 && !resumed.requestCleanup(level, reservation),
-                    "Reuse must preserve the slot and take the new instance, seed and target area");
-            context.at(600, () -> {
-                context.expect(resumed.state(reused).orElseThrow() == ArenaSlots.State.READY
-                        && level.getBlockState(arrival(reused).below()).is(Blocks.STONE),
-                        "A new layout must build successfully in the cleaned slot");
-                context.pass();
+    /** Reloads the registry with overstated cleanup progress, then checks that cleanup still completes. */
+    private static void reloadCleanup(GameTestContext context, ServerLevel level, ArenaSlots slots,
+            ArenaSlots.Reservation reservation, ArenaSlots.Reservation neighbor, BlockPos portal, BlockPos chest,
+            BlockPos lava, BlockPos floor, ChunkPos fixtureChunk) {
+        context.awaitCondition(context.tick() + 1, CLEANUP_PROGRESS_DEADLINE,
+                "cleanup to make incremental progress after the player left",
+                () -> snapshot(slots, reservation).getInt("Progress") > 0, () -> describe(snapshot(slots, reservation)), () -> {
+            context.expect("RELEASING".equals(snapshot(slots, reservation).getString("State")),
+                    "The arena must still be releasing while cleanup is in progress");
+            // Model a metadata save ahead of the actual chunk and entity writes.
+            ArenaSlots resumed = SavedArenaSlots.reload(level,
+                    checkpoint -> SavedArenaSlots.slot(checkpoint, reservation).putInt("Progress", Integer.MAX_VALUE));
+            context.awaitCondition(context.tick() + 1, CLEANUP_DEADLINE, "the resumed cleanup to release the slot",
+                    () -> resumed.state(reservation).isEmpty(),
+                    () -> describe(SavedArenaSlots.slot(resumed.save(new CompoundTag()), reservation)), () -> {
+                context.expect(resumed.state(neighbor).orElseThrow() == ArenaSlots.State.READY
+                        && level.getBlockState(arrival(neighbor).below()).is(Blocks.STONE),
+                        "Only the released slot must become available");
+                level.setChunkForced(fixtureChunk.x, fixtureChunk.z, true);
+                context.awaitCondition(context.tick() + 1, CHUNK_LOAD_DEADLINE,
+                        "the cleaned fixture chunk to load its entities",
+                        () -> level.areEntitiesLoaded(fixtureChunk.toLong()),
+                        () -> "chunk loaded " + (level.getChunkSource().getChunkNow(fixtureChunk.x, fixtureChunk.z) != null),
+                        () -> expectCleaned(context, level, resumed, reservation, portal, chest, lava, floor, fixtureChunk));
             });
         });
+    }
+
+    private static void expectCleaned(GameTestContext context, ServerLevel level, ArenaSlots resumed,
+            ArenaSlots.Reservation reservation, BlockPos portal, BlockPos chest, BlockPos lava, BlockPos floor,
+            ChunkPos fixtureChunk) {
+        context.expect(level.getBlockState(chest).isAir() && level.getBlockEntity(chest) == null,
+                "The released arena must contain no container");
+        context.expect(level.getFluidState(lava).isEmpty() && level.getBlockState(floor).isAir(),
+                "The released arena must contain no terrain or lava");
+        context.expect(!level.getBlockTicks().hasScheduledTick(chest, Blocks.CHEST)
+                && !level.getFluidTicks().hasScheduledTick(lava, Fluids.LAVA),
+                "The released arena must contain no scheduled block or liquid ticks");
+        context.expect(level.getEntities((Entity) null, new AABB(chest).inflate(8, level.getHeight(), 8),
+                entity -> entity instanceof ItemEntity || entity instanceof Arrow).isEmpty(),
+                "The released arena must contain no item drops or projectile");
+        level.setChunkForced(fixtureChunk.x, fixtureChunk.z, false);
+
+        var reused = resumed.reserveLava(level, portal, 5000, 2).orElseThrow();
+        context.expect(reused.slotId() == reservation.slotId() && !reused.id().equals(reservation.id()),
+                "Reuse must preserve the slot and take a new instance");
+        context.expect(reused.seed() == 2 && reused.targetArea() == 5000 && !resumed.requestCleanup(level, reservation),
+                "Reuse must take the new seed and target area and ignore the old instance");
+        context.awaitCondition(context.tick() + 1, REBUILD_DEADLINE, "a new layout to build in the cleaned slot",
+                () -> resumed.state(reused).orElseThrow() == ArenaSlots.State.READY, () -> "state " + resumed.state(reused),
+                () -> {
+                    context.expect(level.getBlockState(arrival(reused).below()).is(Blocks.STONE),
+                            "A new layout must build its floor in the cleaned slot");
+                    context.pass();
+                });
     }
 
     private static void releaseBetweenTests(GameTestContext context) {
@@ -244,7 +283,10 @@ public final class ArenaSlotGameTests {
 
         context.expect(!ArenaProtection.setBossBlock(level, first, field, Blocks.STONE.defaultBlockState()),
                 "Boss edits must wait until the arena is ready");
-        context.at(100, () -> {
+        context.awaitCondition(1, BUILD_DEADLINE, "both protected arenas to be built",
+                () -> slots.state(first).orElseThrow() == ArenaSlots.State.READY
+                        && slots.state(second).orElseThrow() == ArenaSlots.State.READY,
+                () -> "first " + slots.state(first) + ", second " + slots.state(second), () -> {
             context.expect(level.getBlockState(floor).is(Blocks.STONE) && level.isEmptyBlock(field),
                     "The generator must still build protected arenas");
             context.expect(LavaArenaPortal.place(level, exit) && !level.isEmptyBlock(exit),
@@ -296,30 +338,12 @@ public final class ArenaSlotGameTests {
         });
     }
 
-    private static void reloadCleanup(GameTestContext context, ServerLevel level, ArenaSlots slots,
-            ArenaSlots.Reservation reservation, int tick) {
-        context.at(tick, () -> {
-            CompoundTag checkpoint = slots.save(new CompoundTag());
-            CompoundTag saved = savedSlot(checkpoint, reservation);
-            if (saved.getInt("Progress") == 0 && tick < 160) {
-                reloadCleanup(context, level, slots, reservation, tick + 1);
-                return;
-            }
-            context.expect("RELEASING".equals(saved.getString("State")) && saved.getInt("Progress") > 0,
-                    "Cleanup must make incremental progress after the player leaves");
-            // Model a metadata save ahead of the actual chunk and entity writes.
-            saved.putInt("Progress", Integer.MAX_VALUE);
-            level.getDataStorage().set("sheeper_arena_slots", ArenaSlots.load(checkpoint));
-        });
-    }
-
     private static CompoundTag snapshot(ArenaSlots slots, ArenaSlots.Reservation reservation) {
-        return savedSlot(slots.save(new CompoundTag()), reservation);
+        return SavedArenaSlots.slot(slots.save(new CompoundTag()), reservation);
     }
 
-    private static CompoundTag savedSlot(CompoundTag checkpoint, ArenaSlots.Reservation reservation) {
-        return checkpoint.getList("Slots", Tag.TAG_COMPOUND).stream().map(CompoundTag.class::cast)
-                .filter(slot -> slot.getLong("Slot") == reservation.slotId()).findFirst().orElseThrow();
+    private static String describe(CompoundTag slot) {
+        return "state " + slot.getString("State") + ", progress " + slot.getInt("Progress");
     }
 
     private static BlockPos arrival(ArenaSlots.Reservation reservation) {

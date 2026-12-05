@@ -64,6 +64,14 @@ final class TickScheduler {
     }
 
     /**
+     * @return the tick whose actions are running, or the next tick to run when called outside of
+     *         {@link #runUntil}; actions may be scheduled for it and every later tick of the scene
+     */
+    int currentTick() {
+        return runningTick >= 0 ? runningTick : nextTick;
+    }
+
+    /**
      * Runs every action of the ticks that have not been started up to and including the given tick.
      * Repeating a tick does not run anything twice.
      *

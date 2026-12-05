@@ -1,6 +1,7 @@
 package de.codemorra.sheeper.gametest;
 
 import java.util.List;
+import java.util.UUID;
 
 import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.event.SheeperArenaEvents;
@@ -19,6 +20,13 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 
 final class ArenaEncounterGameTests {
+    /** Latest scene tick by which both visitors must have entered the freshly built arena. */
+    private static final int ARRIVAL_DEADLINE = 140;
+    /** Time a portal transfer or the end of a portal cooldown may take. */
+    private static final int TRANSFER_TICKS = 20;
+    /** Time the boss's chunk may take to load its entities again after re-entry. */
+    private static final int BOSS_LOAD_TICKS = 40;
+
     private ArenaEncounterGameTests() {
     }
 
@@ -39,10 +47,11 @@ final class ArenaEncounterGameTests {
         touch(fighter, opening);
         touch(offline, opening);
 
-        context.at(100, () -> {
+        context.awaitCondition(1, ARRIVAL_DEADLINE, "both visitors to enter the reserved arena",
+                () -> fighter.getLevel() == arenas && offline.getLevel() == arenas,
+                () -> ArenaPortalStates.player("fighter", fighter) + ", " + ArenaPortalStates.player("offline", offline)
+                        + "; " + ArenaPortalStates.reservation(overworld, portal), () -> {
             var reservation = slots.reservationForPortal(portal).orElseThrow();
-            context.expect(fighter.getLevel() == arenas && offline.getLevel() == arenas,
-                    "Both visitors must enter the reserved arena");
             Vec3 arrival = fighter.position();
             var boss = EntityType.PIG.create(arenas);
             boss.setNoAi(true);
@@ -55,51 +64,74 @@ final class ArenaEncounterGameTests {
             context.disconnectPlayer(offline);
             context.expect(!slots.mayRegenerate(arenas, bossId) && LavaArenaPortal.leave(fighter),
                     "One visitor still blocks regeneration and can flee");
-            context.expect(slots.mayRegenerate(arenas, bossId)
-                    && slots.encounter(reservation).orElseThrow().phase() == ArenaEncounter.Phase.ACTIVE
+            context.expect(slots.mayRegenerate(arenas, bossId), "An empty arena may let the boss regenerate");
+            context.expect(slots.encounter(reservation).orElseThrow().phase() == ArenaEncounter.Phase.ACTIVE
                     && slots.reservationForPortal(portal).orElseThrow().equals(reservation),
-                    "An empty arena may regenerate without resetting the encounter or portal binding");
+                    "Regeneration must not reset the encounter or portal binding: "
+                            + ArenaPortalStates.reservation(overworld, portal));
 
-            context.at(135, () -> touch(fighter, opening));
-            context.at(155, () -> {
-                context.expect(fighter.getLevel() == arenas && fighter.position().equals(arrival)
-                        && slots.encounter(reservation).orElseThrow().bossId().equals(bossId)
-                        && !slots.mayRegenerate(arenas, bossId), "Re-entry must resume the same encounter");
-                var bystander = EntityType.PIG.create(arenas);
-                bystander.setPos(arrival);
-                arenas.addFreshEntity(bystander);
-                bystander.hurt(DamageSource.OUT_OF_WORLD, 100);
-                context.expect(slots.encounter(reservation).orElseThrow().phase() == ArenaEncounter.Phase.ACTIVE,
-                        "Only the registered boss's death may end the encounter");
+            context.awaitCondition(context.tick(), context.tick() + TRANSFER_TICKS, "the fighter's portal cooldown to expire",
+                    () -> !fighter.isOnPortalCooldown(), () -> {
+                        touch(fighter, opening);
+                        context.awaitCondition(context.tick() + 1, context.tick() + TRANSFER_TICKS,
+                                "the fighter to re-enter the arena", () -> fighter.getLevel() == arenas,
+                                () -> ArenaPortalStates.player("fighter", fighter),
+                                () -> resume(context, slots, reservation, fighter, arrival, bossId, offline, visitorData,
+                                        opening, portal));
+                    });
+        });
+    }
 
-                // The boss may have been unloaded while no players were in the arena.
-                var resumedBoss = (LivingEntity) arenas.getEntity(bossId);
-                context.expect(resumedBoss != null && resumedBoss.hurt(DamageSource.OUT_OF_WORLD, 100),
-                        "The resumed boss must receive the lethal hit");
-                var victory = slots.encounter(reservation).orElseThrow();
-                context.expect(victory.phase() == ArenaEncounter.Phase.VICTORY
-                        && victory.remainingReturnTicks() == 1800 && !slots.mayRegenerate(arenas, bossId),
-                        "Victory must persist the end of combat and start a 90-second return window");
-                var newcomer = context.player(overworld, opening);
-                touch(newcomer, opening);
-                context.at(175, () -> {
-                    context.expect(newcomer.getLevel() == overworld && fighter.getLevel() == arenas,
-                            "Victory must close entries while allowing current visitors time to leave");
-                    int remaining = slots.encounter(reservation).orElseThrow().remainingReturnTicks();
-                    context.expect(remaining < 1800 && remaining > 0 && !slots.recordVictory(arenas, bossId)
-                            && slots.encounter(reservation).orElseThrow().remainingReturnTicks() == remaining,
-                            "A duplicate victory must leave the running countdown intact");
-                    TestPlayer rejoined = new TestPlayer(arenas, arrival, offline.getGameProfile());
-                    rejoined.load(visitorData);
-                    context.attachPlayer(rejoined);
-                    ArenaEncounterGameTests.login(rejoined);
-                    context.expect(rejoined.getLevel() == overworld && rejoined.position().distanceToSqr(opening) <= 16,
-                            "An offline visitor must return safely on login after victory");
-                    context.expect(LavaArenaPortal.leave(fighter) && !overworld.destroyBlock(portal.east(), false)
-                            && slots.state(reservation).orElseThrow() == ArenaSlots.State.READY,
-                            "The won reservation and its portal must remain available for the closing transition");
-                    context.pass();
-                });
+    private static void resume(GameTestContext context, ArenaSlots slots, ArenaSlots.Reservation reservation,
+            TestPlayer fighter, Vec3 arrival, UUID bossId, TestPlayer offline, CompoundTag visitorData, Vec3 opening,
+            BlockPos portal) {
+        ServerLevel overworld = context.level;
+        ServerLevel arenas = fighter.getLevel();
+        context.expect(fighter.position().equals(arrival) && slots.encounter(reservation).orElseThrow().bossId().equals(bossId)
+                && !slots.mayRegenerate(arenas, bossId), "Re-entry must resume the same encounter: "
+                        + ArenaPortalStates.player("fighter", fighter) + "; " + ArenaPortalStates.reservation(overworld, portal));
+        var bystander = EntityType.PIG.create(arenas);
+        bystander.setPos(arrival);
+        arenas.addFreshEntity(bystander);
+        bystander.hurt(DamageSource.OUT_OF_WORLD, 100);
+        context.expect(slots.encounter(reservation).orElseThrow().phase() == ArenaEncounter.Phase.ACTIVE,
+                "Only the registered boss's death may end the encounter");
+
+        // The boss may have been unloaded while no players were in the arena; entities load asynchronously.
+        context.awaitCondition(context.tick(), context.tick() + BOSS_LOAD_TICKS, "the resumed boss to be loaded",
+                () -> arenas.getEntity(bossId) instanceof LivingEntity, () -> "boss entity " + arenas.getEntity(bossId), () -> {
+            context.expect(((LivingEntity) arenas.getEntity(bossId)).hurt(DamageSource.OUT_OF_WORLD, 100),
+                    "The resumed boss must receive the lethal hit");
+            var victory = slots.encounter(reservation).orElseThrow();
+            context.expect(victory.phase() == ArenaEncounter.Phase.VICTORY && !slots.mayRegenerate(arenas, bossId),
+                    "Victory must persist the end of combat: " + victory);
+            context.expect(victory.remainingReturnTicks() == 1800,
+                    "Victory must start a 90-second return window: " + victory);
+            var newcomer = context.player(overworld, opening);
+            touch(newcomer, opening);
+            // A fixed period: a newcomer must not be let in at any time after the victory.
+            context.at(context.tick() + TRANSFER_TICKS, () -> {
+                context.expect(newcomer.getLevel() == overworld,
+                        "Victory must close entries: " + ArenaPortalStates.player("newcomer", newcomer));
+                context.expect(fighter.getLevel() == arenas,
+                        "Victory must allow current visitors time to leave: " + ArenaPortalStates.player("fighter", fighter));
+                int remaining = slots.encounter(reservation).orElseThrow().remainingReturnTicks();
+                context.expect(remaining < 1800 && remaining > 0, "The return window must count down: " + remaining);
+                context.expect(!slots.recordVictory(arenas, bossId)
+                        && slots.encounter(reservation).orElseThrow().remainingReturnTicks() == remaining,
+                        "A duplicate victory must leave the running countdown intact");
+                TestPlayer rejoined = new TestPlayer(arenas, arrival, offline.getGameProfile());
+                rejoined.load(visitorData);
+                context.attachPlayer(rejoined);
+                ArenaEncounterGameTests.login(rejoined);
+                context.expect(rejoined.getLevel() == overworld && rejoined.position().distanceToSqr(opening) <= 16,
+                        "An offline visitor must return safely on login after victory: "
+                                + ArenaPortalStates.player("rejoined", rejoined));
+                context.expect(LavaArenaPortal.leave(fighter) && !overworld.destroyBlock(portal.east(), false)
+                        && slots.state(reservation).orElseThrow() == ArenaSlots.State.READY,
+                        "The won reservation and its portal must remain available for the closing transition: "
+                                + ArenaPortalStates.portal(overworld, portal));
+                context.pass();
             });
         });
     }
