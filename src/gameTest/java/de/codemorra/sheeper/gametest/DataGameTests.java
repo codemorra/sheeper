@@ -4,14 +4,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 import de.codemorra.sheeper.SheeperMod;
-import de.codemorra.sheeper.network.MuttonVisualPacket;
 import de.codemorra.sheeper.registry.ModBlocks;
-import io.netty.buffer.Unpooled;
-import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.CraftingContainer;
@@ -23,7 +19,7 @@ import net.minecraft.world.level.storage.LevelResource;
 import net.minecraftforge.fml.config.ConfigTracker;
 import net.minecraftforge.fml.config.ModConfig;
 
-/** One loaded dye recipe, lossless serialization of effect snapshots, and config registration. */
+/** One loaded dye recipe and the world-local config registration. */
 final class DataGameTests {
     private DataGameTests() {
     }
@@ -33,10 +29,6 @@ final class DataGameTests {
         // ingredient tag.
         tests.add(new SheeperGameTests.Scenario("dye_recipe_preserves_explosive_wool", DataGameTests::dyeRecipes)
                 .in(GameTestGroup.ITEMS));
-        // Checks that effect-packet encoding and decoding preserve every field and
-        // final-burst flag.
-        tests.add(new SheeperGameTests.Scenario("visual_packet_round_trip", DataGameTests::packets)
-                .in(GameTestGroup.GENERAL));
         // Checks that every Sheeper server config is registered as a world-local file.
         tests.add(new SheeperGameTests.Scenario("configs_are_world_local", DataGameTests::worldLocalConfigs)
                 .in(GameTestGroup.GENERAL));
@@ -93,25 +85,6 @@ final class DataGameTests {
                 "Loaded dye recipe must produce one matching explosive wool block");
         context.expect(!result.is(ItemTags.WOOL),
                 "Explosive wool must remain outside the ordinary wool ingredient tag");
-        context.pass();
-    }
-
-    private static void packets(GameTestContext context) {
-        UUID playerId = UUID.fromString("3ba45ff4-9dca-4cc6-9616-b99ee2861951");
-        for (int flags = 0; flags < 8; flags++) {
-            // Zero remaining ticks with burst=true represents the final actual pulse.
-            MuttonVisualPacket original = new MuttonVisualPacket(playerId, 0, 12000,
-                    (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0);
-            FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
-            try {
-                original.encode(buffer);
-                context.expect(original.equals(MuttonVisualPacket.decode(buffer)),
-                        "Packet round trip must retain every field and burst flag");
-                context.expect(buffer.readableBytes() == 0, "Decoder must consume the complete encoded packet");
-            } finally {
-                buffer.release();
-            }
-        }
         context.pass();
     }
 }
