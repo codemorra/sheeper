@@ -99,10 +99,13 @@ Use JDK 17 and the included Gradle wrapper.
 | Command | Purpose |
 | --- | --- |
 | `./gradlew build` | Build the mod JAR in `build/libs/` |
-| `./gradlew verifyMod` | Build, validate resources, check the GameTest tooling, and run all GameTests |
+| `./gradlew verifyMod` | Build, validate resources and the release JAR, check the GameTest tooling, and run all JUnit tests and GameTests |
+| `./gradlew test` | Run the JUnit tests for isolated logic (no server is started) |
 | `./gradlew listGameTests` | List all GameTests with their groups (no server is started) |
 | `./gradlew verifySelectedGameTests -PgameTest=<tests> -PgameTestGroups=<groups>` | Run only the selected GameTests; either parameter may be omitted |
 | `./gradlew runClient` | Launch the development client |
+
+Tests are split by what they need: JUnit tests in `src/test/java` cover isolated logic such as codecs, arena grid allocation and encounter state without a server; GameTests in `src/gameTest/java` cover behavior that needs a running Minecraft server. Visuals, sound, game feel and balancing are checked manually. The `test` task fails if no JUnit test was executed, and `verifyMod` checks that neither test code nor test libraries end up in the release JAR.
 
 GameTests use a fresh, controlled test world: a flat world with seed 0 and no structures, defined by the `server.properties` that the Gradle tasks write into the run directory (`gradle/verification.gradle`). Results are written to `build/reports/gametest/results.xml`; targeted runs write to `build/reports/gametest-selected/` instead and never replace `verifyMod`.
 
