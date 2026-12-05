@@ -23,6 +23,13 @@ public final class LavaSheeperConfig {
                     "Applies when the mob is created or loaded.")
             .defineInRange("mob.movementSpeedMultiplier", 1.0D, 0.5D, 2.0D);
 
+    public static final ForgeConfigSpec.DoubleValue MOB_IGNITE_SECONDS = BUILDER
+            .comment("Burn duration in seconds for a player ignited by this mob's projectiles, sparks or body contact,",
+                    "before Fire Protection. 0 prevents all three from igniting players.",
+                    "Direct projectile damage and block ignition by sparks are configured separately.",
+                    "Changes apply immediately, including to projectiles and sparks already in flight.")
+            .defineInRange("mob.igniteSeconds", 3.0D, 0.0D, 12.0D);
+
     public static final ForgeConfigSpec.DoubleValue PROJECTILE_DAMAGE = BUILDER
             .comment("Direct damage in health points (2 = one heart).",
                     "0 disables direct damage. Changes apply to newly fired projectiles.")
@@ -42,11 +49,6 @@ public final class LavaSheeperConfig {
             .comment("Minimum time between shots in seconds. Changes apply when the next shot starts a cooldown.")
             .defineInRange("mob.attacks.projectile.cooldownSeconds", 3.0D, 1.0D, 10.0D);
 
-    public static final ForgeConfigSpec.DoubleValue PROJECTILE_PLAYER_IGNITE_SECONDS = BUILDER
-            .comment("Burn duration in seconds for a player hit by the projectile, before Fire Protection.",
-                    "0 disables ignition. Changes apply to newly fired projectiles.")
-            .defineInRange("mob.attacks.projectile.playerIgniteSeconds", 3.0D, 0.0D, 12.0D);
-
     public static final ForgeConfigSpec.DoubleValue SPARK_INTERVAL_SECONDS = BUILDER
             .comment("Time in seconds between spark emissions of a Lava Sheeper, independent of any target.",
                     "Changes apply after the current interval ends.")
@@ -62,11 +64,6 @@ public final class LavaSheeperConfig {
                     "0 keeps the visual sparks but disables every gameplay effect of sparks.",
                     "Changes apply to newly emitted sparks.")
             .defineInRange("mob.sparks.hazardChancePercent", 20.0D, 0.0D, 100.0D);
-
-    public static final ForgeConfigSpec.DoubleValue SPARK_PLAYER_IGNITE_SECONDS = BUILDER
-            .comment("Burn duration in seconds for a player hit by a hazardous spark, before Fire Protection.",
-                    "0 disables ignition of players by sparks. Changes apply to sparks already in flight.")
-            .defineInRange("mob.sparks.playerIgniteSeconds", 3.0D, 0.0D, 12.0D);
 
     public static final ForgeConfigSpec.DoubleValue SPARK_BLOCK_IGNITE_CHANCE_PERCENT = BUILDER
             .comment("Percent chance that a hazardous spark hitting a block places fire next to it.",

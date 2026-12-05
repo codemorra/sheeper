@@ -1,7 +1,6 @@
 package de.codemorra.sheeper.entity;
 
 import de.codemorra.sheeper.config.LavaSheeperConfig;
-import de.codemorra.sheeper.config.SheeperConfig;
 import de.codemorra.sheeper.registry.ModEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.Packet;
@@ -29,7 +28,6 @@ public final class LavaProjectile extends Projectile {
 
     private double remainingRange;
     private float damage;
-    private int igniteTicks;
 
     public LavaProjectile(EntityType<? extends LavaProjectile> type, Level level) {
         super(type, level);
@@ -42,7 +40,6 @@ public final class LavaProjectile extends Projectile {
         setPos(origin);
         remainingRange = range;
         damage = LavaSheeperConfig.PROJECTILE_DAMAGE.get().floatValue();
-        igniteTicks = SheeperConfig.secondsToTicks(LavaSheeperConfig.PROJECTILE_PLAYER_IGNITE_SECONDS.get());
         double speed = LavaSheeperConfig.PROJECTILE_SPEED_BLOCKS_PER_SECOND.get() / 20.0D;
         Vec3 heading = direction.normalize().add(random.triangle(0.0D, SPREAD),
                 random.triangle(0.0D, SPREAD), random.triangle(0.0D, SPREAD)).normalize();
@@ -122,7 +119,7 @@ public final class LavaProjectile extends Projectile {
         boolean accepted = damage > 0.0F ? target.hurt(source, damage)
                 : !target.isInvulnerableTo(source) && !target.isDamageSourceBlocked(source);
         if (accepted && target instanceof Player player) {
-            LavaSheeperEntity.ignite(player, igniteTicks);
+            LavaSheeperEntity.ignite(player);
         }
     }
 

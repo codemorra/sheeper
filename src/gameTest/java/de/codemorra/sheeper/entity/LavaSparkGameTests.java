@@ -34,7 +34,7 @@ public final class LavaSparkGameTests {
     private static void playerHits(GameTestContext context) {
         context.difficulty(Difficulty.NORMAL);
         context.set(LavaSheeperConfig.SPARK_RANGE_BLOCKS, 3.0D);
-        context.set(LavaSheeperConfig.SPARK_PLAYER_IGNITE_SECONDS, 2.0D);
+        context.set(LavaSheeperConfig.MOB_IGNITE_SECONDS, 2.0D);
         context.rule(GameRules.RULE_MOBGRIEFING, false);
         var lava = idleSparker(context);
 
@@ -66,7 +66,7 @@ public final class LavaSparkGameTests {
         context.expect(creative.getRemainingFireTicks() <= 0, "Creative players must not be ignited");
 
         TestPlayer disabled = context.player(8, 1, 24);
-        context.set(LavaSheeperConfig.SPARK_PLAYER_IGNITE_SECONDS, 0.0D);
+        context.set(LavaSheeperConfig.MOB_IGNITE_SECONDS, 0.0D);
         fly(lava, lava.sparks().launch(disabled.position().add(-2.0D, 1.4D, 0.0D), EAST));
         context.expect(disabled.getRemainingFireTicks() <= 0, "Zero ignition seconds must disable player ignition");
         context.pass();
@@ -109,7 +109,7 @@ public final class LavaSparkGameTests {
         context.expect(context.level.isEmptyBlock(guarded.above()), "Disabled mobGriefing must forbid block ignition");
 
         // Griefing rules must not stop sparks from igniting players.
-        context.set(LavaSheeperConfig.SPARK_PLAYER_IGNITE_SECONDS, 1.0D);
+        context.set(LavaSheeperConfig.MOB_IGNITE_SECONDS, 1.0D);
         TestPlayer player = context.player(8, 1, 20);
         fly(lava, lava.sparks().launch(player.position().add(-2.0D, 1.4D, 0.0D), EAST));
         context.expect(player.getRemainingFireTicks() == 20, "Players are still ignited when mobGriefing is off");

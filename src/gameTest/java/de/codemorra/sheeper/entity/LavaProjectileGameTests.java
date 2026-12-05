@@ -35,7 +35,7 @@ public final class LavaProjectileGameTests {
         context.set(LavaSheeperConfig.PROJECTILE_RANGE_BLOCKS, 4.0D);
         context.set(LavaSheeperConfig.PROJECTILE_COOLDOWN_SECONDS, 2.0D);
         context.set(LavaSheeperConfig.PROJECTILE_DAMAGE, 0.0D);
-        context.set(LavaSheeperConfig.PROJECTILE_PLAYER_IGNITE_SECONDS, 0.0D);
+        context.set(LavaSheeperConfig.MOB_IGNITE_SECONDS, 0.0D);
         var lava = context.spawn(ModEntities.LAVA_SHEEPER.get(), 4, 1, 8);
         TestPlayer player = context.player(13, 1, 8);
         Vec3 start = lava.position();
@@ -117,24 +117,23 @@ public final class LavaProjectileGameTests {
 
         TestPlayer first = context.player(8, 1, 4);
         context.set(LavaSheeperConfig.PROJECTILE_DAMAGE, 4.0D);
-        context.set(LavaSheeperConfig.PROJECTILE_PLAYER_IGNITE_SECONDS, 1.5D);
+        context.set(LavaSheeperConfig.MOB_IGNITE_SECONDS, 1.5D);
         var shot = launch(context, lava, first.position().add(-1.0D, 1.0D, 0.0D), 4.0D);
-        context.set(LavaSheeperConfig.PROJECTILE_DAMAGE, 0.0D);
-        context.set(LavaSheeperConfig.PROJECTILE_PLAYER_IGNITE_SECONDS, 0.0D);
         shot.tick();
         context.expect(shot.isRemoved(), "A fire projectile must retire after the first impact");
-        context.near(first.getHealth(), 16.0D, "The shot retains its configured direct damage");
-        context.expect(first.getRemainingFireTicks() == 30, "The shot retains its configured 1.5-second ignition");
+        context.near(first.getHealth(), 16.0D, "The shot applies its configured direct damage");
+        context.expect(first.getRemainingFireTicks() == 30, "The shot applies the configured 1.5-second ignition");
 
         TestPlayer second = context.player(8, 1, 8);
-        context.set(LavaSheeperConfig.PROJECTILE_PLAYER_IGNITE_SECONDS, 1.0D);
+        context.set(LavaSheeperConfig.PROJECTILE_DAMAGE, 0.0D);
+        context.set(LavaSheeperConfig.MOB_IGNITE_SECONDS, 1.0D);
         launch(context, lava, second.position().add(-1.0D, 1.0D, 0.0D), 4.0D).tick();
         context.near(second.getHealth(), 20.0D, "Zero direct damage must leave health unchanged on impact");
         context.expect(second.getRemainingFireTicks() == 20, "Damage and ignition are independently configurable");
 
         TestPlayer third = context.player(8, 1, 12);
         context.set(LavaSheeperConfig.PROJECTILE_DAMAGE, 2.0D);
-        context.set(LavaSheeperConfig.PROJECTILE_PLAYER_IGNITE_SECONDS, 0.0D);
+        context.set(LavaSheeperConfig.MOB_IGNITE_SECONDS, 0.0D);
         launch(context, lava, third.position().add(-1.0D, 1.0D, 0.0D), 4.0D).tick();
         context.near(third.getHealth(), 18.0D, "Zero ignition must leave direct damage enabled");
         context.expect(third.getRemainingFireTicks() <= 0, "Zero ignition must leave the player unlit");
