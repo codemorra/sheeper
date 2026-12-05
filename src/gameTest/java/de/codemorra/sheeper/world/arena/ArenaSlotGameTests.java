@@ -26,7 +26,6 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -54,7 +53,6 @@ public final class ArenaSlotGameTests {
     }
 
     public static void add(List<SheeperGameTests.Scenario> tests) {
-        tests.add(new SheeperGameTests.Scenario("arena_grid_preserves_saved_spacing", ArenaSlotGameTests::grid));
         tests.add(new SheeperGameTests.Scenario("arena_slots_resume_placements", ArenaSlotGameTests::slots));
         tests.add(new SheeperGameTests.Scenario("arena_cleanup_resumes_and_reuses_clean_cells", 640,
                 ArenaSlotGameTests::cleanup));
@@ -62,27 +60,6 @@ public final class ArenaSlotGameTests {
                 ArenaSlotGameTests::protectInstances));
         tests.add(new SheeperGameTests.Scenario("arena_state_is_released_between_tests", 400,
                 ArenaSlotGameTests::releaseBetweenTests));
-    }
-
-    private static void grid(GameTestContext context) {
-        WorldBorder border = new WorldBorder();
-        ArenaGrid.Cell first = ArenaGrid.find(border, ArenaShape.MAX_HALF_SPAN, List.of()).orElseThrow();
-        ArenaGrid.Cell next = ArenaGrid.find(border, ArenaShape.MAX_HALF_SPAN * 2, List.of(first)).orElseThrow();
-        ArenaGrid.Cell later = ArenaGrid.find(border, ArenaShape.MAX_HALF_SPAN / 2, List.of(first, next)).orElseThrow();
-        ArenaGrid.Cell veryWide = ArenaGrid.find(border, 3000, List.of(first, next, later)).orElseThrow();
-        for (ArenaGrid.Cell cell : List.of(first, next, later, veryWide)) {
-            context.expect(cell.x() % 16 == 0 && cell.z() % 16 == 0 && cell.halfSize() % 16 == 0
-                    && cell.x() - cell.halfSize() > 0 && cell.z() - cell.halfSize() > 0,
-                    "The entire cell must align to chunks in the positive quadrant");
-        }
-        context.expect(!next.overlaps(first) && !later.overlaps(first) && !later.overlaps(next),
-                "Cells created with different envelopes must stay disjoint");
-        context.expect(!veryWide.overlaps(first) && !veryWide.overlaps(next) && !veryWide.overlaps(later),
-                "A larger envelope must still avoid all previously saved cells");
-        border.setSize(3000);
-        context.expect(ArenaGrid.find(border, ArenaShape.MAX_HALF_SPAN, List.of()).isEmpty(),
-                "The allocator must refuse a world border that leaves no room");
-        context.pass();
     }
 
     private static void slots(GameTestContext context) {

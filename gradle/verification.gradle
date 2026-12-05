@@ -63,10 +63,33 @@ tasks.named('check').configure {
     dependsOn 'verifyModResources'
 }
 
+// JUnit tests for isolated logic. Gradle 8 reports success when no test is discovered, so a broken
+// discovery (missing engine, wrong annotations) would pass silently; count the executed tests instead.
+tasks.named('test', Test).configure {
+    useJUnitPlatform()
+    // Forge's logging configuration writes logs/ into the working directory; keep it out of the project.
+    def testRun = layout.buildDirectory.dir('test-run')
+    workingDir = testRun.get().asFile
+    doFirst { testRun.get().asFile.mkdirs() }
+    def executed = [count: 0]
+    doFirst { executed.count = 0 }
+    afterSuite { descriptor, result ->
+        if (descriptor.parent == null) {
+            executed.count = result.testCount
+        }
+    }
+    doLast {
+        if (executed.count == 0) {
+            throw new GradleException('No JUnit tests were executed.')
+        }
+        logger.lifecycle("JUnit: ${executed.count} tests executed.")
+    }
+}
+
 // Checks release metadata and keeps test classes/scenes out of the mod JAR.
 tasks.register('verifyReleaseContents') {
     group = 'verification'
-    description = 'Checks that the release JAR contains mod metadata and excludes GameTest code and scenes.'
+    description = 'Checks that the release JAR contains mod metadata and excludes test code, test libraries and scenes.'
     dependsOn 'assemble'
     doLast {
         def archive = tasks.named('jar').get().archiveFile.get().asFile
@@ -79,6 +102,13 @@ tasks.register('verifyReleaseContents') {
             }
             if (!leaked.isEmpty()) {
                 throw new GradleException("GameTest files leaked into the release JAR: ${leaked*.name}")
+            }
+            def junit = jar.entries().findAll {
+                // JUnit classes follow the *Test naming convention, which no mod class uses.
+                it.name.startsWith('org/junit/') || it.name.startsWith('org/opentest4j/') || it.name ==~ /.*Test(\$.*)?\.class/
+            }
+            if (!junit.isEmpty()) {
+                throw new GradleException("JUnit tests or libraries leaked into the release JAR: ${junit*.name}")
             }
         }
     }
@@ -366,6 +396,7 @@ tasks.register('checkGameTestTooling', JavaExec) {
 
 tasks.register('verifyMod') {
     group = 'verification'
-    description = 'Builds the release JAR, checks the GameTest tooling and runs resource checks and all required Sheeper GameTests.'
-    dependsOn 'build', 'checkGameTestTooling', 'verifyReleaseContents', 'verifyGameTestResults'
+    description = 'Builds the release JAR, checks the GameTest tooling and runs resource checks, the JUnit tests and all required Sheeper GameTests.'
+    // build already runs the JUnit tests through check; naming test keeps them mandatory here.
+    dependsOn 'build', 'test', 'checkGameTestTooling', 'verifyReleaseContents', 'verifyGameTestResults'
 }
