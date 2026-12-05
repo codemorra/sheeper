@@ -20,10 +20,27 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeSpawnEggItem;
 
 /** Covers the regular lava mob through the command, save and AI entry points. */
 final class LavaSheeperGameTests {
+    /** Ticks in which the pursuit test's sheeper must ignore everything it may not target. */
+    private static final int IGNORED_TICKS = 40;
+    /**
+     * Distance from the sheeper at which the survivor appears: inside the 8 block follow range
+     * with a 2 block reserve, but beyond the 5 block distance the pursuit must reach.
+     */
+    private static final double PURSUIT_START_DISTANCE = 6.0D;
+    /** Last tick by which the sheeper must have acquired the survivor in range. */
+    private static final int PURSUIT_ACQUISITION_DEADLINE = 80;
+    /** Time the sheeper may take to close in on an acquired survivor two blocks beyond the goal distance. */
+    private static final int PURSUIT_APPROACH_TICKS = 60;
+    /** Time the sheeper spends close to the survivor before melee damage is ruled out. */
+    private static final int CLOSE_RANGE_TICKS = 20;
+    /** Time the sheeper may take to drop a target or despawn after the rules changed. */
+    private static final int TARGET_RELEASE_TICKS = 10;
+
     private LavaSheeperGameTests() {
     }
 
@@ -131,32 +148,67 @@ final class LavaSheeperGameTests {
         context.set(LavaSheeperConfig.PROJECTILE_RANGE_BLOCKS, 4.0D);
         context.set(LavaSheeperConfig.PROJECTILE_DAMAGE, 0.0D);
         context.set(LavaSheeperConfig.MOB_IGNITE_SECONDS, 0.0D);
-        var lava = context.spawn(ModEntities.LAVA_SHEEPER.get(), 4, 1, 8);
-        var sheep = context.spawn(EntityType.SHEEP, 5, 1, 10);
+        Vec3 start = context.point(8, 1, 8);
+        var lava = context.spawn(ModEntities.LAVA_SHEEPER.get(), 8, 1, 8);
+        // Target acquisition and idle strolling are random. The seed makes the run repeatable;
+        // the staged checks below stay correct for any acquisition time before the deadline.
+        lava.getRandom().setSeed(55831);
+        // The decoys stand west of the sheeper, so the lane to the survivor in the east stays free.
+        var sheep = context.spawn(EntityType.SHEEP, 6, 1, 10);
         sheep.setNoAi(true);
-        TestPlayer creative = context.player(5, 1, 6);
+        TestPlayer creative = context.player(6, 1, 6);
         creative.setGameMode(GameType.CREATIVE);
-        TestPlayer spectator = context.player(6, 1, 7);
+        TestPlayer spectator = context.player(7, 1, 7);
         spectator.setGameMode(GameType.SPECTATOR);
         TestPlayer survivor = context.player(22, 1, 8);
-        context.at(40, () -> {
-            context.expect(lava.getTarget() == null,
-                    "Ignore other mobs, creative and spectator players, and survivors outside the configured range");
-            survivor.standAt(lava.position().add(7.0D, 0.0D, 0.0D));
+        for (int tick = 1; tick <= IGNORED_TICKS; tick++) {
+            context.at(tick, () -> context.expect(lava.getTarget() == null,
+                    "Ignore other mobs, creative and spectator players, and survivors outside the configured range: "
+                            + lava.getTarget()));
+        }
+        context.at(IGNORED_TICKS, () -> {
+            // Idle strolling may have moved the sheeper next to a decoy. Restart from the free lane.
+            lava.getNavigation().stop();
+            lava.moveTo(start.x, start.y, start.z);
+            standInRange(lava, survivor);
         });
-        context.at(100, () -> {
-            context.expect(lava.getTarget() == survivor && lava.distanceTo(survivor) < 5.0D,
-                    "Acquire and pursue a visible survivor without being attacked first");
-            context.near(survivor.getHealth(), survivor.getMaxHealth(), "Pursuit must not deal melee damage");
-            survivor.setGameMode(GameType.CREATIVE);
-        });
-        context.at(110, () -> {
-            context.expect(lava.getTarget() == null, "Drop the target when the player switches to creative");
-            context.difficulty(Difficulty.PEACEFUL);
-        });
-        context.at(120, () -> {
-            context.expect(lava.isRemoved(), "A Lava Sheeper must despawn in Peaceful difficulty");
-            context.pass();
-        });
+        // Stage 1: the survivor is acquired. Until then it keeps its distance to the sheeper,
+        // so idle strolling cannot take the sheeper out of its detection range.
+        for (int tick = IGNORED_TICKS + 1; tick < PURSUIT_ACQUISITION_DEADLINE; tick++) {
+            context.at(tick, () -> {
+                if (lava.getTarget() != survivor) {
+                    standInRange(lava, survivor);
+                }
+            });
+        }
+        context.awaitCondition(IGNORED_TICKS + 1, PURSUIT_ACQUISITION_DEADLINE,
+                "the sheeper to acquire a visible survivor inside the configured range",
+                () -> lava.getTarget() == survivor, () -> "target " + lava.getTarget(), () -> approach(context, lava, survivor));
+    }
+
+    /** Stage 2: the sheeper closes in on the acquired survivor, then drops it and despawns when required. */
+    private static void approach(GameTestContext context, LavaSheeperEntity lava, TestPlayer survivor) {
+        context.awaitCondition(context.tick(), context.tick() + PURSUIT_APPROACH_TICKS,
+                "the sheeper to close in on the acquired survivor",
+                () -> lava.getTarget() == survivor && lava.distanceTo(survivor) < 5.0D,
+                () -> "target " + lava.getTarget() + ", distance " + lava.distanceTo(survivor),
+                () -> context.at(context.tick() + CLOSE_RANGE_TICKS, () -> {
+                    context.expect(lava.getTarget() == survivor, "Keep the survivor as the target at close range");
+                    context.near(survivor.getHealth(), survivor.getMaxHealth(), "Pursuit must not deal melee damage");
+                    survivor.setGameMode(GameType.CREATIVE);
+                    context.awaitCondition(context.tick() + 1, context.tick() + TARGET_RELEASE_TICKS,
+                            "the sheeper to drop a target that switched to creative", () -> lava.getTarget() == null,
+                            () -> "target " + lava.getTarget(), () -> {
+                                context.difficulty(Difficulty.PEACEFUL);
+                                context.awaitCondition(context.tick() + 1, context.tick() + TARGET_RELEASE_TICKS,
+                                        "the Lava Sheeper to despawn in Peaceful difficulty", lava::isRemoved,
+                                        context::pass);
+                            });
+                }));
+    }
+
+    /** Places the survivor {@link #PURSUIT_START_DISTANCE} blocks east of the sheeper. */
+    private static void standInRange(LavaSheeperEntity lava, TestPlayer survivor) {
+        survivor.standAt(lava.position().add(PURSUIT_START_DISTANCE, 0.0D, 0.0D));
     }
 }
