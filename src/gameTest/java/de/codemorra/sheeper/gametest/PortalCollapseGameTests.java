@@ -7,10 +7,12 @@ import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.world.arena.ArenaEncounter;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.LavaArenaPortal;
+import de.codemorra.sheeper.world.arena.SavedArenaSlots;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
@@ -20,13 +22,18 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
 final class PortalCollapseGameTests {
+    /** Scene tick in which the boss of {@link #afterVictory} is defeated. */
+    private static final int VICTORY_TICK = 100;
+    /** Return window left after reloading the won encounter; short enough to wait for in real time. */
+    private static final int SHORT_RETURN_TICKS = 40;
+
     private PortalCollapseGameTests() {
     }
 
     static void add(List<SheeperGameTests.Scenario> tests) {
         tests.add(new SheeperGameTests.Scenario("portal_collapse_preserves_frame_until_final_blast", 490,
                 PortalCollapseGameTests::collapse));
-        tests.add(new SheeperGameTests.Scenario("portal_collapse_returns_visitors_at_deadline", 2150,
+        tests.add(new SheeperGameTests.Scenario("portal_collapse_returns_visitors_at_deadline", 300,
                 PortalCollapseGameTests::deadline));
     }
 
@@ -93,20 +100,37 @@ final class PortalCollapseGameTests {
 
     private static void deadline(GameTestContext context) {
         BlockPos portal = context.pos(12, 1, 12);
+        ServerLevel arenas = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         afterVictory(context, portal, encounter -> {
-            context.at(1899, () -> context.expect(encounter.visitor().getLevel() != context.level
-                    && encounter.slots().encounter(encounter.reservation()).orElseThrow().remainingReturnTicks() == 1,
-                    "A visitor must retain the full return window"));
-            context.at(1900, () -> {
+            // Resume the won encounter from its saved form with a short remaining window instead of
+            // waiting for the full 90 seconds, which the encounter test checks.
+            ArenaSlots resumed = SavedArenaSlots.reload(arenas, checkpoint -> {
+                CompoundTag saved = SavedArenaSlots.slot(checkpoint, encounter.reservation()).getCompound("Encounter");
+                context.expect(saved.getInt("ReturnTicks") == ArenaEncounter.RETURN_TICKS,
+                        "The victory must persist the full return window");
+                saved.putInt("ReturnTicks", SHORT_RETURN_TICKS);
+            });
+            var loaded = resumed.encounter(encounter.reservation()).orElseThrow();
+            context.expect(loaded.phase() == ArenaEncounter.Phase.VICTORY && loaded.remainingReturnTicks() == SHORT_RETURN_TICKS,
+                    "Loading must resume the saved return window");
+            int deadline = VICTORY_TICK + SHORT_RETURN_TICKS;
+            for (int tick = VICTORY_TICK + 1; tick < deadline; tick++) {
+                context.at(tick, () -> context.expect(encounter.visitor().getLevel() == arenas,
+                        "A visitor must not be returned before the deadline"));
+            }
+            context.at(deadline - 1, () -> context.expect(
+                    resumed.encounter(encounter.reservation()).orElseThrow().remainingReturnTicks() == 1,
+                    "The resumed window must count down once per tick"));
+            context.at(deadline, () -> {
                 context.expect(encounter.visitor().getLevel() == context.level
                         && encounter.visitor().position().distanceToSqr(Vec3.atBottomCenterOf(portal)) <= 16,
                         "The visitor must be returned safely at the deadline");
-                var state = encounter.slots().encounter(encounter.reservation()).orElseThrow();
+                var state = resumed.encounter(encounter.reservation()).orElseThrow();
                 context.expect(state.phase() == ArenaEncounter.Phase.COLLAPSING
                         && state.remainingTicks() == ArenaEncounter.COLLAPSE_TICKS,
                         "A successful forced return must start the collapse in the same tick");
             });
-            context.at(2001, () -> {
+            context.at(deadline + ArenaEncounter.COLLAPSE_TICKS + 1, () -> {
                 context.expect(portalBlocks(portal).stream().allMatch(context.level::isEmptyBlock),
                         "The portal must be gone after the forced return and collapse");
                 context.pass();
@@ -121,7 +145,7 @@ final class PortalCollapseGameTests {
         context.expect(LavaArenaPortal.placeEntrance(context.level, portal), "The encounter needs an Overworld portal");
         TestPlayer visitor = context.player(context.level, Vec3.atBottomCenterOf(portal));
         visitor.move(MoverType.SELF, Vec3.ZERO);
-        context.at(100, () -> {
+        context.at(VICTORY_TICK, () -> {
             var reservation = slots.reservationForPortal(portal).orElseThrow();
             context.expect(visitor.getLevel() == arenas, "The visitor must reach the arena");
             var boss = EntityType.PIG.create(arenas);
