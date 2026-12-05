@@ -367,7 +367,7 @@ public final class LightningStormData extends SavedData {
     private void sync(ServerLevel level) {
         LightningWeatherPacket packet = new LightningWeatherPacket(level.dimension().location(), visibleArenas(),
                 LightningSheeperConfig.LIGHTNING_BOUNDARY_SLOWDOWN_WIDTH.get(),
-                LightningSheeperConfig.LIGHTNING_BOUNDARY_SLOWDOWN_STRENGTH.get(), windFields());
+                LightningSheeperConfig.LIGHTNING_BOUNDARY_SLOWDOWN_PERCENT.get() / 100.0D, windFields());
         for (var player : level.players()) {
             ModNetwork.sendWeather(player, packet);
         }

@@ -56,7 +56,7 @@ final class WaterCombatSettings {
         double effective = Math.min(configured, maximum);
         if (effective < configured) {
             warnOnce("Melee stop distance " + configured + " exceeds the usable limit " + effective
-                    + " (closeRange.distance=" + entry + ", proximityPush.radius=" + pushRadius
+                    + " (boss.movement.closeRange.distanceBlocks=" + entry + ", boss.attacks.proximityPush.radiusBlocks=" + pushRadius
                     + "). Using " + effective + " without modifying the config.");
         }
         return effective;
@@ -67,7 +67,7 @@ final class WaterCombatSettings {
         double configured = WaterSheeperConfig.WATER_MAELSTROM_SAFE_OUTER_WIDTH.get();
         double effective = Math.min(configured, boss.getArenaRadius() * 0.5D);
         if (effective < configured) {
-            warnOnce("Maelstrom safeOuterWidth=" + configured + " exceeds half of the arena radius="
+            warnOnce("boss.attacks.maelstrom.safeOuterWidthBlocks=" + configured + " exceeds half of the arena radius="
                     + boss.getArenaRadius() + ". Using " + effective + " without modifying the config.");
         }
         return effective;
@@ -86,9 +86,10 @@ final class WaterCombatSettings {
         double requiredHeight = boss.getBbHeight() + 0.15D;
         if (radius <= requiredRadius || height < requiredHeight) {
             warnOnce("Arena configuration cannot fit the boss: usable radius=" + radius
-                    + " must exceed " + requiredRadius + " for its size and movement.edgeDistance; captured height="
+                    + " must exceed " + requiredRadius + " for its size and movement clearance; captured height="
                     + height + " must be at least " + requiredHeight
-                    + ". Combat is disabled; check size, combatRadius, movement.edgeDistance and captured water bounds.");
+                    + ". Combat is disabled; check boss.sizeMultiplier, arena.combatRadiusBlocks,"
+                    + " boss.movement.edgeDistanceBlocks and captured water bounds.");
             return false;
         }
         return true;

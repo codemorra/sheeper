@@ -411,7 +411,7 @@ public final class WaterOrbitGoal extends Goal {
     private void beginSprint(long now) {
         if (WaterSheeperConfig.WATER_MOVEMENT_SPRINT_ENABLED.get()
                 && now >= sprintReadyTick && WaterSheeperConfig.WATER_MOVEMENT_SPRINT_DURATION.get() > 0
-                && boss.getRandom().nextDouble() < WaterSheeperConfig.WATER_MOVEMENT_SPRINT_CHANCE.get()) {
+                && boss.getRandom().nextDouble() < WaterSheeperConfig.WATER_MOVEMENT_SPRINT_CHANCE_PERCENT.get() / 100.0D) {
             sprintEndTick = now + SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_MOVEMENT_SPRINT_DURATION.get());
             sprintReadyTick = sprintEndTick
                     + SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_MOVEMENT_SPRINT_COOLDOWN.get());

@@ -32,7 +32,7 @@ public record WaterArenaPacket(ResourceLocation dimension, List<AnimatedVolume> 
         return new WaterArenaPacket(player.level.dimension().location(), arenas,
                 WaterArenaPushProtection.protectedUntil(player),
                 WaterSheeperConfig.WATER_BOUNDARY_SLOWDOWN_WIDTH.get(),
-                WaterSheeperConfig.WATER_BOUNDARY_SLOWDOWN_STRENGTH.get(),
+                WaterSheeperConfig.WATER_BOUNDARY_SLOWDOWN_PERCENT.get() / 100.0D,
                 WaterArenaData.airColumns(player.getLevel(), player.getEyePosition()));
     }
 
@@ -92,9 +92,10 @@ public record WaterArenaPacket(ResourceLocation dimension, List<AnimatedVolume> 
         double strength = buffer.readDouble();
         ForgeConfigSpec.ValueSpec widthSpec = WaterSheeperConfig.SPEC.getSpec()
                 .get(WaterSheeperConfig.WATER_BOUNDARY_SLOWDOWN_WIDTH.getPath());
-        ForgeConfigSpec.ValueSpec strengthSpec = WaterSheeperConfig.SPEC.getSpec()
-                .get(WaterSheeperConfig.WATER_BOUNDARY_SLOWDOWN_STRENGTH.getPath());
-        if (!widthSpec.test(width) || !strengthSpec.test(strength)) {
+        ForgeConfigSpec.ValueSpec percentSpec = WaterSheeperConfig.SPEC.getSpec()
+                .get(WaterSheeperConfig.WATER_BOUNDARY_SLOWDOWN_PERCENT.getPath());
+        // Movement packets carry the slowdown as a fraction.
+        if (!widthSpec.test(width) || !percentSpec.test(strength * 100.0D)) {
             throw new IllegalArgumentException("Invalid water boundary slowdown settings");
         }
         int columnCount = buffer.readVarInt();

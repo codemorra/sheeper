@@ -10,9 +10,9 @@ public final class LavaSheeperConfig {
 
     /** Lava boss settings (boss). */
     public static final ForgeConfigSpec.DoubleValue LAVA_MAX_HEALTH = ElementalConfigValues
-            .elementalHealth(BUILDER, "lava", 200.0);
+            .bossMaxHealth(BUILDER, 200.0);
 
-    public static final ForgeConfigSpec.DoubleValue LAVA_SIZE = ElementalConfigValues.elementalSize(BUILDER, "lava", 2.0);
+    public static final ForgeConfigSpec.DoubleValue LAVA_SIZE = ElementalConfigValues.bossSize(BUILDER, 2.0);
 
     public static final ForgeConfigSpec.IntValue LAVA_TARGET_AREA = BUILDER
             .comment("Approximate horizontal area within the lava arena rim in blocks squared.",

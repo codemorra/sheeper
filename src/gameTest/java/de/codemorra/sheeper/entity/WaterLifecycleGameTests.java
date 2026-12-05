@@ -69,7 +69,7 @@ public final class WaterLifecycleGameTests {
         try {
             BlockPos base = c.pos(10, 1, 10);
             var column = new WaterArenaData.AirColumn(base, base.getY() + 4);
-            var packet = new WaterArenaPacket(c.level.dimension().location(), before, 0, 1.25D, 0.3D,
+            var packet = new WaterArenaPacket(c.level.dimension().location(), before, 0, 1.25D, 0.75D,
                     List.of(column));
             packet.encode(buffer);
             c.expect(packet.equals(WaterArenaPacket.decode(buffer)),

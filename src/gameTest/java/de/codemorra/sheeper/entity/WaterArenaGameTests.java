@@ -5,6 +5,7 @@ import java.util.List;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.SheeperGameTests.Scenario;
+import de.codemorra.sheeper.network.WaterArenaPacket;
 import de.codemorra.sheeper.world.WaterArenaBoundaryDrag;
 import de.codemorra.sheeper.world.WaterArenaPushProtection;
 import net.minecraft.nbt.CompoundTag;
@@ -110,7 +111,7 @@ public final class WaterArenaGameTests {
     private static void boundaryDrag(GameTestContext c) {
         WaterTestScene.boss(c);
         WaterTestScene.boss(c, 16);
-        c.set(WaterSheeperConfig.WATER_BOUNDARY_SLOWDOWN_STRENGTH, 0.5D);
+        c.set(WaterSheeperConfig.WATER_BOUNDARY_SLOWDOWN_PERCENT, 50.0D);
         var player = WaterTestScene.player(c, 18, 2, 10);
         var outward = new Vec3(0.2D, 0.1D, 0);
         c.expect(WaterArenaBoundaryDrag.limitMovement(player, MoverType.SELF, outward).equals(outward),
@@ -118,8 +119,10 @@ public final class WaterArenaGameTests {
 
         player.standAt(c.point(24, 2, 10));
         var slowed = WaterArenaBoundaryDrag.limitMovement(player, MoverType.SELF, outward);
-        c.expect(slowed.x > 0 && slowed.x < outward.x, "The exposed side must slow outward movement without blocking it");
+        c.near(slowed.x, outward.x * 0.5D, "Fifty percent boundary drag must halve the outward movement");
         c.near(slowed.y, outward.y, "Boundary drag must preserve vertical movement");
+        c.near(WaterArenaPacket.capture(player, List.of()).boundarySlowdownStrength(), 0.5D,
+                "Water snapshots must carry the configured slowdown as a fraction");
 
         player.standAt(c.point(24, 2, 10).add(0.25D, 0, 0));
         var inward = new Vec3(-0.2D, 0, 0);

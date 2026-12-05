@@ -223,9 +223,10 @@ public record LightningWeatherPacket(ResourceLocation dimension, List<Arena> are
         double strength = buffer.readDouble();
         ForgeConfigSpec.ValueSpec widthSpec = LightningSheeperConfig.SPEC.getSpec()
                 .get(LightningSheeperConfig.LIGHTNING_BOUNDARY_SLOWDOWN_WIDTH.getPath());
-        ForgeConfigSpec.ValueSpec strengthSpec = LightningSheeperConfig.SPEC.getSpec()
-                .get(LightningSheeperConfig.LIGHTNING_BOUNDARY_SLOWDOWN_STRENGTH.getPath());
-        if (!widthSpec.test(width) || !strengthSpec.test(strength)) {
+        ForgeConfigSpec.ValueSpec percentSpec = LightningSheeperConfig.SPEC.getSpec()
+                .get(LightningSheeperConfig.LIGHTNING_BOUNDARY_SLOWDOWN_PERCENT.getPath());
+        // Movement packets carry the slowdown as a fraction.
+        if (!widthSpec.test(width) || !percentSpec.test(strength * 100.0D)) {
             throw new IllegalArgumentException("Invalid storm boundary slowdown settings");
         }
         int windCount = buffer.readVarInt();
