@@ -66,6 +66,7 @@ public final class GameTestCatalog {
         register(scenarios, LightningGameTests::add, LIGHTNING);
         register(scenarios, DataGameTests::add);
         register(scenarios, TestWorldGameTests::add);
+        register(scenarios, SchedulerGameTests::add);
         register(scenarios, LavaArenaGameTests::add, LAVA, ARENA);
         register(scenarios, ArenaTemplateGameTests::add, LAVA, ARENA);
         register(scenarios, ArenaSlotGameTests::add, ARENA);

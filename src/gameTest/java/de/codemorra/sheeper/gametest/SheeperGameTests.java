@@ -88,7 +88,7 @@ public final class SheeperGameTests {
                     helper -> helper.startSequence()
                             .thenWaitUntil(() -> GameTestContext.requireReady(helper))
                             .thenExecute(() -> {
-                                GameTestContext context = new GameTestContext(helper);
+                                GameTestContext context = new GameTestContext(helper, scenario.timeout() + PREPARATION_TICKS);
                                 try {
                                     scenario.test().accept(context);
                                 } catch (RuntimeException failure) {
