@@ -41,7 +41,10 @@ final class AdultGameTests {
 
     private static void fuse(GameTestContext context) {
         context.player(12, 1, 14);
-        context.set(SheeperConfig.FUSE_DURATION, 1.0);
+        context.set(SheeperConfig.FUSE_DURATION_SECONDS, 1.0);
+        context.set(SheeperConfig.DETECTION_RADIUS, 8.0);
+        context.set(SheeperConfig.FUSE_DISTANCE, 12.0);
+        context.near(SheeperConfig.getFuseDistance(), 8.0, "The fuse distance must be capped at detection range");
         SheeperEntity sheeper = stationaryAdult(context);
         context.setBlock(13, 1, 12, Blocks.DIRT);
         context.at(10, () -> {
@@ -60,7 +63,7 @@ final class AdultGameTests {
 
     private static void cancellation(GameTestContext context) {
         TestPlayer player = context.player(12, 1, 14);
-        context.set(SheeperConfig.FUSE_DURATION, 1.0);
+        context.set(SheeperConfig.FUSE_DURATION_SECONDS, 1.0);
         SheeperEntity sheeper = stationaryAdult(context);
         context.at(10, () -> {
             context.expect(sheeper.getFuseProgress() > 0, "Scene must first start a real fuse");
@@ -93,7 +96,7 @@ final class AdultGameTests {
     }
 
     private static void fatalFire(GameTestContext context) {
-        context.set(SheeperConfig.FUSE_DURATION, 1.0);
+        context.set(SheeperConfig.FUSE_DURATION_SECONDS, 1.0);
         SheeperEntity sheeper = context.sheeper(12, 1, 12, false, false);
         sheeper.hurt(DamageSource.ON_FIRE, 1000);
         context.expect(sheeper.isFireDeathActive() && !sheeper.isRemoved(),

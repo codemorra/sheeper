@@ -197,7 +197,7 @@ public class SheeperEntity extends Sheep {
 
         // Roll only for mixed pairs; two Sheeper must always produce a Sheeper.
         if (!(otherParent instanceof SheeperEntity)
-                && random.nextDouble() >= SheeperConfig.MIXED_BREEDING_CHANCE.get() / 100.0D) {
+                && random.nextDouble() >= SheeperConfig.MIXED_BREEDING_CHANCE_PERCENT.get() / 100.0D) {
             return vanillaOffspring;
         }
 
@@ -567,7 +567,7 @@ public class SheeperEntity extends Sheep {
 
         if (isFireDeathActive()) {
             fireDeathTicks = 0;
-            fireDeathDuration = SheeperConfig.secondsToTicks(SheeperConfig.getFuseDuration());
+            fireDeathDuration = SheeperConfig.secondsToTicks(SheeperConfig.FUSE_DURATION_SECONDS.get());
             deathTime = 0;
             setWarningState(true, 0.0F);
             playSound(ModSounds.WARNING_FUSE.get(), 1.0F, 1.0F);

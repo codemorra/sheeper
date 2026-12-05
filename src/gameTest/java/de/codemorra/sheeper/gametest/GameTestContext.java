@@ -91,7 +91,7 @@ public final class GameTestContext implements AutoCloseable {
         });
         active = this;
         MinecraftForge.EVENT_BUS.register(this);
-        set(SheeperConfig.NATURAL_SPAWN_CHANCE, 0.0);
+        set(SheeperConfig.NATURAL_SPAWN_CHANCE_PERCENT, 0.0);
         // Disable local storm weather in shared test scenes.
         set(LightningSheeperConfig.LIGHTNING_STORM_ENABLED, false);
         rule(GameRules.RULE_MOBGRIEFING, false);
