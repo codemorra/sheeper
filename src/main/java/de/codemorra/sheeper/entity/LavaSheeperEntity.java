@@ -28,6 +28,7 @@ import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.ai.util.LandRandomPos;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.enchantment.ProtectionEnchantment;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.pathfinder.BlockPathTypes;
@@ -38,6 +39,8 @@ import net.minecraft.world.phys.Vec3;
 /** A sheep-sized hostile elemental mob. */
 public final class LavaSheeperEntity extends Monster {
     private static final double BASE_MOVEMENT_SPEED = 0.23F;
+
+    private final LavaSparks sparks = new LavaSparks(this);
 
     public LavaSheeperEntity(EntityType<? extends LavaSheeperEntity> type, Level level) {
         super(type, level);
@@ -73,6 +76,26 @@ public final class LavaSheeperEntity extends Monster {
         getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(LavaSheeperConfig.MOB_FOLLOW_RANGE.get());
         getAttribute(Attributes.MOVEMENT_SPEED)
                 .setBaseValue(BASE_MOVEMENT_SPEED * LavaSheeperConfig.MOB_MOVEMENT_SPEED_MULTIPLIER.get());
+    }
+
+    @Override
+    public void aiStep() {
+        super.aiStep();
+        if (!level.isClientSide) {
+            sparks.tick();
+        }
+    }
+
+    LavaSparks sparks() {
+        return sparks;
+    }
+
+    /** Sets a player alight for at least the given time, reduced by Fire Protection. */
+    static void ignite(Player player, int ticks) {
+        if (ticks > 0 && player.isAlive()) {
+            player.setRemainingFireTicks(Math.max(player.getRemainingFireTicks(),
+                    ProtectionEnchantment.getFireAfterDampener(player, ticks)));
+        }
     }
 
     @Override
