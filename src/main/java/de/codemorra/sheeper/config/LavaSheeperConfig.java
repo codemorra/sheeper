@@ -14,7 +14,9 @@ public final class LavaSheeperConfig {
             .defineInRange("mob.maxHealth", 20.0D, 8.0D, 60.0D);
 
     public static final ForgeConfigSpec.DoubleValue MOB_FOLLOW_RANGE = BUILDER
-            .comment("Target acquisition and pursuit range in blocks.",
+            .comment("Base target acquisition and pursuit range in blocks.",
+                    "Like other hostile mobs, each spawned Lava Sheeper receives vanilla's random spawn bonus of up to",
+                    "11.5 percent, so its effective range varies slightly around this value.",
                     "Applies when the mob is created or loaded.")
             .defineInRange("mob.followRange", 24.0D, 8.0D, 48.0D);
 

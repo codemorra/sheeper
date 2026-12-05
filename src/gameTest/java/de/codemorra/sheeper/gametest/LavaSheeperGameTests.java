@@ -76,7 +76,8 @@ final class LavaSheeperGameTests {
         context.near(lava.getBoundingBox().getYsize(), sheeper.getBbHeight(), "Sheeper hitbox height");
         context.near(lava.getEyeHeight(), sheeper.getEyeHeight(), "Sheeper eye height");
         context.near(lava.getMaxHealth(), 20.0D, "Default maximum health");
-        context.near(lava.getAttributeValue(Attributes.FOLLOW_RANGE), 24.0D, "Default follow range");
+        // A summoned mob receives vanilla's random spawn bonus on the effective value, so check the configured base.
+        context.near(lava.getAttribute(Attributes.FOLLOW_RANGE).getBaseValue(), 24.0D, "Default follow range");
         context.near(LavaSheeperConfig.PROJECTILE_RANGE_BLOCKS.get(), 12.0D, "Default projectile range");
         context.expect(lava.getHealth() == lava.getMaxHealth() && lava.getHealth() > sheeper.getMaxHealth(),
                 "Lava Sheeper must spawn at full health with more health than an ordinary Sheeper");
