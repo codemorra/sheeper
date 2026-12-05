@@ -42,8 +42,8 @@ public class SheeperSpawnEvents {
         }
 
         // Roll chance for replacement
-        double chance = SheeperConfig.NATURAL_SPAWN_CHANCE.get();
-        if (event.getEntity().getRandom().nextDouble() < chance / 100.0) {
+        double chance = SheeperConfig.NATURAL_SPAWN_CHANCE_PERCENT.get() / 100.0D;
+        if (event.getEntity().getRandom().nextDouble() < chance) {
             event.getEntity().getPersistentData().putBoolean(REPLACEMENT_PENDING, true);
         }
     }

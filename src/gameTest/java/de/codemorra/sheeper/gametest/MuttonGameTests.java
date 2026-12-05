@@ -116,7 +116,10 @@ final class MuttonGameTests {
             context.near(raw.getAttributeValue(Attributes.MOVEMENT_SPEED), base, "Raw meat must retain ordinary speed");
             context.near(cooked.getAttributeValue(Attributes.MOVEMENT_SPEED), base * 1.5,
                     "Cooked meat must apply its speed bonus");
+            context.set(SheeperConfig.COOKED_MUTTON_SPEED_PERCENT, 200.0);
         });
+        context.at(12, () -> context.near(cooked.getAttributeValue(Attributes.MOVEMENT_SPEED), base * 3.0,
+                "A 200 percent speed bonus must triple movement speed during the active effect"));
         context.at(50, () -> {
             context.near(raw.foodDamage, 2,
                     "Raw effect must complete its two scheduled damage pulses; " + raw.damageEvents);

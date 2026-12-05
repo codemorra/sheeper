@@ -215,8 +215,10 @@ public class BabyBumpPlayerGoal extends Goal {
     public void stop() {
         // Reset the goal state and schedule the next attack pause if there was a target
         if (target != null) {
-            int minTicks = (int) Math.ceil(SheeperConfig.BABY_ATTACK_PAUSE_MIN.get() * 20.0);
-            int maxTicks = Math.max(minTicks, (int) Math.ceil(SheeperConfig.BABY_ATTACK_PAUSE_MAX.get() * 20.0));
+            double minSeconds = SheeperConfig.BABY_ATTACK_PAUSE_MIN.get();
+            double maxSeconds = Math.max(minSeconds, SheeperConfig.BABY_ATTACK_PAUSE_MAX.get());
+            int minTicks = SheeperConfig.secondsToTicks(minSeconds);
+            int maxTicks = SheeperConfig.secondsToTicks(maxSeconds);
             int pauseTicks = minTicks + sheeper.getRandom().nextInt(maxTicks - minTicks + 1);
 
             nextAttackTime = sheeper.getLevel().getGameTime() + pauseTicks;

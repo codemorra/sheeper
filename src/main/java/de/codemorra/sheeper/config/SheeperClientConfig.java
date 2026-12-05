@@ -2,33 +2,27 @@ package de.codemorra.sheeper.config;
 
 import net.minecraftforge.common.ForgeConfigSpec;
 
-/**
- * Local presentation settings. These never change server gameplay or effect
- * times.
- * Defaults preserve the appearance and sound of the 0.8.0 feature milestone.
- */
+/** Local tint, particle, fog, and sound preferences. */
 public final class SheeperClientConfig {
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
 
-    // Tint settings for the Sheeper visual effects.
+    /** Mutton tint for player skins and the local viewport (tint). */
     public static final ForgeConfigSpec.BooleanValue SKIN_TINT_ENABLED = BUILDER
             .comment("Show the red player-skin effect, including on other players.")
             .define("tint.skinEnabled", true);
 
-    // Screen tint settings for the Sheeper visual effects.
     public static final ForgeConfigSpec.BooleanValue SCREEN_TINT_ENABLED = BUILDER
             .comment("Show the red viewport effect for your own player.")
             .define("tint.screenEnabled", true);
 
-    // Strength settings for the Sheeper visual effects.
     public static final ForgeConfigSpec.DoubleValue RAW_TINT_STRENGTH = BUILDER
-            .comment("Raw internal-explosion tint multiplier, shared by skin and viewport. 0 hides it.")
-            .defineInRange("tint.rawStrength", 1.0, 0.0, 2.0);
+            .comment("Raw mutton tint multiplier for skin and viewport. 0 hides the tint.")
+            .defineInRange("tint.rawStrengthMultiplier", 1.0, 0.0, 2.0);
 
-    // Cooked tint strength for the Sheeper visual effects.
     public static final ForgeConfigSpec.DoubleValue COOKED_TINT_STRENGTH = BUILDER
-            .comment("Cooked tint multiplier, shared by skin and viewport. 0.25 is one quarter of normal strength.")
-            .defineInRange("tint.cookedStrength", 0.25, 0.0, 2.0);
+            .comment("Cooked mutton tint multiplier for skin and viewport. 0 hides the tint.",
+                    "0.25 applies a quarter of the unscaled tint intensity.")
+            .defineInRange("tint.cookedStrengthMultiplier", 0.25, 0.0, 2.0);
 
     /** Pulse timing in seconds, measured at 90% response or amplitude decay. */
     public static final ForgeConfigSpec.DoubleValue PULSE_ATTACK_SECONDS = BUILDER
@@ -43,98 +37,93 @@ public final class SheeperClientConfig {
             .comment("Seconds for a pulse to lose 90% of its amplitude. 0 removes the pulse immediately.")
             .defineInRange("tint.pulseDecaySeconds", pulseSeconds(0.94D), 0.0, 120.0);
 
-    // Final fade settings for the Sheeper visual effects.
     public static final ForgeConfigSpec.DoubleValue FADE_SECONDS = BUILDER
-            .comment(
-                    "Final cosmetic fade duration in seconds. 0 ends the tint immediately; gameplay ends independently.")
+            .comment("Final tint fade in seconds. 0 ends the tint immediately.",
+                    "The duration is captured at the start of each fade.")
             .defineInRange("tint.finalFadeSeconds", 2.0, 0.0, 10.0);
 
-    // Particle settings for the Sheeper visual effects.
+    /** Mutton vapor (particles). */
     public static final ForgeConfigSpec.BooleanValue PARTICLES_ENABLED = BUILDER
-            .comment("Show vapor from internal explosions. Minecraft's Minimal particle setting also hides it.")
+            .comment("Show mutton vapor from internal explosions and the cooked mutton effect.",
+                    "Minecraft's Minimal particle setting also hides it.")
             .define("particles.enabled", true);
 
-    // Raw particle settings for the Sheeper visual effects.
     public static final ForgeConfigSpec.DoubleValue RAW_PARTICLE_SIZE = BUILDER
             .comment("Raw vapor size multiplier. 0 hides raw vapor.")
-            .defineInRange("particles.rawSize", 1.0, 0.0, 5.0);
+            .defineInRange("particles.rawSizeMultiplier", 1.0, 0.0, 5.0);
 
-    // Cooked particle settings for the Sheeper visual effects.
     public static final ForgeConfigSpec.DoubleValue COOKED_PARTICLE_SIZE = BUILDER
-            .comment("Cooked vapor size multiplier, for both the green stream and orange-red sequences.")
-            .defineInRange("particles.cookedSize", 1.3, 0.0, 5.0);
+            .comment("Cooked vapor size multiplier for the green stream and orange-red sequences.",
+                    "0 hides both kinds of cooked vapor.")
+            .defineInRange("particles.cookedSizeMultiplier", 1.3, 0.0, 5.0);
 
-    // Puff settings for the Sheeper visual effects.
     public static final ForgeConfigSpec.IntValue RAW_PUFF_COUNT = BUILDER
-            .comment("Puffs per outlet for each raw internal explosion. 0 hides these sequences.")
+            .comment("Puffs per outlet for each new raw internal-explosion sequence. 0 hides these sequences.")
             .defineInRange("particles.rawPuffsPerOutlet", 3, 0, 20);
 
-    // Cooked puff settings for the Sheeper visual effects.
     public static final ForgeConfigSpec.IntValue COOKED_PUFF_COUNT = BUILDER
-            .comment("Orange-red rear puffs per cooked internal explosion. Does not control the green stream.")
+            .comment("Orange-red rear puffs per new cooked internal-explosion sequence. 0 hides these sequences.",
+                    "The continuous green stream has its own interval.")
             .defineInRange("particles.cookedPuffsPerExplosion", 3, 0, 20);
 
-    // Puff interval settings for the Sheeper visual effects.
     public static final ForgeConfigSpec.DoubleValue PUFF_INTERVAL_SECONDS = BUILDER
-            .comment("Seconds between individual puffs in a sequence.")
+            .comment("Seconds between puffs, captured at the start of each internal-explosion sequence.")
             .defineInRange("particles.sequenceIntervalSeconds", 0.1, 0.05, 1.0);
 
-    // Cooked stream interval settings for the Sheeper visual effects.
     public static final ForgeConfigSpec.DoubleValue COOKED_STREAM_INTERVAL_SECONDS = BUILDER
             .comment("Seconds between green rear puffs during the cooked effect.")
             .defineInRange("particles.cookedStreamIntervalSeconds", 0.2, 0.05, 5.0);
 
-    // Warning sound settings for the Sheeper audio effects.
+    /** Shared warning and mutton sound levels (sound). */
     public static final ForgeConfigSpec.DoubleValue WARNING_VOLUME = BUILDER
             .comment("Local volume multiplier for Sheeper fuse bleats, cooking warnings, and wool priming.",
                     "1 preserves normal volume; 0 mutes only these warnings.")
-            .defineInRange("sound.warningVolume", 1.0, 0.0, 4.0);
+            .defineInRange("sound.warningVolumeMultiplier", 1.0, 0.0, 4.0);
 
-    // Raw internal explosion sound settings for the Sheeper audio effects.
     public static final ForgeConfigSpec.DoubleValue RAW_INTERNAL_EXPLOSION_VOLUME = BUILDER
             .comment("Local volume multiplier for raw internal explosions (normally quiet). 0 mutes them.")
-            .defineInRange("sound.rawInternalExplosionVolume", 1.0, 0.0, 4.0);
+            .defineInRange("sound.rawInternalExplosionVolumeMultiplier", 1.0, 0.0, 4.0);
 
-    // Cooked internal explosion sound settings for the Sheeper audio effects.
     public static final ForgeConfigSpec.DoubleValue COOKED_INTERNAL_EXPLOSION_VOLUME = BUILDER
             .comment("Local volume multiplier for cooked internal explosions (normally quieter). 0 mutes them.")
-            .defineInRange("sound.cookedInternalExplosionVolume", 1.0, 0.0, 4.0);
+            .defineInRange("sound.cookedInternalExplosionVolumeMultiplier", 1.0, 0.0, 4.0);
 
     /** Local water arena presentation. */
     public static final ForgeConfigSpec.DoubleValue WATER_FOG_DISTANCE = BUILDER
             .comment("Base distance in blocks over which arena water fog becomes dense. Higher values improve visibility.")
-            .defineInRange("water.fogDistance", 32.0, 16.0, 96.0);
+            .defineInRange("arenas.water.fog.distanceBlocks", 32.0, 16.0, 96.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_FOG_INTENSITY = BUILDER
             .comment("Density multiplier for water arena fog. Higher values make it denser. 0 hides it.")
-            .defineInRange("water.fogIntensity", 1.0, 0.0, 3.0);
+            .defineInRange("arenas.water.fog.densityMultiplier", 1.0, 0.0, 3.0);
 
-    /** Local lightning arena visuals and audio. */
+    /** Presentation of the lightning arena itself. */
     public static final ForgeConfigSpec.DoubleValue LIGHTNING_FOG_INTENSITY = BUILDER
             .comment("Density multiplier for storm fog. 0 hides the fog. Daylight shading is independent.")
-            .defineInRange("lightning.fogIntensity", 1.0, 0.0, 3.0);
+            .defineInRange("arenas.lightning.fog.densityMultiplier", 1.0, 0.0, 3.0);
 
     public static final ForgeConfigSpec.DoubleValue LIGHTNING_WIND_LINE_DENSITY = BUILDER
             .comment("Multiplier for the number of background wind lines in lightning arenas. 0 hides them.")
-            .defineInRange("lightning.windLineDensity", 2.0, 0.0, 3.0);
-
-    public static final ForgeConfigSpec.DoubleValue LIGHTNING_RING_ARC_SPACING = BUILDER
-            .comment("Target spacing in blocks between visible lightning arcs on a ring wave. Lower values show more arcs.")
-            .defineInRange("lightning.ringArcSpacing", 1.55, 0.75, 3.1);
+            .defineInRange("arenas.lightning.particles.windLineDensityMultiplier", 2.0, 0.0, 3.0);
 
     public static final ForgeConfigSpec.DoubleValue LIGHTNING_STORM_RUMBLE_VOLUME = BUILDER
-            .comment("Local volume for ambient thunder inside lightning arenas. 0 mutes it.")
-            .defineInRange("lightning.rumbleVolume", 0.6, 0.0, 4.0);
+            .comment("Local volume multiplier for ambient thunder inside lightning arenas. 0 mutes it.")
+            .defineInRange("arenas.lightning.sound.rumbleVolumeMultiplier", 0.6, 0.0, 4.0);
+
+    /** Lightning attack cues. */
+    public static final ForgeConfigSpec.DoubleValue LIGHTNING_RING_ARC_SPACING = BUILDER
+            .comment("Target spacing in blocks between visible lightning arcs on a ring wave. Lower values show more arcs.")
+            .defineInRange("lightning.particles.ringArcSpacingBlocks", 1.55, 0.75, 3.1);
 
     public static final ForgeConfigSpec.DoubleValue LIGHTNING_ATTACK_IMPACT_VOLUME = BUILDER
-            .comment("Local volume for electrical impacts and special attack cues. 0 mutes these sounds.")
-            .defineInRange("lightning.impactVolume", 0.8, 0.0, 4.0);
+            .comment("Local volume multiplier for electrical impacts and special attack cues. 0 mutes these sounds.")
+            .defineInRange("lightning.sound.impactVolumeMultiplier", 0.8, 0.0, 4.0);
 
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     /** Converts an exponential per-update retention factor to its 90% duration. */
-    public static double pulseSeconds(double retainedFraction) {
-        return retainedFraction <= 0.0D ? 0.0D : Math.log(0.1D) / (20.0D * Math.log(retainedFraction));
+    private static double pulseSeconds(double retainedFraction) {
+        return Math.log(0.1D) / (20.0D * Math.log(retainedFraction));
     }
 
     /** Per-update retention for a pulse configured by its 90% decay duration. */

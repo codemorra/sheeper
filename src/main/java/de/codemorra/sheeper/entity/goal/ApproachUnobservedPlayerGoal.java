@@ -132,8 +132,7 @@ public class ApproachUnobservedPlayerGoal extends Goal {
         fuseTicks++;
 
         // Calculate the required ticks for the fuse based on the configured duration.
-        int requiredTicks = (int) Math.ceil(
-                SheeperConfig.getFuseDuration() * 20.0);
+        int requiredTicks = SheeperConfig.secondsToTicks(SheeperConfig.FUSE_DURATION_SECONDS.get());
 
         // Update the warning state with the current fuse progress.
         sheeper.setWarningState(true, (float) fuseTicks / requiredTicks);
