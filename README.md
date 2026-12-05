@@ -108,6 +108,8 @@ GameTests use a fresh, controlled test world: a flat world with seed 0 and no st
 
 Scheduled test actions run in a fixed order: by tick, and in registration order within a tick (`TickScheduler`). `GameTestContext.awaitCondition` waits for a condition within an explicit tick window and reports the condition, window and state on timeout. `./gradlew checkGameTestTooling` verifies selection, scheduler and test world setup without starting a server.
 
+Each test ends by restoring the settings it changed, including the weather, and by releasing every arena it reserved. Tests of the `arena` and `portal` groups start only after the arenas of earlier tests have been cleaned up and with an empty arena registry, so their results do not depend on the execution order.
+
 ## License
 
 See [LICENSE](LICENSE) for the MIT license and [FORGE_LICENSE.txt](FORGE_LICENSE.txt) for the Forge license and third-party notices.

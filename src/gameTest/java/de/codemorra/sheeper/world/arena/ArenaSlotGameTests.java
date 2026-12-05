@@ -43,6 +43,8 @@ public final class ArenaSlotGameTests {
                 ArenaSlotGameTests::cleanup));
         tests.add(new SheeperGameTests.Scenario("arena_instances_protect_terrain_and_entrances",
                 ArenaSlotGameTests::protectInstances));
+        tests.add(new SheeperGameTests.Scenario("arena_state_is_released_between_tests", 400,
+                ArenaSlotGameTests::releaseBetweenTests));
     }
 
     private static void grid(GameTestContext context) {
@@ -91,7 +93,7 @@ public final class ArenaSlotGameTests {
     private static void reloadBuild(GameTestContext context, ServerLevel level, ArenaSlots slots,
             ArenaSlots.Reservation first, ArenaSlots.Reservation second) {
         CompoundTag checkpoint = slots.save(new CompoundTag());
-        CompoundTag saved = checkpoint.getList("Slots", Tag.TAG_COMPOUND).getCompound(0);
+        CompoundTag saved = savedSlot(checkpoint, first);
         context.expect("BUILDING".equals(saved.getString("State")) && saved.getInt("Progress") > 0,
                 "The saved reservation must record incomplete terrain and its progress");
         // Model a metadata save ahead of the actual chunk writes.
@@ -192,6 +194,40 @@ public final class ArenaSlotGameTests {
                 context.pass();
             });
         });
+    }
+
+    private static void releaseBetweenTests(GameTestContext context) {
+        ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
+        context.expect(ArenaSlots.get(level).save(new CompoundTag()).getList("Slots", Tag.TAG_COMPOUND).isEmpty(),
+                "A scene that uses arenas must start with an empty arena registry");
+        ArenaSlots slots = ArenaSlots.get(level);
+        BlockPos portal = context.pos(5, 1, 5);
+        var first = slots.reserveLava(level, portal, ArenaSizeLimits.MIN_AREA, 31).orElseThrow();
+        var second = slots.reserveLava(level, portal.east(4), ArenaSizeLimits.MIN_AREA, 17).orElseThrow();
+        slots.selectLavaPreview(level, ArenaSizeLimits.MIN_AREA, 5);
+        context.expect(ArenaTestState.pending(level).isPresent(), "The reserved arenas must count as pending");
+
+        ArenaTestState.releaseAll(level);
+        context.expect(slots.state(first).orElseThrow() == ArenaSlots.State.RELEASING
+                && slots.state(second).orElseThrow() == ArenaSlots.State.RELEASING,
+                "Releasing must request the cleanup of every reserved arena");
+        context.expect(ArenaTestState.awaitIdleAndReset(level).isPresent(),
+                "The registry must not be reset while an arena is still being cleaned up");
+
+        context.awaitCondition(1, 300, "the released arenas to be cleaned up",
+                () -> ArenaTestState.pending(level).isEmpty(), () -> ArenaTestState.pending(level).orElse("idle"),
+                () -> {
+                    context.expect(ArenaTestState.awaitIdleAndReset(level).isEmpty(),
+                            "An idle registry must be reset");
+                    ArenaSlots empty = ArenaSlots.get(level);
+                    CompoundTag saved = empty.save(new CompoundTag());
+                    context.expect(saved.getList("Slots", Tag.TAG_COMPOUND).isEmpty() && !saved.contains("LavaPreview"),
+                            "The reset must drop the freed slots and the staged preview");
+                    var again = empty.reserveLava(level, portal, ArenaSizeLimits.MIN_AREA, 31).orElseThrow();
+                    context.expect(again.slotId() == 0 && !again.id().equals(first.id()),
+                            "A reset registry must hand out its first slot again");
+                    context.pass();
+                });
     }
 
     private static void protectInstances(GameTestContext context) {
