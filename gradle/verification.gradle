@@ -101,9 +101,23 @@ ext.prepareGameTestWorld = { File runDirectory ->
             gameTestWorldProperties.collect { key, value -> "${key}=${value}" }.join('\n') + '\n'
 }
 
+// The server keeps running after a failed test and exits with the number of failed tests. The run tasks
+// therefore ignore the exit value and remember it; the verifying task evaluates the complete report together
+// with it, and a run task started on its own still fails.
+ext.gameTestExitValues = [:]
+ext.recordGameTestExit = { Task task, String verifier ->
+    def exitValue = task.executionResult.get().exitValue
+    gameTestExitValues[task.path] = exitValue
+    if (exitValue != 0 && !gradle.taskGraph.hasTask(verifier)) {
+        throw new GradleException("The GameTest server exited with value ${exitValue}. Run ${verifier} to see which tests failed.")
+    }
+}
+
 // Configure lazily: ForgeGradle creates its run tasks after evaluating the build.
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     dependsOn 'gameTestClasses'
+    ignoreExitValue = true
+    doLast { recordGameTestExit(it, ':verifyGameTestResults') }
     // The cheap tooling check must fail before the long server run starts.
     mustRunAfter 'build', 'checkGameTestTooling'
     timeout = java.time.Duration.ofMinutes(10)
@@ -126,12 +140,15 @@ tasks.register('listGameTests', JavaExec) {
 }
 
 // Compares a GameTest report with the tests that had to run and returns their number. `selected`
-// holds the independently resolved IDs of a targeted run, or is null for the full suite.
-ext.checkGameTestReport = { File directory, String logs, List<String> selected ->
+// holds the independently resolved IDs of a targeted run, or is null for the full suite. `exitValue` is
+// the exit value of the server, or null when it is not known. Every problem of the run is collected, so
+// that the message names all failed and missing tests, not only the first one.
+ext.checkGameTestReport = { File directory, String logs, List<String> selected, Integer exitValue = null ->
     def manifest = new File(directory, 'expected-tests.txt')
     def report = new File(directory, 'results.xml')
     if (!manifest.isFile() || !report.isFile()) {
-        throw new GradleException("The GameTest manifest or result report is missing. See ${logs}.")
+        throw new GradleException("The GameTest manifest or result report is missing"
+                + (exitValue != null ? " (server exit value ${exitValue})" : '') + ". See ${logs}.")
     }
     def expected = manifest.readLines('UTF-8').findAll { !it.isBlank() }
     if (selected != null && expected.toSet() != selected.toSet()) {
@@ -139,14 +156,44 @@ ext.checkGameTestReport = { File directory, String logs, List<String> selected -
     }
     def document = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(report)
     def testCases = document.getElementsByTagName('testcase')
-    def actual = (0..<testCases.length).collect { testCases.item(it).getAttribute('name') }
-    if (expected.isEmpty() || expected.size() != expected.toSet().size()
-            || actual.size() != expected.size() || actual.toSet() != expected.toSet()
-            || document.getElementsByTagName('failure').length != 0
-            || document.getElementsByTagName('skipped').length != 0) {
-        throw new GradleException("GameTest results are incomplete or unsuccessful: expected ${expected.size()}, reported ${actual.size()}. See ${report}.")
+    def results = (0..<testCases.length).collect { index ->
+        def testCase = (org.w3c.dom.Element) testCases.item(index)
+        def failure = testCase.getElementsByTagName('failure')
+        [name   : testCase.getAttribute('name'),
+         failed : failure.length != 0,
+         message: failure.length != 0 ? ((org.w3c.dom.Element) failure.item(0)).getAttribute('message') : null,
+         skipped: testCase.getElementsByTagName('skipped').length != 0]
     }
-    return actual.size()
+    def reported = results*.name
+    def failed = results.findAll { it.failed }
+    def skipped = results.findAll { it.skipped && !it.failed }
+    def missing = expected.findAll { !reported.contains(it) }
+    def unexpected = reported.findAll { !expected.contains(it) }
+    def duplicated = reported.findAll { name -> reported.count(name) > 1 }.unique()
+    def registeredTwice = expected.findAll { name -> expected.count(name) > 1 }.unique()
+    if (expected.isEmpty() || !registeredTwice.isEmpty() || !failed.isEmpty() || !skipped.isEmpty()
+            || !missing.isEmpty() || !unexpected.isEmpty() || !duplicated.isEmpty()) {
+        def lines = ["GameTest results are incomplete or unsuccessful: expected ${expected.size()}, executed ${results.size()}, "
+                + "passed ${results.size() - failed.size() - skipped.size()}, failed ${failed.size()}, "
+                + "skipped ${skipped.size()}, not executed ${missing.size()}."]
+        if (expected.isEmpty()) lines << 'The run registered no GameTests.'
+        if (!failed.isEmpty()) {
+            lines << 'Failed tests:'
+            failed.each { lines << "  - ${it.name}: ${it.message}" }
+        }
+        if (!skipped.isEmpty()) lines << "Skipped tests: ${skipped*.name.join(', ')}"
+        if (!missing.isEmpty()) lines << "Not executed: ${missing.join(', ')}"
+        if (!unexpected.isEmpty()) lines << "Reported but not registered: ${unexpected.join(', ')}"
+        if (!duplicated.isEmpty()) lines << "Reported more than once: ${duplicated.join(', ')}"
+        if (!registeredTwice.isEmpty()) lines << "Registered more than once: ${registeredTwice.join(', ')}"
+        if (exitValue != null) lines << "Server exit value: ${exitValue}"
+        lines << "Details: ${report}, ${logs}"
+        throw new GradleException(lines.join('\n'))
+    }
+    if (exitValue != null && exitValue != 0) {
+        throw new GradleException("The GameTest server exited with value ${exitValue} although every test passed. See ${logs}.")
+    }
+    return results.size()
 }
 
 // Checks that every registered test produced one successful result.
@@ -156,7 +203,7 @@ tasks.register('verifyGameTestResults') {
     dependsOn 'runGameTestServer'
     doLast {
         def directory = layout.buildDirectory.dir('reports/gametest').get().asFile
-        def count = checkGameTestReport(directory, 'build/gametest/run/logs/', null)
+        def count = checkGameTestReport(directory, 'build/gametest/run/logs/', null, gameTestExitValues[':runGameTestServer'])
         logger.lifecycle("Verified ${count} required GameTests. Report: ${new File(directory, 'results.xml')}")
     }
 }
@@ -195,6 +242,8 @@ tasks.register('resolveGameTestSelection', JavaExec) {
 
 tasks.matching { it.name == 'runSelectedGameTestServer' }.configureEach {
     dependsOn 'gameTestClasses', 'resolveGameTestSelection'
+    ignoreExitValue = true
+    doLast { recordGameTestExit(it, ':verifySelectedGameTests') }
     timeout = java.time.Duration.ofMinutes(10)
     doFirst {
         delete selectedRunDirectory, selectedReportDirectory
@@ -214,7 +263,8 @@ tasks.register('verifySelectedGameTests') {
             }
         }
         def selected = selectionFile.readLines('UTF-8').findAll { !it.isBlank() }
-        def count = checkGameTestReport(selectedReportDirectory, 'build/gametest-selected/run/logs/', selected)
+        def count = checkGameTestReport(selectedReportDirectory, 'build/gametest-selected/run/logs/', selected,
+                gameTestExitValues[':runSelectedGameTestServer'])
         logger.lifecycle("Verified ${count} selected GameTests. Report: ${new File(selectedReportDirectory, 'results.xml')}")
         logger.lifecycle('Targeted run only: ./gradlew verifyMod remains the complete verification.')
     }
@@ -237,27 +287,31 @@ tasks.register('checkGameTestTooling', JavaExec) {
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
     doLast {
         def selected = ['sheeper.a', 'sheeper.b']
-        def prepare = { String label, List<String> manifest, List<String> reported, String extra = '' ->
+        // `reported` entries are test names, or [name: ..., body: <xml>] for a result with failure content.
+        def prepare = { String label, List<String> manifest, List reported, String extra = '' ->
             def directory = new File(temporaryDir, label)
             delete directory
             directory.mkdirs()
             if (manifest != null) new File(directory, 'expected-tests.txt').text = manifest.join('\n')
             if (reported != null) {
-                new File(directory, 'results.xml').text =
-                        "<testsuite>${reported.collect { "<testcase name=\"${it}\">${extra}</testcase>" }.join()}</testsuite>"
+                new File(directory, 'results.xml').text = "<testsuite>${reported.collect {
+                    it instanceof Map ? "<testcase name=\"${it.name}\">${it.body}</testcase>" : "<testcase name=\"${it}\">${extra}</testcase>"
+                }.join()}</testsuite>"
             }
             directory
         }
-        def accept = { String label, List<String> chosen, Integer expectedCount, File directory ->
-            def count = checkGameTestReport(directory, 'logs', chosen)
+        def accept = { String label, List<String> chosen, Integer expectedCount, File directory, Integer exitValue = null ->
+            def count = checkGameTestReport(directory, 'logs', chosen, exitValue)
             if (count != expectedCount) throw new GradleException("${label}: expected ${expectedCount} results, got ${count}")
         }
-        def reject = { String label, String fragment, List<String> chosen, File directory ->
+        def reject = { String label, def fragments, List<String> chosen, File directory, Integer exitValue = null ->
             try {
-                checkGameTestReport(directory, 'logs', chosen)
+                checkGameTestReport(directory, 'logs', chosen, exitValue)
             } catch (GradleException failure) {
-                if (!failure.message.contains(fragment)) {
-                    throw new GradleException("${label}: unexpected message: ${failure.message}")
+                [fragments].flatten().each { fragment ->
+                    if (!failure.message.contains(fragment)) {
+                        throw new GradleException("${label}: the message lacks '${fragment}': ${failure.message}")
+                    }
                 }
                 return
             }
@@ -265,12 +319,14 @@ tasks.register('checkGameTestTooling', JavaExec) {
         }
         accept('complete selection', selected, 2, prepare('complete', selected, selected))
         accept('complete full suite', null, 2, prepare('full', selected, selected))
-        reject('missing result', 'incomplete or unsuccessful', selected, prepare('missing', selected, ['sheeper.a']))
-        reject('unselected test reported', 'incomplete or unsuccessful', selected,
+        accept('complete run with a clean exit', null, 2, prepare('clean-exit', selected, selected), 0)
+        reject('missing result', ['incomplete or unsuccessful', 'executed 1, passed 1, failed 0', 'not executed 1',
+                                  'Not executed: sheeper.b'], selected, prepare('missing', selected, ['sheeper.a']))
+        reject('unselected test reported', ['incomplete or unsuccessful', 'Reported but not registered: sheeper.c'], selected,
                 prepare('extra', selected, selected + ['sheeper.c']))
-        reject('failed test', 'incomplete or unsuccessful', selected,
-                prepare('failed', selected, selected, '<failure message="x"/>'))
-        reject('skipped test', 'incomplete or unsuccessful', selected,
+        reject('failed test', ['incomplete or unsuccessful', 'failed 1', '  - sheeper.a: x'], null,
+                prepare('failed', ['sheeper.a'], [[name: 'sheeper.a', body: '<failure message="x"/>']]))
+        reject('skipped test', ['incomplete or unsuccessful', 'skipped 2'], selected,
                 prepare('skipped', selected, selected, '<skipped/>'))
         reject('missing report', 'missing', selected, prepare('no-report', selected, null))
         reject('missing manifest', 'missing', selected, prepare('no-manifest', null, selected))
@@ -278,7 +334,20 @@ tasks.register('checkGameTestTooling', JavaExec) {
                 prepare('registered-fewer', ['sheeper.a'], ['sheeper.a']))
         reject('more tests registered than selected', 'differ from the selection', selected,
                 prepare('registered-more', selected + ['sheeper.c'], selected + ['sheeper.c']))
-        reject('empty run', 'incomplete or unsuccessful', null, prepare('empty', [], []))
+        reject('empty run', ['incomplete or unsuccessful', 'registered no GameTests'], null, prepare('empty', [], []))
+        // A run in which several tests fail must report all of them, together with the tests that passed.
+        def several = ['sheeper.a', 'sheeper.b', 'sheeper.c', 'sheeper.d']
+        reject('several failures', ['expected 4, executed 4, passed 2, failed 2', 'Failed tests:', '  - sheeper.b: first problem',
+                                    '  - sheeper.d: second problem', 'Server exit value: 2'], null,
+                prepare('several-failures', several, [
+                        'sheeper.a',
+                        [name: 'sheeper.b', body: '<failure message="first problem"/>'],
+                        'sheeper.c',
+                        [name: 'sheeper.d', body: '<failure message="second problem"/>']]), 2)
+        reject('failures and a missing test', ['failed 1', 'not executed 1', '  - sheeper.a: lost', 'Not executed: sheeper.b'], null,
+                prepare('failure-and-missing', selected, [[name: 'sheeper.a', body: '<failure message="lost"/>']]))
+        reject('crash after a successful report', 'exited with value 1 although every test passed', null,
+                prepare('crash', selected, selected), 1)
         // The generated world definition must be readable the way the server reads it.
         def worldDirectory = new File(temporaryDir, 'world')
         delete worldDirectory
