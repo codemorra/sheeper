@@ -4,6 +4,7 @@ import java.util.List;
 
 import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.gametest.GameTestContext;
+import de.codemorra.sheeper.gametest.GameTestGroup;
 import de.codemorra.sheeper.gametest.SheeperGameTests;
 import de.codemorra.sheeper.gametest.TestPlayer;
 import de.codemorra.sheeper.registry.ModEntities;
@@ -27,7 +28,8 @@ public final class LavaSparkGameTests {
     public static void add(List<SheeperGameTests.Scenario> tests) {
         tests.add(new SheeperGameTests.Scenario("lava_sparks_player_hits", LavaSparkGameTests::playerHits));
         tests.add(new SheeperGameTests.Scenario("lava_sparks_block_ignition", LavaSparkGameTests::blockIgnition));
-        tests.add(new SheeperGameTests.Scenario("lava_sparks_arena_protection", LavaSparkGameTests::arenaProtection));
+        tests.add(new SheeperGameTests.Scenario("lava_sparks_arena_protection", LavaSparkGameTests::arenaProtection)
+                .in(GameTestGroup.ARENA));
         tests.add(new SheeperGameTests.Scenario("lava_sparks_emission_limits", 150, LavaSparkGameTests::emissionLimits));
     }
 

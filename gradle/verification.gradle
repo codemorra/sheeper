@@ -97,6 +97,16 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     }
 }
 
+// Prints the registered GameTests and their groups from the shared catalog. Only a plain JVM
+// loads the test classes; no Minecraft client or server is started.
+tasks.register('listGameTests', JavaExec) {
+    group = 'verification'
+    description = 'Lists all required Sheeper GameTests with their IDs and groups.'
+    classpath = sourceSets.gameTest.runtimeClasspath
+    mainClass = 'de.codemorra.sheeper.gametest.GameTestCatalog'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
+
 // Checks that every registered test produced one successful result.
 tasks.register('verifyGameTestResults') {
     group = 'verification'

@@ -23,10 +23,12 @@ final class DataGameTests {
     static void add(List<SheeperGameTests.Scenario> tests) {
         // Checks one loaded dye recipe and keeps its result outside the ordinary wool
         // ingredient tag.
-        tests.add(new SheeperGameTests.Scenario("dye_recipe_preserves_explosive_wool", DataGameTests::dyeRecipes));
+        tests.add(new SheeperGameTests.Scenario("dye_recipe_preserves_explosive_wool", DataGameTests::dyeRecipes)
+                .in(GameTestGroup.ITEMS));
         // Checks that effect-packet encoding and decoding preserve every field and
         // final-burst flag.
-        tests.add(new SheeperGameTests.Scenario("visual_packet_round_trip", DataGameTests::packets));
+        tests.add(new SheeperGameTests.Scenario("visual_packet_round_trip", DataGameTests::packets)
+                .in(GameTestGroup.GENERAL));
     }
 
     private static CraftingContainer grid() {
