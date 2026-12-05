@@ -131,8 +131,7 @@ final class LavaSparks {
         Vec3 limit = block.getLocation();
         Player player = firstPlayerHit(level, start, limit);
         if (player != null) {
-            LavaSheeperEntity.ignite(player,
-                    SheeperConfig.secondsToTicks(LavaSheeperConfig.SPARK_PLAYER_IGNITE_SECONDS.get()));
+            LavaSheeperEntity.ignite(player);
             showImpact(level, limit);
             spark.finished = true;
         } else if (block.getType() == HitResult.Type.BLOCK) {
@@ -152,7 +151,7 @@ final class LavaSparks {
         Player nearest = null;
         double nearestDistance = Double.MAX_VALUE;
         for (Player player : level.getEntitiesOfClass(Player.class, new AABB(start, end).inflate(1.0D),
-                candidate -> candidate.isAlive() && !candidate.isSpectator() && !candidate.isCreative())) {
+                LavaSheeperEntity::isIgnitable)) {
             AABB box = player.getBoundingBox().inflate(HIT_MARGIN);
             Optional<Vec3> hit = box.contains(start) ? Optional.of(start) : box.clip(start, end);
             if (hit.isPresent() && hit.get().distanceToSqr(start) < nearestDistance) {

@@ -129,7 +129,7 @@ final class LavaSheeperGameTests {
         context.set(LavaSheeperConfig.MOB_FOLLOW_RANGE, 8.0D);
         context.set(LavaSheeperConfig.PROJECTILE_RANGE_BLOCKS, 4.0D);
         context.set(LavaSheeperConfig.PROJECTILE_DAMAGE, 0.0D);
-        context.set(LavaSheeperConfig.PROJECTILE_PLAYER_IGNITE_SECONDS, 0.0D);
+        context.set(LavaSheeperConfig.MOB_IGNITE_SECONDS, 0.0D);
         var lava = context.spawn(ModEntities.LAVA_SHEEPER.get(), 4, 1, 8);
         var sheep = context.spawn(EntityType.SHEEP, 5, 1, 10);
         sheep.setNoAi(true);

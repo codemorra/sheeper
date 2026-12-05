@@ -11,6 +11,7 @@ import java.util.function.Consumer;
 
 import javax.xml.parsers.ParserConfigurationException;
 
+import de.codemorra.sheeper.entity.LavaContactGameTests;
 import de.codemorra.sheeper.entity.LavaProjectileGameTests;
 import de.codemorra.sheeper.entity.LavaSparkGameTests;
 import de.codemorra.sheeper.entity.LightningGameTests;
@@ -62,6 +63,7 @@ public final class SheeperGameTests {
         LavaSheeperGameTests.add(scenarios);
         LavaProjectileGameTests.add(scenarios);
         LavaSparkGameTests.add(scenarios);
+        LavaContactGameTests.add(scenarios);
         WaterArenaGameTests.add(scenarios);
         WaterAttackGameTests.add(scenarios);
         WaterEnvironmentGameTests.add(scenarios);

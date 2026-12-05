@@ -19,7 +19,7 @@ Get the mod JAR from [GitHub Releases](https://github.com/codemorra/sheeper/rele
 
 Use the Lava Sheeper Spawn Egg in the Creative inventory or run `/summon sheeper:lava_sheeper` to spawn a sheep-sized hostile Lava Sheeper. It pursues players and is immune to fire and lava. Its base health, follow range, and movement speed are configured under `[mob]` in `<world>/serverconfig/sheeper/lava.toml`.
 
-The Lava Sheeper pursues its target until it is in range, then circles and fires when it has a clear shot. Fire projectiles can ignite players and stop at solid blocks. Configure the attack under `[mob.attacks.projectile]`.
+The Lava Sheeper pursues its target until it is in range, then circles and fires when it has a clear shot. Fire projectiles can ignite players and stop at solid blocks. Configure the attack under `[mob.attacks.projectile]`. Touching the Lava Sheeper also sets a player alight without damage. The burn duration for projectiles, sparks, and contact is the shared `mob.igniteSeconds` (`0` disables ignition by all three).
 
 It also sprays small lava sparks at regular intervals. Most are purely visual. Occasionally a hazardous spark flies a short arc: it ignites a player it actually hits and can set fire to a block it lands on, unless `mobGriefing` is off or the terrain is protected. Configure the sparks under `[mob.sparks]`.
 

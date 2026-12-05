@@ -1,6 +1,7 @@
 package de.codemorra.sheeper.entity;
 
 import java.util.EnumSet;
+import java.util.List;
 
 import javax.annotation.Nullable;
 
@@ -40,7 +41,12 @@ import net.minecraft.world.phys.Vec3;
 public final class LavaSheeperEntity extends Monster {
     private static final double BASE_MOVEMENT_SPEED = 0.23F;
 
+    static final int CONTACT_COOLDOWN_TICKS = 10;
+    /** Absorbs rounding so bodies pressed against each other count as touching. */
+    private static final double CONTACT_MARGIN = 0.05D;
+
     private final LavaSparks sparks = new LavaSparks(this);
+    private int contactCooldownTicks;
 
     public LavaSheeperEntity(EntityType<? extends LavaSheeperEntity> type, Level level) {
         super(type, level);
@@ -83,6 +89,7 @@ public final class LavaSheeperEntity extends Monster {
         super.aiStep();
         if (!level.isClientSide) {
             sparks.tick();
+            igniteTouchingPlayers();
         }
     }
 
@@ -90,11 +97,40 @@ public final class LavaSheeperEntity extends Monster {
         return sparks;
     }
 
-    /** Sets a player alight for at least the given time, reduced by Fire Protection. */
-    static void ignite(Player player, int ticks) {
+    /** Whether a player can be set alight by this mob; creative and spectator players are ignored. */
+    static boolean isIgnitable(Player player) {
+        return player.isAlive() && !player.isSpectator() && !player.isCreative();
+    }
+
+    /**
+     * Sets a player alight for at least the configured time, reduced by Fire Protection.
+     * Shared by projectile hits, sparks and body contact; does nothing when ignition is disabled.
+     */
+    static void ignite(Player player) {
+        int ticks = SheeperConfig.secondsToTicks(LavaSheeperConfig.MOB_IGNITE_SECONDS.get());
         if (ticks > 0 && player.isAlive()) {
             player.setRemainingFireTicks(Math.max(player.getRemainingFireTicks(),
                     ProtectionEnchantment.getFireAfterDampener(player, ticks)));
+        }
+    }
+
+    /**
+     * Ignites players whose bodies touch this mob. The shared cooldown keeps the ignition from being
+     * reapplied every tick. Contact causes no damage and ignores mobGriefing.
+     */
+    void igniteTouchingPlayers() {
+        if (contactCooldownTicks > 0) {
+            contactCooldownTicks--;
+            return;
+        }
+        if (!isAlive() || LavaSheeperConfig.MOB_IGNITE_SECONDS.get() <= 0.0D) {
+            return;
+        }
+        List<Player> touching = level.getEntitiesOfClass(Player.class, getBoundingBox().inflate(CONTACT_MARGIN),
+                LavaSheeperEntity::isIgnitable);
+        touching.forEach(LavaSheeperEntity::ignite);
+        if (!touching.isEmpty()) {
+            contactCooldownTicks = CONTACT_COOLDOWN_TICKS;
         }
     }
 
