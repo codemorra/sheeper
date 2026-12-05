@@ -87,7 +87,8 @@ tasks.register('verifyReleaseContents') {
 // Configure lazily: ForgeGradle creates its run tasks after evaluating the build.
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     dependsOn 'gameTestClasses'
-    mustRunAfter 'build'
+    // The cheap tooling check must fail before the long server run starts.
+    mustRunAfter 'build', 'checkGameTestTooling'
     timeout = java.time.Duration.ofMinutes(10)
     doFirst {
         // Only generated test state is removed. Development worlds/configs in run/ stay intact.
@@ -107,6 +108,30 @@ tasks.register('listGameTests', JavaExec) {
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }
 
+// Compares a GameTest report with the tests that had to run and returns their number. `selected`
+// holds the independently resolved IDs of a targeted run, or is null for the full suite.
+ext.checkGameTestReport = { File directory, String logs, List<String> selected ->
+    def manifest = new File(directory, 'expected-tests.txt')
+    def report = new File(directory, 'results.xml')
+    if (!manifest.isFile() || !report.isFile()) {
+        throw new GradleException("The GameTest manifest or result report is missing. See ${logs}.")
+    }
+    def expected = manifest.readLines('UTF-8').findAll { !it.isBlank() }
+    if (selected != null && expected.toSet() != selected.toSet()) {
+        throw new GradleException("The server registered ${expected.size()} GameTests, but the selection resolved ${selected.size()}: the registered tests differ from the selection.")
+    }
+    def document = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(report)
+    def testCases = document.getElementsByTagName('testcase')
+    def actual = (0..<testCases.length).collect { testCases.item(it).getAttribute('name') }
+    if (expected.isEmpty() || expected.size() != expected.toSet().size()
+            || actual.size() != expected.size() || actual.toSet() != expected.toSet()
+            || document.getElementsByTagName('failure').length != 0
+            || document.getElementsByTagName('skipped').length != 0) {
+        throw new GradleException("GameTest results are incomplete or unsuccessful: expected ${expected.size()}, reported ${actual.size()}. See ${report}.")
+    }
+    return actual.size()
+}
+
 // Checks that every registered test produced one successful result.
 tasks.register('verifyGameTestResults') {
     group = 'verification'
@@ -114,27 +139,135 @@ tasks.register('verifyGameTestResults') {
     dependsOn 'runGameTestServer'
     doLast {
         def directory = layout.buildDirectory.dir('reports/gametest').get().asFile
-        def manifest = new File(directory, 'expected-tests.txt')
-        def report = new File(directory, 'results.xml')
-        if (!manifest.isFile() || !report.isFile()) {
-            throw new GradleException('The GameTest manifest or result report is missing. See build/gametest/run/logs/.')
+        def count = checkGameTestReport(directory, 'build/gametest/run/logs/', null)
+        logger.lifecycle("Verified ${count} required GameTests. Report: ${new File(directory, 'results.xml')}")
+    }
+}
+
+// Targeted runs write below build/gametest-selected and build/reports/gametest-selected, so they
+// never touch the reports of the full verification that CI uploads.
+def selectionFile = layout.buildDirectory.file('gametest-selected/selection.txt').get().asFile
+def selectedRunDirectory = layout.buildDirectory.dir('gametest-selected/run').get().asFile
+def selectedReportDirectory = layout.buildDirectory.dir('reports/gametest-selected').get().asFile
+
+// Resolves -PgameTest / -PgameTestGroups against the catalog in a plain JVM before any server starts.
+tasks.register('resolveGameTestSelection', JavaExec) {
+    group = 'verification'
+    description = 'Resolves -PgameTest and -PgameTestGroups to the GameTests of a targeted run.'
+    classpath = sourceSets.gameTest.runtimeClasspath
+    mainClass = 'de.codemorra.sheeper.gametest.GameTestSelection'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    def selectionArguments = [selectionFile.path]
+    if (project.hasProperty('gameTest')) selectionArguments << "--tests=${project.property('gameTest')}".toString()
+    if (project.hasProperty('gameTestGroups')) selectionArguments << "--groups=${project.property('gameTestGroups')}".toString()
+    args = selectionArguments
+    def errors = new ByteArrayOutputStream()
+    errorOutput = errors
+    ignoreExitValue = true
+    outputs.upToDateWhen { false }
+    doFirst {
+        // Nothing of an earlier targeted run may survive into this one.
+        delete selectionFile.parentFile, selectedReportDirectory
+    }
+    doLast {
+        if (executionResult.get().exitValue != 0) {
+            throw new GradleException("Invalid GameTest selection: ${errors.toString('UTF-8').trim()}")
         }
-        def expected = manifest.readLines('UTF-8').findAll { !it.isBlank() }
-        def document = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(report)
-        def testCases = document.getElementsByTagName('testcase')
-        def actual = (0..<testCases.length).collect { testCases.item(it).getAttribute('name') }
-        if (expected.isEmpty() || expected.size() != expected.toSet().size()
-                || actual.size() != expected.size() || actual.toSet() != expected.toSet()
-                || document.getElementsByTagName('failure').length != 0
-                || document.getElementsByTagName('skipped').length != 0) {
-            throw new GradleException("GameTest results are incomplete or unsuccessful: expected ${expected.size()}, reported ${actual.size()}. See ${report}.")
+    }
+}
+
+tasks.matching { it.name == 'runSelectedGameTestServer' }.configureEach {
+    dependsOn 'gameTestClasses', 'resolveGameTestSelection'
+    timeout = java.time.Duration.ofMinutes(10)
+    doFirst {
+        delete selectedRunDirectory, selectedReportDirectory
+        selectedRunDirectory.mkdirs()
+        selectedReportDirectory.mkdirs()
+    }
+}
+
+tasks.register('verifySelectedGameTests') {
+    group = 'verification'
+    description = 'Runs only the GameTests chosen with -PgameTest and/or -PgameTestGroups. Does not replace verifyMod.'
+    dependsOn 'runSelectedGameTestServer'
+    doLast {
+        ['resolveGameTestSelection', 'runSelectedGameTestServer'].each {
+            if (!tasks.named(it).get().state.didWork) {
+                throw new GradleException("${it} did not run, so there are no current results for the selection.")
+            }
         }
-        logger.lifecycle("Verified ${actual.size()} required GameTests. Report: ${report}")
+        def selected = selectionFile.readLines('UTF-8').findAll { !it.isBlank() }
+        def count = checkGameTestReport(selectedReportDirectory, 'build/gametest-selected/run/logs/', selected)
+        logger.lifecycle("Verified ${count} selected GameTests. Report: ${new File(selectedReportDirectory, 'results.xml')}")
+        logger.lifecycle('Targeted run only: ./gradlew verifyMod remains the complete verification.')
+    }
+}
+
+// verifyMod always covers every test, so a selection next to it can only be a mistake.
+gradle.taskGraph.whenReady { graph ->
+    def complete = ['verifyMod', 'verifyGameTestResults', 'runGameTestServer'].findAll { graph.hasTask(":${it}") }
+    if (!complete.isEmpty() && (project.hasProperty('gameTest') || project.hasProperty('gameTestGroups'))) {
+        throw new GradleException("-PgameTest and -PgameTestGroups only apply to verifySelectedGameTests; ${complete.join(', ')} always runs every GameTest. Remove the selection or run the tasks separately.")
+    }
+}
+
+// Exercises selection and report evaluation with fabricated data; no Minecraft server is started.
+tasks.register('checkGameTestTooling', JavaExec) {
+    group = 'verification'
+    description = 'Checks GameTest selection and result evaluation against fabricated data.'
+    classpath = sourceSets.gameTest.runtimeClasspath
+    mainClass = 'de.codemorra.sheeper.gametest.GameTestSelectionChecks'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    doLast {
+        def selected = ['sheeper.a', 'sheeper.b']
+        def prepare = { String label, List<String> manifest, List<String> reported, String extra = '' ->
+            def directory = new File(temporaryDir, label)
+            delete directory
+            directory.mkdirs()
+            if (manifest != null) new File(directory, 'expected-tests.txt').text = manifest.join('\n')
+            if (reported != null) {
+                new File(directory, 'results.xml').text =
+                        "<testsuite>${reported.collect { "<testcase name=\"${it}\">${extra}</testcase>" }.join()}</testsuite>"
+            }
+            directory
+        }
+        def accept = { String label, List<String> chosen, Integer expectedCount, File directory ->
+            def count = checkGameTestReport(directory, 'logs', chosen)
+            if (count != expectedCount) throw new GradleException("${label}: expected ${expectedCount} results, got ${count}")
+        }
+        def reject = { String label, String fragment, List<String> chosen, File directory ->
+            try {
+                checkGameTestReport(directory, 'logs', chosen)
+            } catch (GradleException failure) {
+                if (!failure.message.contains(fragment)) {
+                    throw new GradleException("${label}: unexpected message: ${failure.message}")
+                }
+                return
+            }
+            throw new GradleException("${label}: the report was accepted")
+        }
+        accept('complete selection', selected, 2, prepare('complete', selected, selected))
+        accept('complete full suite', null, 2, prepare('full', selected, selected))
+        reject('missing result', 'incomplete or unsuccessful', selected, prepare('missing', selected, ['sheeper.a']))
+        reject('unselected test reported', 'incomplete or unsuccessful', selected,
+                prepare('extra', selected, selected + ['sheeper.c']))
+        reject('failed test', 'incomplete or unsuccessful', selected,
+                prepare('failed', selected, selected, '<failure message="x"/>'))
+        reject('skipped test', 'incomplete or unsuccessful', selected,
+                prepare('skipped', selected, selected, '<skipped/>'))
+        reject('missing report', 'missing', selected, prepare('no-report', selected, null))
+        reject('missing manifest', 'missing', selected, prepare('no-manifest', null, selected))
+        reject('fewer tests registered than selected', 'differ from the selection', selected,
+                prepare('registered-fewer', ['sheeper.a'], ['sheeper.a']))
+        reject('more tests registered than selected', 'differ from the selection', selected,
+                prepare('registered-more', selected + ['sheeper.c'], selected + ['sheeper.c']))
+        reject('empty run', 'incomplete or unsuccessful', null, prepare('empty', [], []))
+        logger.lifecycle('GameTest report checks passed.')
     }
 }
 
 tasks.register('verifyMod') {
     group = 'verification'
-    description = 'Builds the release JAR and runs resource checks and all required Sheeper GameTests.'
-    dependsOn 'build', 'verifyReleaseContents', 'verifyGameTestResults'
+    description = 'Builds the release JAR, checks the GameTest tooling and runs resource checks and all required Sheeper GameTests.'
+    dependsOn 'build', 'checkGameTestTooling', 'verifyReleaseContents', 'verifyGameTestResults'
 }
