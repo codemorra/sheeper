@@ -4,23 +4,15 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import javax.xml.parsers.ParserConfigurationException;
-
-import de.codemorra.sheeper.entity.LavaContactGameTests;
-import de.codemorra.sheeper.entity.LavaProjectileGameTests;
-import de.codemorra.sheeper.entity.LavaSparkGameTests;
-import de.codemorra.sheeper.entity.LightningGameTests;
-import de.codemorra.sheeper.entity.WaterArenaGameTests;
-import de.codemorra.sheeper.entity.WaterAttackGameTests;
-import de.codemorra.sheeper.entity.WaterEnvironmentGameTests;
-import de.codemorra.sheeper.entity.WaterLifecycleGameTests;
-import de.codemorra.sheeper.world.arena.ArenaTemplateGameTests;
-import de.codemorra.sheeper.world.arena.ArenaSlotGameTests;
 
 import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.GameTestInfo;
@@ -44,41 +36,50 @@ public final class SheeperGameTests {
     private SheeperGameTests() {
     }
 
-    /** A named behavioral contract and its maximum time in game ticks. */
-    public record Scenario(String name, int timeout, Consumer<GameTestContext> test) {
+    /**
+     * A named behavioral contract, its maximum time in game ticks and the groups
+     * that can select it.
+     */
+    public record Scenario(String name, int timeout, Consumer<GameTestContext> test, Set<GameTestGroup> groups) {
+        public Scenario {
+            // Enum order keeps listings stable.
+            Set<GameTestGroup> ordered = EnumSet.noneOf(GameTestGroup.class);
+            ordered.addAll(groups);
+            groups = Collections.unmodifiableSet(ordered);
+        }
+
+        public Scenario(String name, int timeout, Consumer<GameTestContext> test) {
+            this(name, timeout, test, Set.of());
+        }
+
         public Scenario(String name, Consumer<GameTestContext> test) {
             this(name, 240, test);
+        }
+
+        /** @return the unique GameTest identifier registered with Minecraft */
+        public String id() {
+            return "sheeper." + name;
+        }
+
+        /**
+         * Adds groups to the ones already assigned; the catalog requires at least one.
+         *
+         * @param additional groups to add
+         * @return a copy that belongs to the union of all groups
+         */
+        public Scenario in(GameTestGroup... additional) {
+            Set<GameTestGroup> union = new HashSet<>(groups);
+            union.addAll(List.of(additional));
+            return new Scenario(name, timeout, test, union);
         }
     }
 
     @GameTestGenerator
     public static Collection<TestFunction> suite() {
-        List<Scenario> scenarios = new ArrayList<>();
-        AdultGameTests.add(scenarios);
-        WoolGameTests.add(scenarios);
-        CarpetGameTests.add(scenarios);
-        MuttonGameTests.add(scenarios);
-        LifecycleGameTests.add(scenarios);
-        ElementalGameTests.add(scenarios);
-        LavaSheeperGameTests.add(scenarios);
-        LavaProjectileGameTests.add(scenarios);
-        LavaSparkGameTests.add(scenarios);
-        LavaContactGameTests.add(scenarios);
-        WaterArenaGameTests.add(scenarios);
-        WaterAttackGameTests.add(scenarios);
-        WaterEnvironmentGameTests.add(scenarios);
-        WaterLifecycleGameTests.add(scenarios);
-        LightningGameTests.add(scenarios);
-        DataGameTests.add(scenarios);
-        LavaArenaGameTests.add(scenarios);
-        ArenaTemplateGameTests.add(scenarios);
-        ArenaSlotGameTests.add(scenarios);
-        LavaPortalGameTests.add(scenarios);
-        ArenaEncounterGameTests.add(scenarios);
-        PortalCollapseGameTests.add(scenarios);
+        List<Scenario> scenarios = GameTestCatalog.scenarios();
 
         List<TestFunction> tests = scenarios.stream().map(scenario -> {
-            String name = "sheeper." + scenario.name();
+            String name = scenario.id();
             return new TestFunction(name, name, "sheeper:test_arena", scenario.timeout() + PREPARATION_TICKS, 0, true,
                     helper -> helper.startSequence()
                             .thenWaitUntil(() -> GameTestContext.requireReady(helper))
