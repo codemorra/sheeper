@@ -84,6 +84,23 @@ tasks.register('verifyReleaseContents') {
     }
 }
 
+// Forge's GameTest launcher builds the world from server.properties, whose default is a random-seed
+// noise world. Vanilla's GameTest layout assumes the flat world instead: tests start at y=-60 and
+// StructureUtils rebuilds the default flat layers (bedrock, 2 dirt, grass) below each scene. With
+// natural terrain the scenes are carved into caves and gravel, sand and water collapse into them.
+// Every GameTest run therefore writes the same world definition into its fresh run directory.
+ext.gameTestWorldProperties = [
+        'level-type'         : 'minecraft:flat',
+        'level-seed'         : '0',
+        'generate-structures': 'false',
+        'generator-settings' : '{"layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}],"biome":"minecraft:plains"}'
+]
+ext.prepareGameTestWorld = { File runDirectory ->
+    runDirectory.mkdirs()
+    new File(runDirectory, 'server.properties').text =
+            gameTestWorldProperties.collect { key, value -> "${key}=${value}" }.join('\n') + '\n'
+}
+
 // Configure lazily: ForgeGradle creates its run tasks after evaluating the build.
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     dependsOn 'gameTestClasses'
@@ -93,7 +110,7 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     doFirst {
         // Only generated test state is removed. Development worlds/configs in run/ stay intact.
         delete layout.buildDirectory.dir('gametest/run'), layout.buildDirectory.dir('reports/gametest')
-        layout.buildDirectory.dir('gametest/run').get().asFile.mkdirs()
+        prepareGameTestWorld(layout.buildDirectory.dir('gametest/run').get().asFile)
         layout.buildDirectory.dir('reports/gametest').get().asFile.mkdirs()
     }
 }
@@ -181,7 +198,7 @@ tasks.matching { it.name == 'runSelectedGameTestServer' }.configureEach {
     timeout = java.time.Duration.ofMinutes(10)
     doFirst {
         delete selectedRunDirectory, selectedReportDirectory
-        selectedRunDirectory.mkdirs()
+        prepareGameTestWorld(selectedRunDirectory)
         selectedReportDirectory.mkdirs()
     }
 }
@@ -262,7 +279,19 @@ tasks.register('checkGameTestTooling', JavaExec) {
         reject('more tests registered than selected', 'differ from the selection', selected,
                 prepare('registered-more', selected + ['sheeper.c'], selected + ['sheeper.c']))
         reject('empty run', 'incomplete or unsuccessful', null, prepare('empty', [], []))
-        logger.lifecycle('GameTest report checks passed.')
+        // The generated world definition must be readable the way the server reads it.
+        def worldDirectory = new File(temporaryDir, 'world')
+        delete worldDirectory
+        prepareGameTestWorld(worldDirectory)
+        def world = new Properties()
+        new File(worldDirectory, 'server.properties').withInputStream { world.load(it) }
+        def layers = new groovy.json.JsonSlurper().parseText(world.getProperty('generator-settings')).layers
+        if (world.getProperty('level-type') != 'minecraft:flat' || world.getProperty('level-seed') != '0'
+                || world.getProperty('generate-structures') != 'false'
+                || layers.collect { it.block } != ['minecraft:bedrock', 'minecraft:dirt', 'minecraft:grass_block']) {
+            throw new GradleException("The GameTest world definition is not the controlled flat world: ${world}")
+        }
+        logger.lifecycle('GameTest report and world checks passed.')
     }
 }
 

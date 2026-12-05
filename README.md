@@ -104,7 +104,7 @@ Use JDK 17 and the included Gradle wrapper.
 | `./gradlew verifySelectedGameTests -PgameTest=<tests> -PgameTestGroups=<groups>` | Run only the selected GameTests; either parameter may be omitted |
 | `./gradlew runClient` | Launch the development client |
 
-GameTests use a fresh test world. Results are written to `build/reports/gametest/results.xml`; targeted runs write to `build/reports/gametest-selected/` instead and never replace `verifyMod`.
+GameTests use a fresh, controlled test world: a flat world with seed 0 and no structures, defined by the `server.properties` that the Gradle tasks write into the run directory (`gradle/verification.gradle`). Results are written to `build/reports/gametest/results.xml`; targeted runs write to `build/reports/gametest-selected/` instead and never replace `verifyMod`.
 
 ## License
 
