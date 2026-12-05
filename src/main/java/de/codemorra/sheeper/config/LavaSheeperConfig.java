@@ -47,6 +47,33 @@ public final class LavaSheeperConfig {
                     "0 disables ignition. Changes apply to newly fired projectiles.")
             .defineInRange("mob.attacks.projectile.playerIgniteSeconds", 3.0D, 0.0D, 12.0D);
 
+    public static final ForgeConfigSpec.DoubleValue SPARK_INTERVAL_SECONDS = BUILDER
+            .comment("Time in seconds between spark emissions of a Lava Sheeper, independent of any target.",
+                    "Changes apply after the current interval ends.")
+            .defineInRange("mob.sparks.intervalSeconds", 2.0D, 0.25D, 10.0D);
+
+    public static final ForgeConfigSpec.DoubleValue SPARK_RANGE_BLOCKS = BUILDER
+            .comment("Maximum distance in blocks a hazardous spark travels along its arc before it burns out.",
+                    "Changes apply to newly emitted sparks.")
+            .defineInRange("mob.sparks.rangeBlocks", 3.0D, 0.5D, 8.0D);
+
+    public static final ForgeConfigSpec.DoubleValue SPARK_HAZARD_CHANCE_PERCENT = BUILDER
+            .comment("Percent chance that an emission is a hazardous spark instead of a purely visual one.",
+                    "0 keeps the visual sparks but disables every gameplay effect of sparks.",
+                    "Changes apply to newly emitted sparks.")
+            .defineInRange("mob.sparks.hazardChancePercent", 20.0D, 0.0D, 100.0D);
+
+    public static final ForgeConfigSpec.DoubleValue SPARK_PLAYER_IGNITE_SECONDS = BUILDER
+            .comment("Burn duration in seconds for a player hit by a hazardous spark, before Fire Protection.",
+                    "0 disables ignition of players by sparks. Changes apply to sparks already in flight.")
+            .defineInRange("mob.sparks.playerIgniteSeconds", 3.0D, 0.0D, 12.0D);
+
+    public static final ForgeConfigSpec.DoubleValue SPARK_BLOCK_IGNITE_CHANCE_PERCENT = BUILDER
+            .comment("Percent chance that a hazardous spark hitting a block places fire next to it.",
+                    "Requires mobGriefing and unprotected terrain. 0 disables block ignition.",
+                    "Changes apply to sparks already in flight.")
+            .defineInRange("mob.sparks.blockIgniteChancePercent", 10.0D, 0.0D, 100.0D);
+
     public static final ForgeConfigSpec.IntValue LAVA_TARGET_AREA = BUILDER
             .comment("Approximate horizontal area within the lava arena rim in blocks squared.",
                     "New arenas capture this area when their layout is selected.")

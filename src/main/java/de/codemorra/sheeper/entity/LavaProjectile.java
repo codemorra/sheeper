@@ -14,7 +14,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
-import net.minecraft.world.item.enchantment.ProtectionEnchantment;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -122,9 +121,8 @@ public final class LavaProjectile extends Projectile {
         // A zero-damage shot can still ignite a player, but a shield can block it.
         boolean accepted = damage > 0.0F ? target.hurt(source, damage)
                 : !target.isInvulnerableTo(source) && !target.isDamageSourceBlocked(source);
-        if (accepted && igniteTicks > 0 && target instanceof Player player && player.isAlive()) {
-            int duration = ProtectionEnchantment.getFireAfterDampener(player, igniteTicks);
-            player.setRemainingFireTicks(Math.max(player.getRemainingFireTicks(), duration));
+        if (accepted && target instanceof Player player) {
+            LavaSheeperEntity.ignite(player, igniteTicks);
         }
     }
 

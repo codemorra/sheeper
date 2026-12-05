@@ -21,6 +21,8 @@ Use the Lava Sheeper Spawn Egg in the Creative inventory or run `/summon sheeper
 
 The Lava Sheeper pursues its target until it is in range, then circles and fires when it has a clear shot. Fire projectiles can ignite players and stop at solid blocks. Configure the attack under `[mob.attacks.projectile]`.
 
+It also sprays small lava sparks at regular intervals. Most are purely visual. Occasionally a hazardous spark flies a short arc: it ignites a player it actually hits and can set fire to a block it lands on, unless `mobGriefing` is off or the terrain is protected. Configure the sparks under `[mob.sparks]`.
+
 ## Elemental bosses
 
 | Boss | Summon command |
