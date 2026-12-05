@@ -14,6 +14,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -120,7 +121,8 @@ final class LavaSparks {
         double distance = Math.min(spark.remainingRange, speed);
         Vec3 start = spark.position;
         Vec3 end = start.add(spark.velocity.scale(distance / speed));
-        if (!level.hasChunkAt(new BlockPos(end))) {
+        ChunkPos destination = new ChunkPos(new BlockPos(end));
+        if (!level.getChunkSource().hasChunk(destination.x, destination.z)) {
             spark.finished = true;
             return true;
         }

@@ -101,4 +101,16 @@ public class ElementalFleeceLayer extends SheepFurLayer {
                 sprite.wrap(buffers.getBuffer(RenderType.entityTranslucent(InventoryMenu.BLOCK_ATLAS))),
                 surfaceOffset, flowOffset);
     }
+
+    /**
+     * Like {@link #blockSurface}, but self-lit: faces are not shaded by their direction, so every
+     * face of the model shows the texture equally bright.
+     */
+    public static VertexConsumer emissiveBlockSurface(
+            MultiBufferSource buffers, ResourceLocation texture, float surfaceOffset) {
+        TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(texture);
+        return new TiledFleeceVertexConsumer(
+                sprite.wrap(buffers.getBuffer(RenderType.entityTranslucentEmissive(InventoryMenu.BLOCK_ATLAS))),
+                surfaceOffset);
+    }
 }
