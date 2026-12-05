@@ -39,7 +39,7 @@ public final class WaterArenaBoundaryDrag {
         }
         Settings settings = player.level instanceof ServerLevel
                 ? new Settings(WaterSheeperConfig.WATER_BOUNDARY_SLOWDOWN_WIDTH.get(),
-                        WaterSheeperConfig.WATER_BOUNDARY_SLOWDOWN_STRENGTH.get())
+                        WaterSheeperConfig.WATER_BOUNDARY_SLOWDOWN_PERCENT.get() / 100.0D)
                 : clientSettings;
         if (settings.width() <= 0 || settings.strength() <= 0) {
             return motion;

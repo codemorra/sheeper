@@ -8,10 +8,14 @@ import de.codemorra.sheeper.config.LightningSheeperConfig;
 import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.SheeperGameTests.Scenario;
 import de.codemorra.sheeper.gametest.TestPlayer;
+import de.codemorra.sheeper.network.LightningWeatherPacket;
 import de.codemorra.sheeper.registry.ModEntities;
+import de.codemorra.sheeper.world.LightningArenaBoundaryDrag;
 import de.codemorra.sheeper.world.LightningStormData;
 import de.codemorra.sheeper.world.LightningTornado;
 import de.codemorra.sheeper.world.LightningTornadoMotion;
+import io.netty.buffer.Unpooled;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffects;
@@ -96,6 +100,7 @@ public final class LightningGameTests {
         configure(c);
         c.set(LightningSheeperConfig.LIGHTNING_STORM_ENABLED, true);
         c.set(LightningSheeperConfig.LIGHTNING_PREPARATION_DURATION, 0.5);
+        c.set(LightningSheeperConfig.LIGHTNING_BOUNDARY_SLOWDOWN_PERCENT, 75.0D);
         var boss = boss(c);
         var player = c.player(15, 1, 12);
         var melee = DamageSource.playerAttack(player);
@@ -103,6 +108,21 @@ public final class LightningGameTests {
                 "Players must not enter combat or damage the boss while the storm builds");
         player.standAt(c.point(21, 1, 12));
         c.at(12, () -> {
+            player.standAt(c.point(20, 1, 12));
+            var outward = new Vec3(0.2D, 0, 0);
+            c.near(LightningArenaBoundaryDrag.limitMovement(player, MoverType.SELF, outward).x, 0.05D,
+                    "Seventy-five percent storm drag must leave one quarter of outward movement");
+            var arena = LightningStormData.get(c.level).getArena(boss.getUUID());
+            var snapshot = new LightningWeatherPacket(c.level.dimension().location(), List.of(arena),
+                    1.0D, 0.75D, List.of());
+            FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+            try {
+                snapshot.encode(buffer);
+                c.expect(snapshot.equals(LightningWeatherPacket.decode(buffer)),
+                        "The client must accept storm geometry and the maximum slowdown fraction");
+            } finally {
+                buffer.release();
+            }
             player.standAt(c.point(12, 1, 12).add(7.5, 0, 0));
             var arrow = DamageSource.arrow(new Arrow(c.level, player), null);
             c.expect(boss.getCombatParticipants().isEmpty() && boss.isInvulnerableTo(arrow),
@@ -381,7 +401,8 @@ public final class LightningGameTests {
         c.set(LightningSheeperConfig.LIGHTNING_FAN_ENABLED, true);
         c.set(LightningSheeperConfig.LIGHTNING_FAN_PREPARATION, 0.75);
         c.set(LightningSheeperConfig.LIGHTNING_FAN_DURATION_MIN, 2.5);
-        c.set(LightningSheeperConfig.LIGHTNING_FAN_DURATION_MAX, 2.5);
+        // An inverted maximum must retain the minimum and allow the full flight.
+        c.set(LightningSheeperConfig.LIGHTNING_FAN_DURATION_MAX, 0.5);
         c.set(LightningSheeperConfig.LIGHTNING_FAN_DAMAGE, 0.0);
         var boss = boss(c);
         var player = c.player(17, 1, 12);

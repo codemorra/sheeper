@@ -48,7 +48,7 @@ public final class LightningArenaBoundaryDrag {
         Level level = player.level;
         Settings settings = level instanceof ServerLevel
                 ? new Settings(LightningSheeperConfig.LIGHTNING_BOUNDARY_SLOWDOWN_WIDTH.get(),
-                        LightningSheeperConfig.LIGHTNING_BOUNDARY_SLOWDOWN_STRENGTH.get())
+                        LightningSheeperConfig.LIGHTNING_BOUNDARY_SLOWDOWN_PERCENT.get() / 100.0D)
                 : clientSettings;
         if (settings.width() <= 0 || settings.strength() <= 0) {
             return motion;

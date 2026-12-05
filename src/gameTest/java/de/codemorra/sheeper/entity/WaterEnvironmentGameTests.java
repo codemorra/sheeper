@@ -3,6 +3,7 @@ package de.codemorra.sheeper.entity;
 import java.util.List;
 
 import de.codemorra.sheeper.config.WaterSheeperConfig;
+import de.codemorra.sheeper.entity.goal.WaterOrbitGoal;
 import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.SheeperGameTests.Scenario;
 import de.codemorra.sheeper.gametest.TestPlayer;
@@ -275,7 +276,8 @@ public final class WaterEnvironmentGameTests {
         c.set(WaterSheeperConfig.WATER_MOVEMENT_HEIGHT_OFFSET, 0.0D);
         c.set(WaterSheeperConfig.WATER_MOVEMENT_INTERVAL_MIN, 0.1D);
         c.set(WaterSheeperConfig.WATER_MOVEMENT_INTERVAL_MAX, 0.1D);
-        c.set(WaterSheeperConfig.WATER_MOVEMENT_SPRINT_CHANCE, 0.0D);
+        var sprintChance = WaterSheeperConfig.WATER_MOVEMENT_SPRINT_CHANCE_PERCENT;
+        c.near(sprintChance.get(), 25.0D, "The default sprint chance must be 25 percent");
         c.set(WaterSheeperConfig.WATER_CLOSE_RANGE_DISTANCE, 1.0D);
         var player = WaterTestScene.player(c, 16, 2, 10);
         // Keep the ordinary entry pause open so this scene isolates navigation.
@@ -283,6 +285,13 @@ public final class WaterEnvironmentGameTests {
         boss.addAdditionalSaveData(state);
         state.getCompound("WaterDefaultAttack").putInt("PhaseTicks", 1200);
         boss.readAdditionalSaveData(state);
+        boss.setTarget(player);
+        var orbit = new WaterOrbitGoal(boss);
+        c.set(sprintChance, 0.0D);
+        c.near(orbitSpeed(c, boss, orbit), 1.0D, "A zero percent chance must leave navigation at ordinary speed");
+        c.set(sprintChance, 100.0D);
+        c.near(orbitSpeed(c, boss, orbit), 2.0D, "A 100 percent chance must start a sprint on an eligible path");
+        c.set(sprintChance, 0.0D);
         boss.setNoAi(false);
         Vec3 start = boss.position();
         double distance = start.distanceTo(player.position());
@@ -296,6 +305,16 @@ public final class WaterEnvironmentGameTests {
                     "Swimming must retain the captured arena limits");
             c.pass();
         });
+    }
+
+    private static double orbitSpeed(GameTestContext c, WaterSheeperEntity boss, WaterOrbitGoal orbit) {
+        orbit.start();
+        orbit.tick();
+        boss.getNavigation().tick();
+        c.expect(!boss.getNavigation().isDone(), "The sprint check must have a usable route");
+        double speed = boss.getMoveControl().getSpeedModifier();
+        orbit.reset();
+        return speed;
     }
 
     private static void bubbleDodge(GameTestContext c) {
