@@ -68,10 +68,6 @@ public final class ArenaPlacement {
                 && template.isInsideShell(pos.getX() - origin.getX(), pos.getZ() - origin.getZ());
     }
 
-    ArenaAtmosphere atmosphereAt(BlockPos pos) {
-        return contains(pos) ? template.atmosphere() : ArenaAtmosphere.NEUTRAL;
-    }
-
     /** Returns whether the entire volume fits inside the one-block arena shell. */
     public boolean containsInterior(AABB volume) {
         if (!(volume.minX >= bounds.minX() && volume.maxX <= bounds.maxX() + 1
@@ -87,23 +83,6 @@ public final class ArenaPlacement {
             }
         }
         return true;
-    }
-
-    /**
-     * Builds missing arena sections on the server thread before a player arrives.
-     * Each completion block is saved in the same chunk as the terrain it marks.
-     *
-     * @param level the Sheeper arena dimension
-     * @throws IllegalArgumentException if the level is outside the arena dimension
-     */
-    public void prepare(ServerLevel level) {
-        if (!level.dimension().equals(SheeperArenas.DIMENSION)) {
-            throw new IllegalArgumentException("Arena placement requires the Sheeper dimension");
-        }
-        int count = chunkCount();
-        for (int index = 0; index < count; index++) {
-            prepareChunk(level, index);
-        }
     }
 
     int chunkCount() {

@@ -8,6 +8,9 @@ import de.codemorra.sheeper.gametest.GameTestGroup;
 import de.codemorra.sheeper.gametest.SheeperGameTests;
 import de.codemorra.sheeper.gametest.TestPlayer;
 import de.codemorra.sheeper.registry.ModEntities;
+import de.codemorra.sheeper.world.arena.ArenaSizeLimits;
+import de.codemorra.sheeper.world.arena.ArenaSlotGameTests;
+import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -121,17 +124,22 @@ public final class LavaSparkGameTests {
     private static void arenaProtection(GameTestContext context) {
         ServerLevel arena = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         context.expect(arena != null, "The arena dimension must be available");
-        SheeperArenas.lava(arena).prepare(arena);
-        BlockPos arrival = SheeperArenas.lava(arena).arrival();
+        ArenaSlots slots = ArenaSlots.get(arena);
+        var reservation = slots.reserveLava(arena, context.pos(5, 1, 5), ArenaSizeLimits.MIN_AREA, 7).orElseThrow();
         context.rule(GameRules.RULE_MOBGRIEFING, true);
         context.set(LavaSheeperConfig.SPARK_BLOCK_IGNITE_CHANCE_PERCENT, 100.0D);
-        var lava = ModEntities.LAVA_SHEEPER.get().create(arena);
-        context.expect(lava != null, "The Lava Sheeper must be creatable in the arena");
-        lava.setNoAi(true);
-        fly(lava, lava.sparks().launch(Vec3.atCenterOf(arrival.above(2)), DOWN));
-        context.expect(arena.isEmptyBlock(arrival) && arena.getBlockState(arrival.below()).is(Blocks.STONE),
-                "Sparks must not place fire on protected arena terrain");
-        context.pass();
+        context.awaitCondition(1, 200, "the arena instance to be built",
+                () -> slots.state(reservation).orElseThrow() == ArenaSlots.State.READY,
+                () -> "state " + slots.state(reservation), () -> {
+                    BlockPos arrival = ArenaSlotGameTests.arrival(reservation);
+                    var lava = ModEntities.LAVA_SHEEPER.get().create(arena);
+                    context.expect(lava != null, "The Lava Sheeper must be creatable in the arena");
+                    lava.setNoAi(true);
+                    fly(lava, lava.sparks().launch(Vec3.atCenterOf(arrival.above(2)), DOWN));
+                    context.expect(arena.isEmptyBlock(arrival) && arena.getBlockState(arrival.below()).is(Blocks.STONE),
+                            "Sparks must not place fire on protected arena terrain");
+                    context.pass();
+                });
     }
 
     private static void emissionLimits(GameTestContext context) {

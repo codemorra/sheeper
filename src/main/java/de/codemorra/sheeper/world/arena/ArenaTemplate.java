@@ -24,11 +24,6 @@ interface ArenaTemplate {
                 arrival.offset(3, size().getY() - arrival.getY() - 1, 4));
     }
 
-    /** Returns the atmosphere within the placed arena. */
-    default ArenaAtmosphere atmosphere() {
-        return ArenaAtmosphere.NEUTRAL;
-    }
-
     default boolean containsColumn(int x, int z) {
         return x >= 0 && z >= 0 && x < size().getX() && z < size().getZ();
     }

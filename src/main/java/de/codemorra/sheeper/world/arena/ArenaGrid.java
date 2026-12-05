@@ -11,7 +11,7 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 final class ArenaGrid {
     static final int BUFFER = 512;
     private static final int CHUNK_SIZE = 16;
-    // Leave the original and seeded prototype sites outside the managed grid.
+    // New cells keep away from the dimension origin, where the former fixed arenas were built.
     private static final int FIRST_EDGE = 2048;
     private static final int FIRST_CENTER = 3072;
 

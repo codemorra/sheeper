@@ -15,26 +15,22 @@ public final class ArenaProtection {
     private ArenaProtection() {
     }
 
-    /** Returns the instance containing this block, including the fixed test arena when present. */
+    /** Returns the arena instance containing this block. */
     @Nullable
     public static ArenaPlacement placementAt(ServerLevel level, BlockPos pos) {
         if (!SheeperArenas.DIMENSION.equals(level.dimension())) {
             return null;
         }
-        ArenaPlacement placement = ArenaSlots.get(level).placementAt(pos);
-        if (placement == null && SheeperArenas.isNearLavaPrototype(pos)) {
-            placement = SheeperArenas.existingLava(level);
-        }
-        return placement != null && placement.contains(pos) ? placement : null;
+        return ArenaSlots.get(level).placementAt(pos);
     }
 
-    /** Returns whether normal game interactions must preserve this position. */
+    /**
+     * Returns whether normal game interactions must preserve this position. Only the server knows the
+     * instance bounds, so a client level never reports protection.
+     */
     public static boolean protects(Level level, BlockPos pos) {
-        if (!SheeperArenas.DIMENSION.equals(level.dimension())) {
-            return false;
-        }
-        return (level instanceof ServerLevel serverLevel && ArenaSlots.get(serverLevel).protects(pos))
-                || (SheeperArenas.isNearLavaPrototype(pos) && SheeperArenas.protectsLavaPosition(level, pos));
+        return SheeperArenas.DIMENSION.equals(level.dimension()) && level instanceof ServerLevel serverLevel
+                && ArenaSlots.get(serverLevel).protects(pos);
     }
 
     /**
