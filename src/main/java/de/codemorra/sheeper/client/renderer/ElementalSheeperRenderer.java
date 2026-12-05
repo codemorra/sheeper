@@ -163,11 +163,6 @@ public class ElementalSheeperRenderer extends SheepRenderer {
             super.prepareMobModel(sheep, limbSwing, limbSwingAmount, partialTick);
             opacity = elementalBodyOpacity(sheep, partialTick);
             switch (((ElementalSheeperEntity) sheep).getElement()) {
-                case LAVA -> {
-                    red = 0.65F;
-                    green = 0.34F;
-                    blue = 0.24F;
-                }
                 case LIGHTNING -> {
                     red = 0.45F;
                     green = 0.55F;

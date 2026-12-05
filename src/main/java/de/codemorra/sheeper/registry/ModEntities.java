@@ -2,8 +2,7 @@ package de.codemorra.sheeper.registry;
 
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.entity.SheeperEntity;
-import de.codemorra.sheeper.entity.ElementalSheeperEntity;
-import de.codemorra.sheeper.entity.ElementalSheeperEntity.Element;
+import de.codemorra.sheeper.entity.LavaSheeperEntity;
 import de.codemorra.sheeper.entity.PrimedSheeperWool;
 import de.codemorra.sheeper.entity.WaterSheeperEntity;
 import de.codemorra.sheeper.entity.LightningSheeperEntity;
@@ -40,11 +39,15 @@ public class ModEntities {
                             EntityType.SHEEP.getHeight())
                     .build(SheeperMod.MODID + ":sheeper"));
 
-    /**
-     * Summonable elemental boss types sharing the sheep model and boss foundation.
-     */
-    public static final RegistryObject<EntityType<ElementalSheeperEntity>> LAVA_SHEEPER = registerElemental(
-            "lava_sheeper", Element.LAVA);
+    public static final RegistryObject<EntityType<LavaSheeperEntity>> LAVA_SHEEPER = ENTITY_TYPES.register(
+            "lava_sheeper", () -> EntityType.Builder.<LavaSheeperEntity>of(
+                    LavaSheeperEntity::new, MobCategory.MONSTER)
+                    .sized(EntityType.SHEEP.getWidth(), EntityType.SHEEP.getHeight())
+                    .fireImmune()
+                    .clientTrackingRange(10)
+                    .build(SheeperMod.MODID + ":lava_sheeper"));
+
+    /** Summonable elemental boss types sharing the sheep model and boss foundation. */
     public static final RegistryObject<EntityType<LightningSheeperEntity>> LIGHTNING_SHEEPER = ENTITY_TYPES.register(
             "lightning_sheeper", () -> EntityType.Builder.<LightningSheeperEntity>of(
                     LightningSheeperEntity::new, MobCategory.MISC)
@@ -78,17 +81,6 @@ public class ModEntities {
                     .clientTrackingRange(10)
                     .updateInterval(1)
                     .build(SheeperMod.MODID + ":water_projectile"));
-
-    /**
-     * MISC categorizes these bosses separately from naturally spawning creatures.
-     */
-    private static RegistryObject<EntityType<ElementalSheeperEntity>> registerElemental(String name, Element element) {
-        return ENTITY_TYPES.register(name, () -> EntityType.Builder.<ElementalSheeperEntity>of(
-                (type, level) -> new ElementalSheeperEntity(type, level, element), MobCategory.MISC)
-                .sized(EntityType.SHEEP.getWidth(), EntityType.SHEEP.getHeight())
-                .clientTrackingRange(10)
-                .build(SheeperMod.MODID + ":" + name));
-    }
 
     /**
      * Color-preserving primed wool with vanilla TNT dimensions and tracking

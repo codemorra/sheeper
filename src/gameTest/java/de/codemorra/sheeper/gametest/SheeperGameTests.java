@@ -57,6 +57,7 @@ public final class SheeperGameTests {
         MuttonGameTests.add(scenarios);
         LifecycleGameTests.add(scenarios);
         ElementalGameTests.add(scenarios);
+        LavaSheeperGameTests.add(scenarios);
         WaterArenaGameTests.add(scenarios);
         WaterAttackGameTests.add(scenarios);
         WaterEnvironmentGameTests.add(scenarios);
