@@ -323,6 +323,14 @@ public final class GameTestContext implements AutoCloseable {
     }
 
     /**
+     * @return the scene tick whose actions are running, so that later checks can be scheduled relative
+     *         to a condition that has just been met
+     */
+    public int tick() {
+        return scheduler.currentTick();
+    }
+
+    /**
      * Checks a condition in every tick of a window and runs {@code then} in the first tick in which
      * it holds. The test fails if it does not hold by {@code untilTick}.
      *

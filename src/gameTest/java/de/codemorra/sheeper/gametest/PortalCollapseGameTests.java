@@ -22,8 +22,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
 final class PortalCollapseGameTests {
-    /** Scene tick in which the boss of {@link #afterVictory} is defeated. */
-    private static final int VICTORY_TICK = 100;
+    /** Latest scene tick by which the visitor must have entered the freshly built arena. */
+    private static final int ARRIVAL_DEADLINE = 130;
+    /** Latest scene tick by which the collapsed portal's arena must be cleaned up; the timeout is 490 ticks. */
+    private static final int CLEANUP_DEADLINE = 485;
     /** Return window left after reloading the won encounter; short enough to wait for in real time. */
     private static final int SHORT_RETURN_TICKS = 40;
 
@@ -47,9 +49,9 @@ final class PortalCollapseGameTests {
         overworld.setBlockAndUpdate(neighbor, Blocks.GOLD_BLOCK.defaultBlockState());
 
         afterVictory(context, portal, encounter -> {
-            context.at(120, () -> context.expect(LavaArenaPortal.leave(encounter.visitor()),
+            context.at(encounter.tick() + 20, () -> context.expect(LavaArenaPortal.leave(encounter.visitor()),
                     "The last visitor must be able to leave before the deadline"));
-            context.at(121, () -> {
+            context.at(encounter.tick() + 21, () -> {
                 var state = encounter.slots().encounter(encounter.reservation()).orElseThrow();
                 context.expect(state.phase() == ArenaEncounter.Phase.COLLAPSING
                         && state.remainingTicks() == ArenaEncounter.COLLAPSE_TICKS,
@@ -59,7 +61,7 @@ final class PortalCollapseGameTests {
                 context.expect(observer.motionPackets.stream().anyMatch(packet -> packet.getZa() < 0),
                         "The first warning must push the observer away from the portal");
             });
-            context.at(220, () -> {
+            context.at(encounter.tick() + 120, () -> {
                 context.expect(encounter.slots().encounter(encounter.reservation()).orElseThrow().remainingTicks() == 1,
                         "The portal must survive until the full collapse time has elapsed");
                 context.expect(portalBlocks(portal).stream().noneMatch(overworld::isEmptyBlock)
@@ -70,7 +72,7 @@ final class PortalCollapseGameTests {
                         && particles(observer, ParticleTypes.EXPLOSION_EMITTER) == 0
                         && context.explosionSounds.size() == 5, "The portal must emit one small blast per second");
             });
-            context.at(221, () -> {
+            context.at(encounter.tick() + 121, () -> {
                 context.expect(portalBlocks(portal).stream().allMatch(overworld::isEmptyBlock)
                         && encounter.slots().state(encounter.reservation()).orElseThrow() == ArenaSlots.State.RELEASING,
                         "The finale must remove the whole portal and queue cleanup immediately");
@@ -88,13 +90,15 @@ final class PortalCollapseGameTests {
                         && context.collapsedPortals.get(0).reservation().portal().equals(portal),
                         "Completion must expose the original anchor for a later reward");
             });
-            context.at(450, () -> {
-                context.expect(encounter.slots().state(encounter.reservation()).isEmpty()
-                        && encounter.slots().reservationForPortal(portal).isEmpty()
-                        && particles(observer, ParticleTypes.EXPLOSION_EMITTER) == 1,
-                        "Cleanup must release the slot without replaying the finale");
-                context.pass();
-            });
+            context.awaitCondition(encounter.tick() + 122, CLEANUP_DEADLINE, "cleanup to release the slot",
+                    () -> encounter.slots().state(encounter.reservation()).isEmpty(),
+                    () -> ArenaPortalStates.reservation(overworld, portal), () -> {
+                        context.expect(encounter.slots().reservationForPortal(portal).isEmpty(),
+                                "Cleanup must release the portal binding");
+                        context.expect(particles(observer, ParticleTypes.EXPLOSION_EMITTER) == 1,
+                                "Cleanup must not replay the finale");
+                        context.pass();
+                    });
         });
     }
 
@@ -113,8 +117,8 @@ final class PortalCollapseGameTests {
             var loaded = resumed.encounter(encounter.reservation()).orElseThrow();
             context.expect(loaded.phase() == ArenaEncounter.Phase.VICTORY && loaded.remainingReturnTicks() == SHORT_RETURN_TICKS,
                     "Loading must resume the saved return window");
-            int deadline = VICTORY_TICK + SHORT_RETURN_TICKS;
-            for (int tick = VICTORY_TICK + 1; tick < deadline; tick++) {
+            int deadline = encounter.tick() + SHORT_RETURN_TICKS;
+            for (int tick = encounter.tick() + 1; tick < deadline; tick++) {
                 context.at(tick, () -> context.expect(encounter.visitor().getLevel() == arenas,
                         "A visitor must not be returned before the deadline"));
             }
@@ -145,15 +149,16 @@ final class PortalCollapseGameTests {
         context.expect(LavaArenaPortal.placeEntrance(context.level, portal), "The encounter needs an Overworld portal");
         TestPlayer visitor = context.player(context.level, Vec3.atBottomCenterOf(portal));
         visitor.move(MoverType.SELF, Vec3.ZERO);
-        context.at(VICTORY_TICK, () -> {
+        context.awaitCondition(1, ARRIVAL_DEADLINE, "the visitor to reach the arena", () -> visitor.getLevel() == arenas,
+                () -> ArenaPortalStates.player("visitor", visitor) + "; " + ArenaPortalStates.reservation(context.level, portal),
+                () -> {
             var reservation = slots.reservationForPortal(portal).orElseThrow();
-            context.expect(visitor.getLevel() == arenas, "The visitor must reach the arena");
             var boss = EntityType.PIG.create(arenas);
             boss.setNoAi(true);
             boss.setPos(visitor.position().add(2, 0, 0));
             context.expect(arenas.addFreshEntity(boss) && slots.startEncounter(arenas, reservation, boss)
                     && boss.hurt(DamageSource.OUT_OF_WORLD, 100), "The vanilla test boss must be registered and defeated");
-            assertions.accept(new WonEncounter(slots, reservation, visitor));
+            assertions.accept(new WonEncounter(slots, reservation, visitor, context.tick()));
         });
     }
 
@@ -165,6 +170,7 @@ final class PortalCollapseGameTests {
         return player.particlePackets.stream().filter(packet -> packet.getParticle() == type).count();
     }
 
-    private record WonEncounter(ArenaSlots slots, ArenaSlots.Reservation reservation, TestPlayer visitor) {
+    /** A won encounter whose boss was defeated in scene tick {@code tick}. */
+    private record WonEncounter(ArenaSlots slots, ArenaSlots.Reservation reservation, TestPlayer visitor, int tick) {
     }
 }

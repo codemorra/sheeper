@@ -93,6 +93,20 @@ final class TickSchedulerChecks {
         wrapping.runUntil(2);
         expectEquals(2, wrapped.get(), "wrapped actions");
 
+        // The current tick is the running one inside an action and the next one outside, so that
+        // relative scheduling never targets a tick that has already been passed.
+        TickScheduler relative = new TickScheduler(20, UnaryOperator.identity());
+        List<Integer> current = new ArrayList<>();
+        current.add(relative.currentTick());
+        relative.schedule(3, () -> {
+            current.add(relative.currentTick());
+            relative.schedule(relative.currentTick() + 2, () -> current.add(relative.currentTick()));
+        });
+        relative.runUntil(3);
+        current.add(relative.currentTick());
+        relative.runUntil(5);
+        expectEquals(List.of(0, 3, 4, 5), current, "current tick inside and outside of actions");
+
         // Waiting for a condition runs the follow-up in the first tick in which it holds.
         TickScheduler waiting = new TickScheduler(30, UnaryOperator.identity());
         int[] now = { 0 };
