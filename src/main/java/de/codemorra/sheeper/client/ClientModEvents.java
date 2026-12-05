@@ -9,6 +9,7 @@ import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.registry.ModEntities;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import de.codemorra.sheeper.client.renderer.ElementalSheeperRenderer;
+import de.codemorra.sheeper.client.renderer.LavaProjectileRenderer;
 import de.codemorra.sheeper.client.renderer.LavaSheeperRenderer;
 import de.codemorra.sheeper.client.renderer.LightningStrikeRenderer;
 import de.codemorra.sheeper.client.renderer.SheeperRenderer;
@@ -121,6 +122,7 @@ public class ClientModEvents {
     @SubscribeEvent
     public static void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ModEntities.LAVA_SHEEPER.get(), LavaSheeperRenderer::new);
+        event.registerEntityRenderer(ModEntities.LAVA_PROJECTILE.get(), LavaProjectileRenderer::new);
         event.registerEntityRenderer(ModEntities.LIGHTNING_SHEEPER.get(), ElementalSheeperRenderer::new);
         event.registerEntityRenderer(ModEntities.LIGHTNING_STRIKE.get(), LightningStrikeRenderer::new);
         event.registerEntityRenderer(ModEntities.WATER_SHEEPER.get(), ElementalSheeperRenderer::new);
