@@ -1,6 +1,7 @@
 package de.codemorra.sheeper.registry;
 
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.entity.LavaProjectile;
 import de.codemorra.sheeper.entity.SheeperEntity;
 import de.codemorra.sheeper.entity.LavaSheeperEntity;
 import de.codemorra.sheeper.entity.PrimedSheeperWool;
@@ -46,6 +47,15 @@ public class ModEntities {
                     .fireImmune()
                     .clientTrackingRange(10)
                     .build(SheeperMod.MODID + ":lava_sheeper"));
+
+    public static final RegistryObject<EntityType<LavaProjectile>> LAVA_PROJECTILE = ENTITY_TYPES.register(
+            "lava_projectile", () -> EntityType.Builder.<LavaProjectile>of(LavaProjectile::new, MobCategory.MISC)
+                    .sized(0.25F, 0.25F)
+                    .clientTrackingRange(10)
+                    .updateInterval(1)
+                    .noSave()
+                    .noSummon()
+                    .build(SheeperMod.MODID + ":lava_projectile"));
 
     /** Summonable elemental boss types sharing the sheep model and boss foundation. */
     public static final RegistryObject<EntityType<LightningSheeperEntity>> LIGHTNING_SHEEPER = ENTITY_TYPES.register(

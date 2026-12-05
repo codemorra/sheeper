@@ -76,6 +76,8 @@ final class LavaSheeperGameTests {
         context.near(lava.getBoundingBox().getYsize(), sheeper.getBbHeight(), "Sheeper hitbox height");
         context.near(lava.getEyeHeight(), sheeper.getEyeHeight(), "Sheeper eye height");
         context.near(lava.getMaxHealth(), 20.0D, "Default maximum health");
+        context.near(lava.getAttributeValue(Attributes.FOLLOW_RANGE), 24.0D, "Default follow range");
+        context.near(LavaSheeperConfig.PROJECTILE_RANGE_BLOCKS.get(), 12.0D, "Default projectile range");
         context.expect(lava.getHealth() == lava.getMaxHealth() && lava.getHealth() > sheeper.getMaxHealth(),
                 "Lava Sheeper must spawn at full health with more health than an ordinary Sheeper");
         for (DamageSource source : List.of(DamageSource.IN_FIRE, DamageSource.ON_FIRE, DamageSource.LAVA,
@@ -125,6 +127,9 @@ final class LavaSheeperGameTests {
     private static void playerPursuit(GameTestContext context) {
         context.difficulty(Difficulty.NORMAL);
         context.set(LavaSheeperConfig.MOB_FOLLOW_RANGE, 8.0D);
+        context.set(LavaSheeperConfig.PROJECTILE_RANGE_BLOCKS, 4.0D);
+        context.set(LavaSheeperConfig.PROJECTILE_DAMAGE, 0.0D);
+        context.set(LavaSheeperConfig.PROJECTILE_PLAYER_IGNITE_SECONDS, 0.0D);
         var lava = context.spawn(ModEntities.LAVA_SHEEPER.get(), 4, 1, 8);
         var sheep = context.spawn(EntityType.SHEEP, 5, 1, 10);
         sheep.setNoAi(true);
@@ -132,24 +137,23 @@ final class LavaSheeperGameTests {
         creative.setGameMode(GameType.CREATIVE);
         TestPlayer spectator = context.player(6, 1, 7);
         spectator.setGameMode(GameType.SPECTATOR);
-        TestPlayer survivor = context.player(15, 1, 8);
-        var origin = lava.position();
+        TestPlayer survivor = context.player(22, 1, 8);
         context.at(40, () -> {
             context.expect(lava.getTarget() == null,
                     "Ignore other mobs, creative and spectator players, and survivors outside the configured range");
-            survivor.standAt(context.point(10, 1, 8));
+            survivor.standAt(lava.position().add(7.0D, 0.0D, 0.0D));
         });
-        context.at(85, () -> {
-            context.expect(lava.getTarget() == survivor && lava.position().distanceToSqr(origin) > 4,
+        context.at(100, () -> {
+            context.expect(lava.getTarget() == survivor && lava.distanceTo(survivor) < 5.0D,
                     "Acquire and pursue a visible survivor without being attacked first");
             context.near(survivor.getHealth(), survivor.getMaxHealth(), "Pursuit must not deal melee damage");
             survivor.setGameMode(GameType.CREATIVE);
         });
-        context.at(95, () -> {
+        context.at(110, () -> {
             context.expect(lava.getTarget() == null, "Drop the target when the player switches to creative");
             context.difficulty(Difficulty.PEACEFUL);
         });
-        context.at(105, () -> {
+        context.at(120, () -> {
             context.expect(lava.isRemoved(), "A Lava Sheeper must despawn in Peaceful difficulty");
             context.pass();
         });
