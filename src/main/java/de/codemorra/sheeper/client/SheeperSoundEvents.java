@@ -12,7 +12,8 @@ import de.codemorra.sheeper.network.LightningSoundPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
-import net.minecraft.util.RandomSource;
+import net.minecraft.client.sounds.SoundManager;
+import net.minecraft.client.sounds.WeighedSoundEvents;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.sound.PlaySoundEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -114,11 +115,49 @@ public final class SheeperSoundEvents {
         if (multiplier == 0.0D) {
             event.setSound(null);
         } else if (multiplier != 1.0D) {
-            // These aliases are one-shot sounds. Preserve all spatial properties.
-            event.setSound(new SimpleSoundInstance(sound.getLocation(), sound.getSource(),
-                    (float) (sound.getVolume() * multiplier), sound.getPitch(), RandomSource.create(),
-                    sound.isLooping(), sound.getDelay(), sound.getAttenuation(),
-                    sound.getX(), sound.getY(), sound.getZ(), sound.isRelative()));
+            event.setSound(new VolumeScaledSound(sound, multiplier));
+        }
+    }
+
+    /** Scales a one-shot cue after Minecraft resolves its original sound sample. */
+    private static final class VolumeScaledSound extends SimpleSoundInstance {
+        private final SoundInstance original;
+        private final double multiplier;
+
+        VolumeScaledSound(SoundInstance original, double multiplier) {
+            super(original.getLocation(), original.getSource(), 1.0F, 1.0F, SoundInstance.createUnseededRandom(),
+                    original.isLooping(), original.getDelay(), original.getAttenuation(),
+                    original.getX(), original.getY(), original.getZ(), original.isRelative());
+            this.original = original;
+            this.multiplier = multiplier;
+        }
+
+        @Override
+        public WeighedSoundEvents resolve(SoundManager manager) {
+            // Forge fires PlaySoundEvent before the engine selects a sample.
+            WeighedSoundEvents event = original.resolve(manager);
+            sound = original.getSound();
+            return event;
+        }
+
+        @Override
+        public float getVolume() {
+            return (float) (original.getVolume() * multiplier);
+        }
+
+        @Override
+        public float getPitch() {
+            return original.getPitch();
+        }
+
+        @Override
+        public boolean canPlaySound() {
+            return original.canPlaySound();
+        }
+
+        @Override
+        public boolean canStartSilent() {
+            return original.canStartSilent();
         }
     }
 }
