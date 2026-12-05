@@ -18,11 +18,13 @@ import net.minecraft.world.phys.Vec3;
 
 /** Covers combat decisions and the server-authoritative fire projectile. */
 public final class LavaProjectileGameTests {
+    private static final int OBSERVED_TICKS = 300;
+
     private LavaProjectileGameTests() {
     }
 
     public static void add(List<SheeperGameTests.Scenario> tests) {
-        tests.add(new SheeperGameTests.Scenario("lava_projectile_ranged_combat", 320, LavaProjectileGameTests::rangedCombat));
+        tests.add(new SheeperGameTests.Scenario("lava_projectile_ranged_combat", 400, LavaProjectileGameTests::rangedCombat));
         tests.add(new SheeperGameTests.Scenario("lava_projectile_pursuit_around_cover", LavaProjectileGameTests::pursuitAroundCover));
         tests.add(new SheeperGameTests.Scenario("lava_projectile_damage_and_ignition", LavaProjectileGameTests::damageAndIgnition));
         tests.add(new SheeperGameTests.Scenario("lava_projectile_cover_and_blocks", LavaProjectileGameTests::coverAndBlocks));
@@ -42,7 +44,8 @@ public final class LavaProjectileGameTests {
         Set<Integer> seen = new HashSet<>();
         List<Integer> shotTicks = new ArrayList<>();
         List<Vec3> orbitSamples = new ArrayList<>();
-        for (int tick = 1; tick <= 220; tick++) {
+        // The mob reverses 100 to 160 ticks after it starts circling, so observe well past that window.
+        for (int tick = 1; tick <= OBSERVED_TICKS; tick++) {
             int observationTick = tick;
             context.at(tick, () -> {
                 if (observationTick % 5 == 0 && !shotTicks.isEmpty() && lava.distanceTo(player) <= 4.01D) {
@@ -59,7 +62,7 @@ public final class LavaProjectileGameTests {
                 }
             });
         }
-        context.at(221, () -> {
+        context.at(OBSERVED_TICKS + 1, () -> {
             context.expect(shotTicks.size() >= 2, "A stationary visible target should receive repeated single shots");
             for (int index = 1; index < shotTicks.size(); index++) {
                 context.expect(shotTicks.get(index) - shotTicks.get(index - 1) >= 40,
@@ -75,17 +78,18 @@ public final class LavaProjectileGameTests {
                 negativeTurn |= turn < -1.0D;
             }
             context.expect(positiveTurn && negativeTurn,
-                    "The mob must move around its stationary target and change direction between shots");
+                    "The mob must move around its stationary target and change direction between shots ("
+                            + orbitSamples.size() + " orbit samples)");
             player.standAt(lava.position().add(0.0D, 0.0D, 7.0D));
         });
-        context.at(281, () -> {
+        context.at(OBSERVED_TICKS + 61, () -> {
             context.expect(lava.getTarget() == player && lava.distanceTo(player) <= 4.01D,
                     "The mob must resume pursuit when the player leaves firing range");
             Vec3 center = context.point(12, 1, 12);
             player.standAt(context.point(lava.getX() < center.x ? 23 : 0, 1, lava.getZ() < center.z ? 23 : 0));
             context.expect(lava.distanceTo(player) > 12.0D, "The last position must be outside follow range");
         });
-        context.at(289, () -> {
+        context.at(OBSERVED_TICKS + 69, () -> {
             context.expect(lava.getTarget() == null, "Leaving follow range must clear the attack target");
             context.pass();
         });
