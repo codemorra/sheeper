@@ -5,6 +5,7 @@ import java.util.List;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.SheeperGameTests;
+import de.codemorra.sheeper.gametest.TestPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -15,11 +16,13 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.ThrownEnderpearl;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
@@ -30,6 +33,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.ForgeEventFactory;
+import net.minecraftforge.event.entity.EntityTeleportEvent;
 import net.minecraftforge.event.level.PistonEvent;
 
 public final class ArenaSlotGameTests {
@@ -295,22 +299,26 @@ public final class ArenaSlotGameTests {
             var player = context.player(8, 1, 8);
             player.teleportTo(level, arrival.getX() + 0.5, arrival.getY(), arrival.getZ() + 0.5, 0, 0);
             context.expect(!player.gameMode.destroyBlock(floor), "Players must not mine the entrance floor");
+            player.setGameMode(GameType.CREATIVE);
+            context.expect(!player.gameMode.destroyBlock(floor) && level.getBlockState(floor).is(Blocks.STONE),
+                    "Creative mining must preserve the arena floor");
+            player.setGameMode(GameType.SURVIVAL);
             BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(floor).add(0, 0.5, 0), Direction.UP, floor, false);
-            for (var item : List.of(Items.STONE, Items.FLINT_AND_STEEL, Items.WATER_BUCKET)) {
+            for (var item : List.of(Items.STONE, Items.FLINT_AND_STEEL, Items.WATER_BUCKET, Items.POWDER_SNOW_BUCKET)) {
                 ItemStack stack = new ItemStack(item);
                 player.setItemInHand(InteractionHand.MAIN_HAND, stack);
                 context.expect(!player.gameMode.useItemOn(player, level, stack, InteractionHand.MAIN_HAND, hit)
-                        .consumesAction() && stack.getCount() == 1 && stack.getDamageValue() == 0,
-                        "Player placement, ignition and bucket use must be blocked before changing the held item");
+                        .consumesAction() && stack.getCount() == 1 && stack.getDamageValue() == 0
+                        && player.getMainHandItem().is(item),
+                        "Player placement, ignition and bucket use must be blocked before changing the held item: " + item);
             }
+            expectBucketsBlocked(context, level, player, arrival);
+            expectTeleportsContained(context, level, player, arrival, arrival(second));
             ItemStack bow = new ItemStack(Items.BOW);
             player.setItemInHand(InteractionHand.MAIN_HAND, bow);
             context.expect(player.gameMode.useItemOn(player, level, bow, InteractionHand.MAIN_HAND, hit)
                     == InteractionResult.PASS, "Aiming at arena terrain must still allow use of the bow");
-            context.expect(level.isEmptyBlock(arrival)
-                    && ForgeEventFactory.onChorusFruitTeleport(player, arrival(second).getX() + 0.5,
-                            arrival(second).getY(), arrival(second).getZ() + 0.5).isCanceled(),
-                    "Player interactions must keep the entrance clear and teleports inside the same arena");
+            context.expect(level.isEmptyBlock(arrival), "Player interactions must keep the entrance clear");
 
             context.expect(ArenaProtection.setBossBlock(level, first, field, Blocks.PISTON.defaultBlockState()),
                     "An explicit boss edit must be allowed in its own combat area");
@@ -334,8 +342,61 @@ public final class ArenaSlotGameTests {
             BlockPos outside = first.min().west(32);
             context.expect(level.setBlockAndUpdate(outside, Blocks.STONE.defaultBlockState())
                     && level.destroyBlock(outside, false), "The guard must only protect concrete arena bounds");
+            TestPlayer overworldPlayer = context.player(12, 1, 16);
+            context.setBlock(12, 1, 12, Blocks.STONE);
+            context.expect(overworldPlayer.gameMode.destroyBlock(context.pos(12, 1, 12)),
+                    "Mining in the overworld must still work");
             context.pass();
         });
+    }
+
+    /** Emptying and filling buckets without a clicked block face must leave the arena unchanged. */
+    private static void expectBucketsBlocked(GameTestContext context, ServerLevel level, TestPlayer player,
+            BlockPos arrival) {
+        InteractionHand hand = InteractionHand.MAIN_HAND;
+        player.setXRot(90);
+        ItemStack water = new ItemStack(Items.WATER_BUCKET);
+        player.setItemInHand(hand, water);
+        context.expect(player.gameMode.useItem(player, level, water, hand) == InteractionResult.FAIL
+                && player.getItemInHand(hand).is(Items.WATER_BUCKET) && level.isEmptyBlock(arrival),
+                "Emptying a bucket must leave the arena dry");
+        BlockPos lava = BlockPos.findClosestMatch(arrival.below(2), 80, 0,
+                pos -> level.getFluidState(pos).is(Fluids.LAVA)).orElseThrow();
+        player.standAt(Vec3.atBottomCenterOf(lava.above(2)));
+        ItemStack bucket = new ItemStack(Items.BUCKET);
+        player.setItemInHand(hand, bucket);
+        context.expect(player.gameMode.useItem(player, level, bucket, hand) == InteractionResult.FAIL
+                && player.getItemInHand(hand).is(Items.BUCKET) && level.getFluidState(lava).is(Fluids.LAVA),
+                "Filling a bucket must preserve the arena's lava source");
+        player.teleportTo(level, arrival.getX() + 0.5, arrival.getY(), arrival.getZ() + 0.5, 0, 0);
+    }
+
+    /** Chorus fruit and ender pearls must keep the player inside the shell; operator teleports stay available. */
+    private static void expectTeleportsContained(GameTestContext context, ServerLevel level, TestPlayer player,
+            BlockPos arrival, BlockPos otherArrival) {
+        Vec3 inside = Vec3.atBottomCenterOf(arrival.east(2));
+        Vec3 aboveRoof = inside.add(0, 24, 0);
+        context.expect(!ForgeEventFactory.onChorusFruitTeleport(player, inside.x, inside.y, inside.z).isCanceled(),
+                "Chorus fruit must allow targets inside the shell");
+        context.expect(ForgeEventFactory.onChorusFruitTeleport(player, aboveRoof.x, aboveRoof.y, aboveRoof.z).isCanceled()
+                && ForgeEventFactory.onChorusFruitTeleport(player, otherArrival.getX() + 0.5, otherArrival.getY(),
+                        otherArrival.getZ() + 0.5).isCanceled(),
+                "Chorus fruit must reject targets above the shell and in another arena");
+
+        // A center below the roof still leaves the player's body intersecting it.
+        Vec3 wall = inside.add(0, 17.9, 0);
+        ThrownEnderpearl pearl = new ThrownEnderpearl(level, player);
+        pearl.setPos(inside);
+        context.expect(!ForgeEventFactory.onEnderPearlLand(player, inside.x, inside.y, inside.z, pearl, 5, null)
+                .isCanceled(), "Ender pearls must allow landings inside the arena");
+        context.expect(ForgeEventFactory.onEnderPearlLand(player, wall.x, wall.y, wall.z, pearl, 5, null).isCanceled(),
+                "Ender pearl landings must keep the entire player inside the shell");
+        pearl.setPos(wall);
+        context.expect(ForgeEventFactory.onEnderPearlLand(player, inside.x, inside.y, inside.z, pearl, 5, null)
+                .isCanceled(), "The pearl impact point must be inside even when a mod adjusts the final target");
+        context.expect(!MinecraftForge.EVENT_BUS.post(
+                new EntityTeleportEvent.TeleportCommand(player, aboveRoof.x, aboveRoof.y, aboveRoof.z)),
+                "Operator teleport commands must remain available");
     }
 
     private static CompoundTag snapshot(ArenaSlots slots, ArenaSlots.Reservation reservation) {
@@ -346,7 +407,11 @@ public final class ArenaSlotGameTests {
         return "state " + slot.getString("State") + ", progress " + slot.getInt("Progress");
     }
 
-    private static BlockPos arrival(ArenaSlots.Reservation reservation) {
+    /**
+     * @param reservation a lava arena reservation
+     * @return the feet position on the arrival platform of the reserved arena
+     */
+    public static BlockPos arrival(ArenaSlots.Reservation reservation) {
         return reservation.origin().offset(new LavaArenaTemplate(reservation.targetArea(), reservation.seed()).arrival());
     }
 }
