@@ -14,13 +14,11 @@ import java.util.function.Consumer;
 
 import javax.xml.parsers.ParserConfigurationException;
 
+import de.codemorra.sheeper.SheeperMod;
+import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestGenerator;
-import net.minecraft.gametest.framework.GameTestInfo;
 import net.minecraft.gametest.framework.GlobalTestReporter;
-import net.minecraft.gametest.framework.JUnitLikeTestReporter;
-import net.minecraft.gametest.framework.LogTestReporter;
 import net.minecraft.gametest.framework.TestFunction;
-import net.minecraft.gametest.framework.TestReporter;
 import net.minecraftforge.gametest.GameTestHolder;
 
 /**
@@ -88,6 +86,28 @@ public final class SheeperGameTests {
         }
     }
 
+    /**
+     * Runs a step of the test sequence and turns an unexpected exception into the failure of this test.
+     * Minecraft only handles {@link GameTestAssertException} there; anything else would stop the whole
+     * server and with it every test that has not run yet.
+     *
+     * @param step the step to run
+     * @throws GameTestAssertException if the step fails, with the original exception as its cause
+     */
+    private static void asTestFailure(Runnable step) {
+        try {
+            step.run();
+        } catch (GameTestAssertException failure) {
+            throw failure;
+        } catch (RuntimeException failure) {
+            SheeperMod.LOGGER.error("Unexpected exception in a GameTest", failure);
+            GameTestAssertException converted = new GameTestAssertException(
+                    "Unexpected " + failure.getClass().getSimpleName() + ": " + failure.getMessage());
+            converted.initCause(failure);
+            throw converted;
+        }
+    }
+
     @GameTestGenerator
     public static Collection<TestFunction> suite() {
         // Only verifySelectedGameTests sets the selection file; every other run keeps the full suite.
@@ -101,8 +121,9 @@ public final class SheeperGameTests {
             return new TestFunction(name, name, "sheeper:test_arena", scenario.timeout() + PREPARATION_TICKS + waitTicks,
                     0, true,
                     helper -> helper.startSequence()
-                            .thenWaitUntil(() -> GameTestContext.requireReady(helper, scenario.usesArenas()))
-                            .thenExecute(() -> {
+                            .thenWaitUntil(() -> asTestFailure(
+                                    () -> GameTestContext.requireReady(helper, scenario.usesArenas())))
+                            .thenExecute(() -> asTestFailure(() -> {
                                 GameTestContext context = new GameTestContext(helper, scenario.timeout() + PREPARATION_TICKS);
                                 try {
                                     scenario.test().accept(context);
@@ -110,55 +131,17 @@ public final class SheeperGameTests {
                                     context.closeAfterFailure(failure);
                                     throw failure;
                                 }
-                            }));
+                            })));
         }).toList();
         try {
             Path directory = Path.of(System.getProperty("sheeper.gameTestReportDirectory"));
             Files.createDirectories(directory);
             Files.write(directory.resolve("expected-tests.txt"),
                     tests.stream().map(TestFunction::getTestName).toList(), StandardCharsets.UTF_8);
-            GlobalTestReporter.replaceWith(new SuiteReporter(directory));
+            GlobalTestReporter.replaceWith(new SuiteReporter(directory, GameTestContext::closeActive));
         } catch (IOException | ParserConfigurationException failure) {
             throw new IllegalStateException("Cannot initialize the GameTest result report", failure);
         }
         return tests;
-    }
-
-    /**
-     * Retains console diagnostics and writes machine-readable results, including
-     * failures.
-     */
-    private static final class SuiteReporter implements TestReporter {
-        private final LogTestReporter log = new LogTestReporter();
-        private final JUnitLikeTestReporter xml;
-        private boolean finished;
-
-        SuiteReporter(Path directory) throws ParserConfigurationException {
-            xml = new JUnitLikeTestReporter(directory.resolve("results.xml").toFile());
-        }
-
-        @Override
-        public void onTestFailed(GameTestInfo test) {
-            GameTestContext.closeActive();
-            log.onTestFailed(test);
-            xml.onTestFailed(test);
-            finish();
-            test.getLevel().getServer().halt(false);
-        }
-
-        @Override
-        public void onTestSuccess(GameTestInfo test) {
-            log.onTestSuccess(test);
-            xml.onTestSuccess(test);
-        }
-
-        @Override
-        public void finish() {
-            if (!finished) {
-                finished = true;
-                GameTestContext.closeActive();
-                xml.finish();
-            }
-        }
     }
 }

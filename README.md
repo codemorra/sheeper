@@ -108,6 +108,8 @@ GameTests use a fresh, controlled test world: a flat world with seed 0 and no st
 
 Scheduled test actions run in a fixed order: by tick, and in registration order within a tick (`TickScheduler`). `GameTestContext.awaitCondition` waits for a condition within an explicit tick window and reports the condition, window and state on timeout. `./gradlew checkGameTestTooling` verifies selection, scheduler and test world setup without starting a server.
 
+A run does not stop at the first failed test: every scheduled test is executed, then the Gradle task evaluates the complete report and fails if any required test failed, is missing or did not finish. The failure message lists the expected, executed, passed, failed, skipped and not executed counts and the name and message of each failed test; full details remain in the report and in the server logs (`build/gametest/run/logs/`, or `build/gametest-selected/run/logs/` for targeted runs). An unexpected exception in a test counts as a failure of that test. Only a server crash, an infrastructure error or the task timeout abort the run, and then the missing report fails the task.
+
 Each test ends by restoring the settings it changed, including the weather, and by releasing every arena it reserved. Tests of the `arena` and `portal` groups start only after the arenas of earlier tests have been cleaned up and with an empty arena registry, so their results do not depend on the execution order.
 
 ## License

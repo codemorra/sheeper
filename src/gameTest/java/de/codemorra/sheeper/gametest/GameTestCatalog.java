@@ -68,6 +68,7 @@ public final class GameTestCatalog {
         register(scenarios, TestWorldGameTests::add);
         register(scenarios, SchedulerGameTests::add);
         register(scenarios, TestIsolationGameTests::add);
+        register(scenarios, ReportingGameTests::add);
         register(scenarios, LavaArenaGameTests::add, LAVA, ARENA);
         register(scenarios, ArenaTemplateGameTests::add, LAVA, ARENA);
         register(scenarios, ArenaSlotGameTests::add, ARENA);
