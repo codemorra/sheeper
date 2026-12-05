@@ -54,15 +54,7 @@ final class LavaArenaGameTests {
                 && !type.hasSkyLight() && type.hasFixedTime() && type.timeOfDay(0) == type.timeOfDay(12000),
                 "The arena type must use its own effects and a fixed time without natural skylight");
 
-        var data = overworld.getServer().getWorldData().overworldData();
-        int previousClearTime = data.getClearWeatherTime();
-        int previousRainTime = data.getRainTime();
-        int previousThunderTime = data.getThunderTime();
-        boolean previouslyRaining = data.isRaining();
-        boolean previouslyThundering = data.isThundering();
-        float previousRain = overworld.getRainLevel(1);
-        float previousThunder = overworld.getThunderLevel(1);
-
+        // The context restores the weather when the scene ends, also after a failure.
         overworld.setWeatherParameters(0, 6000, true, true);
         overworld.setRainLevel(1);
         overworld.setThunderLevel(1);
@@ -71,21 +63,11 @@ final class LavaArenaGameTests {
         arena.setThunderLevel(1);
         MinecraftForge.EVENT_BUS.post(new LevelEvent.Load(arena));
         context.at(8, () -> {
-            try {
-                context.expect(overworld.isRaining() && overworld.isThundering(),
-                        "Changing arena weather must leave the overworld storm active");
-                context.expect(arena.getRainLevel(0) == 0 && arena.getRainLevel(1) == 0
-                        && arena.getThunderLevel(0) == 0 && arena.getThunderLevel(1) == 0,
-                        "The arena must stay dry after loading and ticking during an overworld storm");
-            } finally {
-                data.setClearWeatherTime(previousClearTime);
-                data.setRainTime(previousRainTime);
-                data.setThunderTime(previousThunderTime);
-                data.setRaining(previouslyRaining);
-                data.setThundering(previouslyThundering);
-                overworld.setRainLevel(previousRain);
-                overworld.setThunderLevel(previousThunder);
-            }
+            context.expect(overworld.isRaining() && overworld.isThundering(),
+                    "Changing arena weather must leave the overworld storm active");
+            context.expect(arena.getRainLevel(0) == 0 && arena.getRainLevel(1) == 0
+                    && arena.getThunderLevel(0) == 0 && arena.getThunderLevel(1) == 0,
+                    "The arena must stay dry after loading and ticking during an overworld storm");
             context.pass();
         });
     }

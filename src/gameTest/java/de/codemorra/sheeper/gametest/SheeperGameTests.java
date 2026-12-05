@@ -33,6 +33,11 @@ import net.minecraftforge.gametest.GameTestHolder;
 @GameTestHolder("sheeper")
 public final class SheeperGameTests {
     private static final int PREPARATION_TICKS = 100;
+    /**
+     * Extra time for scenes that use arenas. Before they start, the arenas of earlier tests must have
+     * been cleaned up, which the scene's own timeout does not account for.
+     */
+    static final int ARENA_RELEASE_TICKS = 600;
 
     private SheeperGameTests() {
     }
@@ -55,6 +60,14 @@ public final class SheeperGameTests {
 
         public Scenario(String name, Consumer<GameTestContext> test) {
             this(name, 240, test);
+        }
+
+        /**
+         * @return whether the scenario reserves arenas and therefore needs the registry of earlier tests
+         *         to be released first
+         */
+        public boolean usesArenas() {
+            return groups.contains(GameTestGroup.ARENA) || groups.contains(GameTestGroup.PORTAL);
         }
 
         /** @return the unique GameTest identifier registered with Minecraft */
@@ -84,15 +97,17 @@ public final class SheeperGameTests {
 
         List<TestFunction> tests = scenarios.stream().map(scenario -> {
             String name = scenario.id();
-            return new TestFunction(name, name, "sheeper:test_arena", scenario.timeout() + PREPARATION_TICKS, 0, true,
+            int waitTicks = scenario.usesArenas() ? ARENA_RELEASE_TICKS : 0;
+            return new TestFunction(name, name, "sheeper:test_arena", scenario.timeout() + PREPARATION_TICKS + waitTicks,
+                    0, true,
                     helper -> helper.startSequence()
-                            .thenWaitUntil(() -> GameTestContext.requireReady(helper))
+                            .thenWaitUntil(() -> GameTestContext.requireReady(helper, scenario.usesArenas()))
                             .thenExecute(() -> {
                                 GameTestContext context = new GameTestContext(helper, scenario.timeout() + PREPARATION_TICKS);
                                 try {
                                     scenario.test().accept(context);
                                 } catch (RuntimeException failure) {
-                                    context.close();
+                                    context.closeAfterFailure(failure);
                                     throw failure;
                                 }
                             }));

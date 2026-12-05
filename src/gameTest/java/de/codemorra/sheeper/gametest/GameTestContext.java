@@ -19,6 +19,8 @@ import de.codemorra.sheeper.entity.WaterSheeperEntity;
 import de.codemorra.sheeper.event.ArenaPortalCollapsedEvent;
 import de.codemorra.sheeper.world.WaterArenaData;
 import de.codemorra.sheeper.registry.ModEntities;
+import de.codemorra.sheeper.world.arena.ArenaTestState;
+import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
@@ -89,6 +91,7 @@ public final class GameTestContext implements AutoCloseable {
         }
         bounds = new AABB(pos(0, 0, 0), pos(24, 9, 24)).inflate(3);
         clearEntities();
+        restoreWeatherOnClose();
         for (ForgeConfigSpec spec : List.of(SheeperConfig.SPEC, LavaSheeperConfig.SPEC,
                 LightningSheeperConfig.SPEC, WaterSheeperConfig.SPEC)) {
             CommentedConfig original = ConfigTracker.INSTANCE.configSets().get(ModConfig.Type.SERVER).stream()
@@ -121,17 +124,26 @@ public final class GameTestContext implements AutoCloseable {
                 .set(oldRandomTicks, level.getServer()));
     }
 
+    /** Closes the scene that is still open, if any. A cleanup failure is logged since the caller cannot act on it. */
     static void closeActive() {
         if (active != null) {
-            active.close();
+            try {
+                active.close();
+            } catch (RuntimeException failure) {
+                SheeperMod.LOGGER.error("Could not clean up the previous GameTest scene", failure);
+            }
         }
     }
 
     /**
      * Waits for every arena chunk to expose and tick its entities before actions
-     * begin.
+     * begin. Scenes that use arena reservations also wait for the arenas of earlier
+     * tests to be released and start with an empty registry, see {@link ArenaTestState}.
+     *
+     * @param helper     the helper of the starting test
+     * @param usesArenas whether the scene reserves arenas in the arena dimension
      */
-    static void requireReady(GameTestHelper helper) {
+    static void requireReady(GameTestHelper helper, boolean usesArenas) {
         ServerLevel level = helper.getLevel();
         BlockPos min = helper.absolutePos(BlockPos.ZERO);
         BlockPos max = helper.absolutePos(new BlockPos(23, 0, 23));
@@ -143,6 +155,12 @@ public final class GameTestContext implements AutoCloseable {
                     helper.fail("Waiting for arena chunks and entity tracking to become ready");
                 }
             }
+        }
+        ServerLevel arenas = level.getServer().getLevel(SheeperArenas.DIMENSION);
+        if (usesArenas && arenas != null) {
+            ArenaTestState.awaitIdleAndReset(arenas).ifPresent(pending -> helper
+                    .fail("Waiting for the arenas of earlier tests to be released: " + pending));
+            SheeperMod.LOGGER.info("Arena registry is empty {} ticks after the test was prepared", helper.getTick());
         }
     }
 
@@ -339,7 +357,7 @@ public final class GameTestContext implements AutoCloseable {
             try {
                 action.run();
             } catch (RuntimeException failure) {
-                close();
+                closeAfterFailure(failure);
                 throw failure;
             }
         };
@@ -379,6 +397,48 @@ public final class GameTestContext implements AutoCloseable {
         if (active == this) {
             active = null;
         }
+        // Last, so that a failure here cannot keep the scene's own settings from being restored.
+        // Test players are gone, which would otherwise delay the cleanup of their arena.
+        ServerLevel arenas = level.getServer().getLevel(SheeperArenas.DIMENSION);
+        if (arenas != null) {
+            ArenaTestState.releaseAll(arenas);
+        }
+    }
+
+    /** Closes the scene after the test has already failed, keeping a failure of the cleanup as a suppressed one. */
+    void closeAfterFailure(RuntimeException failure) {
+        try {
+            close();
+        } catch (RuntimeException cleanupFailure) {
+            failure.addSuppressed(cleanupFailure);
+        }
+    }
+
+    /**
+     * Restores the overworld's weather and every level's rain and thunder strength when the scene
+     * ends, whatever the outcome, because a test may start a storm.
+     */
+    private void restoreWeatherOnClose() {
+        var data = level.getServer().getWorldData().overworldData();
+        int clearTime = data.getClearWeatherTime();
+        int rainTime = data.getRainTime();
+        int thunderTime = data.getThunderTime();
+        boolean raining = data.isRaining();
+        boolean thundering = data.isThundering();
+        Map<ServerLevel, float[]> levels = new LinkedHashMap<>();
+        level.getServer().getAllLevels()
+                .forEach(each -> levels.put(each, new float[] { each.getRainLevel(1), each.getThunderLevel(1) }));
+        ruleRestorers.add(() -> {
+            data.setClearWeatherTime(clearTime);
+            data.setRainTime(rainTime);
+            data.setThunderTime(thunderTime);
+            data.setRaining(raining);
+            data.setThundering(thundering);
+            levels.forEach((each, strength) -> {
+                each.setRainLevel(strength[0]);
+                each.setThunderLevel(strength[1]);
+            });
+        });
     }
 
     private void clearEntities() {
