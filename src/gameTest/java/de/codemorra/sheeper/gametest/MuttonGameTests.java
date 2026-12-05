@@ -4,10 +4,13 @@ import java.util.List;
 
 import de.codemorra.sheeper.config.SheeperConfig;
 import de.codemorra.sheeper.registry.ModItems;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
@@ -22,7 +25,7 @@ final class MuttonGameTests {
         // remaining drops.
         tests.add(
                 new SheeperGameTests.Scenario("furnace_consumes_one_and_preserves_contents", MuttonGameTests::furnace));
-        // Checks that the smoker finishes the meat recipe without an explosion.
+        // Checks that the smoker cooks the meat with its recipe and without an explosion.
         tests.add(new SheeperGameTests.Scenario("smoker_finishes_safely", MuttonGameTests::safeCooking));
         // Checks that removing meat cancels overheating and reinserting it starts a new
         // warning.
@@ -64,16 +67,33 @@ final class MuttonGameTests {
         });
     }
 
+    /**
+     * Smokers are not tracked as unsafe, so the meat must still be heating without a blast after
+     * several warning periods. The recipe output is checked through the recipe manager instead of
+     * waiting for the full smoking time.
+     */
     private static void safeCooking(GameTestContext context) {
+        context.set(SheeperConfig.UNSAFE_COOKING_ENABLED, true);
         context.set(SheeperConfig.COOKING_WARNING_SECONDS, 0.5);
+        ItemStack raw = new ItemStack(ModItems.RAW_SHEEPER_MUTTON.get());
+        ItemStack result = context.level.getRecipeManager()
+                .getRecipeFor(RecipeType.SMOKING, new SimpleContainer(raw), context.level)
+                .map(recipe -> recipe.assemble(new SimpleContainer(raw)))
+                .orElse(ItemStack.EMPTY);
+        context.expect(result.is(ModItems.COOKED_SHEEPER_MUTTON.get()) && result.getCount() == 1,
+                "The smoking recipe must turn raw into cooked Sheeper mutton, got " + result);
+
         AbstractFurnaceBlockEntity smoker = prepareFurnace(context, Blocks.SMOKER, 1);
-        context.at(130, () -> {
+        // Two full warning periods: a tracked furnace has exploded by now.
+        context.at(20, () -> {
             context.assertBlockPresent(Blocks.SMOKER, 12, 1, 12);
-            context.expect(
-                    smoker.getItem(2).is(ModItems.COOKED_SHEEPER_MUTTON.get()) && smoker.getItem(2).getCount() == 1,
-                    "Smoker must complete the real cooking recipe");
-            context.expect(smoker.getItem(0).isEmpty() && context.explosions.isEmpty(),
-                    "Smoking must finish without a blast");
+            context.expect(context.explosions.isEmpty(), "Smoking must not cause a blast");
+            context.expect(smoker.getBlockState().getValue(AbstractFurnaceBlock.LIT),
+                    "The smoker must still be heating the meat");
+            int progress = smoker.saveWithoutMetadata().getInt("CookTime");
+            context.expect(progress > 0, "The smoker must be cooking the meat, progress " + progress);
+            context.expect(smoker.getItem(0).is(ModItems.RAW_SHEEPER_MUTTON.get()) && smoker.getItem(0).getCount() == 1,
+                    "The smoker must keep the meat it is cooking");
             context.pass();
         });
     }

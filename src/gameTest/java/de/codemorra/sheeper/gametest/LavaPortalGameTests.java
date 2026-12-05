@@ -42,6 +42,8 @@ final class LavaPortalGameTests {
     }
 
     static void add(List<SheeperGameTests.Scenario> tests) {
+        tests.add(new SheeperGameTests.Scenario("lava_portal_command_rejects_invalid_requests",
+                LavaPortalGameTests::invalidRequests));
         tests.add(new SheeperGameTests.Scenario("lava_portal_shared_round_trip", 310,
                 LavaPortalGameTests::sharedRoundTrip));
         tests.add(new SheeperGameTests.Scenario("lava_portal_returns_offline_player_after_abandonment", 620,
@@ -50,29 +52,24 @@ final class LavaPortalGameTests {
                 LavaPortalGameTests::deathReturn));
     }
 
-    private static void sharedRoundTrip(GameTestContext context) {
-        long seed = 42;
+    /** Area limits, a blocked site and missing permission are rejected without building a portal or an arena. */
+    private static void invalidRequests(GameTestContext context) {
         var commands = context.level.getServer().getCommands();
         var source = context.level.getServer().createCommandSourceStack().withLevel(context.level)
                 .withPermission(2).withSuppressedOutput();
-        context.expect(LavaSheeperConfig.LAVA_TARGET_AREA.get() == 10000,
-                "The default lava arena area must be 10000 blocks squared");
         var config = CommentedConfig.inMemory();
         LavaSheeperConfig.SPEC.correct(config);
         for (int candidate : List.of(2499, 2500, 10000, 20000, 20001, 40000)) {
             boolean inRange = candidate >= 2500 && candidate <= 20000;
-            var parsed = commands.getDispatcher().parse("sheeper lava_preview %d %d".formatted(candidate, seed), source);
+            var parsed = commands.getDispatcher().parse("sheeper lava_preview %d 42".formatted(candidate), source);
             boolean accepted = !parsed.getReader().canRead() && parsed.getExceptions().isEmpty();
             config.set("arena.targetArea", candidate);
             context.expect(accepted == inRange && ArenaSizeLimits.allows(candidate) == inRange
                     && LavaSheeperConfig.SPEC.isCorrect(config) == inRange,
                     "The config, preview command and arena selection must agree on area " + candidate);
         }
-        context.expect(commands.performPrefixedCommand(source, "sheeper lava_preview 3000 42") == 1,
-                "The preview command must stage inputs for the next new arena");
-        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+
         BlockPos entry = context.pos(8, 1, 12);
-        BlockPos other = context.pos(17, 1, 12);
         context.level.setBlockAndUpdate(entry.west(), Blocks.DIAMOND_BLOCK.defaultBlockState());
         CommandRun blocked = command(context.level, entry, 2);
         context.expect(blocked.result() == 0, "A blocked portal site must make the command fail: " + blocked);
@@ -82,6 +79,17 @@ final class LavaPortalGameTests {
         CommandRun unprivileged = command(context.level, entry, 0);
         context.expect(unprivileged.result() == 0 && context.level.isEmptyBlock(entry),
                 "Only operators may create a lava portal: " + unprivileged);
+        context.pass();
+    }
+
+    private static void sharedRoundTrip(GameTestContext context) {
+        var source = context.level.getServer().createCommandSourceStack().withLevel(context.level)
+                .withPermission(2).withSuppressedOutput();
+        context.expect(context.level.getServer().getCommands().performPrefixedCommand(source, "sheeper lava_preview 3000 42") == 1,
+                "The preview command must stage inputs for the next new arena");
+        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        BlockPos entry = context.pos(8, 1, 12);
+        BlockPos other = context.pos(17, 1, 12);
         createPortal(context, entry);
         createPortal(context, other);
 

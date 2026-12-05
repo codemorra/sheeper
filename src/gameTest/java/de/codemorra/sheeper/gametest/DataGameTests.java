@@ -1,8 +1,13 @@
 package de.codemorra.sheeper.gametest;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
+import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.network.MuttonVisualPacket;
 import de.codemorra.sheeper.registry.ModBlocks;
 import io.netty.buffer.Unpooled;
@@ -14,8 +19,11 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraftforge.fml.config.ConfigTracker;
+import net.minecraftforge.fml.config.ModConfig;
 
-/** One loaded dye recipe and lossless serialization of effect snapshots. */
+/** One loaded dye recipe, lossless serialization of effect snapshots, and config registration. */
 final class DataGameTests {
     private DataGameTests() {
     }
@@ -29,6 +37,32 @@ final class DataGameTests {
         // final-burst flag.
         tests.add(new SheeperGameTests.Scenario("visual_packet_round_trip", DataGameTests::packets)
                 .in(GameTestGroup.GENERAL));
+        // Checks that every Sheeper server config is registered as a world-local file.
+        tests.add(new SheeperGameTests.Scenario("configs_are_world_local", DataGameTests::worldLocalConfigs)
+                .in(GameTestGroup.GENERAL));
+    }
+
+    private static void worldLocalConfigs(GameTestContext context) {
+        var configs = ConfigTracker.INSTANCE.fileMap().values().stream()
+                .filter(config -> config.getModId().equals(SheeperMod.MODID))
+                .collect(Collectors.toMap(ModConfig::getFileName, ModConfig::getType));
+        context.expect(configs.equals(Map.of(
+                "sheeper/general.toml", ModConfig.Type.SERVER,
+                "sheeper/lava.toml", ModConfig.Type.SERVER,
+                "sheeper/water.toml", ModConfig.Type.SERVER,
+                "sheeper/lightning.toml", ModConfig.Type.SERVER,
+                "sheeper-client.toml", ModConfig.Type.CLIENT)), "Unexpected Sheeper config registrations: " + configs);
+
+        Path serverConfig = context.level.getServer().getWorldPath(LevelResource.ROOT)
+                .resolve("serverconfig").toAbsolutePath().normalize();
+        for (ModConfig config : ConfigTracker.INSTANCE.configSets().get(ModConfig.Type.SERVER)) {
+            if (config.getModId().equals(SheeperMod.MODID)) {
+                Path file = config.getFullPath().toAbsolutePath().normalize();
+                context.expect(file.equals(serverConfig.resolve(config.getFileName())) && Files.isRegularFile(file),
+                        "Expected a world-local config file, got " + file);
+            }
+        }
+        context.pass();
     }
 
     private static CraftingContainer grid() {

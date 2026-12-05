@@ -20,30 +20,46 @@ final class LifecycleGameTests {
     static void add(List<SheeperGameTests.Scenario> tests) {
         // Checks that damage immediately detonates a baby without Sheeper loot.
         tests.add(new SheeperGameTests.Scenario("damage_detonates_baby", LifecycleGameTests::babyDamage));
+        // Checks the configured pause between two pursuits of the baby bump goal.
+        tests.add(new SheeperGameTests.Scenario("baby_pursuit_pause_follows_config", LifecycleGameTests::babyPause));
         // Checks guaranteed natural-spawn replacement while preserving age category,
         // color, and fleece state.
         tests.add(new SheeperGameTests.Scenario("natural_spawn_replaces_sheep", LifecycleGameTests::spawn));
+        // Checks that the mixed-pair chance decides between sheep and Sheeper offspring.
+        tests.add(new SheeperGameTests.Scenario("mixed_breeding_follows_config", LifecycleGameTests::mixedBreeding));
     }
 
     private static void babyDamage(GameTestContext context) {
         SheeperEntity baby = context.sheeper(12, 1, 12, true, false);
-        context.player(12, 1, 15);
-        BabyBumpPlayerGoal goal = new BabyBumpPlayerGoal(baby);
+        baby.hurt(DamageSource.GENERIC, 1);
+        context.expect(baby.isRemoved(), "Damage must immediately remove the baby");
+        context.expect(context.explosions.size() == 1, "Damage must detonate the baby exactly once, got "
+                + context.explosions.size() + " explosions");
+        context.expect(context.sheeperDrops().isEmpty(), "Baby detonation must not produce Sheeper loot");
+        context.pass();
+    }
+
+    /**
+     * Drives a separate goal instance through its public lifecycle, so the pause does not depend on
+     * the baby's own goal selector or navigation.
+     */
+    private static void babyPause(GameTestContext context) {
+        context.set(SheeperConfig.DETECTION_RADIUS, 16.0);
         context.set(SheeperConfig.BABY_ATTACK_PAUSE_MIN, 0.0);
         context.set(SheeperConfig.BABY_ATTACK_PAUSE_MAX, 0.0);
+        SheeperEntity baby = context.sheeper(12, 1, 12, true, false);
+        context.player(12, 1, 15);
+        BabyBumpPlayerGoal goal = new BabyBumpPlayerGoal(baby);
         context.expect(goal.canUse(), "A nearby player must be a pursuit target");
         goal.stop();
         context.expect(goal.canUse(), "A zero pause must allow immediate pursuit");
 
+        // 0.075 s rounds up to two ticks and wins over the lower maximum.
         context.set(SheeperConfig.BABY_ATTACK_PAUSE_MIN, 0.075);
         goal.stop();
         context.at(1, () -> context.expect(!goal.canUse(), "An inverted range must honor the minimum pause rounded up"));
         context.at(2, () -> {
             context.expect(goal.canUse(), "Pursuit must resume after the effective two-tick pause");
-            baby.hurt(DamageSource.GENERIC, 1);
-            context.expect(baby.isRemoved() && context.explosions.size() == 1,
-                    "Damage must immediately detonate the baby");
-            context.expect(context.sheeperDrops().isEmpty(), "Baby detonation must not produce Sheeper loot");
             context.pass();
         });
     }
@@ -68,7 +84,6 @@ final class LifecycleGameTests {
             SheeperEntity replacement = replacements.get(0);
             context.expect(replacement.isBaby() && replacement.isSheared() && replacement.getColor() == DyeColor.CYAN,
                     "Replacement must retain age category, sheared state, and color");
-            checkMixedBreeding(context, replacement, original);
             context.pass();
         });
     }
@@ -78,13 +93,17 @@ final class LifecycleGameTests {
                 (float) original.getZ(), null, MobSpawnType.NATURAL);
     }
 
-    private static void checkMixedBreeding(GameTestContext context, SheeperEntity sheeper, Sheep sheep) {
+    private static void mixedBreeding(GameTestContext context) {
+        SheeperEntity sheeper = context.sheeper(12, 1, 12, false, false);
+        Sheep sheep = context.spawn(EntityType.SHEEP, 14, 1, 12);
         context.set(SheeperConfig.MIXED_BREEDING_CHANCE_PERCENT, 0.0);
         Sheep offspring = sheeper.getBreedOffspring(context.level, sheep);
         context.expect(offspring != null && offspring.getType() == EntityType.SHEEP,
-                "A zero percent mixed breeding chance must produce vanilla sheep");
+                "A zero percent mixed breeding chance must produce vanilla sheep, got " + offspring);
         context.set(SheeperConfig.MIXED_BREEDING_CHANCE_PERCENT, 100.0);
-        context.expect(sheeper.getBreedOffspring(context.level, sheep) instanceof SheeperEntity,
-                "A 100 percent mixed breeding chance must produce Sheeper");
+        offspring = sheeper.getBreedOffspring(context.level, sheep);
+        context.expect(offspring instanceof SheeperEntity,
+                "A 100 percent mixed breeding chance must produce Sheeper, got " + offspring);
+        context.pass();
     }
 }
