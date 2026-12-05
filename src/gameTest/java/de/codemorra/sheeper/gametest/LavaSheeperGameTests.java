@@ -92,12 +92,8 @@ final class LavaSheeperGameTests {
         context.near(lava.getBoundingBox().getXsize(), sheeper.getBbWidth(), "Sheeper hitbox width");
         context.near(lava.getBoundingBox().getYsize(), sheeper.getBbHeight(), "Sheeper hitbox height");
         context.near(lava.getEyeHeight(), sheeper.getEyeHeight(), "Sheeper eye height");
-        context.near(lava.getMaxHealth(), 20.0D, "Default maximum health");
-        // A summoned mob receives vanilla's random spawn bonus on the effective value, so check the configured base.
-        context.near(lava.getAttribute(Attributes.FOLLOW_RANGE).getBaseValue(), 24.0D, "Default follow range");
-        context.near(LavaSheeperConfig.PROJECTILE_RANGE_BLOCKS.get(), 12.0D, "Default projectile range");
-        context.expect(lava.getHealth() == lava.getMaxHealth() && lava.getHealth() > sheeper.getMaxHealth(),
-                "Lava Sheeper must spawn at full health with more health than an ordinary Sheeper");
+        // Configured attributes are covered by lava_sheeper_configured_attributes; defaults are balancing.
+        context.near(lava.getHealth(), lava.getMaxHealth(), "Lava Sheeper must spawn at full health");
         for (DamageSource source : List.of(DamageSource.IN_FIRE, DamageSource.ON_FIRE, DamageSource.LAVA,
                 DamageSource.HOT_FLOOR)) {
             context.expect(!lava.hurt(source, 4.0F), "Lava Sheeper must be immune to " + source.msgId);
