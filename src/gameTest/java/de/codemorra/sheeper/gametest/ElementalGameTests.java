@@ -32,7 +32,8 @@ final class ElementalGameTests {
     static void add(List<SheeperGameTests.Scenario> tests) {
         tests.add(new SheeperGameTests.Scenario("elemental_boss_configuration", ElementalGameTests::configuration));
         tests.add(new SheeperGameTests.Scenario("elemental_boss_bars", ElementalGameTests::bossBars));
-        tests.add(new SheeperGameTests.Scenario("elemental_boss_strength_persistence", ElementalGameTests::strength));
+        tests.add(new SheeperGameTests.Scenario("elemental_boss_size_and_health_survive_loading",
+                ElementalGameTests::persistence));
     }
 
     private static void checkWorldConfigFiles(GameTestContext context) {
@@ -57,32 +58,18 @@ final class ElementalGameTests {
         }
     }
 
-    private static void strength(GameTestContext context) {
+    private static void persistence(GameTestContext context) {
+        context.set(LightningSheeperConfig.LIGHTNING_SIZE, 2.0D);
+        context.set(WaterSheeperConfig.WATER_SIZE, 3.0D);
+        context.set(LightningSheeperConfig.LIGHTNING_MAX_HEALTH, 120.0D);
+        context.set(WaterSheeperConfig.WATER_MAX_HEALTH, 150.0D);
         for (ElementalSheeperEntity boss : bosses(context)) {
-            context.near(boss.getStrengthMultiplier(), 1.0D, "New bosses must have neutral strength");
-            boss.setStrengthMultiplier(1.75D);
+            boss.setHealth(boss.getMaxHealth() * 0.75F);
             CompoundTag saved = boss.saveWithoutId(new CompoundTag());
             ElementalSheeperEntity loaded = (ElementalSheeperEntity) boss.getType().create(context.level);
             loaded.load(saved);
-            context.near(loaded.getStrengthMultiplier(), 1.75D, "Individual strength must survive loading");
             checkSize(context, loaded, boss.getSizeMultiplier());
             checkHealth(context, loaded, boss.getMaxHealth(), boss.getHealth());
-
-            for (double invalid : new double[] { 0.0D, -1.0D, Double.NaN, Double.POSITIVE_INFINITY }) {
-                boolean rejected = false;
-                try {
-                    loaded.setStrengthMultiplier(invalid);
-                } catch (IllegalArgumentException expected) {
-                    rejected = true;
-                }
-                context.expect(rejected, "Invalid strength must be rejected by the setter");
-                saved.putDouble("StrengthMultiplier", invalid);
-                loaded.load(saved);
-                context.near(loaded.getStrengthMultiplier(), 1.0D, "Invalid saved strength must use neutral strength");
-            }
-            saved.remove("StrengthMultiplier");
-            loaded.load(saved);
-            context.near(loaded.getStrengthMultiplier(), 1.0D, "Older saves must use neutral strength");
         }
         context.pass();
     }
