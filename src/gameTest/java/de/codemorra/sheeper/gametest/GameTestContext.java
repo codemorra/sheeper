@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 import com.electronwill.nightconfig.core.CommentedConfig;
 
@@ -48,7 +50,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 /**
  * Owns one sequential GameTest scene and restores its settings on success,
  * assertion failure, or timeout. Only test-world entities and settings are
- * touched.
+ * touched. Scheduled actions run in a fixed order, see {@link TickScheduler}.
  * Scene coordinates use floor y=0; Minecraft loads that floor one block above
  * the structure block used as GameTestHelper's origin.
  */
@@ -65,13 +67,26 @@ public final class GameTestContext implements AutoCloseable {
     private final List<Runnable> ruleRestorers = new ArrayList<>();
     private final AABB bounds;
     private final long startTick;
+    private final TickScheduler scheduler;
     private boolean closed;
 
-    GameTestContext(GameTestHelper helper) {
+    /**
+     * @param helper   the helper of the running test
+     * @param lastTick last tick of the scene, counted from its start, that actions may be scheduled for
+     */
+    GameTestContext(GameTestHelper helper, int lastTick) {
         closeActive();
         this.helper = helper;
         level = helper.getLevel();
         startTick = helper.getTick();
+        scheduler = new TickScheduler(lastTick, this::guarded);
+        // The scheduler is driven by one callback per tick. All of them are registered here, outside of
+        // Minecraft's own tick loop, because registering from inside a callback changes the map that
+        // Minecraft is iterating. Callbacks that fall due in the same tick are equivalent: whichever
+        // runs first runs everything that is due, in order.
+        for (int tick = 0; tick <= lastTick; tick++) {
+            helper.runAtTickTime(startTick + tick, this::runScheduledActions);
+        }
         bounds = new AABB(pos(0, 0, 0), pos(24, 9, 24)).inflate(3);
         clearEntities();
         for (ForgeConfigSpec spec : List.of(SheeperConfig.SPEC, LavaSheeperConfig.SPEC,
@@ -275,9 +290,46 @@ public final class GameTestContext implements AutoCloseable {
         return level.getEntitiesOfClass(type, bounds, entity -> !entity.isRemoved());
     }
 
-    /** Schedules an assertion relative to the prepared scene's first tick. */
+    /**
+     * Schedules an action relative to the prepared scene's first tick. Actions of the same tick run
+     * in registration order; an action registered by a running action for its own tick runs after the
+     * ones already registered. See {@link TickScheduler} for the complete rules.
+     *
+     * @param tick   scene tick, counted from the start of the scene
+     * @param action the action to run
+     * @throws IllegalArgumentException if the tick is outside the scene
+     * @throws IllegalStateException    if the tick has already been passed
+     */
     public void at(int tick, Runnable action) {
-        helper.runAtTickTime(startTick + tick, guarded(action));
+        scheduler.schedule(tick, action);
+    }
+
+    /**
+     * Checks a condition in every tick of a window and runs {@code then} in the first tick in which
+     * it holds. The test fails if it does not hold by {@code untilTick}.
+     *
+     * @param fromTick    first tick that is checked
+     * @param untilTick   last tick that is checked, the upper bound of the wait
+     * @param description what is waited for, used in the failure message
+     * @param condition   the condition to wait for
+     * @param state       describes the relevant state for the failure message, or {@code null}
+     * @param then        runs in the tick in which the condition holds
+     */
+    public void awaitCondition(int fromTick, int untilTick, String description, BooleanSupplier condition,
+            Supplier<String> state, Runnable then) {
+        scheduler.await(fromTick, untilTick, description, condition, state, helper::fail, then);
+    }
+
+    /** Same as the full variant, without a description of the state. */
+    public void awaitCondition(int fromTick, int untilTick, String description, BooleanSupplier condition,
+            Runnable then) {
+        awaitCondition(fromTick, untilTick, description, condition, null, then);
+    }
+
+    private void runScheduledActions() {
+        if (!closed) {
+            scheduler.runUntil((int) (helper.getTick() - startTick));
+        }
     }
 
     private Runnable guarded(Runnable action) {

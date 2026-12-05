@@ -106,6 +106,8 @@ Use JDK 17 and the included Gradle wrapper.
 
 GameTests use a fresh, controlled test world: a flat world with seed 0 and no structures, defined by the `server.properties` that the Gradle tasks write into the run directory (`gradle/verification.gradle`). Results are written to `build/reports/gametest/results.xml`; targeted runs write to `build/reports/gametest-selected/` instead and never replace `verifyMod`.
 
+Scheduled test actions run in a fixed order: by tick, and in registration order within a tick (`TickScheduler`). `GameTestContext.awaitCondition` waits for a condition within an explicit tick window and reports the condition, window and state on timeout. `./gradlew checkGameTestTooling` verifies selection, scheduler and test world setup without starting a server.
+
 ## License
 
 See [LICENSE](LICENSE) for the MIT license and [FORGE_LICENSE.txt](FORGE_LICENSE.txt) for the Forge license and third-party notices.

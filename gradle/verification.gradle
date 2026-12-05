@@ -233,7 +233,7 @@ tasks.register('checkGameTestTooling', JavaExec) {
     group = 'verification'
     description = 'Checks GameTest selection and result evaluation against fabricated data.'
     classpath = sourceSets.gameTest.runtimeClasspath
-    mainClass = 'de.codemorra.sheeper.gametest.GameTestSelectionChecks'
+    mainClass = 'de.codemorra.sheeper.gametest.GameTestToolingChecks'
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
     doLast {
         def selected = ['sheeper.a', 'sheeper.b']
