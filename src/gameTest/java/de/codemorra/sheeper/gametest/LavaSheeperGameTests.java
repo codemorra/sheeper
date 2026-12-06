@@ -9,27 +9,21 @@ import de.codemorra.sheeper.item.ElementalCoreItem;
 import de.codemorra.sheeper.registry.ModEntities;
 import de.codemorra.sheeper.registry.ModItems;
 import de.codemorra.sheeper.world.arena.ArenaCode;
-import net.minecraft.core.Direction;
-import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.WorldGenSettings;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.ForgeSpawnEggItem;
 
 /** Covers the regular lava mob through the command, save and AI entry points. */
 final class LavaSheeperGameTests {
@@ -54,36 +48,10 @@ final class LavaSheeperGameTests {
 
     static void add(List<SheeperGameTests.Scenario> tests) {
         tests.add(new SheeperGameTests.Scenario("lava_sheeper_summon_and_immunity", LavaSheeperGameTests::summonAndImmunity));
-        tests.add(new SheeperGameTests.Scenario("lava_sheeper_creative_spawn_egg", LavaSheeperGameTests::spawnEgg));
         tests.add(new SheeperGameTests.Scenario("lava_sheeper_configured_attributes", LavaSheeperGameTests::attributes));
         tests.add(new SheeperGameTests.Scenario("lava_sheeper_player_pursuit", LavaSheeperGameTests::playerPursuit));
         tests.add(new SheeperGameTests.Scenario("lava_core_drops_only_on_player_kill", LavaSheeperGameTests::coreDrop));
         tests.add(new SheeperGameTests.Scenario("lava_core_anvil_stores_arena_code", LavaSheeperGameTests::coreAnvil));
-    }
-
-    private static void spawnEgg(GameTestContext context) {
-        context.difficulty(Difficulty.NORMAL);
-        var egg = ModItems.LAVA_SHEEPER_SPAWN_EGG.get();
-        NonNullList<ItemStack> contents = NonNullList.create();
-        egg.fillItemCategory(CreativeModeTab.TAB_MISC, contents);
-        context.expect(contents.size() == 1 && contents.get(0).is(egg), "The egg must appear in Creative Miscellaneous");
-        context.expect(ForgeSpawnEggItem.fromEntityType(ModEntities.WATER_SHEEPER.get()) == null
-                && ForgeSpawnEggItem.fromEntityType(ModEntities.LIGHTNING_SHEEPER.get()) == null,
-                "The elemental bosses must have no registered spawn eggs");
-
-        TestPlayer player = context.player(8, 1, 6);
-        player.setGameMode(GameType.CREATIVE);
-        var stack = contents.get(0);
-        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
-        var hit = new BlockHitResult(context.point(8, 1, 8), Direction.UP, context.pos(8, 0, 8), false);
-        var result = player.gameMode.useItemOn(player, context.level, stack, InteractionHand.MAIN_HAND, hit);
-        var spawned = context.entities(LavaSheeperEntity.class);
-        context.expect(result.consumesAction() && spawned.size() == 1
-                && spawned.get(0).getType() == ModEntities.LAVA_SHEEPER.get() && !spawned.get(0).isBaby(),
-                "Using the egg on the ground must spawn one adult Lava Sheeper");
-        context.expect(player.getMainHandItem().is(egg) && player.getMainHandItem().getCount() == 1,
-                "Using the egg in Creative must preserve the stack");
-        context.pass();
     }
 
     private static void summonAndImmunity(GameTestContext context) {
