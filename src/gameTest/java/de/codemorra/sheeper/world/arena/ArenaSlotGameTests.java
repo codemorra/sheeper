@@ -144,8 +144,9 @@ public final class ArenaSlotGameTests {
             context.expect(slots.requestCleanup(level, reservation)
                     && slots.state(reservation).orElseThrow() == ArenaSlots.State.RELEASING,
                     "A cleanup request must mark the arena as releasing");
-            context.expect(slots.reserveLava(level, portal, ArenaSizeLimits.MIN_AREA, 74).isEmpty(),
-                    "A releasing arena must keep the slot and prevent reservation at its portal");
+            // The portal may be reactivated at once, as a new instance in a different cell.
+            context.expect(slots.reservationForPortal(portal).isEmpty(),
+                    "A releasing arena must give up its portal binding");
             // A fixed period: cleanup must not start at all while the player stays inside.
             context.at(context.tick() + PLAYER_WAIT_TICKS, () -> {
                 context.expect(snapshot(slots, reservation).getInt("Progress") == 0,
@@ -224,7 +225,6 @@ public final class ArenaSlotGameTests {
         BlockPos portal = context.pos(5, 1, 5);
         var first = slots.reserveLava(level, portal, ArenaSizeLimits.MIN_AREA, 31).orElseThrow();
         var second = slots.reserveLava(level, portal.east(4), ArenaSizeLimits.MIN_AREA, 17).orElseThrow();
-        slots.selectLavaPreview(level, ArenaSizeLimits.MIN_AREA, 5);
         context.expect(ArenaTestState.pending(level).isPresent(), "The reserved arenas must count as pending");
 
         ArenaTestState.releaseAll(level);
@@ -241,8 +241,8 @@ public final class ArenaSlotGameTests {
                             "An idle registry must be reset");
                     ArenaSlots empty = ArenaSlots.get(level);
                     CompoundTag saved = empty.save(new CompoundTag());
-                    context.expect(saved.getList("Slots", Tag.TAG_COMPOUND).isEmpty() && !saved.contains("LavaPreview"),
-                            "The reset must drop the freed slots and the staged preview");
+                    context.expect(saved.getList("Slots", Tag.TAG_COMPOUND).isEmpty(),
+                            "The reset must drop the freed slots");
                     var again = empty.reserveLava(level, portal, ArenaSizeLimits.MIN_AREA, 31).orElseThrow();
                     context.expect(again.slotId() == 0 && !again.id().equals(first.id()),
                             "A reset registry must hand out its first slot again");

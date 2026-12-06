@@ -8,6 +8,7 @@ import de.codemorra.sheeper.event.SheeperArenaEvents;
 import de.codemorra.sheeper.world.arena.ArenaEncounter;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.LavaArenaPortal;
+import de.codemorra.sheeper.world.arena.PortalFrame;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -39,9 +40,9 @@ final class ArenaEncounterGameTests {
         ServerLevel overworld = context.level;
         ServerLevel arenas = overworld.getServer().getLevel(SheeperArenas.DIMENSION);
         ArenaSlots slots = ArenaSlots.get(arenas);
-        BlockPos portal = context.pos(12, 1, 12);
-        Vec3 opening = Vec3.atBottomCenterOf(portal);
-        context.expect(LavaArenaPortal.placeEntrance(overworld, portal), "The encounter needs an Overworld portal");
+        PortalFrame frame = TestPortals.activate(context, 11, 12, null);
+        BlockPos portal = frame.anchor();
+        Vec3 opening = TestPortals.opening(frame);
         TestPlayer fighter = context.player(overworld, opening);
         TestPlayer offline = context.player(overworld, opening);
         touch(fighter, opening);
@@ -77,14 +78,15 @@ final class ArenaEncounterGameTests {
                                 "the fighter to re-enter the arena", () -> fighter.getLevel() == arenas,
                                 () -> ArenaPortalStates.player("fighter", fighter),
                                 () -> resume(context, slots, reservation, fighter, arrival, bossId, offline, visitorData,
-                                        opening, portal));
+                                        opening, frame));
                     });
         });
     }
 
     private static void resume(GameTestContext context, ArenaSlots slots, ArenaSlots.Reservation reservation,
             TestPlayer fighter, Vec3 arrival, UUID bossId, TestPlayer offline, CompoundTag visitorData, Vec3 opening,
-            BlockPos portal) {
+            PortalFrame frame) {
+        BlockPos portal = frame.anchor();
         ServerLevel overworld = context.level;
         ServerLevel arenas = fighter.getLevel();
         context.expect(fighter.position().equals(arrival) && slots.encounter(reservation).orElseThrow().bossId().equals(bossId)
@@ -127,7 +129,7 @@ final class ArenaEncounterGameTests {
                 context.expect(rejoined.getLevel() == overworld && rejoined.position().distanceToSqr(opening) <= 16,
                         "An offline visitor must return safely on login after victory: "
                                 + ArenaPortalStates.player("rejoined", rejoined));
-                context.expect(LavaArenaPortal.leave(fighter) && !overworld.destroyBlock(portal.east(), false)
+                context.expect(LavaArenaPortal.leave(fighter) && !overworld.destroyBlock(frame.ringBlocks().get(2), false)
                         && slots.state(reservation).orElseThrow() == ArenaSlots.State.READY,
                         "The won reservation and its portal must remain available for the closing transition: "
                                 + ArenaPortalStates.portal(overworld, portal));

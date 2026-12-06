@@ -47,16 +47,9 @@ final class ActivePortalGameTests {
                 ActivePortalGameTests::resistsEnvironment));
     }
 
-    /** Builds a frame and activates it with a Creative player, so no core is consumed. */
     private static PortalFrame activePortal(GameTestContext context, int x, int z) {
         context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
-        PortalFrame frame = LavaPortalActivationGameTests.frame(context, Direction.Axis.X, x, z);
-        TestPlayer activator = context.player(x, 1, z + 4);
-        activator.setGameMode(GameType.CREATIVE);
-        var status = PortalActivation.activate(activator, frame.ringBlocks().get(1), Direction.NORTH,
-                LavaPortalActivationGameTests.core(1, null));
-        context.expect(status == PortalActivation.Status.ACTIVATED, "The test portal must activate, got " + status);
-        return frame;
+        return TestPortals.activate(context, x, z, null);
     }
 
     private static Map<BlockPos, BlockState> snapshot(GameTestContext context, List<BlockPos> blocks) {
