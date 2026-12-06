@@ -7,6 +7,7 @@ import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.config.SheeperConfig;
+import de.codemorra.sheeper.registry.ModItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.sounds.SoundEvent;
@@ -172,9 +173,24 @@ public final class LavaSheeperEntity extends Monster {
         return SoundEvents.SHEEP_DEATH;
     }
 
+    /**
+     * Drops at most one Lava Core when a player killed the mob. Equipment, loot tables and
+     * experience stay suppressed, so the super call is deliberately omitted.
+     *
+     * @param source the fatal damage source
+     * @param lootingLevel the Looting level of the killer's weapon
+     * @param recentlyHitByPlayer whether a player dealt the damage that led to the death
+     */
     @Override
-    protected boolean shouldDropLoot() {
-        return false;
+    protected void dropCustomDeathLoot(DamageSource source, int lootingLevel, boolean recentlyHitByPlayer) {
+        if (!recentlyHitByPlayer) {
+            return;
+        }
+        double chancePercent = LavaCoreDrops.chancePercent(LavaSheeperConfig.CORE_CHANCE_PERCENT.get(),
+                LavaSheeperConfig.CORE_LOOTING_BONUS_PERCENT.get(), lootingLevel);
+        if (random.nextDouble() * 100.0D < chancePercent) {
+            spawnAtLocation(ModItems.LAVA_CORE.get());
+        }
     }
 
     private final class RangedCombatGoal extends Goal {

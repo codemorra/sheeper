@@ -32,6 +32,16 @@ public final class LavaSheeperConfig {
                     "Changes apply immediately, including to projectiles and sparks already in flight.")
             .defineInRange("mob.igniteSeconds", 3.0D, 0.0D, 12.0D);
 
+    public static final ForgeConfigSpec.DoubleValue CORE_CHANCE_PERCENT = BUILDER
+            .comment("Percent chance that a Lava Sheeper killed by a player drops a Lava Core, before Looting.",
+                    "At most one core drops per mob. 0 disables the drop. Changes apply to mobs that die afterwards.")
+            .defineInRange("mob.drops.coreChancePercent", 5.0D, 0.0D, 100.0D);
+
+    public static final ForgeConfigSpec.DoubleValue CORE_LOOTING_BONUS_PERCENT = BUILDER
+            .comment("Additional percentage points of Lava Core drop chance per Looting level.",
+                    "The total chance is limited to 100 percent. Changes apply to mobs that die afterwards.")
+            .defineInRange("mob.drops.coreLootingBonusPercent", 2.0D, 0.0D, 100.0D);
+
     public static final ForgeConfigSpec.DoubleValue PROJECTILE_DAMAGE = BUILDER
             .comment("Direct damage in health points (2 = one heart).",
                     "0 disables direct damage. Changes apply to newly fired projectiles.")
