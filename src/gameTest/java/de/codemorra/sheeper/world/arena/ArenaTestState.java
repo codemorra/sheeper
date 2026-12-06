@@ -19,7 +19,7 @@ import net.minecraft.server.level.ServerLevel;
  * <p>
  * The registry is global to the test world and its cleanup runs asynchronously, so an arena that a
  * test leaves behind would otherwise delay the build and cleanup of the next one, take the place of
- * a free slot it expects to get back, or hand it a staged preview. A test therefore releases every
+ * a free slot it expects to get back. A test therefore releases every
  * arena when it ends, and the next arena test waits until that has finished and then starts from an
  * empty registry.
  */
@@ -69,7 +69,7 @@ public final class ArenaTestState {
 
     /**
      * Waits for the arena registry to be idle and then replaces it with an empty one, which drops the
-     * free slots, portal structures and a staged preview of earlier tests. Free slots have been cleaned,
+     * free slots and portal structures of earlier tests. Free slots have been cleaned,
      * so their cells are safe to allocate again.
      *
      * @param arenas the arena dimension
@@ -86,11 +86,9 @@ public final class ArenaTestState {
         }
         CompoundTag checkpoint = slots.save(new CompoundTag());
         if (!checkpoint.getList("Slots", Tag.TAG_COMPOUND).isEmpty()
-                || !checkpoint.getList("OverworldPortals", Tag.TAG_COMPOUND).isEmpty()
-                || checkpoint.contains("LavaPreview")) {
+                || !checkpoint.getList("OverworldPortals", Tag.TAG_COMPOUND).isEmpty()) {
             checkpoint.put("Slots", new ListTag());
             checkpoint.put("OverworldPortals", new ListTag());
-            checkpoint.remove("LavaPreview");
             ArenaSlots empty = ArenaSlots.load(checkpoint);
             arenas.getDataStorage().set(FILE_NAME, empty);
             empty.savePortalChanges(arenas);

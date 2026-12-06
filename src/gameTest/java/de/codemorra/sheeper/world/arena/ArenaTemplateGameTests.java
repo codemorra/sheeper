@@ -86,7 +86,7 @@ public final class ArenaTemplateGameTests {
         BlockPos arrival = template.arrival();
         context.expect(walkable[arrival.getX()][arrival.getZ()] == arrival.getY() - 1
                 && walkable[arrival.getX()][arrival.getZ() + 3] == arrival.getY() - 1,
-                "The arrival and return portal must stand on the same safe platform");
+                "The arrival and the exit area three blocks south of it must stand on the same safe platform");
         int reachable = reachableColumns(walkable, arrival);
         context.expect(reachable >= target * 0.65, "Only " + reachable
                 + " walkable columns are reachable from the arrival platform for target area " + target);

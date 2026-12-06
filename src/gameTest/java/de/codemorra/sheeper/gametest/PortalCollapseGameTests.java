@@ -164,15 +164,19 @@ final class PortalCollapseGameTests {
         ArenaSlots slots = ArenaSlots.get(arenas);
         TestPlayer visitor = context.player(context.level, TestPortals.opening(frame));
         visitor.move(MoverType.SELF, Vec3.ZERO);
-        context.awaitCondition(1, ARRIVAL_DEADLINE, "the visitor to reach the arena", () -> visitor.getLevel() == arenas,
+        // A boss can only be tracked once the arrival chunk ticks entities, a few ticks after the arrival.
+        context.awaitCondition(1, ARRIVAL_DEADLINE, "the visitor to reach the arena",
+                () -> visitor.getLevel() == arenas && arenas.isPositionEntityTicking(visitor.blockPosition().east(2)),
                 () -> ArenaPortalStates.player("visitor", visitor) + "; " + ArenaPortalStates.reservation(context.level, portal),
                 () -> {
             var reservation = slots.reservationForPortal(portal).orElseThrow();
             var boss = EntityType.PIG.create(arenas);
             boss.setNoAi(true);
             boss.setPos(visitor.position().add(2, 0, 0));
-            context.expect(arenas.addFreshEntity(boss) && slots.startEncounter(arenas, reservation, boss)
-                    && boss.hurt(DamageSource.OUT_OF_WORLD, 100), "The vanilla test boss must be registered and defeated");
+            context.expect(arenas.addFreshEntity(boss), "The vanilla test boss must enter the arena");
+            context.expect(slots.startEncounter(arenas, reservation, boss), "The vanilla test boss must be registered: "
+                    + ArenaPortalStates.reservation(context.level, portal) + ", boss at " + boss.blockPosition());
+            context.expect(boss.hurt(DamageSource.OUT_OF_WORLD, 100), "The vanilla test boss must be defeated");
             assertions.accept(new WonEncounter(slots, reservation, visitor, context.tick()));
         });
     }

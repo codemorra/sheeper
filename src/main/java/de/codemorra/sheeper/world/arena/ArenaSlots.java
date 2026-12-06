@@ -17,7 +17,6 @@ import java.util.UUID;
 import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.SheeperMod;
-import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.event.ArenaPortalCollapsedEvent;
 import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.SharedConstants;
@@ -54,10 +53,6 @@ public final class ArenaSlots extends SavedData {
     private final ArrayDeque<Slot> cleanups = new ArrayDeque<>();
     private long nextSlotId;
     private boolean readable = true;
-    private LavaPreview preview;
-
-    private record LavaPreview(int area, long seed) {
-    }
 
     public enum State {
         BUILDING, READY, RELEASING, FREE
@@ -355,45 +350,6 @@ public final class ArenaSlots extends SavedData {
         }
     }
 
-    /** Stages the inputs for the next new Lava arena reservation. */
-    public void selectLavaPreview(ServerLevel level, int area, long seed) {
-        requireReadable();
-        if (!ArenaSizeLimits.allows(area)) {
-            throw new IllegalArgumentException("Invalid Lava preview area: " + area);
-        }
-        LavaPreview previous = preview;
-        preview = new LavaPreview(area, seed);
-        try {
-            savePortalChanges(level);
-        } catch (IllegalStateException failure) {
-            preview = previous;
-            throw failure;
-        }
-    }
-
-    Optional<Reservation> reserveLavaPortal(ServerLevel level, BlockPos anchor) {
-        requireReadable();
-        Slot existing = portals.get(anchor);
-        if (existing != null) {
-            return Optional.of(existing.reservation);
-        }
-        if (preview == null) {
-            return reserveLava(level, anchor, LavaSheeperConfig.LAVA_TARGET_AREA.get(), level.getRandom().nextLong());
-        }
-        LavaPreview selected = preview;
-        preview = null;
-        try {
-            Optional<Reservation> reserved = reserveLava(level, anchor, selected.area(), selected.seed());
-            if (reserved.isEmpty()) {
-                preview = selected;
-            }
-            return reserved;
-        } catch (RuntimeException failure) {
-            preview = selected;
-            throw failure;
-        }
-    }
-
     void savePortalChanges(ServerLevel level) {
         requireReadable();
         setDirty();
@@ -578,13 +534,6 @@ public final class ArenaSlots extends SavedData {
                 throw new IllegalArgumentException("Unsupported arena slot data format");
             }
             data.portalStructures.load(tag.getList("OverworldPortals", Tag.TAG_COMPOUND));
-            if (tag.contains("LavaPreview", Tag.TAG_COMPOUND)) {
-                CompoundTag preview = tag.getCompound("LavaPreview");
-                if (!ArenaSizeLimits.allows(preview.getInt("Area"))) {
-                    throw new IllegalArgumentException("Invalid saved Lava preview");
-                }
-                data.preview = new LavaPreview(preview.getInt("Area"), preview.getLong("Seed"));
-            }
             for (Tag entry : tag.getList("Slots", Tag.TAG_COMPOUND)) {
                 Slot slot = Slot.load((CompoundTag) entry);
                 if (data.slots.putIfAbsent(slot.id, slot) != null
@@ -626,12 +575,6 @@ public final class ArenaSlots extends SavedData {
         tag.putInt("Format", FORMAT);
         tag.put("Slots", entries);
         tag.put("OverworldPortals", portalStructures.save());
-        if (preview != null) {
-            CompoundTag selected = new CompoundTag();
-            selected.putInt("Area", preview.area());
-            selected.putLong("Seed", preview.seed());
-            tag.put("LavaPreview", selected);
-        }
         return tag;
     }
 

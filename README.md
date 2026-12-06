@@ -36,19 +36,19 @@ A Lava Sheeper killed by a player rarely drops one Lava Core (`sheeper:lava_core
 
 Each boss has an elemental appearance and its own health bar, size, and health settings.
 
-### Lava arena prototype
+### Lava arena
 
-Run `/sheeper lava_portal <pos>` as an operator in the Overworld. Use the bottom of the opening for `<pos>` and leave a clear area three blocks wide and three blocks high with a solid floor. Enter from the north or south.
+Build a ring of 14 Sheeper wool blocks in the Overworld, 4 blocks wide and 5 high including the corners, in any colors, and keep its opening of 2 by 3 blocks empty. Right-click a frame block with a Lava Core to activate the portal. The core is used up, except in Creative mode. If something is wrong, an action bar message says what.
 
-Each portal leads to its own lava arena in `sheeper:arenas`. Stay in the opening while the first visit builds the arena. Players using the same entrance share their arena and return to the same spot near its Overworld portal. Use the return portal or run `/sheeper arena_leave`. Before victory, the entrance and its frame are protected while anyone is in the arena. Breaking an empty portal releases the arena for reuse.
+Name a Lava Core at an anvil to give it an arena code. The text is a seed, which can be a number or any word, optionally followed by `@` and the area in blocks², for example `Vulkan@12000`. The area must be 2,500–20,000 and can be switched off for the whole world with `arena.codeAreaEnabled` in `arenas.toml`. Without a code, the arena uses a random seed and `arena.targetArea` in `<world>/serverconfig/sheeper/lava.toml`, which defaults to 10,000 blocks².
 
-A portal activated with a Lava Core on a Sheeper wool frame resists explosions, fire, pistons, and mobs even while nobody is inside, and its wool cannot be ignited. Its surface cannot be mined in Survival. Every frame block takes exactly 10 seconds to mine whatever the tool (instantly in Creative mode); shears drop the wool, anything else triggers the usual wool blast. Mining a frame block or breaking the surface in Creative mode deactivates the portal: the surface disappears, the arena is given up, and the rest of the frame stays as plain Sheeper wool. This is not possible while players are in the arena or after a victory until the portal has collapsed.
+Each portal leads to its own lava arena in `sheeper:arenas`. Stay in the opening while the first visit builds the arena. Players using the same entrance share their arena and return to the same spot near its Overworld portal. Run `/sheeper arena_leave` to leave. An existing portal keeps its reserved layout.
+
+A portal resists explosions, fire, pistons, and mobs even while nobody is inside, and its wool cannot be ignited. Its surface cannot be mined in Survival. Every frame block takes exactly 10 seconds to mine whatever the tool (instantly in Creative mode); shears drop the wool, anything else triggers the usual wool blast. Mining a frame block or breaking the surface in Creative mode deactivates the portal: the surface disappears, the arena is given up, and the rest of the frame stays as plain Sheeper wool. This is not possible while players are in the arena or after a victory until the portal has collapsed.
 
 Inside an arena, every player can run `/sheeper seed` to see its element, seed, and an arena code that can be copied by clicking it. The code keeps the text the activating core carried, if any, and always includes the area, so entering it on a core recreates the same layout at the same area.
 
 After a registered boss is defeated, the entrance closes and visitors have up to 90 seconds to return. The portal stays protected until its five-second collapse has finished and the arena is released. Each second a small warning blast pushes nearby players back; at the end every block of the portal explodes and nearby players are pushed away from its middle once, as far as an unsafe wool blast (`wool.unsafeMiningExplosionStrength`, `0` disables the push) would. The blasts deal no damage, break no other blocks, and drop nothing.
-
-Run `/sheeper lava_preview <area> <seed>` to set the layout for the next new lava arena. New selections accept 2,500–20,000 horizontal blocks² inside the rim, including lakes and obstacles. By default, new arenas use a random seed and `arena.targetArea` in `<world>/serverconfig/sheeper/lava.toml`, which defaults to 10,000 blocks². An existing portal keeps its reserved layout.
 
 ### Shared arena rules
 
