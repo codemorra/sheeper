@@ -2,8 +2,8 @@
   "parent": "minecraft:block/block",
   "ambientocclusion": false,
   "textures": {
-    "portal": "minecraft:block/lava_still",
-    "particle": "minecraft:block/lava_still"
+    "portal": "sheeper:block/lava_portal",
+    "particle": "sheeper:block/lava_portal"
   },
   "elements": [
     {

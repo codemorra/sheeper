@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "axis=x": { "model": "sheeper:block/arena_portal" },
+    "axis=z": { "model": "sheeper:block/arena_portal", "y": 90 }
+  }
+}

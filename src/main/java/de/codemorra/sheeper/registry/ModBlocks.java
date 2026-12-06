@@ -1,7 +1,7 @@
 package de.codemorra.sheeper.registry;
 
 import de.codemorra.sheeper.SheeperMod;
-import de.codemorra.sheeper.block.LavaPortalBlock;
+import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.block.SheeperWoolBlock;
 import de.codemorra.sheeper.block.SheeperCarpetBlock;
 import net.minecraft.world.level.block.Block;
@@ -20,8 +20,8 @@ public class ModBlocks {
     private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS,
             SheeperMod.MODID);
 
-    public static final RegistryObject<LavaPortalBlock> LAVA_PORTAL = BLOCKS.register("lava_portal",
-            () -> new LavaPortalBlock(BlockBehaviour.Properties.copy(Blocks.NETHER_PORTAL)
+    public static final RegistryObject<ArenaPortalBlock> ARENA_PORTAL = BLOCKS.register("arena_portal",
+            () -> new ArenaPortalBlock(BlockBehaviour.Properties.copy(Blocks.NETHER_PORTAL)
                     .strength(1.0F).lightLevel(state -> 11)));
 
     public static final RegistryObject<SheeperWoolBlock> WHITE_SHEEPER_WOOL = registerWool("white_sheeper_wool",
