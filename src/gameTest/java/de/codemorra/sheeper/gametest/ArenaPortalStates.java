@@ -15,11 +15,11 @@ final class ArenaPortalStates {
 
     /**
      * @param overworld the level of the portal
-     * @param anchor    the portal's anchor, the lower opening block
+     * @param anchor    the portal's anchor, the lowest opening block of a frame along the X axis
      * @return the blocks of the portal frame relative to the anchor and the state of its reservation
      */
     static String portal(ServerLevel overworld, BlockPos anchor) {
-        String blocks = BlockPos.betweenClosedStream(anchor.west(), anchor.east().above(2))
+        String blocks = BlockPos.betweenClosedStream(anchor.offset(-1, -1, 0), anchor.offset(2, 3, 0))
                 .map(pos -> "[" + (pos.getX() - anchor.getX()) + "," + (pos.getY() - anchor.getY()) + "]="
                         + ForgeRegistries.BLOCKS.getKey(overworld.getBlockState(pos).getBlock()).getPath())
                 .collect(Collectors.joining(" "));
