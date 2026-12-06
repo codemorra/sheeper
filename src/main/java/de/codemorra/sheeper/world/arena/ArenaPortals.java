@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import javax.annotation.Nullable;
 
+import de.codemorra.sheeper.block.SheeperWoolBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
@@ -18,6 +19,7 @@ import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -61,7 +63,33 @@ public final class ArenaPortals {
         return anchors.get(pos);
     }
 
-    /** Returns whether the portal has visitors or is awaiting retirement after a victory. */
+    /**
+     * Returns whether the block belongs to an active portal, whether or not it has visitors. Only the
+     * server knows the portals, so a client level never reports a member.
+     */
+    public static boolean isPortalBlock(BlockGetter level, BlockPos pos) {
+        return level instanceof ServerLevel overworld && Level.OVERWORLD.equals(overworld.dimension())
+                && member(overworld, pos) != null;
+    }
+
+    @Nullable
+    private static Structure member(ServerLevel overworld, BlockPos pos) {
+        ServerLevel arenas = overworld.getServer().getLevel(SheeperArenas.DIMENSION);
+        return arenas == null ? null : ArenaSlots.get(arenas).portalStructures().at(pos);
+    }
+
+    /**
+     * Returns whether the block is a block of the portal's Sheeper wool frame, as opposed to its surface.
+     * Only the server knows the portals.
+     */
+    public static boolean isFrameBlock(BlockGetter level, BlockPos pos) {
+        return isPortalBlock(level, pos) && level.getBlockState(pos).getBlock() instanceof SheeperWoolBlock;
+    }
+
+    /**
+     * Returns whether the portal has visitors or is awaiting retirement after a victory, so that it
+     * must not be changed in any way, not even by deactivating it.
+     */
     public static boolean protects(ServerLevel overworld, BlockPos pos) {
         if (!Level.OVERWORLD.equals(overworld.dimension())) {
             return false;
@@ -131,14 +159,24 @@ public final class ArenaPortals {
         }
     }
 
+    /** Deactivates a damaged portal: its surface and arena go, the Sheeper wool frame stays as plain wool. */
     private void retire(ServerLevel overworld, ServerLevel arenas, ArenaSlots slots, Structure portal) {
         slots.reservationForPortal(portal.anchor()).ifPresent(reservation -> slots.requestCleanup(arenas, reservation));
-        removeStructure(overworld, arenas, slots, portal);
+        removeBlocks(overworld, arenas, slots, portal, false);
     }
 
+    /** Removes every block of the portal, frame included; used when the portal collapses after a victory. */
     void removeStructure(ServerLevel overworld, ServerLevel arenas, ArenaSlots slots, Structure portal) {
+        removeBlocks(overworld, arenas, slots, portal, true);
+    }
+
+    private void removeBlocks(ServerLevel overworld, ServerLevel arenas, ArenaSlots slots, Structure portal,
+            boolean includingFrame) {
         for (var entry : portal.blocks().entrySet()) {
             BlockPos pos = entry.getKey();
+            if (!includingFrame && entry.getValue().getBlock() instanceof SheeperWoolBlock) {
+                continue;
+            }
             if (overworld.getBlockState(pos) == entry.getValue()
                     && !ArenaProtection.setInfrastructureBlock(overworld, pos, Blocks.AIR.defaultBlockState(),
                             Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE)) {

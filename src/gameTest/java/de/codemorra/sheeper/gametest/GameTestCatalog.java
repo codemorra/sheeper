@@ -74,6 +74,7 @@ public final class GameTestCatalog {
         register(scenarios, ArenaSlotGameTests::add, ARENA);
         register(scenarios, LavaPortalGameTests::add, LAVA, PORTAL);
         register(scenarios, LavaPortalActivationGameTests::add, LAVA, PORTAL);
+        register(scenarios, ActivePortalGameTests::add, LAVA, PORTAL);
         register(scenarios, ArenaEncounterGameTests::add, LAVA, ARENA, PORTAL);
         register(scenarios, PortalCollapseGameTests::add, LAVA, PORTAL);
         validate(scenarios);

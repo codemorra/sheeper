@@ -38,6 +38,7 @@ public final class ArenaProtectionEvents {
     public static void onBreak(BlockEvent.BreakEvent event) {
         if (protectsBlock(event.getLevel(), event.getPos())) {
             event.setCanceled(true);
+            PortalProtectionEvents.warnLocked(event.getPlayer(), event.getPos());
         }
     }
 
@@ -121,15 +122,15 @@ public final class ArenaProtectionEvents {
                 || (!isArenaLevel(world) && !Level.OVERWORLD.equals(world.dimension()))) {
             return;
         }
-        if (protectsBlock(level, event.getPos()) || protectsBlock(level, event.getFaceOffsetPos())) {
+        if (shieldsBlock(level, event.getPos()) || shieldsBlock(level, event.getFaceOffsetPos())) {
             event.setCanceled(true);
             return;
         }
         var structure = event.getStructureHelper();
         if (structure != null && structure.resolve()
-                && (structure.getToDestroy().stream().anyMatch(pos -> protectsBlock(level, pos))
-                        || structure.getToPush().stream().anyMatch(pos -> protectsBlock(level, pos)
-                                || protectsBlock(level, pos.relative(structure.getPushDirection()))))) {
+                && (structure.getToDestroy().stream().anyMatch(pos -> shieldsBlock(level, pos))
+                        || structure.getToPush().stream().anyMatch(pos -> shieldsBlock(level, pos)
+                                || shieldsBlock(level, pos.relative(structure.getPushDirection()))))) {
             event.setCanceled(true);
         }
     }
@@ -137,7 +138,7 @@ public final class ArenaProtectionEvents {
     @SubscribeEvent
     public static void onExplosion(ExplosionEvent.Detonate event) {
         if (event.getLevel() instanceof ServerLevel level) {
-            event.getAffectedBlocks().removeIf(pos -> protectsBlock(level, pos));
+            event.getAffectedBlocks().removeIf(pos -> shieldsBlock(level, pos));
         }
     }
 
@@ -180,6 +181,11 @@ public final class ArenaProtectionEvents {
             return ArenaPortals.protects(world, pos);
         }
         return isProtected(level, pos);
+    }
+
+    /** Environmental damage spares an active portal even when nobody is inside. */
+    private static boolean shieldsBlock(LevelAccessor level, BlockPos pos) {
+        return protectsBlock(level, pos) || ArenaPortals.isPortalBlock(level, pos);
     }
 
     private static boolean isArenaLevel(LevelAccessor level) {

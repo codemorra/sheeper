@@ -37,15 +37,15 @@ final class LavaPortalActivationGameTests {
                 LavaPortalActivationGameTests::rejectsCodeAreaWhenDisabled));
     }
 
-    /** Right-clicks through the real interaction path; returns whether the core could still be used afterwards. */
-    private static void use(TestPlayer player, ItemStack core, BlockPos clicked, Direction face) {
+    /** Right-clicks through the real interaction path. */
+    static void use(TestPlayer player, ItemStack core, BlockPos clicked, Direction face) {
         player.setItemInHand(InteractionHand.MAIN_HAND, core);
         var hit = new BlockHitResult(Vec3.atCenterOf(clicked), face, clicked, false);
         player.gameMode.useItemOn(player, player.getLevel(), core, InteractionHand.MAIN_HAND, hit);
     }
 
     /** Builds a ring of Sheeper wool in mixed colors. */
-    private static PortalFrame frame(GameTestContext context, Direction.Axis axis, int x, int z) {
+    static PortalFrame frame(GameTestContext context, Direction.Axis axis, int x, int z) {
         // Looked up here because the registries do not exist yet when the catalog is listed.
         List<Block> wool = List.of(ModBlocks.RED_SHEEPER_WOOL.get(), ModBlocks.ORANGE_SHEEPER_WOOL.get(),
                 ModBlocks.BLACK_SHEEPER_WOOL.get(), ModBlocks.LIME_SHEEPER_WOOL.get(), ModBlocks.GRAY_SHEEPER_WOOL.get());
@@ -57,7 +57,7 @@ final class LavaPortalActivationGameTests {
         return frame;
     }
 
-    private static ItemStack core(int count, String code) {
+    static ItemStack core(int count, String code) {
         ItemStack core = new ItemStack(ModItems.LAVA_CORE.get(), count);
         if (code != null) {
             ElementalCoreItem.setArenaCode(core, code);
@@ -65,7 +65,7 @@ final class LavaPortalActivationGameTests {
         return core;
     }
 
-    private static ArenaSlots slots(GameTestContext context) {
+    static ArenaSlots slots(GameTestContext context) {
         return ArenaSlots.get(context.level.getServer().getLevel(SheeperArenas.DIMENSION));
     }
 

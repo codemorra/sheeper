@@ -18,6 +18,7 @@
   "portal.sheeper.activation.invalid_code": "The arena code on this core is invalid.",
   "portal.sheeper.activation.area_code_disabled": "This server does not allow setting the arena area with an arena code.",
   "portal.sheeper.activation.unavailable": "No arena is available right now.",
+  "portal.sheeper.protection.locked": "The portal cannot be deactivated while players are inside or while it closes after a victory.",
   "portal.sheeper.lava.unavailable": "The Sheeper arena dimension is unavailable.",
   "portal.sheeper.lava.blocked": "The lava arena entrance or return portal is blocked.",
   "portal.sheeper.lava.building": "The lava arena is being built. Stay in the portal to enter when it is ready.",

@@ -101,13 +101,13 @@ public final class ArenaSlots extends SavedData {
      * Reserves a clean cell or returns the current reservation for the same overworld portal.
      * The saved layout wins over later area or seed requests.
      *
-     * @return the reservation, or empty when the portal is releasing or the world border leaves no room
+     * @return the reservation, or empty when the world border leaves no room
      */
     public Optional<Reservation> reserveLava(ServerLevel level, BlockPos overworldPortal, int area, long seed) {
         requireReadable();
         Slot existing = portals.get(overworldPortal);
         if (existing != null) {
-            return existing.state == State.RELEASING ? Optional.empty() : Optional.of(existing.reservation);
+            return Optional.of(existing.reservation);
         }
         if (!ArenaSizeLimits.allows(area)) {
             throw new IllegalArgumentException("Invalid area for a new arena: " + area);
@@ -171,7 +171,7 @@ public final class ArenaSlots extends SavedData {
         return readable;
     }
 
-    /** Returns the current arena bound to this Overworld anchor, including pending cleanup. */
+    /** Returns the arena bound to this Overworld anchor. An arena being cleaned up is no longer bound. */
     public Optional<Reservation> reservationForPortal(BlockPos anchor) {
         Slot slot = portals.get(anchor);
         return slot == null ? Optional.empty() : Optional.of(slot.reservation);
@@ -358,7 +358,7 @@ public final class ArenaSlots extends SavedData {
         requireReadable();
         Slot existing = portals.get(anchor);
         if (existing != null) {
-            return existing.state == State.RELEASING ? Optional.empty() : Optional.of(existing.reservation);
+            return Optional.of(existing.reservation);
         }
         if (preview == null) {
             return reserveLava(level, anchor, LavaSheeperConfig.LAVA_TARGET_AREA.get(), level.getRandom().nextLong());
@@ -439,6 +439,9 @@ public final class ArenaSlots extends SavedData {
             }
             builds.remove(slot);
             closingEncounters.remove(slot);
+            // The released instance keeps its cell until cleanup ends, but no longer its portal:
+            // a portal reactivated at the same anchor is a new instance with its own cell.
+            portals.remove(slot.reservation.portal(), slot);
             slot.placement = null;
             slot.cursor = 0;
             cleanups.addLast(slot);
@@ -457,7 +460,6 @@ public final class ArenaSlots extends SavedData {
             slot.state = State.RELEASING;
             throw failure;
         }
-        portals.remove(slot.reservation.portal());
         if (slot.encounter != null) {
             bosses.remove(slot.encounter.bossId());
         }
@@ -559,7 +561,8 @@ public final class ArenaSlots extends SavedData {
                 Slot slot = Slot.load((CompoundTag) entry);
                 if (data.slots.putIfAbsent(slot.id, slot) != null
                         || data.slots.values().stream().anyMatch(other -> other != slot && slot.cell.overlaps(other.cell))
-                        || (slot.reservation != null && data.portals.putIfAbsent(slot.reservation.portal(), slot) != null)) {
+                        || (slot.reservation != null && slot.state != State.RELEASING
+                                && data.portals.putIfAbsent(slot.reservation.portal(), slot) != null)) {
                     throw new IllegalArgumentException("Conflicting saved arena slots");
                 }
                 data.nextSlotId = Math.max(data.nextSlotId, slot.id + 1);
