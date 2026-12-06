@@ -304,7 +304,7 @@ public final class ArenaSlots extends SavedData {
     private void startCollapse(ServerLevel level, ServerLevel overworld, Slot slot) {
         saveEncounter(level, slot, new ArenaEncounter(slot.encounter.bossId(), ArenaEncounter.Phase.COLLAPSING,
                 ArenaEncounter.COLLAPSE_TICKS));
-        ArenaPortalCollapse.blast(overworld, slot.reservation.portal(), false);
+        ArenaPortalCollapse.pulse(overworld, slot.reservation.portal());
     }
 
     private void tickCollapse(ServerLevel level, ServerLevel overworld, Slot slot) {
@@ -313,13 +313,15 @@ public final class ArenaSlots extends SavedData {
         if (remaining == 0) {
             // Claim the finale before emitting it. Replay after a crash only removes the structure.
             saveEncounter(level, slot, new ArenaEncounter(encounter.bossId(), ArenaEncounter.Phase.RETIRING, 0));
-            ArenaPortalCollapse.blast(overworld, slot.reservation.portal(), true);
+            ArenaPortals.Structure portal = portalStructures.anchor(slot.reservation.portal());
+            ArenaPortalCollapse.finale(overworld, portal != null ? portal.blocks().keySet()
+                    : List.of(slot.reservation.portal()));
             retireWonPortal(level, overworld, slot);
         } else {
             ArenaEncounter next = new ArenaEncounter(encounter.bossId(), ArenaEncounter.Phase.COLLAPSING, remaining);
             if (remaining % ArenaPortalCollapse.PULSE_INTERVAL == 0) {
                 saveEncounter(level, slot, next);
-                ArenaPortalCollapse.blast(overworld, slot.reservation.portal(), false);
+                ArenaPortalCollapse.pulse(overworld, slot.reservation.portal());
             } else {
                 slot.encounter = next;
                 setDirty();

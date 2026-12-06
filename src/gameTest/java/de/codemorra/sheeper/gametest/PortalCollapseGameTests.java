@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import de.codemorra.sheeper.config.LavaSheeperConfig;
+import de.codemorra.sheeper.config.SheeperConfig;
 import de.codemorra.sheeper.world.arena.ArenaEncounter;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.LavaArenaPortal;
@@ -42,6 +43,8 @@ final class PortalCollapseGameTests {
     private static void collapse(GameTestContext context) {
         BlockPos portal = context.pos(12, 1, 12);
         ServerLevel overworld = context.level;
+        // A stronger blast than the default makes the observer, two blocks from the portal, reachable.
+        context.set(SheeperConfig.WOOL_MINING_STRENGTH, 2.0);
         TestPlayer observer = context.player(overworld, Vec3.atBottomCenterOf(portal.north(2)));
         var bystander = context.spawn(EntityType.PIG, 10, 1, 11);
         bystander.setNoAi(true);
@@ -61,7 +64,9 @@ final class PortalCollapseGameTests {
                 context.expect(observer.motionPackets.stream().anyMatch(packet -> packet.getZa() < 0),
                         "The first warning must push the observer away from the portal");
             });
+            int[] pushesBeforeFinale = new int[1];
             context.at(encounter.tick() + 120, () -> {
+                pushesBeforeFinale[0] = observer.motionPackets.size();
                 context.expect(encounter.slots().encounter(encounter.reservation()).orElseThrow().remainingTicks() == 1,
                         "The portal must survive until the full collapse time has elapsed");
                 context.expect(portalBlocks(portal).stream().noneMatch(overworld::isEmptyBlock)
@@ -76,10 +81,15 @@ final class PortalCollapseGameTests {
                 context.expect(portalBlocks(portal).stream().allMatch(overworld::isEmptyBlock)
                         && encounter.slots().state(encounter.reservation()).orElseThrow() == ArenaSlots.State.RELEASING,
                         "The finale must remove the whole portal and queue cleanup immediately");
-                context.expect(particles(observer, ParticleTypes.EXPLOSION_EMITTER) == 1
-                        && context.explosionSounds.size() == 6
+                int blocks = portalBlocks(portal).size();
+                context.expect(particles(observer, ParticleTypes.EXPLOSION) == 5 + blocks
+                        && particles(observer, ParticleTypes.EXPLOSION_EMITTER) == 0
+                        && context.explosionSounds.size() == 5 + blocks
                         && context.explosionSounds.get(5).getNewVolume() > context.explosionSounds.get(0).getNewVolume(),
-                        "The finale must emit one larger, louder blast");
+                        "The finale must let every portal block explode with a blast and a sound");
+                context.expect(observer.motionPackets.size() == pushesBeforeFinale[0] + 1
+                        && observer.motionPackets.get(pushesBeforeFinale[0]).getZa() < 0,
+                        "The finale must push the observer away from the portal exactly once");
                 context.near(observer.getHealth(), observer.getMaxHealth(), "The effects must preserve the observer's health");
                 context.near(bystander.getHealth(), bystander.getMaxHealth(), "The effects must preserve the bystander's health");
                 context.expect(overworld.getBlockState(neighbor).is(Blocks.GOLD_BLOCK),
@@ -95,7 +105,7 @@ final class PortalCollapseGameTests {
                     () -> ArenaPortalStates.reservation(overworld, portal), () -> {
                         context.expect(encounter.slots().reservationForPortal(portal).isEmpty(),
                                 "Cleanup must release the portal binding");
-                        context.expect(particles(observer, ParticleTypes.EXPLOSION_EMITTER) == 1,
+                        context.expect(particles(observer, ParticleTypes.EXPLOSION) == 5 + portalBlocks(portal).size(),
                                 "Cleanup must not replay the finale");
                         context.pass();
                     });
