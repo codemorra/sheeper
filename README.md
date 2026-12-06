@@ -88,6 +88,7 @@ Water and Lightning both build a local arena. An opening wave pushes players out
 | File | What it controls |
 | --- | --- |
 | `<world>/serverconfig/sheeper/general.toml` | Regular Sheeper, spawning, breeding, wool, carpets, and mutton |
+| `<world>/serverconfig/sheeper/arenas.toml` | Rules shared by all arenas, such as whether arena codes may set the area |
 | `<world>/serverconfig/sheeper/lava.toml` | Lava arena target area, boss size, and boss health |
 | `<world>/serverconfig/sheeper/water.toml`, `<world>/serverconfig/sheeper/lightning.toml` | Boss settings, arena rules, attacks, and their enable switches |
 | `config/sheeper-client.toml` | Local fog, visuals, particles, and sound volumes |

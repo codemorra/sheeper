@@ -7,6 +7,7 @@ import de.codemorra.sheeper.entity.LavaSheeperEntity;
 import de.codemorra.sheeper.registry.ModItems;
 import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.config.SheeperConfig;
+import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.config.LightningSheeperConfig;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
@@ -50,6 +51,7 @@ public class SheeperMod {
         context.getModEventBus().addListener(this::registerEntityAttributes);
         context.getModEventBus().addListener(this::commonSetup);
         context.registerConfig(ModConfig.Type.SERVER, SheeperConfig.SPEC, SheeperConfig.FILE_NAME);
+        context.registerConfig(ModConfig.Type.SERVER, ArenaConfig.SPEC, ArenaConfig.FILE_NAME);
         context.registerConfig(ModConfig.Type.SERVER, LavaSheeperConfig.SPEC, LavaSheeperConfig.FILE_NAME);
         context.registerConfig(ModConfig.Type.SERVER, WaterSheeperConfig.SPEC, WaterSheeperConfig.FILE_NAME);
         context.registerConfig(ModConfig.Type.SERVER, LightningSheeperConfig.SPEC, LightningSheeperConfig.FILE_NAME);
