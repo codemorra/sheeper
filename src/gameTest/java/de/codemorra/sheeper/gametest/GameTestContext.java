@@ -240,7 +240,7 @@ public final class GameTestContext implements AutoCloseable {
         return player(level, point(x, y, z));
     }
 
-    TestPlayer player(ServerLevel playerLevel, Vec3 position) {
+    public TestPlayer player(ServerLevel playerLevel, Vec3 position) {
         return attachPlayer(new TestPlayer(playerLevel, position));
     }
 

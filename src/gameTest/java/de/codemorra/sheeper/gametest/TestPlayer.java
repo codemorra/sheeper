@@ -14,7 +14,9 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -36,6 +38,8 @@ public final class TestPlayer extends ServerPlayer {
     final List<ClientboundSetEntityMotionPacket> motionPackets = new ArrayList<>();
     final List<ClientboundBossEventPacket> bossPackets = new ArrayList<>();
     final List<ClientboundLevelParticlesPacket> particlePackets = new ArrayList<>();
+    /** The chat messages and failures sent to this player, in order. */
+    public final List<Component> messages = new ArrayList<>();
     float foodDamage;
 
     TestPlayer(ServerLevel level, Vec3 position) {
@@ -56,6 +60,8 @@ public final class TestPlayer extends ServerPlayer {
                     particlePackets.add(particles);
                 } else if (packet instanceof ClientboundBossEventPacket boss) {
                     bossPackets.add(boss);
+                } else if (packet instanceof ClientboundSystemChatPacket chat) {
+                    messages.add(chat.content());
                 }
             }
         };

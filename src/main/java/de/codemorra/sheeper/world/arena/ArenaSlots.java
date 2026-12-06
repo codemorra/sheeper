@@ -63,9 +63,13 @@ public final class ArenaSlots extends SavedData {
         BUILDING, READY, RELEASING, FREE
     }
 
-    /** Frozen inputs and measured footprint for one use of a slot. Portal positions are in the overworld. */
+    /**
+     * Frozen inputs and measured footprint for one use of a slot. Portal positions are in the overworld.
+     * The {@code code} is the arena code of the core that activated the portal, empty if it had none.
+     */
     public record Reservation(long slotId, UUID id, ResourceLocation element, ResourceLocation template,
-            BlockPos origin, BlockPos min, BlockPos max, BlockPos portal, long seed, int targetArea, int actualArea) {
+            BlockPos origin, BlockPos min, BlockPos max, BlockPos portal, long seed, int targetArea, int actualArea,
+            String code) {
         BoundingBox footprint() {
             return BoundingBox.fromCorners(min, max);
         }
@@ -104,6 +108,17 @@ public final class ArenaSlots extends SavedData {
      * @return the reservation, or empty when the world border leaves no room
      */
     public Optional<Reservation> reserveLava(ServerLevel level, BlockPos overworldPortal, int area, long seed) {
+        return reserveLava(level, overworldPortal, area, seed, "");
+    }
+
+    /**
+     * Same as {@link #reserveLava(ServerLevel, BlockPos, int, long)}, and remembers the arena code the
+     * layout came from so that players can ask for it later.
+     *
+     * @param code the canonical arena code of the activating core, empty if it had none
+     */
+    public Optional<Reservation> reserveLava(ServerLevel level, BlockPos overworldPortal, int area, long seed,
+            String code) {
         requireReadable();
         Slot existing = portals.get(overworldPortal);
         if (existing != null) {
@@ -138,7 +153,7 @@ public final class ArenaSlots extends SavedData {
         Reservation reservation = new Reservation(slot.id, UUID.randomUUID(), LAVA, template.id(), placement.origin(),
                 new BlockPos(footprint.minX(), footprint.minY(), footprint.minZ()),
                 new BlockPos(footprint.maxX(), footprint.maxY(), footprint.maxZ()),
-                overworldPortal.immutable(), seed, area, template.area());
+                overworldPortal.immutable(), seed, area, template.area(), code);
         slot.reservation = reservation;
         slot.placement = placement;
         slot.state = State.BUILDING;
@@ -393,6 +408,17 @@ public final class ArenaSlots extends SavedData {
         }
         ArenaPlacement placement = slot.placement();
         return placement.contains(pos) ? placement : null;
+    }
+
+    /**
+     * Finds the arena that contains a position.
+     *
+     * @return the reservation, empty outside every arena and while an arena is being cleaned up
+     */
+    public Optional<Reservation> reservationAt(BlockPos pos) {
+        Slot slot = slotAt(pos);
+        return slot != null && slot.state != State.RELEASING && slot.placement().contains(pos)
+                ? Optional.of(slot.reservation) : Optional.empty();
     }
 
     boolean protects(BlockPos pos) {
@@ -692,6 +718,7 @@ public final class ArenaSlots extends SavedData {
                 tag.putLong("Seed", reservation.seed());
                 tag.putInt("TargetArea", reservation.targetArea());
                 tag.putInt("ActualArea", reservation.actualArea());
+                tag.putString("Code", reservation.code());
                 tag.putInt("Progress", progress);
                 if (encounter != null) {
                     tag.put("Encounter", encounter.save());
@@ -712,7 +739,8 @@ public final class ArenaSlots extends SavedData {
                 slot.reservation = new Reservation(slot.id, tag.getUUID("Instance"),
                         ResourceLocation.tryParse(tag.getString("Element")), ResourceLocation.tryParse(tag.getString("Template")),
                         BlockPos.of(tag.getLong("Origin")), BlockPos.of(tag.getLong("Min")), BlockPos.of(tag.getLong("Max")),
-                        BlockPos.of(tag.getLong("Portal")), tag.getLong("Seed"), tag.getInt("TargetArea"), tag.getInt("ActualArea"));
+                        BlockPos.of(tag.getLong("Portal")), tag.getLong("Seed"), tag.getInt("TargetArea"), tag.getInt("ActualArea"),
+                        tag.getString("Code"));
                 if (slot.reservation.element() == null || slot.reservation.template() == null
                         || !slot.cell.contains(slot.reservation.footprint())) {
                     throw new IllegalArgumentException("Invalid saved arena reservation");
