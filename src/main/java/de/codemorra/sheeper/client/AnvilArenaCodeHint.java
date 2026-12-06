@@ -1,6 +1,7 @@
 package de.codemorra.sheeper.client;
 
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.item.ElementalCoreItem;
 import de.codemorra.sheeper.world.arena.ArenaCode;
 import de.codemorra.sheeper.world.arena.ArenaSizeLimits;
@@ -63,6 +64,9 @@ public final class AnvilArenaCodeHint {
     }
 
     private static Component describe(ArenaCode.Result result) {
+        if (result.isValid() && !ArenaConfig.allows(result.code())) {
+            return Component.translatable("gui.sheeper.arena_code.area_disabled");
+        }
         if (result.isValid()) {
             ArenaCode code = result.code();
             Component area = code.area().isPresent() ? Component.literal(Integer.toString(code.area().getAsInt()))
@@ -80,7 +84,7 @@ public final class AnvilArenaCodeHint {
 
     private static int color(ArenaCode.Result result) {
         if (result.isValid()) {
-            return VALID_COLOR;
+            return ArenaConfig.allows(result.code()) ? VALID_COLOR : PROBLEM_COLOR;
         }
         return result.problem() == ArenaCode.Problem.BLANK ? HELP_COLOR : PROBLEM_COLOR;
     }

@@ -9,6 +9,7 @@ import java.util.function.Supplier;
 
 import com.electronwill.nightconfig.core.CommentedConfig;
 
+import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.config.LightningSheeperConfig;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.SheeperMod;
@@ -92,7 +93,7 @@ public final class GameTestContext implements AutoCloseable {
         bounds = new AABB(pos(0, 0, 0), pos(24, 9, 24)).inflate(3);
         clearEntities();
         restoreWeatherOnClose();
-        for (ForgeConfigSpec spec : List.of(SheeperConfig.SPEC, LavaSheeperConfig.SPEC,
+        for (ForgeConfigSpec spec : List.of(SheeperConfig.SPEC, ArenaConfig.SPEC, LavaSheeperConfig.SPEC,
                 LightningSheeperConfig.SPEC, WaterSheeperConfig.SPEC)) {
             CommentedConfig original = ConfigTracker.INSTANCE.configSets().get(ModConfig.Type.SERVER).stream()
                     .filter(config -> config.getSpec() == spec)

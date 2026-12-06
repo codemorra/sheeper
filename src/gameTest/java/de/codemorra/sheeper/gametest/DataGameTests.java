@@ -40,6 +40,7 @@ final class DataGameTests {
                 .collect(Collectors.toMap(ModConfig::getFileName, ModConfig::getType));
         context.expect(configs.equals(Map.of(
                 "sheeper/general.toml", ModConfig.Type.SERVER,
+                "sheeper/arenas.toml", ModConfig.Type.SERVER,
                 "sheeper/lava.toml", ModConfig.Type.SERVER,
                 "sheeper/water.toml", ModConfig.Type.SERVER,
                 "sheeper/lightning.toml", ModConfig.Type.SERVER,

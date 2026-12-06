@@ -3,6 +3,7 @@ package de.codemorra.sheeper.event;
 import java.util.Optional;
 
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.item.ElementalCoreItem;
 import de.codemorra.sheeper.world.arena.ArenaCode;
 import net.minecraft.world.entity.player.Player;
@@ -34,7 +35,7 @@ public final class ElementalCoreAnvilEvents {
         String code = null;
         if (!name.isBlank()) {
             var parsed = ArenaCode.parse(name);
-            if (!parsed.isValid()) {
+            if (!parsed.isValid() || !ArenaConfig.allows(parsed.code())) {
                 rejectResult(event);
                 return;
             }

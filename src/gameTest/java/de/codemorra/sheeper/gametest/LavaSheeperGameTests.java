@@ -2,6 +2,7 @@ package de.codemorra.sheeper.gametest;
 
 import java.util.List;
 
+import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.entity.LavaSheeperEntity;
 import de.codemorra.sheeper.item.ElementalCoreItem;
@@ -222,6 +223,14 @@ final class LavaSheeperGameTests {
         menu.getSlot(0).set(named.copy());
         menu.setItemName("");
         context.expect(menu.getSlot(2).getItem().isEmpty(), "An empty field on a core without code must give no result");
+
+        context.set(ArenaConfig.CODE_AREA_ENABLED, false);
+        menu.getSlot(0).set(named.copy());
+        menu.setItemName("Vulkan@12000");
+        context.expect(menu.getSlot(2).getItem().isEmpty(), "A code with an area must be refused while the switch is off");
+        menu.setItemName("Vulkan");
+        context.expect(ElementalCoreItem.arenaCode(menu.getSlot(2).getItem()).orElse("").equals("Vulkan"),
+                "A code without an area must still work while the switch is off");
 
         menu.getSlot(0).set(new ItemStack(Items.STICK));
         menu.setItemName("Max");
