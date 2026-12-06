@@ -131,7 +131,7 @@ final class ActivePortalGameTests {
         Map<Item, Integer> frameWool = new HashMap<>();
         withShears.ringBlocks().forEach(pos -> frameWool.merge(context.level.getBlockState(pos).getBlock().asItem(), 1,
                 Integer::sum));
-        int pushesBefore = puncher.motionPackets.size();
+        int pushesBefore = puncher.ownMotion().size();
         context.expect(shearer.gameMode.destroyBlock(withShears.ringBlocks().get(1))
                 && puncher.gameMode.destroyBlock(withHand.ringBlocks().get(1)),
                 "Mining a frame block of an unvisited portal must succeed");
@@ -148,9 +148,11 @@ final class ActivePortalGameTests {
                     "Mining a frame block must take down the whole portal at " + frame.origin());
             context.expect(isReleasing(context, frame), "The arena must be given up at " + frame.origin());
         }
-        context.expect(puncher.getHealth() < puncher.getMaxHealth() && puncher.motionPackets.size() == pushesBefore + 1
-                && puncher.motionPackets.get(pushesBefore).getZa() > 0,
-                "A punched frame must hurt the player once and push it away from the portal");
+        var pushes = puncher.ownMotion();
+        context.expect(puncher.getHealth() < puncher.getMaxHealth() && pushes.size() == pushesBefore + 1
+                && pushes.get(pushesBefore).getZa() > 0,
+                "A punched frame must hurt the player once and push it away from the portal, got "
+                        + puncher.getHealth() + " health and " + (pushes.size() - pushesBefore) + " pushes");
         context.expect(shearer.getHealth() == shearer.getMaxHealth(), "Shears must not set off a blast");
         context.expect(context.explosions.isEmpty(), "Mining a frame block must not run a real explosion");
         context.pass();
