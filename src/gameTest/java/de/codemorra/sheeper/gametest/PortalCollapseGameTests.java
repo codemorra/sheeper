@@ -78,7 +78,7 @@ final class PortalCollapseGameTests {
             int[] pushesBeforeFinale = new int[players.size()];
             context.at(encounter.tick() + 120, () -> {
                 for (int index = 0; index < players.size(); index++) {
-                    pushesBeforeFinale[index] = players.get(index).motionPackets.size();
+                    pushesBeforeFinale[index] = players.get(index).ownMotion().size();
                 }
                 context.expect(encounter.slots().encounter(encounter.reservation()).orElseThrow().remainingTicks() == 1,
                         "The portal must survive until the full collapse time has elapsed");
@@ -107,7 +107,8 @@ final class PortalCollapseGameTests {
                         ClientboundSetEntityMotionPacket::getYa);
                 for (int index = 0; index < players.size(); index++) {
                     TestPlayer player = players.get(index);
-                    var pushes = player.motionPackets.subList(pushesBeforeFinale[index], player.motionPackets.size());
+                    var own = player.ownMotion();
+                    var pushes = own.subList(pushesBeforeFinale[index], own.size());
                     // Damage may add a later velocity sync, so only the first push after the finale counts.
                     context.expect(player.getHealth() < player.getMaxHealth() && !pushes.isEmpty()
                             && away.get(index).applyAsInt(pushes.get(0)) > 0,

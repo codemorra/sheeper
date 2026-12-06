@@ -108,6 +108,11 @@ public final class TestPlayer extends ServerPlayer {
         setPos(anchor.x, anchor.y, anchor.z);
     }
 
+    /** Returns the captured motion packets that move this player, not other entities it tracks. */
+    List<ClientboundSetEntityMotionPacket> ownMotion() {
+        return motionPackets.stream().filter(packet -> packet.getId() == getId()).toList();
+    }
+
     /** Completes normal item use, including Forge's finish event, without a GUI. */
     void consume(Item item) {
         setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
