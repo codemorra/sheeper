@@ -49,6 +49,7 @@ final class LavaSheeperGameTests {
         tests.add(new SheeperGameTests.Scenario("lava_sheeper_creative_spawn_egg", LavaSheeperGameTests::spawnEgg));
         tests.add(new SheeperGameTests.Scenario("lava_sheeper_configured_attributes", LavaSheeperGameTests::attributes));
         tests.add(new SheeperGameTests.Scenario("lava_sheeper_player_pursuit", LavaSheeperGameTests::playerPursuit));
+        tests.add(new SheeperGameTests.Scenario("lava_core_drops_only_on_player_kill", LavaSheeperGameTests::coreDrop));
     }
 
     private static void spawnEgg(GameTestContext context) {
@@ -135,6 +136,30 @@ final class LavaSheeperGameTests {
         loaded.load(saved);
         context.near(loaded.getHealth(), 16.0D, "Lowering the maximum caps saved health");
         context.near(lava.getMaxHealth(), 36.0D, "An already loaded mob keeps its settings");
+        context.pass();
+    }
+
+    private static void coreDrop(GameTestContext context) {
+        context.set(LavaSheeperConfig.CORE_CHANCE_PERCENT, 100.0D);
+        context.set(LavaSheeperConfig.CORE_LOOTING_BONUS_PERCENT, 0.0D);
+        var core = ModItems.LAVA_CORE.get();
+        TestPlayer player = context.player(12, 1, 8);
+        var killedByPlayer = context.spawn(ModEntities.LAVA_SHEEPER.get(), 4, 1, 8);
+        killedByPlayer.setNoAi(true);
+        killedByPlayer.hurt(DamageSource.playerAttack(player), killedByPlayer.getMaxHealth() + 1.0F);
+        context.expect(killedByPlayer.isDeadOrDying() && context.count(core) == 1,
+                "A player kill with 100 percent chance must drop exactly one core, found " + context.count(core));
+        var killedByEnvironment = context.spawn(ModEntities.LAVA_SHEEPER.get(), 8, 1, 8);
+        killedByEnvironment.setNoAi(true);
+        killedByEnvironment.hurt(DamageSource.OUT_OF_WORLD, killedByEnvironment.getMaxHealth() + 1.0F);
+        context.expect(killedByEnvironment.isDeadOrDying() && context.count(core) == 1,
+                "A kill without a player must not drop a core, found " + context.count(core));
+        context.set(LavaSheeperConfig.CORE_CHANCE_PERCENT, 0.0D);
+        var unlucky = context.spawn(ModEntities.LAVA_SHEEPER.get(), 6, 1, 4);
+        unlucky.setNoAi(true);
+        unlucky.hurt(DamageSource.playerAttack(player), unlucky.getMaxHealth() + 1.0F);
+        context.expect(unlucky.isDeadOrDying() && context.count(core) == 1,
+                "A player kill with 0 percent chance must not drop a core, found " + context.count(core));
         context.pass();
     }
 

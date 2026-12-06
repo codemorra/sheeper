@@ -23,6 +23,10 @@ The Lava Sheeper pursues its target until it is in range, then circles and fires
 
 It also sprays small lava sparks at regular intervals. Most are purely visual. Occasionally a hazardous spark flies a short arc: it ignites a player it actually hits and can set fire to a block it lands on, unless `mobGriefing` is off or the terrain is protected. Configure the sparks under `[mob.sparks]`.
 
+### Lava Core
+
+A Lava Sheeper killed by a player rarely drops one Lava Core (`sheeper:lava_core`). The core is fire- and lava-resistant, stacks to 64, has no crafting recipe, and is available in the Creative inventory. The base chance is `mob.drops.coreChancePercent` (default 5) and each Looting level adds `mob.drops.coreLootingBonusPercent` percentage points (default 2); the total is capped at 100 percent. Changes apply to mobs that die afterwards.
+
 ## Elemental bosses
 
 | Boss | Summon command |

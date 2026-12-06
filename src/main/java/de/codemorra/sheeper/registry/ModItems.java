@@ -41,6 +41,10 @@ public class ModItems {
             () -> new ForgeSpawnEggItem(ModEntities.LAVA_SHEEPER, 0x39211C, 0xF57C23,
                     new Item.Properties().tab(CreativeModeTab.TAB_MISC)));
 
+    /** Rare drop of the Lava Sheeper; survives fire and lava like netherite. */
+    public static final RegistryObject<Item> LAVA_CORE = ITEMS.register("lava_core",
+            () -> new Item(new Item.Properties().fireResistant().tab(CreativeModeTab.TAB_MISC)));
+
     // Raw Sheeper Mutton item registration
     public static final RegistryObject<Item> RAW_SHEEPER_MUTTON = ITEMS.register("raw_sheeper_mutton",
             () -> new RawSheeperMuttonItem(new Item.Properties()
