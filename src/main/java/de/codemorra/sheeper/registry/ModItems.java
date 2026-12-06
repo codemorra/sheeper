@@ -5,7 +5,6 @@ import de.codemorra.sheeper.item.ElementalCoreItem;
 import de.codemorra.sheeper.item.RawSheeperMuttonItem;
 import net.minecraft.world.food.Foods;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraftforge.common.ForgeSpawnEggItem;
@@ -36,27 +35,27 @@ public class ModItems {
                     0x0DA70B,
                     // Secondary color of the spawn egg
                     0xEF8FFF,
-                    new Item.Properties().tab(CreativeModeTab.TAB_MISC)));
+                    new Item.Properties().tab(ModCreativeTabs.SHEEPER)));
 
     public static final RegistryObject<ForgeSpawnEggItem> LAVA_SHEEPER_SPAWN_EGG = ITEMS.register("lava_sheeper_spawn_egg",
             () -> new ForgeSpawnEggItem(ModEntities.LAVA_SHEEPER, 0x39211C, 0xF57C23,
-                    new Item.Properties().tab(CreativeModeTab.TAB_MISC)));
+                    new Item.Properties().tab(ModCreativeTabs.SHEEPER)));
 
     /** Rare drop of the Lava Sheeper; survives fire and lava like netherite. */
     public static final RegistryObject<Item> LAVA_CORE = ITEMS.register("lava_core",
-            () -> new ElementalCoreItem(new Item.Properties().fireResistant().tab(CreativeModeTab.TAB_MISC)));
+            () -> new ElementalCoreItem(new Item.Properties().fireResistant().tab(ModCreativeTabs.SHEEPER)));
 
     // Raw Sheeper Mutton item registration
     public static final RegistryObject<Item> RAW_SHEEPER_MUTTON = ITEMS.register("raw_sheeper_mutton",
             () -> new RawSheeperMuttonItem(new Item.Properties()
                     .food(Foods.MUTTON)
-                    .tab(CreativeModeTab.TAB_FOOD)));
+                    .tab(ModCreativeTabs.SHEEPER)));
 
     // Cooked Sheeper Mutton item registration
     public static final RegistryObject<Item> COOKED_SHEEPER_MUTTON = ITEMS.register("cooked_sheeper_mutton",
             () -> new Item(new Item.Properties()
                     .food(Foods.COOKED_MUTTON)
-                    .tab(CreativeModeTab.TAB_FOOD)));
+                    .tab(ModCreativeTabs.SHEEPER)));
 
     // Sheeper Wool item registrations
     public static final RegistryObject<BlockItem> WHITE_SHEEPER_WOOL = registerBlockItem(ModBlocks.WHITE_SHEEPER_WOOL);
@@ -126,7 +125,7 @@ public class ModItems {
      */
     private static RegistryObject<BlockItem> registerBlockItem(RegistryObject<? extends Block> block) {
         return ITEMS.register(block.getId().getPath(),
-                () -> new BlockItem(block.get(), new Item.Properties().tab(CreativeModeTab.TAB_BUILDING_BLOCKS)));
+                () -> new BlockItem(block.get(), new Item.Properties().tab(ModCreativeTabs.SHEEPER)));
     }
 
     /**

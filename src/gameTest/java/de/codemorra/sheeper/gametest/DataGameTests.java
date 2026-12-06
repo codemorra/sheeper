@@ -8,18 +8,22 @@ import java.util.stream.Collectors;
 
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.registry.ModBlocks;
+import de.codemorra.sheeper.registry.ModCreativeTabs;
+import de.codemorra.sheeper.registry.ModItems;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraftforge.fml.config.ConfigTracker;
 import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.registries.ForgeRegistries;
 
-/** One loaded dye recipe and the world-local config registration. */
+/** One loaded dye recipe, the creative tab of all items and the world-local config registration. */
 final class DataGameTests {
     private DataGameTests() {
     }
@@ -29,9 +33,26 @@ final class DataGameTests {
         // ingredient tag.
         tests.add(new SheeperGameTests.Scenario("dye_recipe_preserves_explosive_wool", DataGameTests::dyeRecipes)
                 .in(GameTestGroup.ITEMS));
+        // Checks that every Sheeper item is listed in the Sheeper creative tab and nowhere else.
+        tests.add(new SheeperGameTests.Scenario("items_are_in_the_sheeper_tab", DataGameTests::creativeTab)
+                .in(GameTestGroup.ITEMS));
         // Checks that every Sheeper server config is registered as a world-local file.
         tests.add(new SheeperGameTests.Scenario("configs_are_world_local", DataGameTests::worldLocalConfigs)
                 .in(GameTestGroup.GENERAL));
+    }
+
+    private static void creativeTab(GameTestContext context) {
+        List<Item> items = ForgeRegistries.ITEMS.getValues().stream()
+                .filter(item -> SheeperMod.MODID.equals(ForgeRegistries.ITEMS.getKey(item).getNamespace()))
+                .toList();
+        context.expect(!items.isEmpty(), "Sheeper must register items");
+        for (Item item : items) {
+            context.expect(List.copyOf(item.getCreativeTabs()).equals(List.of(ModCreativeTabs.SHEEPER)),
+                    ForgeRegistries.ITEMS.getKey(item) + " must be only in the Sheeper tab, got " + item.getCreativeTabs());
+        }
+        context.expect(ModCreativeTabs.SHEEPER.getIconItem().is(ModItems.SHEEPER_SPAWN_EGG.get()),
+                "The Sheeper tab must show the Sheeper spawn egg");
+        context.pass();
     }
 
     private static void worldLocalConfigs(GameTestContext context) {

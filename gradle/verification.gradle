@@ -3,7 +3,7 @@ import groovy.json.JsonSlurper
 // Checks wool/carpet completeness and model/texture references without starting Minecraft.
 tasks.register('verifyModResources') {
     group = 'verification'
-    description = 'Checks that every Sheeper wool/carpet variant has its resources and English name.'
+    description = 'Checks that every Sheeper wool/carpet variant has its resources and English name, and that the creative tab is named.'
     inputs.files(sourceSets.main.resources)
     doLast {
         def root = file('src/main/resources')
@@ -24,6 +24,9 @@ tasks.register('verifyModResources') {
             }
         }
 
+        if (!language['itemGroup.sheeper']) {
+            throw new GradleException('Missing English creative tab name: itemGroup.sheeper')
+        }
         colors.each { color ->
             ['wool', 'carpet'].each { material ->
                 def name = "${color}_sheeper_${material}"

@@ -6,6 +6,8 @@ Sheeper adds explosive sheep, elemental boss fights, and new uses for wool and m
 
 Get the mod JAR from [GitHub Releases](https://github.com/codemorra/sheeper/releases) and place it in your Minecraft installation's `mods` folder.
 
+In Creative mode, every item of the mod is in its own **Sheeper** tab.
+
 ## Sheeper
 
 - Sheeper can replace naturally spawning sheep. You can also use a spawn egg or `/summon sheeper:sheeper`.
@@ -17,7 +19,7 @@ Get the mod JAR from [GitHub Releases](https://github.com/codemorra/sheeper/rele
 
 ## Lava Sheeper
 
-Use the Lava Sheeper Spawn Egg in the Creative inventory or run `/summon sheeper:lava_sheeper` to spawn a sheep-sized hostile Lava Sheeper. It pursues players and is immune to fire and lava. Its base health, follow range, and movement speed are configured under `[mob]` in `<world>/serverconfig/sheeper/lava.toml`.
+Use the Lava Sheeper Spawn Egg from the Sheeper tab or run `/summon sheeper:lava_sheeper` to spawn a sheep-sized hostile Lava Sheeper. It pursues players and is immune to fire and lava. Its base health, follow range, and movement speed are configured under `[mob]` in `<world>/serverconfig/sheeper/lava.toml`.
 
 The Lava Sheeper pursues its target until it is in range, then circles and fires when it has a clear shot. Fire projectiles can ignite players and stop at solid blocks. Configure the attack under `[mob.attacks.projectile]`. Touching the Lava Sheeper also sets a player alight without damage. The burn duration for projectiles, sparks, and contact is the shared `mob.igniteSeconds` (`0` disables ignition by all three).
 
@@ -25,7 +27,7 @@ It also sprays small lava sparks at regular intervals. Most are purely visual. O
 
 ### Lava Core
 
-A Lava Sheeper killed by a player rarely drops one Lava Core (`sheeper:lava_core`). The core is fire- and lava-resistant, stacks to 64, has no crafting recipe, and is available in the Creative inventory. The base chance is `mob.drops.coreChancePercent` (default 5) and each Looting level adds `mob.drops.coreLootingBonusPercent` percentage points (default 2); the total is capped at 100 percent. Changes apply to mobs that die afterwards.
+A Lava Sheeper killed by a player rarely drops one Lava Core (`sheeper:lava_core`). The core is fire- and lava-resistant, stacks to 64, has no crafting recipe, and is available in the Sheeper tab of the Creative inventory. The base chance is `mob.drops.coreChancePercent` (default 5) and each Looting level adds `mob.drops.coreLootingBonusPercent` percentage points (default 2); the total is capped at 100 percent. Changes apply to mobs that die afterwards.
 
 ## Elemental bosses
 
