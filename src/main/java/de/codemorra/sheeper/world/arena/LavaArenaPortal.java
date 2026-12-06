@@ -6,7 +6,7 @@ import java.util.Map;
 import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.SheeperMod;
-import de.codemorra.sheeper.block.LavaPortalBlock;
+import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -15,6 +15,8 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.Level;
@@ -69,7 +71,7 @@ public final class LavaArenaPortal {
         Map<BlockPos, BlockState> blocks = new LinkedHashMap<>();
         for (BlockPos pos : BlockPos.betweenClosed(base.west(), base.east().above(2))) {
             Block block = pos.getX() == base.getX() && pos.getY() < base.getY() + 2
-                    ? ModBlocks.LAVA_PORTAL.get() : Blocks.POLISHED_BLACKSTONE_BRICKS;
+                    ? ModBlocks.ARENA_PORTAL.get() : Blocks.POLISHED_BLACKSTONE_BRICKS;
             blocks.put(pos.immutable(), block.defaultBlockState());
         }
         return new ArenaPortals.Structure(base, ArenaSlots.LAVA, blocks);
@@ -253,7 +255,7 @@ public final class LavaArenaPortal {
             ArenaPortals.Structure portal = catalog.at(entry.getValue());
             if (player == null || !player.isAlive() || player.isSpectator() || player.isPassenger()
                     || player.isVehicle() || player.getLevel() != overworld || portal == null
-                    || !LavaPortalBlock.touches(player, entry.getValue()) || !portal.isIntact(overworld)) {
+                    || !ArenaPortalBlock.touches(player, entry.getValue()) || !portal.isIntact(overworld)) {
                 waiting.remove();
                 continue;
             }
@@ -305,7 +307,7 @@ public final class LavaArenaPortal {
                 new BlockPos(body.maxX, body.maxY, body.maxZ))) {
             BlockState state = level.getBlockState(pos);
             if (state.is(BlockTags.FIRE) || state.is(Blocks.POWDER_SNOW) || state.is(Blocks.SWEET_BERRY_BUSH)
-                    || state.is(Blocks.WITHER_ROSE) || state.is(ModBlocks.LAVA_PORTAL.get())) {
+                    || state.is(Blocks.WITHER_ROSE) || state.is(ModBlocks.ARENA_PORTAL.get())) {
                 return false;
             }
         }
@@ -334,6 +336,7 @@ public final class LavaArenaPortal {
         player.hurtMarked = true;
         player.resetFallDistance();
         player.setPortalCooldown();
+        level.playSound(null, point.x, point.y, point.z, SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 0.6F, 0.5F);
         return true;
     }
 }

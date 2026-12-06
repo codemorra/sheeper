@@ -310,8 +310,8 @@ final class LavaPortalGameTests {
         CommandRun created = command(context.level, entry, 2);
         context.expect(created.result() == 1, "The registered command must create a lava portal: " + created + "; "
                 + ArenaPortalStates.portal(context.level, entry));
-        context.expect(context.level.getBlockState(entry).is(ModBlocks.LAVA_PORTAL.get())
-                && context.level.getBlockState(entry.above()).is(ModBlocks.LAVA_PORTAL.get()),
+        context.expect(context.level.getBlockState(entry).is(ModBlocks.ARENA_PORTAL.get())
+                && context.level.getBlockState(entry.above()).is(ModBlocks.ARENA_PORTAL.get()),
                 "The registered command must create a two-block entrance: " + ArenaPortalStates.portal(context.level, entry));
     }
 

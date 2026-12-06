@@ -13,9 +13,9 @@ Writes src/main/resources/assets/sheeper/textures/item/<element>_core.png.
 """
 
 import math
-import struct
-import zlib
 from pathlib import Path
+
+from png_writer import encode_png
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DESTINATION = PROJECT_ROOT / "src/main/resources/assets/sheeper/textures/item"
@@ -167,29 +167,13 @@ def draw_veins(image: dict, element: str) -> None:
             image[(x, y)] = glow[3 if index % 3 == 0 else 2] + (255,)
 
 
-def png_chunk(kind: bytes, data: bytes) -> bytes:
-    body = kind + data
-    return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
-
-
-def encode_png(image: dict) -> bytes:
-    """Encodes the pixel map as an 8-bit RGBA PNG; missing pixels are transparent."""
-    rows = bytearray()
-    for y in range(SIZE):
-        rows.append(0)  # filter type: none
-        for x in range(SIZE):
-            rows.extend(image.get((x, y), TRANSPARENT))
-    header = struct.pack(">IIBBBBB", SIZE, SIZE, 8, 6, 0, 0, 0)
-    return (b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", header)
-            + png_chunk(b"IDAT", zlib.compress(bytes(rows), 9)) + png_chunk(b"IEND", b""))
-
-
 def main() -> None:
     for element in GENERATED:
         image = draw_stone(element)
         draw_veins(image, element)
         destination = DESTINATION / f"{element}_core.png"
-        destination.write_bytes(encode_png(image))
+        pixels = [image.get((x, y), TRANSPARENT) for y in range(SIZE) for x in range(SIZE)]
+        destination.write_bytes(encode_png(SIZE, SIZE, pixels))
         print(f"Wrote {destination.relative_to(PROJECT_ROOT)}")
 
 
