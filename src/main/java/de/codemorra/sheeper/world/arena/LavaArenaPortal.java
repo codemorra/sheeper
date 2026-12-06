@@ -1,8 +1,5 @@
 package de.codemorra.sheeper.world.arena;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-
 import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.SheeperMod;
@@ -20,100 +17,23 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/** Binds the prototype Lava portal to the shared arena lifecycle. */
+/** Binds the Lava portals to the shared arena lifecycle: entering, leaving and returning visitors. */
 public final class LavaArenaPortal {
     private static final String VISIT = SheeperMod.MODID + ":arena_visit";
-    private static final int PLACEMENT_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
     private LavaArenaPortal() {
     }
 
-    /** Creates and registers an Overworld prototype with all of its frame blocks. */
-    public static boolean placeEntrance(ServerLevel level, BlockPos base) {
-        ServerLevel arenas = arenaLevel(level);
-        if (!Level.OVERWORLD.equals(level.dimension()) || arenas == null) {
-            return false;
-        }
-        ArenaSlots slots = ArenaSlots.get(arenas);
-        ArenaPortals catalog = slots.portalStructures();
-        ArenaPortals.Structure existing = catalog.anchor(base);
-        if (existing != null) {
-            return existing.isIntact(level);
-        }
-        ArenaPortals.Structure portal = structure(base);
-        if (!fits(level, portal) || !catalog.add(portal)) {
-            return false;
-        }
-        try {
-            // Record membership first so a partially written structure can be retired after a crash.
-            catalog.markForValidation(arenas, slots, portal);
-        } catch (IllegalStateException failure) {
-            catalog.remove(portal);
-            throw failure;
-        }
-        return placeBlocks(level, portal);
-    }
-
-    /** Places the prototype return portal in its protected arena entrance. */
-    public static boolean place(ServerLevel level, BlockPos base) {
-        ArenaPortals.Structure portal = structure(base);
-        return SheeperArenas.DIMENSION.equals(level.dimension()) && fits(level, portal) && placeBlocks(level, portal);
-    }
-
-    private static ArenaPortals.Structure structure(BlockPos base) {
-        Map<BlockPos, BlockState> blocks = new LinkedHashMap<>();
-        for (BlockPos pos : BlockPos.betweenClosed(base.west(), base.east().above(2))) {
-            Block block = pos.getX() == base.getX() && pos.getY() < base.getY() + 2
-                    ? ModBlocks.ARENA_PORTAL.get() : Blocks.POLISHED_BLACKSTONE_BRICKS;
-            blocks.put(pos.immutable(), block.defaultBlockState());
-        }
-        return new ArenaPortals.Structure(base, ArenaSlots.LAVA, blocks);
-    }
-
-    private static boolean fits(ServerLevel level, ArenaPortals.Structure portal) {
-        if (!hasSafeFloor(level, portal.anchor().below())) {
-            return false;
-        }
-        return portal.blocks().entrySet().stream().allMatch(entry -> {
-            BlockPos pos = entry.getKey();
-            if (!level.isInWorldBounds(pos) || !level.getWorldBorder().isWithinBounds(pos)) {
-                return false;
-            }
-            BlockState current = level.getBlockState(pos);
-            return current.isAir() || current == entry.getValue();
-        });
-    }
-
-    private static boolean placeBlocks(ServerLevel level, ArenaPortals.Structure portal) {
-        for (var entry : portal.blocks().entrySet()) {
-            if (level.getBlockState(entry.getKey()) != entry.getValue()
-                    && !ArenaProtection.setInfrastructureBlock(level, entry.getKey(), entry.getValue(), PLACEMENT_FLAGS)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** Routes a player after contact with an opening block. */
-    public static void travel(ServerPlayer player, BlockPos contact) {
-        ServerLevel source = player.getLevel();
-        if (Level.OVERWORLD.equals(source.dimension())) {
+    /** Sends a player who touched the surface of an Overworld portal into its arena. */
+    public static void enter(ServerPlayer player, BlockPos contact) {
+        if (Level.OVERWORLD.equals(player.getLevel().dimension())) {
             enterArena(player, contact);
-        } else if (SheeperArenas.DIMENSION.equals(source.dimension())) {
-            ArenaPlacement placement = ArenaProtection.placementAt(source, contact);
-            if (placement != null) {
-                BlockPos exit = placement.arrival().south(3);
-                if (contact.equals(exit) || contact.equals(exit.above())) {
-                    leave(player);
-                }
-            }
         }
     }
 
@@ -130,7 +50,7 @@ public final class LavaArenaPortal {
         if (portal == null || !portal.element().equals(ArenaSlots.LAVA) || !portal.isIntact(source)) {
             return;
         }
-        var reservation = slots.reserveLavaPortal(arenas, portal.anchor()).orElse(null);
+        var reservation = slots.reservationForPortal(portal.anchor()).orElse(null);
         if (reservation == null) {
             message(player, "unavailable");
         } else if (slots.state(reservation).orElseThrow() == ArenaSlots.State.BUILDING) {
@@ -154,7 +74,7 @@ public final class LavaArenaPortal {
             return;
         }
         Vec3 arrival = Vec3.atBottomCenterOf(placement.arrival());
-        if (!isSafeLanding(player, arenas, arrival) || !place(arenas, placement.arrival().south(3))) {
+        if (!isSafeLanding(player, arenas, arrival)) {
             message(player, "blocked");
             return;
         }

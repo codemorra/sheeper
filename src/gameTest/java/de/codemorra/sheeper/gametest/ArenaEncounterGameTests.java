@@ -48,8 +48,10 @@ final class ArenaEncounterGameTests {
         touch(fighter, opening);
         touch(offline, opening);
 
+        // A boss can only be tracked once the arrival chunk ticks entities, a few ticks after the arrival.
         context.awaitCondition(1, ARRIVAL_DEADLINE, "both visitors to enter the reserved arena",
-                () -> fighter.getLevel() == arenas && offline.getLevel() == arenas,
+                () -> fighter.getLevel() == arenas && offline.getLevel() == arenas
+                        && arenas.isPositionEntityTicking(fighter.blockPosition().east(2)),
                 () -> ArenaPortalStates.player("fighter", fighter) + ", " + ArenaPortalStates.player("offline", offline)
                         + "; " + ArenaPortalStates.reservation(overworld, portal), () -> {
             var reservation = slots.reservationForPortal(portal).orElseThrow();

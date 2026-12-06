@@ -270,8 +270,9 @@ public final class ArenaSlotGameTests {
                 () -> "first " + slots.state(first) + ", second " + slots.state(second), () -> {
             context.expect(level.getBlockState(floor).is(Blocks.STONE) && level.isEmptyBlock(field),
                     "The generator must still build protected arenas");
-            context.expect(LavaArenaPortal.place(level, exit) && !level.isEmptyBlock(exit),
-                    "Infrastructure must be able to place a return portal inside the protected entrance");
+            context.expect(ArenaProtection.setInfrastructureBlock(level, exit, Blocks.OBSIDIAN.defaultBlockState(),
+                    Block.UPDATE_KNOWN_SHAPE) && !level.isEmptyBlock(exit),
+                    "Infrastructure must be able to place blocks inside the protected entrance");
 
             var player = context.player(8, 1, 8);
             player.teleportTo(level, arrival.getX() + 0.5, arrival.getY(), arrival.getZ() + 0.5, 0, 0);

@@ -1,7 +1,6 @@
 package de.codemorra.sheeper.block;
 
 import de.codemorra.sheeper.world.arena.LavaArenaPortal;
-import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.TickTask;
@@ -60,7 +59,7 @@ public final class ArenaPortalBlock extends Block {
         if (!(level instanceof ServerLevel source) || !(entity instanceof ServerPlayer player)
                 || !player.isAlive() || player.isSpectator() || player.isPassenger() || player.isVehicle()
                 || !touches(player, pos)
-                || (!Level.OVERWORLD.equals(level.dimension()) && !SheeperArenas.DIMENSION.equals(level.dimension()))) {
+                || !Level.OVERWORLD.equals(level.dimension())) {
             return;
         }
         if (player.isOnPortalCooldown()) {
@@ -74,7 +73,7 @@ public final class ArenaPortalBlock extends Block {
         server.tell(new TickTask(server.getTickCount(), () -> {
             if (player.isAlive() && !player.isOnPortalCooldown() && player.getLevel() == source
                     && source.getBlockState(portal).is(this) && touches(player, portal)) {
-                LavaArenaPortal.travel(player, portal);
+                LavaArenaPortal.enter(player, portal);
             }
         }));
     }
