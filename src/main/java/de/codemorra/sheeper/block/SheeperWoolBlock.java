@@ -7,6 +7,7 @@ import de.codemorra.sheeper.world.arena.ArenaPortals;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -151,6 +152,8 @@ public class SheeperWoolBlock extends TntBlock {
      * Minecraft supplies a tool snapshot from before durability loss, so a
      * breaking pair of shears still counts as safe. Creative mining skips this
      * path.
+     * In the frame of an active portal, shears take down and drop the whole frame,
+     * while other tools let the whole portal explode as in its collapse.
      */
     @Override
     public void playerDestroy(
@@ -160,11 +163,19 @@ public class SheeperWoolBlock extends TntBlock {
             return;
         }
 
-        if (tool.canPerformAction(ToolActions.SHEARS_DIG)) {
+        boolean sheared = tool.canPerformAction(ToolActions.SHEARS_DIG);
+        if (sheared) {
             super.playerDestroy(level, player, pos, state, blockEntity, tool);
+        }
+        boolean portalFrame = level instanceof ServerLevel overworld
+                && ArenaPortals.deactivateByMining(overworld, pos, player, tool, sheared);
+        if (sheared) {
             return;
         }
-
-        SheeperWoolMining.unsafeHarvest(level, player, pos, this);
+        if (portalFrame) {
+            SheeperWoolMining.countHarvest(player, this);
+        } else {
+            SheeperWoolMining.unsafeHarvest(level, player, pos, this);
+        }
     }
 }

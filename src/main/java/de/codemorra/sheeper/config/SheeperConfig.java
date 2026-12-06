@@ -174,7 +174,7 @@ public final class SheeperConfig {
     /** Sheeper wool explosions and fuses (wool). */
     public static final ForgeConfigSpec.DoubleValue WOOL_MINING_STRENGTH = BUILDER
             .comment(
-                    "Explosion strength for unsafe wool/carpet mining. 0 disables the blast; unsafe mining still drops nothing.")
+                    "Explosion strength for unsafe wool/carpet mining and for exploding arena portals. 0 disables the blast; unsafe mining still drops nothing.")
             .defineInRange("wool.unsafeMiningExplosionStrength", 1.0, 0.0, 8.0);
 
     public static final ForgeConfigSpec.DoubleValue WOOL_PRIMED_STRENGTH = BUILDER

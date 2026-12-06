@@ -2,10 +2,10 @@ package de.codemorra.sheeper.gametest;
 
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.ToIntFunction;
 import java.util.stream.Stream;
 
 import de.codemorra.sheeper.config.LavaSheeperConfig;
-import de.codemorra.sheeper.config.SheeperConfig;
 import de.codemorra.sheeper.world.arena.ArenaEncounter;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.LavaArenaPortal;
@@ -16,7 +16,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
@@ -47,10 +49,15 @@ final class PortalCollapseGameTests {
         PortalFrame frame = TestPortals.activate(context, 11, 12, null);
         BlockPos portal = frame.anchor();
         ServerLevel overworld = context.level;
-        // A stronger blast than the default makes the observer, two blocks from the portal, reachable.
-        context.set(SheeperConfig.WOOL_MINING_STRENGTH, 2.0);
-        TestPlayer observer = context.player(overworld, Vec3.atBottomCenterOf(portal.north(2)));
-        var bystander = context.spawn(EntityType.PIG, 10, 1, 11);
+        // Players beside, in front of and on top of the frame are each in reach of the default blast of
+        // their nearest block; on Peaceful it could not hurt them.
+        context.difficulty(Difficulty.NORMAL);
+        TestPlayer observer = context.player(overworld, Vec3.atBottomCenterOf(portal.north().below()));
+        TestPlayer left = context.player(overworld, Vec3.atBottomCenterOf(portal.west(2).below()));
+        TestPlayer right = context.player(overworld, Vec3.atBottomCenterOf(portal.east(3).below()));
+        TestPlayer top = context.player(overworld, Vec3.atBottomCenterOf(portal.above(4)));
+        List<TestPlayer> players = List.of(observer, left, right, top);
+        var bystander = context.spawn(EntityType.PIG, 13, 1, 11);
         bystander.setNoAi(true);
         BlockPos neighbor = portal.east(5);
         overworld.setBlockAndUpdate(neighbor, Blocks.GOLD_BLOCK.defaultBlockState());
@@ -68,9 +75,11 @@ final class PortalCollapseGameTests {
                 context.expect(observer.motionPackets.stream().anyMatch(packet -> packet.getZa() < 0),
                         "The first warning must push the observer away from the portal");
             });
-            int[] pushesBeforeFinale = new int[1];
+            int[] pushesBeforeFinale = new int[players.size()];
             context.at(encounter.tick() + 120, () -> {
-                pushesBeforeFinale[0] = observer.motionPackets.size();
+                for (int index = 0; index < players.size(); index++) {
+                    pushesBeforeFinale[index] = players.get(index).motionPackets.size();
+                }
                 context.expect(encounter.slots().encounter(encounter.reservation()).orElseThrow().remainingTicks() == 1,
                         "The portal must survive until the full collapse time has elapsed");
                 context.expect(portalBlocks(frame).stream().noneMatch(overworld::isEmptyBlock)
@@ -80,6 +89,8 @@ final class PortalCollapseGameTests {
                 context.expect(particles(observer, ParticleTypes.EXPLOSION) == 5
                         && particles(observer, ParticleTypes.EXPLOSION_EMITTER) == 0
                         && context.explosionSounds.size() == 5, "The portal must emit one small blast per second");
+                context.expect(players.stream().allMatch(player -> player.getHealth() == player.getMaxHealth()),
+                        "The warning blasts must not hurt anyone");
             });
             context.at(encounter.tick() + 121, () -> {
                 context.expect(portalBlocks(frame).stream().allMatch(overworld::isEmptyBlock)
@@ -91,15 +102,24 @@ final class PortalCollapseGameTests {
                         && context.explosionSounds.size() == 5 + blocks
                         && context.explosionSounds.get(5).getNewVolume() > context.explosionSounds.get(0).getNewVolume(),
                         "The finale must let every portal block explode with a blast and a sound");
-                context.expect(observer.motionPackets.size() == pushesBeforeFinale[0] + 1
-                        && observer.motionPackets.get(pushesBeforeFinale[0]).getZa() < 0,
-                        "The finale must push the observer away from the portal exactly once");
-                context.near(observer.getHealth(), observer.getMaxHealth(), "The effects must preserve the observer's health");
-                context.near(bystander.getHealth(), bystander.getMaxHealth(), "The effects must preserve the bystander's health");
+                List<ToIntFunction<ClientboundSetEntityMotionPacket>> away = List.of(
+                        packet -> -packet.getZa(), packet -> -packet.getXa(), ClientboundSetEntityMotionPacket::getXa,
+                        ClientboundSetEntityMotionPacket::getYa);
+                for (int index = 0; index < players.size(); index++) {
+                    TestPlayer player = players.get(index);
+                    var pushes = player.motionPackets.subList(pushesBeforeFinale[index], player.motionPackets.size());
+                    // Damage may add a later velocity sync, so only the first push after the finale counts.
+                    context.expect(player.getHealth() < player.getMaxHealth() && !pushes.isEmpty()
+                            && away.get(index).applyAsInt(pushes.get(0)) > 0,
+                            "The finale must hurt player " + index + " and push it away from the portal, got "
+                                    + player.getHealth() + " health and " + pushes.size() + " pushes");
+                }
+                context.expect(bystander.getHealth() < bystander.getMaxHealth(),
+                        "The finale must hurt the bystander like unsafely mined wool");
+                context.expect(context.explosions.isEmpty(), "The finale must not run a real explosion");
                 context.expect(overworld.getBlockState(neighbor).is(Blocks.GOLD_BLOCK),
-                        "The effects must preserve nearby blocks");
+                        "The finale must preserve nearby blocks");
                 context.expect(context.entities(ItemEntity.class).isEmpty(), "The frame must leave no item drops");
-                context.expect(context.explosions.isEmpty(), "The effects must not run a damaging explosion");
                 context.expect(context.collapsedPortals.size() == 1
                         && context.collapsedPortals.get(0).reservation().portal().equals(portal),
                         "Completion must expose the original anchor for a later reward");

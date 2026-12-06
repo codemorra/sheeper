@@ -1,5 +1,6 @@
 package de.codemorra.sheeper.gametest;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,10 +14,12 @@ import de.codemorra.sheeper.world.arena.PortalActivation;
 import de.codemorra.sheeper.world.arena.PortalFrame;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -119,22 +122,38 @@ final class ActivePortalGameTests {
     private static void deactivatesWhenFrameIsMined(GameTestContext context) {
         PortalFrame withShears = activePortal(context, 3, 3);
         PortalFrame withHand = activePortal(context, 12, 3);
+        // On Peaceful the blast could not hurt the puncher, who stands right in front of the frame.
+        context.difficulty(Difficulty.NORMAL);
         TestPlayer shearer = context.player(8, 1, 10);
         shearer.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SHEARS));
-        TestPlayer puncher = context.player(16, 1, 10);
+        TestPlayer puncher = context.player(14, 1, 4);
 
-        BlockPos sheared = withShears.ringBlocks().get(1);
-        BlockPos punched = withHand.ringBlocks().get(1);
-        var woolItem = context.level.getBlockState(sheared).getBlock().asItem();
-        var remainingWithShears = snapshot(context, withShears.ringBlocks().stream().filter(pos -> !pos.equals(sheared)).toList());
-        var remainingWithHand = snapshot(context, withHand.ringBlocks().stream().filter(pos -> !pos.equals(punched)).toList());
-        context.expect(shearer.gameMode.destroyBlock(sheared) && puncher.gameMode.destroyBlock(punched),
+        Map<Item, Integer> frameWool = new HashMap<>();
+        withShears.ringBlocks().forEach(pos -> frameWool.merge(context.level.getBlockState(pos).getBlock().asItem(), 1,
+                Integer::sum));
+        int pushesBefore = puncher.motionPackets.size();
+        context.expect(shearer.gameMode.destroyBlock(withShears.ringBlocks().get(1))
+                && puncher.gameMode.destroyBlock(withHand.ringBlocks().get(1)),
                 "Mining a frame block of an unvisited portal must succeed");
-        context.expect(context.entities(ItemEntity.class).stream().filter(item -> item.getItem().is(woolItem)).count() == 1,
-                "Shears must drop exactly the wool of the sheared block, none for the other block");
 
-        expectDeactivated(context, withShears, "shearing a frame block", remainingWithShears,
-                () -> expectDeactivated(context, withHand, "punching a frame block", remainingWithHand, context::pass));
+        Map<Item, Integer> dropped = new HashMap<>();
+        context.entities(ItemEntity.class).forEach(item -> dropped.merge(item.getItem().getItem(),
+                item.getItem().getCount(), Integer::sum));
+        context.expect(dropped.equals(frameWool),
+                "Shears must drop the wool of the whole frame and punching nothing: expected " + frameWool
+                        + ", got " + dropped);
+        for (PortalFrame frame : List.of(withShears, withHand)) {
+            context.expect(frame.ringBlocks().stream().allMatch(context.level::isEmptyBlock)
+                    && frame.openingBlocks().stream().allMatch(context.level::isEmptyBlock),
+                    "Mining a frame block must take down the whole portal at " + frame.origin());
+            context.expect(isReleasing(context, frame), "The arena must be given up at " + frame.origin());
+        }
+        context.expect(puncher.getHealth() < puncher.getMaxHealth() && puncher.motionPackets.size() == pushesBefore + 1
+                && puncher.motionPackets.get(pushesBefore).getZa() > 0,
+                "A punched frame must hurt the player once and push it away from the portal");
+        context.expect(shearer.getHealth() == shearer.getMaxHealth(), "Shears must not set off a blast");
+        context.expect(context.explosions.isEmpty(), "Mining a frame block must not run a real explosion");
+        context.pass();
     }
 
     private static void deactivatesOnCreativeSurfaceBreak(GameTestContext context) {

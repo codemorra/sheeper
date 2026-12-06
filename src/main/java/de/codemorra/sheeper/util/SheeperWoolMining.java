@@ -18,6 +18,12 @@ public final class SheeperWoolMining {
     private SheeperWoolMining() {
     }
 
+    /** Accounts for a survival harvest like vanilla does, without dropping or exploding anything. */
+    public static void countHarvest(Player player, Block block) {
+        player.awardStat(Stats.BLOCK_MINED.get(block));
+        player.causeFoodExhaustion(0.005F);
+    }
+
     /**
      * Accounts for an unsafe survival harvest and explodes without dropping the
      * harvested block. Call on the server after removal and after checking shears.
@@ -25,8 +31,7 @@ public final class SheeperWoolMining {
      * blast but still yields no harvest.
      */
     public static void unsafeHarvest(Level level, Player player, BlockPos pos, Block block) {
-        player.awardStat(Stats.BLOCK_MINED.get(block));
-        player.causeFoodExhaustion(0.005F);
+        countHarvest(player, block);
 
         float strength = SheeperConfig.WOOL_MINING_STRENGTH.get().floatValue();
         if (strength > 0.0F) {

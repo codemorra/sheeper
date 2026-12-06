@@ -1,19 +1,30 @@
 package de.codemorra.sheeper.world.arena;
 
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
 
 import de.codemorra.sheeper.config.SheeperConfig;
+import de.codemorra.sheeper.util.SheeperWoolMining;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.enchantment.ProtectionEnchantment;
+import net.minecraft.world.level.Explosion;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The effects of a collapsing portal: a small warning blast at the anchor every second and, at the
- * end, an explosion of every portal block. Neither damages players or blocks or drops anything.
+ * The effects of a collapsing portal: a small harmless warning blast at the anchor every second and,
+ * at the end, an explosion of every portal block that hurts and pushes nearby entities like unsafely
+ * mined wool. Neither breaks other blocks or drops anything.
  */
 final class ArenaPortalCollapse {
     static final int PULSE_INTERVAL = 20;
@@ -43,51 +54,50 @@ final class ArenaPortalCollapse {
     }
 
     /**
-     * Lets every portal block explode with a blast and a sound, and pushes each nearby player away from
-     * the middle of the portal once, as an unsafe wool blast would. Call before the blocks are removed.
+     * Lets every portal block explode with a blast and a sound. Each nearby entity except dropped items
+     * is then hurt and pushed once, as if the portal block nearest to it had blown up as unsafely mined
+     * wool. One real explosion per block would add up the knockback of all blocks in reach, and a single
+     * one in the middle would miss players beside or on top of the frame. Call after the blocks are
+     * removed, so they do not shield anyone.
      *
      * @param blocks the positions of all portal blocks
      */
     static void finale(ServerLevel level, Collection<BlockPos> blocks) {
-        double sumX = 0;
-        double sumY = 0;
-        double sumZ = 0;
-        for (BlockPos pos : blocks) {
-            Vec3 middle = Vec3.atCenterOf(pos);
-            sumX += middle.x;
-            sumY += middle.y;
-            sumZ += middle.z;
+        List<Vec3> centers = blocks.stream().map(Vec3::atCenterOf).toList();
+        for (Vec3 middle : centers) {
             level.playSound(null, middle.x, middle.y, middle.z, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS,
                     1.0F, 0.8F + level.random.nextFloat() * 0.4F);
             level.sendParticles(ParticleTypes.EXPLOSION, middle.x, middle.y, middle.z, 1, 0, 0, 0, 0);
         }
-        Vec3 center = new Vec3(sumX, sumY, sumZ).scale(1.0 / blocks.size());
-        double strength = SheeperConfig.WOOL_MINING_STRENGTH.get();
-        for (var player : level.players()) {
-            Vec3 knockback = player.isAlive() && !player.isSpectator()
-                    ? knockback(center, player.getEyePosition(), strength) : Vec3.ZERO;
-            if (knockback.lengthSqr() > 0) {
-                player.push(knockback.x, knockback.y, knockback.z);
-                player.connection.send(new ClientboundSetEntityMotionPacket(player));
-            }
+        double reach = SheeperConfig.WOOL_MINING_STRENGTH.get() * 2;
+        if (reach <= 0) {
+            return;
+        }
+        AABB area = new AABB(blocks.iterator().next());
+        for (BlockPos pos : blocks) {
+            area = area.minmax(new AABB(pos));
+        }
+        for (Entity entity : level.getEntities((Entity) null, area.inflate(reach + 1),
+                entity -> !(entity instanceof ItemEntity) && !entity.isSpectator() && !entity.ignoreExplosion())) {
+            Vec3 nearest = centers.stream().min(Comparator.comparingDouble(entity::distanceToSqr)).orElseThrow();
+            blast(entity, nearest, reach);
         }
     }
 
-    /**
-     * Computes the knockback of a blast like vanilla's: it reaches twice its strength, points away from
-     * the center, and fades linearly with the distance.
-     *
-     * @param center the middle of the blast
-     * @param target the point of the entity that is pushed
-     * @param strength the explosion strength; 0 disables the knockback
-     * @return the velocity to add, or {@link Vec3#ZERO} outside the reach
-     */
-    static Vec3 knockback(Vec3 center, Vec3 target, double strength) {
-        double reach = strength * 2;
-        double distance = target.distanceTo(center);
-        if (strength <= 0 || distance >= reach || distance < 1.0E-4) {
-            return Vec3.ZERO;
+    /** Hurts and pushes one entity like a vanilla explosion of the given reach at {@code center}. */
+    private static void blast(Entity entity, Vec3 center, double reach) {
+        double proximity = 1 - Math.sqrt(entity.distanceToSqr(center)) / reach;
+        Vec3 offset = new Vec3(entity.getX(), entity.getEyeY(), entity.getZ()).subtract(center);
+        if (proximity < 0 || offset.lengthSqr() == 0) {
+            return;
         }
-        return target.subtract(center).normalize().scale(1 - distance / reach);
+        double impact = proximity * Explosion.getSeenPercent(center, entity);
+        entity.hurt(SheeperWoolMining.DAMAGE, (int) ((impact * impact + impact) / 2 * 7 * reach + 1));
+        double push = entity instanceof LivingEntity living
+                ? ProtectionEnchantment.getExplosionKnockbackAfterDampener(living, impact) : impact;
+        entity.setDeltaMovement(entity.getDeltaMovement().add(offset.normalize().scale(push)));
+        if (entity instanceof ServerPlayer player && !(player.isCreative() && player.getAbilities().flying)) {
+            player.connection.send(new ClientboundSetEntityMotionPacket(player));
+        }
     }
 }
