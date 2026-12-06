@@ -97,4 +97,15 @@ class ArenaCodeTest {
             assertEquals(code, parse(code.canonical()), input);
         }
     }
+
+    @Test
+    void aCodeWithAreaKeepsTheSeedAndSetsTheArea() {
+        for (String input : new String[] { "Vulkan", "-1234567", "9223372036854775808" }) {
+            ArenaCode code = parse(input);
+            ArenaCode withArea = parse(code.withArea(12000));
+            assertEquals(code.seed(), withArea.seed(), input);
+            assertEquals(12000, withArea.area().orElseThrow(), input);
+        }
+        assertEquals("Vulkan@3000", parse("Vulkan@3000").withArea(12000), "An area in the code must win");
+    }
 }

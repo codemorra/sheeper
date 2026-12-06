@@ -81,6 +81,16 @@ public record ArenaCode(String canonical, long seed, OptionalInt area) {
         return valid(seedText, OptionalInt.of((int) area));
     }
 
+    /**
+     * Gives this code with an explicit area, so it recreates the same arena whatever the config says.
+     *
+     * @param fallbackArea the area to append if the code does not set one
+     * @return the canonical code if it sets an area, otherwise the code followed by {@code @fallbackArea}
+     */
+    public String withArea(int fallbackArea) {
+        return area.isPresent() ? canonical : canonical + "@" + fallbackArea;
+    }
+
     private static Result valid(String seedText, OptionalInt area) {
         // Same rule as WorldGenSettings.parseSeed, which cannot be loaded without Minecraft's bootstrap.
         // Numbers beyond 64 bits are hashed as text and keep their text as canonical form.
