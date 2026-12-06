@@ -4,21 +4,28 @@ import java.util.List;
 
 import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.entity.LavaSheeperEntity;
+import de.codemorra.sheeper.item.ElementalCoreItem;
 import de.codemorra.sheeper.registry.ModEntities;
 import de.codemorra.sheeper.registry.ModItems;
+import de.codemorra.sheeper.world.arena.ArenaCode;
 import net.minecraft.core.Direction;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.WorldGenSettings;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeSpawnEggItem;
@@ -50,6 +57,7 @@ final class LavaSheeperGameTests {
         tests.add(new SheeperGameTests.Scenario("lava_sheeper_configured_attributes", LavaSheeperGameTests::attributes));
         tests.add(new SheeperGameTests.Scenario("lava_sheeper_player_pursuit", LavaSheeperGameTests::playerPursuit));
         tests.add(new SheeperGameTests.Scenario("lava_core_drops_only_on_player_kill", LavaSheeperGameTests::coreDrop));
+        tests.add(new SheeperGameTests.Scenario("lava_core_anvil_stores_arena_code", LavaSheeperGameTests::coreAnvil));
     }
 
     private static void spawnEgg(GameTestContext context) {
@@ -160,6 +168,65 @@ final class LavaSheeperGameTests {
         unlucky.hurt(DamageSource.playerAttack(player), unlucky.getMaxHealth() + 1.0F);
         context.expect(unlucky.isDeadOrDying() && context.count(core) == 1,
                 "A player kill with 0 percent chance must not drop a core, found " + context.count(core));
+        context.pass();
+    }
+
+    private static void coreAnvil(GameTestContext context) {
+        TestPlayer player = context.player(8, 1, 8);
+        var menu = new AnvilMenu(1, player.getInventory(), ContainerLevelAccess.create(context.level, context.pos(8, 1, 8)));
+        // The event clears a stale result through the menu the player has open.
+        player.containerMenu = menu;
+        var coreItem = ModItems.LAVA_CORE.get();
+        ItemStack named = new ItemStack(coreItem, 3);
+        named.setHoverName(Component.literal("Heart of Ash"));
+
+        menu.getSlot(0).set(named.copy());
+        menu.setItemName("Max");
+        ItemStack stored = menu.getSlot(2).getItem();
+        context.expect(stored.is(coreItem) && stored.getCount() == 3
+                && ElementalCoreItem.arenaCode(stored).orElse("").equals("Max")
+                && stored.getHoverName().getString().equals("Heart of Ash") && menu.getCost() == 1,
+                "A text must be stored as code on the whole stack, keep the name and cost one level: " + stored
+                        + " " + stored.getTag() + " cost " + menu.getCost());
+        context.expect(ElementalCoreItem.arenaCode(named).isEmpty(), "The input stack must stay untouched");
+
+        menu.setItemName(" 42 @ 5000 ");
+        context.expect(ElementalCoreItem.arenaCode(menu.getSlot(2).getItem()).orElse("").equals("42@5000"),
+                "A seed with area must be stored in its canonical form: " + menu.getSlot(2).getItem().getTag());
+        menu.setItemName("Vulkan@12000");
+        context.expect(ElementalCoreItem.arenaCode(menu.getSlot(2).getItem()).orElse("").equals("Vulkan@12000"),
+                "A text seed with an area must be stored: " + menu.getSlot(2).getItem().getTag());
+        for (String text : List.of("Max", "-7", "9223372036854775808", "Lava Fields", "Vulkan")) {
+            context.expect(ArenaCode.parse(text).code().seed() == WorldGenSettings.parseSeed(text).getAsLong(),
+                    "The seed of '" + text + "' must match vanilla");
+        }
+
+        for (String invalid : List.of("5@100", "2wd7q@348", "Max@Home", "a@b@5000", "@12000", "Vulkan@")) {
+            menu.setItemName("Max");
+            menu.setItemName(invalid);
+            context.expect(menu.getSlot(2).getItem().isEmpty(),
+                    "An invalid code must leave no result, not even the previous one: " + invalid);
+        }
+
+        ItemStack coded = named.copy();
+        ElementalCoreItem.setArenaCode(coded, "Max");
+        menu.getSlot(0).set(coded);
+        menu.setItemName("");
+        ItemStack cleared = menu.getSlot(2).getItem();
+        context.expect(cleared.getCount() == 3 && ElementalCoreItem.arenaCode(cleared).isEmpty()
+                && ItemStack.isSameItemSameTags(cleared, named),
+                "An empty field must remove the code and make the stack equal to an uncoded one: " + cleared.getTag());
+        menu.setItemName("Max");
+        context.expect(menu.getSlot(2).getItem().isEmpty(), "Storing the code a core already has must give no result");
+
+        menu.getSlot(0).set(named.copy());
+        menu.setItemName("");
+        context.expect(menu.getSlot(2).getItem().isEmpty(), "An empty field on a core without code must give no result");
+
+        menu.getSlot(0).set(new ItemStack(Items.STICK));
+        menu.setItemName("Max");
+        context.expect(menu.getSlot(2).getItem().getHoverName().getString().equals("Max"),
+                "Other items must keep the vanilla rename");
         context.pass();
     }
 

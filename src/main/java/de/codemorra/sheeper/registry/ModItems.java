@@ -1,6 +1,7 @@
 package de.codemorra.sheeper.registry;
 
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.item.ElementalCoreItem;
 import de.codemorra.sheeper.item.RawSheeperMuttonItem;
 import net.minecraft.world.food.Foods;
 import net.minecraft.world.item.BlockItem;
@@ -43,7 +44,7 @@ public class ModItems {
 
     /** Rare drop of the Lava Sheeper; survives fire and lava like netherite. */
     public static final RegistryObject<Item> LAVA_CORE = ITEMS.register("lava_core",
-            () -> new Item(new Item.Properties().fireResistant().tab(CreativeModeTab.TAB_MISC)));
+            () -> new ElementalCoreItem(new Item.Properties().fireResistant().tab(CreativeModeTab.TAB_MISC)));
 
     // Raw Sheeper Mutton item registration
     public static final RegistryObject<Item> RAW_SHEEPER_MUTTON = ITEMS.register("raw_sheeper_mutton",
