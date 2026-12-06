@@ -324,9 +324,9 @@ public final class ArenaSlots extends SavedData {
             // Claim the finale before emitting it. Replay after a crash only removes the structure.
             saveEncounter(level, slot, new ArenaEncounter(encounter.bossId(), ArenaEncounter.Phase.RETIRING, 0));
             ArenaPortals.Structure portal = portalStructures.anchor(slot.reservation.portal());
+            retireWonPortal(level, overworld, slot);
             ArenaPortalCollapse.finale(overworld, portal != null ? portal.blocks().keySet()
                     : List.of(slot.reservation.portal()));
-            retireWonPortal(level, overworld, slot);
         } else {
             ArenaEncounter next = new ArenaEncounter(encounter.bossId(), ArenaEncounter.Phase.COLLAPSING, remaining);
             if (remaining % ArenaPortalCollapse.PULSE_INTERVAL == 0) {

@@ -19,6 +19,8 @@ import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -159,7 +161,49 @@ public final class ArenaPortals {
         }
     }
 
-    /** Deactivates a damaged portal: its surface and arena go, the Sheeper wool frame stays as plain wool. */
+    /**
+     * Deactivates the portal whose frame block a Survival player has just mined. With shears the whole
+     * frame comes down and drops its wool; otherwise every portal block explodes as in the collapse,
+     * hurting like an unsafe wool blast but dropping nothing. Either way the arena is given up. Call after the mined block is gone
+     * and after its own drop.
+     *
+     * @param mined the position of the mined frame block
+     * @param tool the tool as it was before mining wore it down
+     * @param sheared whether the tool harvests like shears
+     * @return whether the block belonged to an active portal; if not, nothing changed
+     */
+    public static boolean deactivateByMining(ServerLevel overworld, BlockPos mined, Player player, ItemStack tool,
+            boolean sheared) {
+        ServerLevel arenas = overworld.getServer().getLevel(SheeperArenas.DIMENSION);
+        if (arenas == null || !Level.OVERWORLD.equals(overworld.dimension())) {
+            return false;
+        }
+        ArenaSlots slots = ArenaSlots.get(arenas);
+        ArenaPortals catalog = slots.portalStructures();
+        Structure portal = catalog.at(mined);
+        if (portal == null || !(portal.blocks().get(mined).getBlock() instanceof SheeperWoolBlock)) {
+            return false;
+        }
+        if (sheared) {
+            portal.blocks().forEach((pos, state) -> {
+                if (!pos.equals(mined) && state.getBlock() instanceof SheeperWoolBlock
+                        && overworld.getBlockState(pos) == state) {
+                    Block.dropResources(state, overworld, pos, null, player, tool);
+                }
+            });
+        }
+        slots.reservationForPortal(portal.anchor()).ifPresent(reservation -> slots.requestCleanup(arenas, reservation));
+        catalog.removeBlocks(overworld, arenas, slots, portal, true);
+        if (!sheared) {
+            ArenaPortalCollapse.finale(overworld, portal.blocks().keySet());
+        }
+        return true;
+    }
+
+    /**
+     * Deactivates a portal damaged in any other way, such as a Creative player breaking one of its blocks
+     * or a block written by a command: its surface and arena go, the rest of the frame stays as plain wool.
+     */
     private void retire(ServerLevel overworld, ServerLevel arenas, ArenaSlots slots, Structure portal) {
         slots.reservationForPortal(portal.anchor()).ifPresent(reservation -> slots.requestCleanup(arenas, reservation));
         removeBlocks(overworld, arenas, slots, portal, false);
