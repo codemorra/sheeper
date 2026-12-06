@@ -22,7 +22,8 @@ public class ModBlocks {
 
     public static final RegistryObject<ArenaPortalBlock> ARENA_PORTAL = BLOCKS.register("arena_portal",
             () -> new ArenaPortalBlock(BlockBehaviour.Properties.copy(Blocks.NETHER_PORTAL)
-                    .strength(1.0F).lightLevel(state -> 11)));
+                    // Unbreakable in Survival like bedrock; Creative mining deactivates the portal.
+                    .strength(-1.0F, 3600000.0F).lightLevel(state -> 11)));
 
     public static final RegistryObject<SheeperWoolBlock> WHITE_SHEEPER_WOOL = registerWool("white_sheeper_wool",
             Blocks.WHITE_WOOL, DyeColor.WHITE);
