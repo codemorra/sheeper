@@ -1,9 +1,16 @@
 package de.codemorra.sheeper.config;
 
+import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.world.arena.ArenaAreaSettings;
 import de.codemorra.sheeper.world.arena.ArenaSizeLimits;
 import net.minecraftforge.common.ForgeConfigSpec;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.fml.event.config.ModConfigEvent;
 
 /** World-specific lava mob and arena settings. */
+@Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class LavaSheeperConfig {
     public static final String FILE_NAME = "sheeper/lava.toml";
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
@@ -85,11 +92,54 @@ public final class LavaSheeperConfig {
 
     public static final ForgeConfigSpec.IntValue LAVA_TARGET_AREA = BUILDER
             .comment("Approximate horizontal area within the lava arena rim in blocks squared.",
+                    "Used while arena.randomAreaEnabled is false. An arena code with an area takes precedence.",
                     "New arenas capture this area when their layout is selected.")
             .defineInRange("arena.targetArea", 10000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
+
+    public static final ForgeConfigSpec.BooleanValue LAVA_RANDOM_AREA_ENABLED = BUILDER
+            .comment("Whether each new lava arena draws its area from arena.randomMinArea to arena.randomMaxArea",
+                    "instead of using arena.targetArea. The area is drawn from the arena seed, so the arena code",
+                    "reproduces it. An arena code with an area takes precedence.",
+                    "Changes apply to portals activated afterwards. Existing arenas keep their area.")
+            .define("arena.randomAreaEnabled", false);
+
+    public static final ForgeConfigSpec.IntValue LAVA_RANDOM_MIN_AREA = BUILDER
+            .comment("Smallest randomly drawn lava arena area in blocks squared, inclusive.",
+                    "Must not exceed arena.randomMaxArea; otherwise the range between both values is used and a warning is logged.",
+                    "Changes apply to portals activated afterwards.")
+            .defineInRange("arena.randomMinArea", 5000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
+
+    public static final ForgeConfigSpec.IntValue LAVA_RANDOM_MAX_AREA = BUILDER
+            .comment("Largest randomly drawn lava arena area in blocks squared, inclusive.",
+                    "Equal minimum and maximum always give that area. Changes apply to portals activated afterwards.")
+            .defineInRange("arena.randomMaxArea", 15000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
 
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private LavaSheeperConfig() {
+    }
+
+    /** Returns the current area settings for new lava arenas. */
+    public static ArenaAreaSettings areaSettings() {
+        return new ArenaAreaSettings(LAVA_TARGET_AREA.get(), LAVA_RANDOM_AREA_ENABLED.get(),
+                LAVA_RANDOM_MIN_AREA.get(), LAVA_RANDOM_MAX_AREA.get());
+    }
+
+    @SubscribeEvent
+    public static void onLoad(ModConfigEvent.Loading event) {
+        warnAboutInvertedAreaRange(event.getConfig());
+    }
+
+    @SubscribeEvent
+    public static void onReload(ModConfigEvent.Reloading event) {
+        warnAboutInvertedAreaRange(event.getConfig());
+    }
+
+    private static void warnAboutInvertedAreaRange(ModConfig config) {
+        if (config.getSpec() == SPEC && LAVA_RANDOM_MIN_AREA.get() > LAVA_RANDOM_MAX_AREA.get()) {
+            SheeperMod.LOGGER.warn("{}: arena.randomMinArea {} exceeds arena.randomMaxArea {}; "
+                    + "random lava arena areas use the range between both values.", FILE_NAME,
+                    LAVA_RANDOM_MIN_AREA.get(), LAVA_RANDOM_MAX_AREA.get());
+        }
     }
 }

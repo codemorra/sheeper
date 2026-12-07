@@ -98,7 +98,7 @@ public final class PortalActivation {
 
         long seed = code != null ? code.seed() : level.getRandom().nextLong();
         int area = code != null && code.area().isPresent() ? code.area().getAsInt()
-                : LavaSheeperConfig.LAVA_TARGET_AREA.get();
+                : LavaSheeperConfig.areaSettings().areaFor(seed);
         ArenaSlots.Reservation reservation;
         try {
             // An existing reservation without a portal is a leftover that must clear first.
