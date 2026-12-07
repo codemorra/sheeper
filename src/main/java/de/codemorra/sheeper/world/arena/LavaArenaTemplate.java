@@ -64,15 +64,17 @@ final class LavaArenaTemplate implements ArenaTemplate {
     }
 
     @Override
+    public LavaArenaBoundary boundary(BlockPos origin) {
+        return LavaArenaBoundary.of(origin, size);
+    }
+
+    @Override
     public BlockState blockAt(int x, int y, int z) {
         if (!containsColumn(x, z)) {
             return Blocks.AIR.defaultBlockState();
         }
         if (y == 0) {
             return Blocks.BEDROCK.defaultBlockState();
-        }
-        if (y == HEIGHT - 1) {
-            return Blocks.BARRIER.defaultBlockState();
         }
         int ground = layout.groundAt(x, z);
         if (y <= ground) {
@@ -81,7 +83,7 @@ final class LavaArenaTemplate implements ArenaTemplate {
         if (y <= layout.lavaTopAt(x, z)) {
             return Blocks.LAVA.defaultBlockState();
         }
-        return (isInsideShell(x, z) ? Blocks.AIR : Blocks.BARRIER).defaultBlockState();
+        return Blocks.AIR.defaultBlockState();
     }
 
     private Block solid(int x, int y, int z, int ground) {

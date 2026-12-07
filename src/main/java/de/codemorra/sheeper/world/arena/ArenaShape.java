@@ -2,10 +2,10 @@ package de.codemorra.sheeper.world.arena;
 
 import java.util.SplittableRandom;
 
-/** A connected, irregular interior with a continuous outer margin for the mountain range and shell. */
+/** A connected, irregular interior with a continuous outer margin for the mountain range. */
 final class ArenaShape {
     private static final int SAMPLES = 720;
-    /** Width of the margin around the interior that holds the mountain range and the one-block shell. */
+    /** Width of the margin around the interior that holds the mountain range. */
     static final int MOUNTAIN_WIDTH = 30;
     // The generator envelope is independent of the configurable test range.
     static final int MAX_HALF_SPAN = 300;

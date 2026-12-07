@@ -2,6 +2,7 @@ package de.codemorra.sheeper.event;
 
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
+import de.codemorra.sheeper.world.arena.LavaArenaConfinement;
 import de.codemorra.sheeper.world.arena.LavaArenaPortal;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.server.level.ServerLevel;
@@ -16,7 +17,7 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/** Handles the arena dimension's weather and pending terrain builds. */
+/** Handles the arena dimension's weather, pending terrain builds and lava arena boundaries. */
 @Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class SheeperArenaEvents {
     private SheeperArenaEvents() {
@@ -39,6 +40,15 @@ public final class SheeperArenaEvents {
             } else if (Level.OVERWORLD.equals(level.dimension())) {
                 LavaArenaPortal.tick(level);
             }
+        }
+    }
+
+    /** Runs after the player's movement packets of this tick, so a correction follows the reported position. */
+    @SubscribeEvent
+    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END && event.player instanceof ServerPlayer player) {
+            LavaArenaConfinement.enforce(player);
+            LavaArenaConfinement.synchronize(player);
         }
     }
 

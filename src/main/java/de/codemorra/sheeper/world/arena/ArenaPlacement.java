@@ -16,6 +16,7 @@ public final class ArenaPlacement {
     private final BlockPos origin;
     private final BoundingBox bounds;
     private final BoundingBox entrance;
+    private final LavaArenaBoundary boundary;
 
     ArenaPlacement(ArenaTemplate template, BlockPos origin) {
         this.template = template;
@@ -23,6 +24,7 @@ public final class ArenaPlacement {
         bounds = BoundingBox.fromCorners(this.origin, this.origin.offset(template.size()).offset(-1, -1, -1));
         BoundingBox localEntrance = template.entranceProtection();
         entrance = localEntrance.moved(origin.getX(), origin.getY(), origin.getZ());
+        boundary = template.boundary(this.origin);
     }
 
     /** Returns the player's feet position on the completed arena's arrival platform. */
@@ -34,7 +36,12 @@ public final class ArenaPlacement {
         return origin;
     }
 
-    /** Measures the occupied columns, including the outer ridge and barrier shell. */
+    /** Returns the invisible planes that enclose players and Sheeper mobs in this arena. */
+    public LavaArenaBoundary boundary() {
+        return boundary;
+    }
+
+    /** Measures the occupied columns, including the mountain range. */
     BoundingBox footprint() {
         int minX = bounds.maxX();
         int minZ = bounds.maxZ();
@@ -53,7 +60,7 @@ public final class ArenaPlacement {
         return new BoundingBox(minX, origin.getY() - 1, minZ, maxX, bounds.maxY(), maxZ);
     }
 
-    /** Returns whether the block is inside the arena volume, including its shell. */
+    /** Returns whether the block is inside the arena volume, including its mountain range. */
     public boolean contains(BlockPos pos) {
         return bounds.isInside(pos) && template.containsColumn(pos.getX() - origin.getX(), pos.getZ() - origin.getZ());
     }
@@ -68,16 +75,14 @@ public final class ArenaPlacement {
                 && template.isInsideShell(pos.getX() - origin.getX(), pos.getZ() - origin.getZ());
     }
 
-    /** Returns whether the entire volume fits inside the one-block arena shell. */
-    public boolean containsInterior(AABB volume) {
-        if (!(volume.minX >= bounds.minX() && volume.maxX <= bounds.maxX() + 1
-                && volume.minY >= bounds.minY() + 1 && volume.maxY <= bounds.maxY()
-                && volume.minZ >= bounds.minZ() && volume.maxZ <= bounds.maxZ() + 1)) {
+    /** Returns whether a body lies between the arena's planes and above its columns, for example after a teleport. */
+    public boolean containsBody(AABB body) {
+        if (!boundary.containsHeight(body)) {
             return false;
         }
-        for (int x = Mth.floor(volume.minX); x < Mth.ceil(volume.maxX); x++) {
-            for (int z = Mth.floor(volume.minZ); z < Mth.ceil(volume.maxZ); z++) {
-                if (!template.isInsideShell(x - origin.getX(), z - origin.getZ())) {
+        for (int x = Mth.floor(body.minX); x < Mth.ceil(body.maxX); x++) {
+            for (int z = Mth.floor(body.minZ); z < Mth.ceil(body.maxZ); z++) {
+                if (!template.containsColumn(x - origin.getX(), z - origin.getZ())) {
                     return false;
                 }
             }
