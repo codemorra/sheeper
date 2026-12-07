@@ -16,6 +16,7 @@ import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
+import net.minecraft.network.protocol.game.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -37,6 +38,8 @@ public final class TestPlayer extends ServerPlayer {
     public final List<String> damageEvents = new ArrayList<>();
     final List<ClientboundSetEntityMotionPacket> motionPackets = new ArrayList<>();
     final List<ClientboundBossEventPacket> bossPackets = new ArrayList<>();
+    /** Mod channel packets sent to this player, in order. */
+    public final List<ClientboundCustomPayloadPacket> payloadPackets = new ArrayList<>();
     final List<ClientboundLevelParticlesPacket> particlePackets = new ArrayList<>();
     /** The chat messages and failures sent to this player, in order. */
     public final List<Component> messages = new ArrayList<>();
@@ -62,6 +65,8 @@ public final class TestPlayer extends ServerPlayer {
                     bossPackets.add(boss);
                 } else if (packet instanceof ClientboundSystemChatPacket chat) {
                     messages.add(chat.content());
+                } else if (packet instanceof ClientboundCustomPayloadPacket payload) {
+                    payloadPackets.add(payload);
                 }
             }
         };

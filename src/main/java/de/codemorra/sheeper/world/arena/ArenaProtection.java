@@ -35,7 +35,7 @@ public final class ArenaProtection {
 
     /**
      * Applies one intentional edit from an encounter in its own ready arena.
-     * The shell and entrance volume are reserved even for boss mechanics.
+     * The outermost mountain columns and the entrance volume are reserved even for boss mechanics.
      *
      * @return whether the block state changed
      */

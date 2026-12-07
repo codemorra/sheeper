@@ -54,11 +54,11 @@ public final class ArenaTemplateGameTests {
 
     private static void verifyLayout(GameTestContext context, LavaArenaTemplate template, int target) {
         int width = template.size().getX();
-        int roof = template.size().getY() - 1;
+        int top = template.size().getY() - 1;
         context.expect(Math.abs(template.area() - target) <= target / 10,
                 "The grid area inside the rim must be within ten percent of the target");
         context.expect(width <= 2 * ArenaShape.MAX_HALF_SPAN + 1,
-                "The complete shell and ridge must fit the generator envelope");
+                "The complete mountain range must fit the generator envelope");
 
         int[][] walkable = new int[width][width];
         int lavaColumns = 0;
@@ -67,7 +67,7 @@ public final class ArenaTemplateGameTests {
                 if (!template.isInsideShell(x, z)) {
                     continue;
                 }
-                int y = roof - 1;
+                int y = top - 1;
                 while (template.blockAt(x, y, z).isAir()) {
                     y--;
                 }
@@ -75,7 +75,7 @@ public final class ArenaTemplateGameTests {
                 if (surface.is(Blocks.LAVA)) {
                     lavaColumns++;
                 }
-                if (!surface.is(Blocks.LAVA) && !surface.is(Blocks.MAGMA_BLOCK) && y + 2 < roof) {
+                if (!surface.is(Blocks.LAVA) && !surface.is(Blocks.MAGMA_BLOCK) && y + 2 < top) {
                     walkable[x][z] = y;
                 }
             }

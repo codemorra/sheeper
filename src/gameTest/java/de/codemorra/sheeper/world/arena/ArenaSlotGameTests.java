@@ -104,10 +104,10 @@ public final class ArenaSlotGameTests {
                 () -> "first " + resumed.state(first) + ", second " + resumed.state(second), () -> {
                     context.expect(level.getBlockState(placement.arrival().below()).is(Blocks.POLISHED_BASALT),
                             "Resuming must rebuild the arrival floor that the metadata counted before it reached disk");
-                    BlockPos roof = new BlockPos(placement.arrival().getX(),
-                            placement.origin().getY() + LavaArenaTemplate.HEIGHT - 1, placement.arrival().getZ());
-                    context.expect(level.getBlockState(roof).is(Blocks.BARRIER),
-                            "Resuming must rebuild the shell that the metadata counted before it reached disk");
+                    BlockPos bedrock = new BlockPos(placement.arrival().getX(), placement.origin().getY(),
+                            placement.arrival().getZ());
+                    context.expect(level.getBlockState(bedrock).is(Blocks.BEDROCK),
+                            "Resuming must rebuild the bedrock that the metadata counted before it reached disk");
                     context.pass();
                 });
     }
@@ -261,7 +261,7 @@ public final class ArenaSlotGameTests {
         var second = slots.reserveLava(level, portal.east(4), 2500, 20, 88, "").orElseThrow();
         BlockPos arrival = arrival(first);
         BlockPos floor = arrival.below();
-        // Above the crater lake, far from the protected entrance and inside the shell.
+        // Above the crater lake, far from the protected entrance and the mountain range.
         BlockPos field = lakeCenter(first).above(8);
         BlockPos exit = arrival.south(3);
 
@@ -294,7 +294,8 @@ public final class ArenaSlotGameTests {
                         "Player placement, ignition and bucket use must be blocked before changing the held item: " + item);
             }
             expectBucketsBlocked(context, level, player, arrival);
-            expectTeleportsContained(context, level, player, arrival, arrival(second), first.max().getY());
+            expectTeleportsContained(context, level, player, arrival, arrival(second),
+                    ArenaProtection.placementAt(level, arrival).boundary(), first.min());
             ItemStack bow = new ItemStack(Items.BOW);
             player.setItemInHand(InteractionHand.MAIN_HAND, bow);
             context.expect(player.gameMode.useItemOn(player, level, bow, InteractionHand.MAIN_HAND, hit)
@@ -318,7 +319,7 @@ public final class ArenaSlotGameTests {
                     && !ArenaProtection.setBossBlock(level, first, new BlockPos(field.getX(), first.max().getY(), field.getZ()),
                             Blocks.AIR.defaultBlockState())
                     && !ArenaProtection.setBossBlock(level, second, field, Blocks.AIR.defaultBlockState()),
-                    "Boss edits must preserve the entrance, exit, shell and other instances");
+                    "Boss edits must preserve the entrance, exit, arena top and other instances");
             context.expect(ArenaProtection.setBossBlock(level, first, field, Blocks.AIR.defaultBlockState())
                     && level.isEmptyBlock(field), "The boss can remove its own combat terrain again");
             BlockPos outside = first.min().west(32);
@@ -353,26 +354,28 @@ public final class ArenaSlotGameTests {
         player.teleportTo(level, arrival.getX() + 0.5, arrival.getY(), arrival.getZ() + 0.5, 0, 0);
     }
 
-    /** Chorus fruit and ender pearls must keep the player inside the shell; operator teleports stay available. */
+    /** Chorus fruit and ender pearls must keep the player inside the arena; operator teleports stay available. */
     private static void expectTeleportsContained(GameTestContext context, ServerLevel level, TestPlayer player,
-            BlockPos arrival, BlockPos otherArrival, int roof) {
+            BlockPos arrival, BlockPos otherArrival, LavaArenaBoundary boundary, BlockPos footprintMin) {
         Vec3 inside = Vec3.atBottomCenterOf(arrival.east(2));
-        Vec3 aboveRoof = new Vec3(inside.x, roof + 5, inside.z);
+        Vec3 aboveRoof = new Vec3(inside.x, boundary.ceiling() + 5, inside.z);
+        Vec3 beyondSide = new Vec3(footprintMin.getX() - 2.5, inside.y, inside.z);
         context.expect(!ForgeEventFactory.onChorusFruitTeleport(player, inside.x, inside.y, inside.z).isCanceled(),
-                "Chorus fruit must allow targets inside the shell");
+                "Chorus fruit must allow targets inside the boundary");
         context.expect(ForgeEventFactory.onChorusFruitTeleport(player, aboveRoof.x, aboveRoof.y, aboveRoof.z).isCanceled()
+                && ForgeEventFactory.onChorusFruitTeleport(player, beyondSide.x, beyondSide.y, beyondSide.z).isCanceled()
                 && ForgeEventFactory.onChorusFruitTeleport(player, otherArrival.getX() + 0.5, otherArrival.getY(),
                         otherArrival.getZ() + 0.5).isCanceled(),
-                "Chorus fruit must reject targets above the shell and in another arena");
+                "Chorus fruit must reject targets above the ceiling, beyond the mountain range and in another arena");
 
-        // A center below the roof still leaves the player's body intersecting it.
-        Vec3 wall = new Vec3(inside.x, roof - 0.1, inside.z);
+        // A center below the ceiling still leaves the player's body crossing it.
+        Vec3 wall = new Vec3(inside.x, boundary.ceiling() - 0.1, inside.z);
         ThrownEnderpearl pearl = new ThrownEnderpearl(level, player);
         pearl.setPos(inside);
         context.expect(!ForgeEventFactory.onEnderPearlLand(player, inside.x, inside.y, inside.z, pearl, 5, null)
                 .isCanceled(), "Ender pearls must allow landings inside the arena");
         context.expect(ForgeEventFactory.onEnderPearlLand(player, wall.x, wall.y, wall.z, pearl, 5, null).isCanceled(),
-                "Ender pearl landings must keep the entire player inside the shell");
+                "Ender pearl landings must keep the entire player below the ceiling");
         pearl.setPos(wall);
         context.expect(ForgeEventFactory.onEnderPearlLand(player, inside.x, inside.y, inside.z, pearl, 5, null)
                 .isCanceled(), "The pearl impact point must be inside even when a mod adjusts the final target");

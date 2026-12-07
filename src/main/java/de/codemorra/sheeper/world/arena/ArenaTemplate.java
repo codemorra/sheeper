@@ -32,6 +32,9 @@ interface ArenaTemplate {
         return x > 0 && z > 0 && x < size().getX() - 1 && z < size().getZ() - 1;
     }
 
+    /** Returns the invisible planes that enclose players and Sheeper mobs once the template is placed at the origin. */
+    LavaArenaBoundary boundary(BlockPos origin);
+
     /** Returns the block state at an in-bounds template position. */
     BlockState blockAt(int x, int y, int z);
 }

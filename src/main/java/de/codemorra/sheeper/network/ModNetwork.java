@@ -16,7 +16,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 public final class ModNetwork {
     // This identifies the packet format, independently of the mod's release
     // version.
-    private static final String VERSION = "43";
+    private static final String VERSION = "44";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocations.create(SheeperMod.MODID, "main"),
             () -> VERSION, VERSION::equals, VERSION::equals);
@@ -65,6 +65,9 @@ public final class ModNetwork {
         CHANNEL.messageBuilder(LightningSoundPacket.class, 10, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(LightningSoundPacket::encode).decoder(LightningSoundPacket::decode)
                 .consumerMainThread(LightningSoundPacket::handle).add();
+        CHANNEL.messageBuilder(LavaArenaBoundaryPacket.class, 11, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(LavaArenaBoundaryPacket::encode).decoder(LavaArenaBoundaryPacket::decode)
+                .consumerMainThread(LavaArenaBoundaryPacket::handle).add();
     }
 
     /**
@@ -141,6 +144,11 @@ public final class ModNetwork {
 
     /** Sends a lightning cue to one listener for playback using their own volume settings. */
     public static void sendLightningSound(ServerPlayer observer, LightningSoundPacket packet) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> observer), packet);
+    }
+
+    /** Sends the lava arena boundary that encloses this player, or that none does. */
+    public static void sendLavaArenaBoundary(ServerPlayer observer, LavaArenaBoundaryPacket packet) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> observer), packet);
     }
 
