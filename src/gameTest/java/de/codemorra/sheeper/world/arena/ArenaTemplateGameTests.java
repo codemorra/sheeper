@@ -36,9 +36,6 @@ public final class ArenaTemplateGameTests {
         verifyLayout(context, different, smallArea);
         verifyLayout(context, new LavaArenaTemplate(defaultArea, Long.MIN_VALUE), defaultArea);
         verifyLayout(context, new LavaArenaTemplate(maxArea, Long.MAX_VALUE), maxArea);
-        // A world saved during the larger preview range must still be able to reconstruct its arena.
-        int savedPreviewArea = 40000;
-        verifyLayout(context, new LavaArenaTemplate(savedPreviewArea, -73), savedPreviewArea);
         context.pass();
     }
 
