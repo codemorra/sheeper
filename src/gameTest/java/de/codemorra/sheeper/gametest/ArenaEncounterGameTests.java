@@ -51,14 +51,14 @@ final class ArenaEncounterGameTests {
         // A boss can only be tracked once the arrival chunk ticks entities, a few ticks after the arrival.
         context.awaitCondition(1, ARRIVAL_DEADLINE, "both visitors to enter the reserved arena",
                 () -> fighter.getLevel() == arenas && offline.getLevel() == arenas
-                        && arenas.isPositionEntityTicking(fighter.blockPosition().east(2)),
+                        && arenas.isPositionEntityTicking(fighter.blockPosition().east(bossOffset(fighter))),
                 () -> ArenaPortalStates.player("fighter", fighter) + ", " + ArenaPortalStates.player("offline", offline)
                         + "; " + ArenaPortalStates.reservation(overworld, portal), () -> {
             var reservation = slots.reservationForPortal(portal).orElseThrow();
             Vec3 arrival = fighter.position();
             var boss = EntityType.PIG.create(arenas);
             boss.setNoAi(true);
-            boss.setPos(arrival.add(2, 0, 0));
+            boss.setPos(arrival.add(bossOffset(fighter), 0, 0));
             context.expect(arenas.addFreshEntity(boss) && slots.startEncounter(arenas, reservation, boss),
                     "The tracked vanilla test mob must be accepted as the boss");
             var bossId = boss.getUUID();
@@ -83,6 +83,12 @@ final class ArenaEncounterGameTests {
                                         opening, frame));
                     });
         });
+    }
+
+    /** Places the boss beside the arrival within the same chunk, which is the one that certainly ticks entities. */
+    private static int bossOffset(TestPlayer fighter) {
+        int x = fighter.blockPosition().getX();
+        return (x + 2) >> 4 == x >> 4 ? 2 : -2;
     }
 
     private static void resume(GameTestContext context, ArenaSlots slots, ArenaSlots.Reservation reservation,

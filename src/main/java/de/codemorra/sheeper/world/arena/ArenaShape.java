@@ -2,23 +2,26 @@ package de.codemorra.sheeper.world.arena;
 
 import java.util.SplittableRandom;
 
-/** A connected, irregular interior with a continuous outer margin for the mountain and shell. */
+/** A connected, irregular interior with a continuous outer margin for the mountain range and shell. */
 final class ArenaShape {
     private static final int SAMPLES = 720;
-    private static final int RIDGE_WIDTH = 10;
+    /** Width of the margin around the interior that holds the mountain range and the one-block shell. */
+    static final int MOUNTAIN_WIDTH = 30;
     // The generator envelope is independent of the configurable test range.
     static final int MAX_HALF_SPAN = 300;
 
     private final int center;
     private final float[][] distances;
     private final int area;
+    private final Outline outline;
+    private final double scale;
 
     ArenaShape(int targetArea, long seed) {
         if (targetArea <= 0) {
             throw new IllegalArgumentException("Invalid arena area: " + targetArea);
         }
         SplittableRandom random = new SplittableRandom(seed);
-        Outline outline = new Outline(1.05 + random.nextDouble() * 0.25, angle(random), angle(random),
+        outline = new Outline(1.05 + random.nextDouble() * 0.25, angle(random), angle(random),
                 angle(random), angle(random));
         double sum = 0;
         double maxRadius = 0;
@@ -28,8 +31,8 @@ final class ArenaShape {
             maxRadius = Math.max(maxRadius, radius);
         }
         // The polar area integral is half the integral of the squared radius.
-        double scale = Math.sqrt(targetArea / (Math.PI * sum / SAMPLES));
-        center = (int) Math.ceil(maxRadius * scale) + RIDGE_WIDTH + 2;
+        scale = Math.sqrt(targetArea / (Math.PI * sum / SAMPLES));
+        center = (int) Math.ceil(maxRadius * scale) + MOUNTAIN_WIDTH + 2;
         if (center > MAX_HALF_SPAN) {
             throw new IllegalStateException("Arena outline exceeds its maximum footprint");
         }
@@ -61,12 +64,21 @@ final class ArenaShape {
         return area;
     }
 
+    /**
+     * Returns the distance from the center to the rim of the interior in one direction.
+     *
+     * @param angle the direction as {@code atan2(dz, dx)} in radians
+     */
+    double rimRadius(double angle) {
+        return outline.radius(angle) * scale;
+    }
+
     float distanceToRim(int x, int z) {
         return distances[x][z];
     }
 
     boolean contains(int x, int z) {
-        return x >= 0 && z >= 0 && x < width() && z < width() && distances[x][z] >= -RIDGE_WIDTH;
+        return x >= 0 && z >= 0 && x < width() && z < width() && distances[x][z] >= -MOUNTAIN_WIDTH;
     }
 
     boolean isInsideShell(int x, int z) {

@@ -41,6 +41,8 @@ public final class ArenaSlots extends SavedData {
     private static final String FILE_NAME = "sheeper_arena_slots";
     private static final int PLACEMENT_Y = 96;
     private static final int CHUNKS_PER_TICK = 4;
+    // Caps the work of one tick by written blocks, because the mountain range makes chunks differ a lot in cost.
+    private static final int BUILD_BLOCKS_PER_TICK = 16000;
     private static final int FORMAT = 1;
     static final ResourceLocation LAVA = ResourceLocations.create(SheeperMod.MODID, "lava");
 
@@ -60,11 +62,12 @@ public final class ArenaSlots extends SavedData {
 
     /**
      * Frozen inputs and measured footprint for one use of a slot. Portal positions are in the overworld.
-     * The {@code code} is the arena code of the core that activated the portal, empty if it had none.
+     * The {@code craterLakePercent} is the share of the interior covered by the crater lake. The {@code code} is the arena
+     * code of the core that activated the portal, empty if it had none.
      */
     public record Reservation(long slotId, UUID id, ResourceLocation element, ResourceLocation template,
-            BlockPos origin, BlockPos min, BlockPos max, BlockPos portal, long seed, int targetArea, int actualArea,
-            String code) {
+            BlockPos origin, BlockPos min, BlockPos max, BlockPos portal, long seed, int targetArea, int craterLakePercent,
+            int actualArea, String code) {
         BoundingBox footprint() {
             return BoundingBox.fromCorners(min, max);
         }
@@ -98,22 +101,15 @@ public final class ArenaSlots extends SavedData {
 
     /**
      * Reserves a clean cell or returns the current reservation for the same overworld portal.
-     * The saved layout wins over later area or seed requests.
+     * The saved layout wins over later area, crater lake or seed requests.
      *
+     * @param area the target area of the interior in blocks squared
+     * @param craterLakePercent the share of the interior covered by the crater lake in percent
+     * @param code the canonical arena code of the activating core, empty if it had none
      * @return the reservation, or empty when the world border leaves no room
      */
-    public Optional<Reservation> reserveLava(ServerLevel level, BlockPos overworldPortal, int area, long seed) {
-        return reserveLava(level, overworldPortal, area, seed, "");
-    }
-
-    /**
-     * Same as {@link #reserveLava(ServerLevel, BlockPos, int, long)}, and remembers the arena code the
-     * layout came from so that players can ask for it later.
-     *
-     * @param code the canonical arena code of the activating core, empty if it had none
-     */
-    public Optional<Reservation> reserveLava(ServerLevel level, BlockPos overworldPortal, int area, long seed,
-            String code) {
+    public Optional<Reservation> reserveLava(ServerLevel level, BlockPos overworldPortal, int area, int craterLakePercent,
+            long seed, String code) {
         requireReadable();
         Slot existing = portals.get(overworldPortal);
         if (existing != null) {
@@ -123,7 +119,7 @@ public final class ArenaSlots extends SavedData {
             throw new IllegalArgumentException("Invalid area for a new arena: " + area);
         }
 
-        LavaArenaTemplate template = new LavaArenaTemplate(area, seed);
+        LavaArenaTemplate template = new LavaArenaTemplate(area, craterLakePercent, seed);
         Slot slot = null;
         for (Slot candidate : slots.values()) {
             if (candidate.state == State.FREE && candidate.cell.fits(level.getWorldBorder())
@@ -148,7 +144,7 @@ public final class ArenaSlots extends SavedData {
         Reservation reservation = new Reservation(slot.id, UUID.randomUUID(), LAVA, template.id(), placement.origin(),
                 new BlockPos(footprint.minX(), footprint.minY(), footprint.minZ()),
                 new BlockPos(footprint.maxX(), footprint.maxY(), footprint.maxZ()),
-                overworldPortal.immutable(), seed, area, template.area(), code);
+                overworldPortal.immutable(), seed, area, craterLakePercent, template.area(), code);
         slot.reservation = reservation;
         slot.placement = placement;
         slot.state = State.BUILDING;
@@ -455,10 +451,11 @@ public final class ArenaSlots extends SavedData {
         if (!readable) {
             return;
         }
-        for (int i = 0; i < CHUNKS_PER_TICK && !builds.isEmpty(); i++) {
+        int budget = BUILD_BLOCKS_PER_TICK;
+        while (budget > 0 && !builds.isEmpty()) {
             Slot slot = builds.getFirst();
             ArenaPlacement placement = slot.placement();
-            placement.prepareChunk(level, slot.cursor);
+            budget -= Math.max(1, placement.prepareChunk(level, slot.cursor));
             if (slot.cursor + 1 == placement.chunkCount()) {
                 // A saved READY state must never outrun asynchronous chunk writes.
                 level.getChunkSource().save(true);
@@ -509,9 +506,9 @@ public final class ArenaSlots extends SavedData {
     }
 
     private static ArenaPlacement place(LavaArenaTemplate template, ArenaGrid.Cell cell) {
-        BlockPos arrival = template.arrival();
-        return new ArenaPlacement(template, new BlockPos(cell.x() - arrival.getX(), PLACEMENT_Y,
-                cell.z() - arrival.getZ()));
+        BlockPos center = template.center();
+        return new ArenaPlacement(template, new BlockPos(cell.x() - center.getX(), PLACEMENT_Y,
+                cell.z() - center.getZ()));
     }
 
     private void requireReadable() {
@@ -632,7 +629,8 @@ public final class ArenaSlots extends SavedData {
                 if (!LavaArenaTemplate.ID.equals(reservation.template())) {
                     throw new IllegalArgumentException("Unknown arena template " + reservation.template());
                 }
-                LavaArenaTemplate template = new LavaArenaTemplate(reservation.targetArea(), reservation.seed());
+                LavaArenaTemplate template = new LavaArenaTemplate(reservation.targetArea(), reservation.craterLakePercent(),
+                        reservation.seed());
                 ArenaPlacement restored = new ArenaPlacement(template, reservation.origin());
                 if (template.area() != reservation.actualArea()
                         || !restored.footprint().equals(reservation.footprint())) {
@@ -660,6 +658,7 @@ public final class ArenaSlots extends SavedData {
                 tag.putLong("Portal", reservation.portal().asLong());
                 tag.putLong("Seed", reservation.seed());
                 tag.putInt("TargetArea", reservation.targetArea());
+                tag.putInt("CraterLakePercent", reservation.craterLakePercent());
                 tag.putInt("ActualArea", reservation.actualArea());
                 tag.putString("Code", reservation.code());
                 tag.putInt("Progress", progress);
@@ -682,7 +681,8 @@ public final class ArenaSlots extends SavedData {
                 slot.reservation = new Reservation(slot.id, tag.getUUID("Instance"),
                         ResourceLocation.tryParse(tag.getString("Element")), ResourceLocation.tryParse(tag.getString("Template")),
                         BlockPos.of(tag.getLong("Origin")), BlockPos.of(tag.getLong("Min")), BlockPos.of(tag.getLong("Max")),
-                        BlockPos.of(tag.getLong("Portal")), tag.getLong("Seed"), tag.getInt("TargetArea"), tag.getInt("ActualArea"),
+                        BlockPos.of(tag.getLong("Portal")), tag.getLong("Seed"), tag.getInt("TargetArea"), tag.getInt("CraterLakePercent"),
+                        tag.getInt("ActualArea"),
                         tag.getString("Code"));
                 if (slot.reservation.element() == null || slot.reservation.template() == null
                         || !slot.cell.contains(slot.reservation.footprint())) {

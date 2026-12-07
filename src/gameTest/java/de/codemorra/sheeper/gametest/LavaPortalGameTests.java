@@ -91,7 +91,7 @@ final class LavaPortalGameTests {
         context.expect(otherArena.targetArea() == 2500,
                 "A core without a code must use the configured target area: area " + otherArena.targetArea());
         context.expect(!arenas.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)
-                && arenas.getBlockState(arrival.below()).is(Blocks.STONE),
+                && arenas.getBlockState(arrival.below()).is(Blocks.POLISHED_BASALT),
                 "Arrival must be on a solid floor in a dimension without mob griefing");
         TestPlayer breaker = context.player(9, 1, 12);
         context.expect(!breaker.gameMode.destroyBlock(entryFrame.ringBlocks().get(1))

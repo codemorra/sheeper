@@ -68,8 +68,8 @@ public final class ArenaSlotGameTests {
         BlockPos firstPortal = context.pos(5, 1, 5);
         BlockPos secondPortal = firstPortal.east(4);
 
-        var first = slots.reserveLava(level, firstPortal, ArenaSizeLimits.MIN_AREA, 31).orElseThrow();
-        var second = slots.reserveLava(level, secondPortal, 6500, -40).orElseThrow();
+        var first = slots.reserveLava(level, firstPortal, ArenaSizeLimits.MIN_AREA, 20, 31, "").orElseThrow();
+        var second = slots.reserveLava(level, secondPortal, 6500, 20, -40, "").orElseThrow();
         context.expect(first.slotId() != second.slotId() && !first.id().equals(second.id())
                 && !first.footprint().intersects(second.footprint()),
                 "Concurrent reservations must have distinct slots, instances and footprints");
@@ -78,7 +78,7 @@ public final class ArenaSlotGameTests {
                 "Both measured footprints must be in the positive quadrant");
 
         context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 13000);
-        context.expect(slots.reserveLava(level, firstPortal, LavaSheeperConfig.LAVA_TARGET_AREA.get(), 99)
+        context.expect(slots.reserveLava(level, firstPortal, LavaSheeperConfig.LAVA_TARGET_AREA.get(), 20, 99, "")
                 .orElseThrow().equals(first), "A configuration change must preserve the portal's saved layout");
 
         // Reload while the first placement is incomplete but has already saved progress.
@@ -90,21 +90,23 @@ public final class ArenaSlotGameTests {
 
     private static void reloadBuild(GameTestContext context, ServerLevel level, ArenaSlots.Reservation first,
             ArenaSlots.Reservation second) {
-        var layout = new LavaArenaTemplate(first.targetArea(), first.seed());
+        var layout = new LavaArenaTemplate(first.targetArea(), first.craterLakePercent(), first.seed());
         var placement = new ArenaPlacement(layout, first.origin());
         // Model a metadata save ahead of the actual chunk writes.
         ArenaSlots resumed = SavedArenaSlots.reload(level,
                 checkpoint -> SavedArenaSlots.slot(checkpoint, first).putInt("Progress", placement.chunkCount() - 1));
-        context.expect(resumed.reserveLava(level, first.portal(), 20000, 67).orElseThrow().equals(first),
+        context.expect(resumed.reserveLava(level, first.portal(), 20000, 20, 67, "").orElseThrow().equals(first),
                 "Reloading must preserve the portal binding and all frozen inputs");
 
         context.awaitCondition(context.tick() + 1, BUILD_DEADLINE, "both placements to finish after reloading",
                 () -> resumed.state(first).orElseThrow() == ArenaSlots.State.READY
                         && resumed.state(second).orElseThrow() == ArenaSlots.State.READY,
                 () -> "first " + resumed.state(first) + ", second " + resumed.state(second), () -> {
-                    context.expect(level.getBlockState(placement.arrival().below()).is(Blocks.STONE),
+                    context.expect(level.getBlockState(placement.arrival().below()).is(Blocks.POLISHED_BASALT),
                             "Resuming must rebuild the arrival floor that the metadata counted before it reached disk");
-                    context.expect(level.getBlockState(placement.arrival().above(18)).is(Blocks.BARRIER),
+                    BlockPos roof = new BlockPos(placement.arrival().getX(),
+                            placement.origin().getY() + LavaArenaTemplate.HEIGHT - 1, placement.arrival().getZ());
+                    context.expect(level.getBlockState(roof).is(Blocks.BARRIER),
                             "Resuming must rebuild the shell that the metadata counted before it reached disk");
                     context.pass();
                 });
@@ -114,8 +116,8 @@ public final class ArenaSlotGameTests {
         ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         ArenaSlots slots = ArenaSlots.get(level);
         BlockPos portal = context.pos(5, 1, 5);
-        var reservation = slots.reserveLava(level, portal, ArenaSizeLimits.MIN_AREA, 73).orElseThrow();
-        var neighbor = slots.reserveLava(level, portal.east(4), ArenaSizeLimits.MIN_AREA, 17).orElseThrow();
+        var reservation = slots.reserveLava(level, portal, ArenaSizeLimits.MIN_AREA, 20, 73, "").orElseThrow();
+        var neighbor = slots.reserveLava(level, portal.east(4), ArenaSizeLimits.MIN_AREA, 20, 17, "").orElseThrow();
         BlockPos floor = arrival(reservation).below();
         BlockPos chest = reservation.max().offset(-4, -12, -4);
         BlockPos lava = chest.west();
@@ -176,7 +178,7 @@ public final class ArenaSlotGameTests {
                     () -> resumed.state(reservation).isEmpty(),
                     () -> describe(SavedArenaSlots.slot(resumed.save(new CompoundTag()), reservation)), () -> {
                 context.expect(resumed.state(neighbor).orElseThrow() == ArenaSlots.State.READY
-                        && level.getBlockState(arrival(neighbor).below()).is(Blocks.STONE),
+                        && level.getBlockState(arrival(neighbor).below()).is(Blocks.POLISHED_BASALT),
                         "Only the released slot must become available");
                 level.setChunkForced(fixtureChunk.x, fixtureChunk.z, true);
                 context.awaitCondition(context.tick() + 1, CHUNK_LOAD_DEADLINE,
@@ -203,7 +205,7 @@ public final class ArenaSlotGameTests {
                 "The released arena must contain no item drops or projectile");
         level.setChunkForced(fixtureChunk.x, fixtureChunk.z, false);
 
-        var reused = resumed.reserveLava(level, portal, 5000, 2).orElseThrow();
+        var reused = resumed.reserveLava(level, portal, 5000, 20, 2, "").orElseThrow();
         context.expect(reused.slotId() == reservation.slotId() && !reused.id().equals(reservation.id()),
                 "Reuse must preserve the slot and take a new instance");
         context.expect(reused.seed() == 2 && reused.targetArea() == 5000 && !resumed.requestCleanup(level, reservation),
@@ -211,7 +213,7 @@ public final class ArenaSlotGameTests {
         context.awaitCondition(context.tick() + 1, REBUILD_DEADLINE, "a new layout to build in the cleaned slot",
                 () -> resumed.state(reused).orElseThrow() == ArenaSlots.State.READY, () -> "state " + resumed.state(reused),
                 () -> {
-                    context.expect(level.getBlockState(arrival(reused).below()).is(Blocks.STONE),
+                    context.expect(level.getBlockState(arrival(reused).below()).is(Blocks.POLISHED_BASALT),
                             "A new layout must build its floor in the cleaned slot");
                     context.pass();
                 });
@@ -223,8 +225,8 @@ public final class ArenaSlotGameTests {
                 "A scene that uses arenas must start with an empty arena registry");
         ArenaSlots slots = ArenaSlots.get(level);
         BlockPos portal = context.pos(5, 1, 5);
-        var first = slots.reserveLava(level, portal, ArenaSizeLimits.MIN_AREA, 31).orElseThrow();
-        var second = slots.reserveLava(level, portal.east(4), ArenaSizeLimits.MIN_AREA, 17).orElseThrow();
+        var first = slots.reserveLava(level, portal, ArenaSizeLimits.MIN_AREA, 20, 31, "").orElseThrow();
+        var second = slots.reserveLava(level, portal.east(4), ArenaSizeLimits.MIN_AREA, 20, 17, "").orElseThrow();
         context.expect(ArenaTestState.pending(level).isPresent(), "The reserved arenas must count as pending");
 
         ArenaTestState.releaseAll(level);
@@ -243,7 +245,7 @@ public final class ArenaSlotGameTests {
                     CompoundTag saved = empty.save(new CompoundTag());
                     context.expect(saved.getList("Slots", Tag.TAG_COMPOUND).isEmpty(),
                             "The reset must drop the freed slots");
-                    var again = empty.reserveLava(level, portal, ArenaSizeLimits.MIN_AREA, 31).orElseThrow();
+                    var again = empty.reserveLava(level, portal, ArenaSizeLimits.MIN_AREA, 20, 31, "").orElseThrow();
                     context.expect(again.slotId() == 0 && !again.id().equals(first.id()),
                             "A reset registry must hand out its first slot again");
                     context.pass();
@@ -255,11 +257,12 @@ public final class ArenaSlotGameTests {
         ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         ArenaSlots slots = ArenaSlots.get(level);
         BlockPos portal = context.pos(5, 1, 5);
-        var first = slots.reserveLava(level, portal, 2500, 39).orElseThrow();
-        var second = slots.reserveLava(level, portal.east(4), 2500, 88).orElseThrow();
+        var first = slots.reserveLava(level, portal, 2500, 20, 39, "").orElseThrow();
+        var second = slots.reserveLava(level, portal.east(4), 2500, 20, 88, "").orElseThrow();
         BlockPos arrival = arrival(first);
         BlockPos floor = arrival.below();
-        BlockPos field = arrival.east(8).above(5);
+        // Above the crater lake, far from the protected entrance and inside the shell.
+        BlockPos field = lakeCenter(first).above(8);
         BlockPos exit = arrival.south(3);
 
         context.expect(!ArenaProtection.setBossBlock(level, first, field, Blocks.STONE.defaultBlockState()),
@@ -268,7 +271,7 @@ public final class ArenaSlotGameTests {
                 () -> slots.state(first).orElseThrow() == ArenaSlots.State.READY
                         && slots.state(second).orElseThrow() == ArenaSlots.State.READY,
                 () -> "first " + slots.state(first) + ", second " + slots.state(second), () -> {
-            context.expect(level.getBlockState(floor).is(Blocks.STONE) && level.isEmptyBlock(field),
+            context.expect(level.getBlockState(floor).is(Blocks.POLISHED_BASALT) && level.isEmptyBlock(field),
                     "The generator must still build protected arenas");
             context.expect(ArenaProtection.setInfrastructureBlock(level, exit, Blocks.OBSIDIAN.defaultBlockState(),
                     Block.UPDATE_KNOWN_SHAPE) && !level.isEmptyBlock(exit),
@@ -278,7 +281,7 @@ public final class ArenaSlotGameTests {
             player.teleportTo(level, arrival.getX() + 0.5, arrival.getY(), arrival.getZ() + 0.5, 0, 0);
             context.expect(!player.gameMode.destroyBlock(floor), "Players must not mine the entrance floor");
             player.setGameMode(GameType.CREATIVE);
-            context.expect(!player.gameMode.destroyBlock(floor) && level.getBlockState(floor).is(Blocks.STONE),
+            context.expect(!player.gameMode.destroyBlock(floor) && level.getBlockState(floor).is(Blocks.POLISHED_BASALT),
                     "Creative mining must preserve the arena floor");
             player.setGameMode(GameType.SURVIVAL);
             BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(floor).add(0, 0.5, 0), Direction.UP, floor, false);
@@ -291,7 +294,7 @@ public final class ArenaSlotGameTests {
                         "Player placement, ignition and bucket use must be blocked before changing the held item: " + item);
             }
             expectBucketsBlocked(context, level, player, arrival);
-            expectTeleportsContained(context, level, player, arrival, arrival(second));
+            expectTeleportsContained(context, level, player, arrival, arrival(second), first.max().getY());
             ItemStack bow = new ItemStack(Items.BOW);
             player.setItemInHand(InteractionHand.MAIN_HAND, bow);
             context.expect(player.gameMode.useItemOn(player, level, bow, InteractionHand.MAIN_HAND, hit)
@@ -312,7 +315,8 @@ public final class ArenaSlotGameTests {
             context.expect(!ArenaProtection.setBossBlock(level, first, floor, Blocks.AIR.defaultBlockState())
                     && !ArenaProtection.setBossBlock(level, first, arrival, Blocks.STONE.defaultBlockState())
                     && !ArenaProtection.setBossBlock(level, first, exit, Blocks.AIR.defaultBlockState())
-                    && !ArenaProtection.setBossBlock(level, first, arrival.above(18), Blocks.AIR.defaultBlockState())
+                    && !ArenaProtection.setBossBlock(level, first, new BlockPos(field.getX(), first.max().getY(), field.getZ()),
+                            Blocks.AIR.defaultBlockState())
                     && !ArenaProtection.setBossBlock(level, second, field, Blocks.AIR.defaultBlockState()),
                     "Boss edits must preserve the entrance, exit, shell and other instances");
             context.expect(ArenaProtection.setBossBlock(level, first, field, Blocks.AIR.defaultBlockState())
@@ -338,7 +342,7 @@ public final class ArenaSlotGameTests {
         context.expect(player.gameMode.useItem(player, level, water, hand) == InteractionResult.FAIL
                 && player.getItemInHand(hand).is(Items.WATER_BUCKET) && level.isEmptyBlock(arrival),
                 "Emptying a bucket must leave the arena dry");
-        BlockPos lava = BlockPos.findClosestMatch(arrival.below(2), 80, 0,
+        BlockPos lava = BlockPos.findClosestMatch(arrival.below(4), 80, 0,
                 pos -> level.getFluidState(pos).is(Fluids.LAVA)).orElseThrow();
         player.standAt(Vec3.atBottomCenterOf(lava.above(2)));
         ItemStack bucket = new ItemStack(Items.BUCKET);
@@ -351,9 +355,9 @@ public final class ArenaSlotGameTests {
 
     /** Chorus fruit and ender pearls must keep the player inside the shell; operator teleports stay available. */
     private static void expectTeleportsContained(GameTestContext context, ServerLevel level, TestPlayer player,
-            BlockPos arrival, BlockPos otherArrival) {
+            BlockPos arrival, BlockPos otherArrival, int roof) {
         Vec3 inside = Vec3.atBottomCenterOf(arrival.east(2));
-        Vec3 aboveRoof = inside.add(0, 24, 0);
+        Vec3 aboveRoof = new Vec3(inside.x, roof + 5, inside.z);
         context.expect(!ForgeEventFactory.onChorusFruitTeleport(player, inside.x, inside.y, inside.z).isCanceled(),
                 "Chorus fruit must allow targets inside the shell");
         context.expect(ForgeEventFactory.onChorusFruitTeleport(player, aboveRoof.x, aboveRoof.y, aboveRoof.z).isCanceled()
@@ -362,7 +366,7 @@ public final class ArenaSlotGameTests {
                 "Chorus fruit must reject targets above the shell and in another arena");
 
         // A center below the roof still leaves the player's body intersecting it.
-        Vec3 wall = inside.add(0, 17.9, 0);
+        Vec3 wall = new Vec3(inside.x, roof - 0.1, inside.z);
         ThrownEnderpearl pearl = new ThrownEnderpearl(level, player);
         pearl.setPos(inside);
         context.expect(!ForgeEventFactory.onEnderPearlLand(player, inside.x, inside.y, inside.z, pearl, 5, null)
@@ -390,6 +394,15 @@ public final class ArenaSlotGameTests {
      * @return the feet position on the arrival platform of the reserved arena
      */
     public static BlockPos arrival(ArenaSlots.Reservation reservation) {
-        return reservation.origin().offset(new LavaArenaTemplate(reservation.targetArea(), reservation.seed()).arrival());
+        return reservation.origin().offset(template(reservation).arrival());
+    }
+
+    /** Returns the floor-level position of the arena's crater center, which lies in the lake. */
+    private static BlockPos lakeCenter(ArenaSlots.Reservation reservation) {
+        return reservation.origin().offset(template(reservation).center());
+    }
+
+    private static LavaArenaTemplate template(ArenaSlots.Reservation reservation) {
+        return new LavaArenaTemplate(reservation.targetArea(), reservation.craterLakePercent(), reservation.seed());
     }
 }

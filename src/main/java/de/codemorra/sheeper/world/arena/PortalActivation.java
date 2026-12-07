@@ -103,7 +103,8 @@ public final class PortalActivation {
         try {
             // An existing reservation without a portal is a leftover that must clear first.
             reservation = slots.reservationForPortal(frame.anchor()).isPresent() ? null
-                    : slots.reserveLava(arenas, frame.anchor(), area, seed, code != null ? code.canonical() : "")
+                    : slots.reserveLava(arenas, frame.anchor(), area, LavaSheeperConfig.CRATER_LAKE_PERCENT.get(), seed,
+                            code != null ? code.canonical() : "")
                             .orElse(null);
         } catch (IllegalStateException failure) {
             SheeperMod.LOGGER.error("Could not reserve an arena for the portal at {}", frame.anchor(), failure);
