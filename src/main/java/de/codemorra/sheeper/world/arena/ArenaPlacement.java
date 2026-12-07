@@ -90,17 +90,22 @@ public final class ArenaPlacement {
         return chunkColumns() * rows;
     }
 
-    void prepareChunk(ServerLevel level, int index) {
+    /**
+     * Places one chunk of the template.
+     *
+     * @return the number of blocks written, which callers use to budget the work of one tick
+     */
+    int prepareChunk(ServerLevel level, int index) {
         ChunkPos first = new ChunkPos(origin);
         int columns = chunkColumns();
-        prepareChunk(level, new ChunkPos(first.x + index % columns, first.z + index / columns));
+        return prepareChunk(level, new ChunkPos(first.x + index % columns, first.z + index / columns));
     }
 
     private int chunkColumns() {
         return SectionPos.blockToSectionCoord(bounds.maxX()) - SectionPos.blockToSectionCoord(origin.getX()) + 1;
     }
 
-    private void prepareChunk(ServerLevel level, ChunkPos chunk) {
+    private int prepareChunk(ServerLevel level, ChunkPos chunk) {
         int minX = Math.max(origin.getX(), chunk.getMinBlockX());
         int minZ = Math.max(origin.getZ(), chunk.getMinBlockZ());
         int maxX = Math.min(bounds.maxX(), chunk.getMaxBlockX());
@@ -110,11 +115,12 @@ public final class ArenaPlacement {
                 .filter(pos -> template.containsColumn(pos.getX() - origin.getX(), pos.getZ() - origin.getZ()))
                 .map(BlockPos::immutable).findFirst().orElse(null);
         if (marker == null || level.getBlockState(marker).is(Blocks.BEDROCK)) {
-            return;
+            return 0;
         }
 
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        int written = 0;
         for (int x = minX; x <= maxX; x++) {
             for (int z = minZ; z <= maxZ; z++) {
                 int localX = x - origin.getX();
@@ -125,8 +131,11 @@ public final class ArenaPlacement {
                 for (int y = origin.getY(); y <= bounds.maxY(); y++) {
                     var state = template.blockAt(localX, y - origin.getY(), localZ);
                     pos.set(x, y, z);
-                    if (level.getBlockState(pos) != state && !ArenaProtection.setInfrastructureBlock(level, pos, state, flags)) {
-                        throw new IllegalStateException("Could not place arena block at " + pos);
+                    if (level.getBlockState(pos) != state) {
+                        if (!ArenaProtection.setInfrastructureBlock(level, pos, state, flags)) {
+                            throw new IllegalStateException("Could not place arena block at " + pos);
+                        }
+                        written++;
                     }
                 }
             }
@@ -135,5 +144,6 @@ public final class ArenaPlacement {
         if (!ArenaProtection.setInfrastructureBlock(level, marker, Blocks.BEDROCK.defaultBlockState(), flags)) {
             throw new IllegalStateException("Could not mark arena chunk " + chunk);
         }
+        return written + 1;
     }
 }

@@ -3,6 +3,7 @@ package de.codemorra.sheeper.config;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.world.arena.ArenaAreaSettings;
 import de.codemorra.sheeper.world.arena.ArenaSizeLimits;
+import de.codemorra.sheeper.world.arena.LavaArenaLimits;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -113,6 +114,13 @@ public final class LavaSheeperConfig {
             .comment("Largest randomly drawn lava arena area in blocks squared, inclusive.",
                     "Equal minimum and maximum always give that area. Changes apply to portals activated afterwards.")
             .defineInRange("arena.randomMaxArea", 15000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
+
+    public static final ForgeConfigSpec.IntValue CRATER_LAKE_PERCENT = BUILDER
+            .comment("Share of a lava arena's interior that the central crater lake covers, in percent.",
+                    "Every lava arena has this lake. New arenas capture this value when their layout is selected;",
+                    "the same arena code gives a different landscape if this value differs.")
+            .defineInRange("arena.terrain.craterLakePercent", 5, LavaArenaLimits.MIN_CRATER_LAKE_PERCENT,
+                    LavaArenaLimits.MAX_CRATER_LAKE_PERCENT);
 
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
