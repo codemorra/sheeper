@@ -1,10 +1,10 @@
 package de.codemorra.sheeper.world.arena;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 /** Describes reusable terrain in coordinates relative to the arena's minimum corner. */
 interface ArenaTemplate {
@@ -14,15 +14,17 @@ interface ArenaTemplate {
     /** Returns the number of blocks on each axis. */
     Vec3i size();
 
-    /** Returns the relative position of the arriving player's feet. */
+    /** Returns the relative position of the arriving player's feet, in front of the return portal. */
     BlockPos arrival();
 
-    /** Returns the relative volume reserved for safe arrival and access to the exit. */
-    default BoundingBox entranceProtection() {
-        BlockPos arrival = arrival();
-        return BoundingBox.fromCorners(arrival.offset(-3, -arrival.getY(), -3),
-                arrival.offset(3, size().getY() - arrival.getY() - 1, 4));
-    }
+    /** Returns the horizontal direction an arriving player faces: away from the return portal, towards the exit. */
+    Direction arrivalFacing();
+
+    /**
+     * Returns whether a relative position belongs to the volume reserved for safe arrival, the return portal and
+     * the way between them and the arena, which even boss mechanics must not change.
+     */
+    boolean protectsEntrance(int x, int y, int z);
 
     default boolean containsColumn(int x, int z) {
         return x >= 0 && z >= 0 && x < size().getX() && z < size().getZ();

@@ -9,6 +9,7 @@ import de.codemorra.sheeper.gametest.SheeperGameTests;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 
 /** Checks generated layouts without building large variants into the shared test world. */
 public final class ArenaTemplateGameTests {
@@ -60,51 +61,67 @@ public final class ArenaTemplateGameTests {
         context.expect(width <= 2 * ArenaShape.MAX_HALF_SPAN + 1,
                 "The complete mountain range must fit the generator envelope");
 
-        int[][] walkable = new int[width][width];
+        // Standing positions per column: feet in two free blocks above a safe solid block. The cave lies below
+        // the mountain's surface, so every column can hold several.
+        boolean[][][] standing = new boolean[width][width][top + 1];
         int lavaColumns = 0;
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 if (!template.isInsideShell(x, z)) {
                     continue;
                 }
+                BlockState[] column = new BlockState[top + 1];
+                for (int y = 0; y <= top; y++) {
+                    column[y] = template.blockAt(x, y, z);
+                }
+                for (int y = 1; y + 1 < top; y++) {
+                    BlockState floor = column[y - 1];
+                    standing[x][z][y] = !floor.isAir() && !floor.is(Blocks.LAVA) && !floor.is(Blocks.MAGMA_BLOCK)
+                            && column[y].isAir() && column[y + 1].isAir();
+                }
                 int y = top - 1;
-                while (template.blockAt(x, y, z).isAir()) {
+                while (column[y].isAir()) {
                     y--;
                 }
-                var surface = template.blockAt(x, y, z);
-                if (surface.is(Blocks.LAVA)) {
+                if (column[y].is(Blocks.LAVA)) {
                     lavaColumns++;
-                }
-                if (!surface.is(Blocks.LAVA) && !surface.is(Blocks.MAGMA_BLOCK) && y + 2 < top) {
-                    walkable[x][z] = y;
                 }
             }
         }
         context.expect(lavaColumns > 0, "Decoration must place real lava in the interior");
         BlockPos arrival = template.arrival();
-        context.expect(walkable[arrival.getX()][arrival.getZ()] == arrival.getY() - 1
-                && walkable[arrival.getX()][arrival.getZ() + 3] == arrival.getY() - 1,
-                "The arrival and the exit area three blocks south of it must stand on the same safe platform");
-        int reachable = reachableColumns(walkable, arrival);
+        BlockPos exit = arrival.relative(template.arrivalFacing(), 3);
+        context.expect(standing[arrival.getX()][arrival.getZ()][arrival.getY()]
+                && standing[exit.getX()][exit.getZ()][exit.getY()],
+                "The arrival and the way three blocks towards the exit must offer safe standing room");
+        int reachable = reachableColumns(standing, arrival);
         context.expect(reachable >= target * 0.65, "Only " + reachable
-                + " walkable columns are reachable from the arrival platform for target area " + target);
+                + " walkable columns are reachable from the arrival for target area " + target);
     }
 
-    private static int reachableColumns(int[][] walkable, BlockPos arrival) {
+    /** Counts the columns that a walk from the arrival reaches with steps of at most one block. */
+    private static int reachableColumns(boolean[][][] standing, BlockPos arrival) {
+        int width = standing.length;
+        boolean[][] reachedColumn = new boolean[width][width];
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
-        queue.add(arrival.below());
-        walkable[arrival.getX()][arrival.getZ()] = 0;
+        queue.add(arrival);
+        standing[arrival.getX()][arrival.getZ()][arrival.getY()] = false;
         int reached = 0;
         while (!queue.isEmpty()) {
             BlockPos pos = queue.removeFirst();
-            reached++;
+            if (!reachedColumn[pos.getX()][pos.getZ()]) {
+                reachedColumn[pos.getX()][pos.getZ()] = true;
+                reached++;
+            }
             for (Direction direction : Direction.Plane.HORIZONTAL) {
                 int x = pos.getX() + direction.getStepX();
                 int z = pos.getZ() + direction.getStepZ();
-                int elevation = walkable[x][z];
-                if (elevation > 0 && Math.abs(elevation - pos.getY()) <= 1) {
-                    walkable[x][z] = 0;
-                    queue.add(new BlockPos(x, elevation, z));
+                for (int y = pos.getY() - 1; y <= pos.getY() + 1; y++) {
+                    if (x >= 0 && z >= 0 && x < width && z < width && y > 0 && y < standing[x][z].length
+                            && standing[x][z][y]) {
+                        standing[x][z][y] = false;
+                        queue.add(new BlockPos(x, y, z));
+                    }
                 }
             }
         }

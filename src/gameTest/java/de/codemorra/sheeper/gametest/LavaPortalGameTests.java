@@ -8,14 +8,21 @@ import java.util.List;
 import de.codemorra.sheeper.block.SheeperWoolBlock;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.event.SheeperArenaEvents;
+import de.codemorra.sheeper.registry.ModBlocks;
+import de.codemorra.sheeper.world.arena.ArenaPlacement;
+import de.codemorra.sheeper.world.arena.ArenaProtection;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.LavaArenaPortal;
 import de.codemorra.sheeper.world.arena.PortalFrame;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Blocks;
@@ -42,6 +49,10 @@ final class LavaPortalGameTests {
                 LavaPortalGameTests::savedReturn));
         tests.add(new SheeperGameTests.Scenario("lava_portal_returns_players_after_death",
                 LavaPortalGameTests::deathReturn));
+        tests.add(new SheeperGameTests.Scenario("lava_arena_return_portal_leads_back_without_bouncing", 250,
+                LavaPortalGameTests::returnPortal));
+        tests.add(new SheeperGameTests.Scenario("lava_arena_return_command_is_for_operators",
+                LavaPortalGameTests::returnCommand));
     }
 
     private static void sharedRoundTrip(GameTestContext context) {
@@ -99,6 +110,9 @@ final class LavaPortalGameTests {
                 && !context.level.setBlockAndUpdate(entryFrame.ringBlocks().get(5), Blocks.OBSIDIAN.defaultBlockState()),
                 "Every opening and frame block must be protected while the arena is occupied: "
                         + ArenaPortalStates.portal(context.level, entry));
+        context.expect(breaker.messages.stream().anyMatch(message -> message.getContents() instanceof TranslatableContents
+                contents && contents.getKey().equals("portal.sheeper.protection.locked")),
+                "Mining a frame block of an occupied portal must say why it is locked: " + breaker.messages);
 
         context.expect(LavaArenaPortal.leave(first) && first.getLevel() == context.level,
                 "The first visitor must be able to leave through the command path");
@@ -226,6 +240,77 @@ final class LavaPortalGameTests {
                     "Death and respawn must return the player safely: " + ArenaPortalStates.player("respawned", respawned));
             context.expect(slots.reservationForPortal(entry).orElseThrow().equals(reservation),
                     "Death and respawn must preserve the arena: " + ArenaPortalStates.reservation(context.level, entry));
+            context.pass();
+        });
+    }
+
+    private static void returnPortal(GameTestContext context) {
+        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        PortalFrame frame = TestPortals.activate(context, 11, 12, null);
+        BlockPos entry = frame.anchor();
+        TestPlayer player = context.player(context.level, TestPortals.opening(frame));
+        touch(player, player.position());
+        awaitArrival(context, entry, player, () -> {
+            ServerLevel arenas = arenaLevel(context);
+            ArenaPlacement placement = ArenaProtection.placementAt(arenas, player.blockPosition());
+            context.expect(placement != null && player.blockPosition().equals(placement.arrival()),
+                    "The visitor must arrive at the arena's arrival: " + ArenaPortalStates.player("visitor", player));
+            Direction facing = placement.arrivalFacing();
+            context.expect(Math.abs(Mth.wrapDegrees(player.getYRot() - facing.toYRot())) < 0.01F,
+                    "The visitor must face the cave exit " + facing + ", yaw " + player.getYRot());
+            BlockPos portal = null;
+            for (int behind = 1; behind <= 5 && portal == null; behind++) {
+                BlockPos pos = placement.arrival().relative(facing.getOpposite(), behind);
+                if (arenas.getBlockState(pos).is(ModBlocks.ARENA_PORTAL.get())) {
+                    portal = pos;
+                }
+            }
+            context.expect(portal != null && arenas.getBlockState(portal.below()).is(Blocks.POLISHED_BASALT),
+                    "A return portal in a polished basalt frame must stand behind the arrival");
+            context.expect(player.isOnPortalCooldown(), "The arrival must start the portal lock");
+            Vec3 inPortal = Vec3.atBottomCenterOf(portal);
+            Vec3 outside = Vec3.atBottomCenterOf(placement.arrival());
+            int start = context.tick();
+            // Staying in the portal keeps the lock, so walking straight back in does not bounce the player.
+            for (int tick = start; tick <= start + 2 * COOLDOWN_TICKS; tick++) {
+                context.at(tick, () -> touch(player, inPortal));
+            }
+            context.at(start + 2 * COOLDOWN_TICKS + 1, () -> {
+                context.expect(player.getLevel() == arenas,
+                        "The portal lock must hold while the player stays inside: " + ArenaPortalStates.player("visitor", player));
+                touch(player, outside);
+                context.awaitCondition(context.tick(), context.tick() + COOLDOWN_TICKS,
+                        "the portal lock to expire outside the portal", () -> !player.isOnPortalCooldown(), () -> {
+                            touch(player, inPortal);
+                            awaitTransfer(context, "the visitor to return through the portal", player, context.level, () -> {
+                                context.expect(player.position().distanceToSqr(Vec3.atBottomCenterOf(entry)) <= 16,
+                                        "The return portal must lead back to the entry portal: "
+                                                + ArenaPortalStates.player("visitor", player));
+                                context.pass();
+                            });
+                        });
+            });
+        });
+    }
+
+    private static void returnCommand(GameTestContext context) {
+        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        PortalFrame frame = TestPortals.activate(context, 11, 12, null);
+        BlockPos entry = frame.anchor();
+        TestPlayer player = context.player(context.level, TestPortals.opening(frame));
+        touch(player, player.position());
+        awaitArrival(context, entry, player, () -> {
+            var commands = context.level.getServer().getCommands();
+            String command = "sheeper arena return @s";
+            context.expect(commands.performPrefixedCommand(player.createCommandSourceStack(), command) == 0
+                    && player.getLevel() == arenaLevel(context),
+                    "Players without operator rights must not use the command: " + ArenaPortalStates.player("visitor", player));
+            CommandSourceStack operator = player.createCommandSourceStack().withPermission(2).withSuppressedOutput();
+            context.expect(commands.performPrefixedCommand(operator, command) == 1 && player.getLevel() == context.level
+                    && player.position().distanceToSqr(Vec3.atBottomCenterOf(entry)) <= 16,
+                    "An operator must return the player to the entry portal: " + ArenaPortalStates.player("visitor", player));
+            context.expect(commands.performPrefixedCommand(operator, command) == 0,
+                    "A player outside the arenas must not count as returned");
             context.pass();
         });
     }

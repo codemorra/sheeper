@@ -263,7 +263,8 @@ public final class ArenaSlotGameTests {
         BlockPos floor = arrival.below();
         // Above the crater lake, far from the protected entrance and the mountain range.
         BlockPos field = lakeCenter(first).above(8);
-        BlockPos exit = arrival.south(3);
+        // Towards the cave mouth, inside the protected cave.
+        BlockPos exit = arrival.relative(template(first).arrivalFacing(), 3);
 
         context.expect(!ArenaProtection.setBossBlock(level, first, field, Blocks.STONE.defaultBlockState()),
                 "Boss edits must wait until the arena is ready");
@@ -283,6 +284,8 @@ public final class ArenaSlotGameTests {
             player.setGameMode(GameType.CREATIVE);
             context.expect(!player.gameMode.destroyBlock(floor) && level.getBlockState(floor).is(Blocks.POLISHED_BASALT),
                     "Creative mining must preserve the arena floor");
+            context.expect(player.messages.isEmpty(), "Mining arena terrain must not warn about portals: "
+                    + player.messages);
             player.setGameMode(GameType.SURVIVAL);
             BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(floor).add(0, 0.5, 0), Direction.UP, floor, false);
             for (var item : List.of(Items.STONE, Items.FLINT_AND_STEEL, Items.WATER_BUCKET, Items.POWDER_SNOW_BUCKET)) {
@@ -293,7 +296,7 @@ public final class ArenaSlotGameTests {
                         && player.getMainHandItem().is(item),
                         "Player placement, ignition and bucket use must be blocked before changing the held item: " + item);
             }
-            expectBucketsBlocked(context, level, player, arrival);
+            expectBucketsBlocked(context, level, player, arrival, lakeCenter(first));
             expectTeleportsContained(context, level, player, arrival, arrival(second),
                     ArenaProtection.placementAt(level, arrival).boundary(), first.min());
             ItemStack bow = new ItemStack(Items.BOW);
@@ -335,7 +338,7 @@ public final class ArenaSlotGameTests {
 
     /** Emptying and filling buckets without a clicked block face must leave the arena unchanged. */
     private static void expectBucketsBlocked(GameTestContext context, ServerLevel level, TestPlayer player,
-            BlockPos arrival) {
+            BlockPos arrival, BlockPos lakeCenter) {
         InteractionHand hand = InteractionHand.MAIN_HAND;
         player.setXRot(90);
         ItemStack water = new ItemStack(Items.WATER_BUCKET);
@@ -343,7 +346,7 @@ public final class ArenaSlotGameTests {
         context.expect(player.gameMode.useItem(player, level, water, hand) == InteractionResult.FAIL
                 && player.getItemInHand(hand).is(Items.WATER_BUCKET) && level.isEmptyBlock(arrival),
                 "Emptying a bucket must leave the arena dry");
-        BlockPos lava = BlockPos.findClosestMatch(arrival.below(4), 80, 0,
+        BlockPos lava = BlockPos.findClosestMatch(lakeCenter, 0, 4,
                 pos -> level.getFluidState(pos).is(Fluids.LAVA)).orElseThrow();
         player.standAt(Vec3.atBottomCenterOf(lava.above(2)));
         ItemStack bucket = new ItemStack(Items.BUCKET);
@@ -394,7 +397,7 @@ public final class ArenaSlotGameTests {
 
     /**
      * @param reservation a lava arena reservation
-     * @return the feet position on the arrival platform of the reserved arena
+     * @return the feet position in front of the return portal of the reserved arena
      */
     public static BlockPos arrival(ArenaSlots.Reservation reservation) {
         return reservation.origin().offset(template(reservation).arrival());

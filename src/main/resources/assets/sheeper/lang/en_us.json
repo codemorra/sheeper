@@ -12,6 +12,8 @@
   "command.sheeper.seed.seed": "Seed: %s",
   "command.sheeper.seed.code": "Arena code: %s",
   "command.sheeper.seed.copy": "Click to copy",
+  "command.sheeper.arena.return.success": "Returned %s player(s) from the arenas.",
+  "command.sheeper.arena.return.none": "No target could be returned from an arena.",
   "element.sheeper.lava": "Lava",
   "portal.sheeper.activation.not_overworld": "Portals can only be activated in the Overworld.",
   "portal.sheeper.activation.invalid_frame": "The frame must be a ring of 14 Sheeper wool blocks, 4 wide and 5 high, including the corners.",

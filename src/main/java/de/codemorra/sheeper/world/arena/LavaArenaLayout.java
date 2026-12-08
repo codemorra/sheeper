@@ -4,9 +4,10 @@ import java.util.ArrayDeque;
 import java.util.SplittableRandom;
 
 /**
- * The data stage of the lava arena: a caldera floor with a central crater lake inside a mountain range.
- * It holds only heights and masks, in coordinates relative to the arena's minimum corner, so that its
- * invariants can be tested without Minecraft. {@link LavaArenaTemplate} turns it into blocks.
+ * The data stage of the lava arena: a caldera floor with a central crater lake inside a mountain range, and the
+ * {@link LavaArenaEntrance} with the portal cave and the stairway down to the floor. It holds only heights and
+ * masks, in coordinates relative to the arena's minimum corner, so that its invariants can be tested without
+ * Minecraft. {@link LavaArenaTemplate} turns it into blocks.
  */
 final class LavaArenaLayout {
     /** Height of the basin floor; the stepped floor lies up to two blocks above it. */
@@ -23,18 +24,26 @@ final class LavaArenaLayout {
      */
     static final int CREST_MIN = FLOOR + 30;
     static final int CREST_SPAN = 16;
-    static final int PLATFORM_RADIUS = 4;
-    static final int PLATFORM_HEIGHT = FLOOR + 1;
-    private static final int ARRIVAL_INSET = 10;
-    private static final int PLATFORM_CLEARANCE = 9;
+    /** Floor between the entrance and the crater lake. */
+    private static final int LAKE_CLEARANCE = 8;
     private static final double MAX_LAKE_RADIUS = 0.85;
     private static final int ANGLES = 720;
+
+    /** Column kinds of the entrance. */
+    static final byte OPEN = 0;
+    static final byte PATH = 1;
+    static final byte CAVE = 2;
+    static final byte CAVE_ROCK = 3;
+
+    /** Parts of the return portal. */
+    static final int NO_PORTAL = 0;
+    static final int PORTAL_FRAME = 1;
+    static final int PORTAL_OPENING = 2;
 
     private final ArenaShape shape;
     private final int width;
     private final long seed;
-    private final int arrivalX;
-    private final int arrivalZ;
+    private final LavaArenaEntrance entrance;
     private final boolean[][] lake;
     private final float[][] shore;
     private final short[][] ground;
@@ -54,11 +63,9 @@ final class LavaArenaLayout {
 
         SplittableRandom random = new SplittableRandom(seed ^ 0x3845adec1cfabe31L);
         double[] outline = lakeOutline(random);
-        double heading = longestDirection();
-        double rim = shape.rimRadius(heading);
-        arrivalX = shape.center() + (int) Math.round((rim - ARRIVAL_INSET) * Math.cos(heading));
-        arrivalZ = shape.center() + (int) Math.round((rim - ARRIVAL_INSET) * Math.sin(heading));
-
+        entrance = new LavaArenaEntrance(shape, seed);
+        double heading = Math.atan2(shape.outZ(), shape.outX());
+        double rim = shape.entranceRim();
         shapeLake(outline, heading, rim, craterLakePercent);
         shore = distanceToNearest(lake, true);
         shapeGround();
@@ -72,21 +79,64 @@ final class LavaArenaLayout {
         return width;
     }
 
+    LavaArenaEntrance entrance() {
+        return entrance;
+    }
+
     int arrivalX() {
-        return arrivalX;
+        return entrance.arrivalX();
     }
 
     int arrivalZ() {
-        return arrivalZ;
+        return entrance.arrivalZ();
+    }
+
+    /** Returns the y of the arriving player's feet, on the cave floor. */
+    int arrivalY() {
+        return entrance.arrivalY();
+    }
+
+    /** Returns the x step of the direction that leads from the portal out of the cave. */
+    int exitX() {
+        return entrance.exitX();
+    }
+
+    /** Returns the z step of the direction that leads from the portal out of the cave. */
+    int exitZ() {
+        return entrance.exitZ();
     }
 
     int lavaColumns() {
         return lavaColumns;
     }
 
-    /** Returns the y of the highest solid block; for lava columns, of the lake bed. */
+    /** Returns the y of the highest solid block; for lava columns, of the lake bed; for the cave, of its roof. */
     int groundAt(int x, int z) {
         return ground[x][z];
+    }
+
+    /** Returns the y of the block that visitors walk on: the cave floor in the cave, otherwise the ground. */
+    int surfaceAt(int x, int z) {
+        return entrance.kind(x, z) == LavaArenaEntrance.CAVE ? LavaArenaEntrance.CAVE_FLOOR : ground[x][z];
+    }
+
+    /** Returns the entrance kind of a column, one of the kinds of {@link LavaArenaEntrance}. */
+    byte entranceAt(int x, int z) {
+        return entrance.kind(x, z);
+    }
+
+    /** Returns whether the entrance protects this column: the cave, terrace and stairway with a margin. */
+    boolean isProtectedEntrance(int x, int z) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                int nx = x + dx;
+                int nz = z + dz;
+                if (nx >= 0 && nz >= 0 && nx < width && nz < width && entrance.kind(nx, nz) != LavaArenaEntrance.OPEN) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Returns the y of the top lava block, or 0 for a column without lava. */
@@ -112,17 +162,15 @@ final class LavaArenaLayout {
         return Math.max(0, -shape.distanceToRim(x, z));
     }
 
-    boolean isPlatform(int x, int z) {
-        return Math.abs(x - arrivalX) <= PLATFORM_RADIUS && Math.abs(z - arrivalZ) <= PLATFORM_RADIUS;
-    }
-
     /** Magma only directly at the lake shore, where the arena's later lava rain will start. */
     boolean isMagma(int x, int z) {
-        return !lake[x][z] && !isPlatform(x, z) && shore[x][z] <= 1.5F && hash(x, z, 11) % 7 == 0;
+        return !lake[x][z] && entranceAt(x, z) == LavaArenaEntrance.OPEN && shore[x][z] <= 1.5F
+                && hash(x, z, 11) % 7 == 0;
     }
 
     boolean isObsidian(int x, int z) {
-        return !lake[x][z] && !isPlatform(x, z) && shore[x][z] <= 2.5F && !isMagma(x, z) && hash(x, z, 12) % 9 == 0;
+        return !lake[x][z] && entranceAt(x, z) == LavaArenaEntrance.OPEN && shore[x][z] <= 2.5F && !isMagma(x, z)
+                && hash(x, z, 12) % 9 == 0;
     }
 
     /** Returns a stable pseudo-random value for a column and purpose. */
@@ -183,20 +231,6 @@ final class LavaArenaLayout {
         return outline;
     }
 
-    private double longestDirection() {
-        double best = -Math.PI;
-        double longest = 0;
-        for (int i = 0; i < ANGLES; i++) {
-            double angle = i * 2 * Math.PI / ANGLES - Math.PI;
-            double radius = shape.rimRadius(angle);
-            if (radius > longest) {
-                longest = radius;
-                best = angle;
-            }
-        }
-        return best;
-    }
-
     private static double outlineAt(double[] outline, double angle) {
         double position = (angle < 0 ? angle + 2 * Math.PI : angle) / (2 * Math.PI) * ANGLES;
         int lower = (int) Math.floor(position) % ANGLES;
@@ -208,12 +242,19 @@ final class LavaArenaLayout {
         float[][] radial = new float[width][width];
         float[][] profile = new float[width][width];
         float[][] limit = new float[width][width];
-        // Keeps the lake away from the arrival platform and its approach.
-        double narrow = Math.max(0.12, (rim - ARRIVAL_INSET - PLATFORM_RADIUS - PLATFORM_CLEARANCE) / rim);
+        // Keeps the lake away from the stairway and the floor in front of it, with a smooth outline.
+        double narrow = Math.max(0.12, (entrance.minAxial() - LAKE_CLEARANCE) / rim);
+        boolean[][] entranceColumns = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                entranceColumns[x][z] = entrance.kind(x, z) != LavaArenaEntrance.OPEN;
+            }
+        }
+        float[][] clearance = distanceToNearest(entranceColumns, true);
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 float distance = shape.distanceToRim(x, z);
-                if (distance < 0) {
+                if (distance < 0 || clearance[x][z] < LAKE_CLEARANCE) {
                     continue;
                 }
                 int dx = x - shape.center();
@@ -248,7 +289,7 @@ final class LavaArenaLayout {
         }
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
-                if (shape.distanceToRim(x, z) >= 0 && inLake(radial, profile, limit, best, x, z) && !isPlatform(x, z)) {
+                if (shape.distanceToRim(x, z) >= 0 && inLake(radial, profile, limit, best, x, z)) {
                     lake[x][z] = true;
                     lavaColumns++;
                 }
@@ -261,8 +302,12 @@ final class LavaArenaLayout {
     private void sealPockets() {
         boolean[][] reached = new boolean[width][width];
         ArrayDeque<int[]> queue = new ArrayDeque<>();
-        queue.add(new int[] { arrivalX, arrivalZ });
-        reached[arrivalX][arrivalZ] = true;
+        // Just inside the rim on the entrance axis, where the stairway reaches the floor and the lake keeps away.
+        int start = (int) Math.floor(shape.entranceRim()) - 1;
+        int startX = shape.columnX(start, 0);
+        int startZ = shape.columnZ(start, 0);
+        queue.add(new int[] { startX, startZ });
+        reached[startX][startZ] = true;
         while (!queue.isEmpty()) {
             int[] at = queue.removeFirst();
             for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
@@ -289,7 +334,7 @@ final class LavaArenaLayout {
         long count = 0;
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
-                if (shape.distanceToRim(x, z) >= 0 && inLake(radial, profile, limit, scale, x, z) && !isPlatform(x, z)) {
+                if (shape.distanceToRim(x, z) >= 0 && inLake(radial, profile, limit, scale, x, z)) {
                     count++;
                 }
             }
@@ -360,18 +405,36 @@ final class LavaArenaLayout {
                 if (!shape.contains(x, z)) {
                     continue;
                 }
+                byte kind = entrance.kind(x, z);
                 if (lake[x][z]) {
                     int depth = Math.min(4, 1 + (int) (inner[x][z] / 3));
                     ground[x][z] = (short) (LAVA_LEVEL - depth);
                     lavaTop[x][z] = LAVA_LEVEL;
-                } else if (isPlatform(x, z)) {
-                    ground[x][z] = PLATFORM_HEIGHT;
-                } else {
+                } else if (kind == LavaArenaEntrance.OPEN || kind == LavaArenaEntrance.CAVE
+                        || kind == LavaArenaEntrance.CAVE_ROCK) {
                     ground[x][z] = (short) columnHeight(x, z, bankedFloor(x, z));
+                } else {
+                    int natural = columnHeight(x, z, bankedFloor(x, z));
+                    boolean railing = kind == LavaArenaEntrance.RAIL || kind == LavaArenaEntrance.RAIL_GAP;
+                    if (railing && shape.distanceToRim(x, z) < -FOOT_WIDTH && natural >= entrance.surface(x, z) + 2) {
+                        // The mountain wall rises beside the way and needs no railing.
+                        entrance.open(x, z);
+                        ground[x][z] = (short) natural;
+                    } else {
+                        ground[x][z] = (short) entrance.surface(x, z);
+                    }
                 }
             }
         }
         limitSlopes();
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                byte kind = entrance.kind(x, z);
+                if (kind == LavaArenaEntrance.CAVE || kind == LavaArenaEntrance.CAVE_ROCK) {
+                    ground[x][z] = (short) Math.max(ground[x][z], LavaArenaEntrance.ROOF_TOP);
+                }
+            }
+        }
     }
 
     /** The basin floor with its low steps, sloping down to the lake and rising to a broken crater rim. */
@@ -406,52 +469,75 @@ final class LavaArenaLayout {
         return (int) Math.round(height);
     }
 
-    /** Lowers the walkable ground wherever neighboring columns would differ by more than one block. */
+    /**
+     * Evens out the walkable ground so that neighboring columns never differ by more than one block. The entrance
+     * keeps its heights: first the ground around it is lowered where it rises too steeply, then raised where it
+     * falls away too steeply.
+     */
     private void limitSlopes() {
-        boolean changed;
-        int passes = 0;
-        do {
-            changed = false;
-            for (int x = 0; x < width; x++) {
-                for (int z = 0; z < width; z++) {
-                    changed |= limitSlope(x, z);
+        for (int sign : new int[] { -1, 1 }) {
+            boolean changed;
+            int passes = 0;
+            do {
+                changed = false;
+                for (int x = 0; x < width; x++) {
+                    for (int z = 0; z < width; z++) {
+                        changed |= limitSlope(x, z, sign);
+                    }
                 }
-            }
-            for (int x = width - 1; x >= 0; x--) {
-                for (int z = width - 1; z >= 0; z--) {
-                    changed |= limitSlope(x, z);
+                for (int x = width - 1; x >= 0; x--) {
+                    for (int z = width - 1; z >= 0; z--) {
+                        changed |= limitSlope(x, z, sign);
+                    }
                 }
-            }
-        } while (changed && ++passes < 60);
+            } while (changed && ++passes < 60);
+        }
     }
 
-    private boolean limitSlope(int x, int z) {
-        if (!isWalkableZone(x, z) || isPlatform(x, z)) {
+    /**
+     * Moves one column towards its neighbors.
+     *
+     * @param sign -1 to lower the column to one block above its lowest neighbor, 1 to raise it to one block below
+     *        its highest neighbor
+     * @return whether the column changed
+     */
+    private boolean limitSlope(int x, int z, int sign) {
+        if (!isWalkableZone(x, z) || entrance.kind(x, z) != LavaArenaEntrance.OPEN) {
             return false;
         }
         int limit = ground[x][z];
-        if (isWalkableZone(x - 1, z)) {
-            limit = Math.min(limit, ground[x - 1][z] + 1);
+        for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
+            int nx = x + step[0];
+            int nz = z + step[1];
+            // Ground beside a railing sinks towards its base, so the way runs in a cut rather than below a cliff. It
+            // is not raised to it, which could contradict the railing of a lower part of the stairway nearby.
+            boolean railing = sign < 0 && shape.contains(nx, nz) && (entrance.kind(nx, nz) == LavaArenaEntrance.RAIL
+                    || entrance.kind(nx, nz) == LavaArenaEntrance.RAIL_GAP);
+            if (isWalkableZone(nx, nz) || railing) {
+                int bound = surfaceAt(nx, nz) - sign;
+                limit = sign < 0 ? Math.min(limit, bound) : Math.max(limit, bound);
+            }
         }
-        if (isWalkableZone(x + 1, z)) {
-            limit = Math.min(limit, ground[x + 1][z] + 1);
-        }
-        if (isWalkableZone(x, z - 1)) {
-            limit = Math.min(limit, ground[x][z - 1] + 1);
-        }
-        if (isWalkableZone(x, z + 1)) {
-            limit = Math.min(limit, ground[x][z + 1] + 1);
-        }
-        if (limit < ground[x][z]) {
+        if (limit != ground[x][z]) {
             ground[x][z] = (short) limit;
             return true;
         }
         return false;
     }
 
-    /** The interior and the foot slope without lava: the ground that visitors are meant to walk on. */
+    /**
+     * The interior and the foot slope without lava, plus the cave floor, the terrace, the stairway and its apron: the ground
+     * that visitors are meant to walk on, at {@link #surfaceAt}. The railing, its gaps and worn gaps in the stairs
+     * are left out.
+     */
     boolean isWalkableZone(int x, int z) {
-        return x >= 0 && z >= 0 && x < width && z < width && shape.contains(x, z) && !lake[x][z]
-                && shape.distanceToRim(x, z) >= -FOOT_WIDTH;
+        if (x < 0 || z < 0 || x >= width || z >= width || !shape.contains(x, z) || lake[x][z]) {
+            return false;
+        }
+        return switch (entrance.kind(x, z)) {
+            case LavaArenaEntrance.PATH, LavaArenaEntrance.TERRACE, LavaArenaEntrance.CAVE, LavaArenaEntrance.APRON -> true;
+            case LavaArenaEntrance.OPEN -> shape.distanceToRim(x, z) >= -FOOT_WIDTH;
+            default -> false;
+        };
     }
 }

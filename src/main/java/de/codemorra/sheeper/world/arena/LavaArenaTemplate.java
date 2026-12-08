@@ -1,15 +1,25 @@
 package de.codemorra.sheeper.world.arena;
 
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.block.ArenaPortalBlock;
+import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.WallSide;
 
-/** Places the blocks of a {@link LavaArenaLayout}: a volcanic caldera with a crater lake in its mountain range. */
+/**
+ * Places the blocks of a {@link LavaArenaLayout}: a volcanic caldera with a crater lake in its mountain range, a
+ * portal cave with the return portal and a railed stairway from the cave's terrace down to the floor.
+ */
 final class LavaArenaTemplate implements ArenaTemplate {
     static final ResourceLocation ID = ResourceLocations.create(SheeperMod.MODID, "lava");
     static final int HEIGHT = LavaArenaLayout.HEIGHT;
@@ -41,7 +51,17 @@ final class LavaArenaTemplate implements ArenaTemplate {
 
     @Override
     public BlockPos arrival() {
-        return new BlockPos(layout.arrivalX(), LavaArenaLayout.PLATFORM_HEIGHT + 1, layout.arrivalZ());
+        return new BlockPos(layout.arrivalX(), layout.arrivalY(), layout.arrivalZ());
+    }
+
+    @Override
+    public Direction arrivalFacing() {
+        return Direction.fromNormal(layout.exitX(), 0, layout.exitZ());
+    }
+
+    @Override
+    public boolean protectsEntrance(int x, int y, int z) {
+        return layout.isProtectedEntrance(x, z);
     }
 
     /** Returns the relative position of the crater's center, which the placement aligns with its grid cell. */
@@ -76,7 +96,26 @@ final class LavaArenaTemplate implements ArenaTemplate {
         if (y == 0) {
             return Blocks.BEDROCK.defaultBlockState();
         }
+        LavaArenaEntrance entrance = layout.entrance();
+        int portal = entrance.portalAt(x, y, z);
+        if (portal == LavaArenaEntrance.PORTAL_FRAME) {
+            return Blocks.POLISHED_BASALT.defaultBlockState();
+        }
+        if (portal == LavaArenaEntrance.PORTAL_OPENING) {
+            return ModBlocks.ARENA_PORTAL.get().defaultBlockState().setValue(ArenaPortalBlock.AXIS,
+                    entrance.portalAlongX() ? Direction.Axis.X : Direction.Axis.Z);
+        }
+        if (entrance.isCaveAir(x, y, z)) {
+            return Blocks.AIR.defaultBlockState();
+        }
         int ground = layout.groundAt(x, z);
+        if (y == ground && entrance.isStair(x, z)) {
+            return Blocks.POLISHED_BLACKSTONE_STAIRS.defaultBlockState().setValue(StairBlock.FACING,
+                    Direction.fromNormal(entrance.ascentX(x, z), 0, entrance.ascentZ(x, z)));
+        }
+        if (y == ground + 1 && entrance.kind(x, z) == LavaArenaEntrance.RAIL) {
+            return railing(x, y, z);
+        }
         if (y <= ground) {
             return solid(x, y, z, ground).defaultBlockState();
         }
@@ -91,8 +130,19 @@ final class LavaArenaTemplate implements ArenaTemplate {
         if (layout.isLava(x, z)) {
             return y >= ground - 1 ? Blocks.BLACKSTONE : Blocks.DEEPSLATE;
         }
-        if (layout.isPlatform(x, z) && y == ground) {
-            return Blocks.POLISHED_BASALT;
+        byte entrance = layout.entranceAt(x, z);
+        if (entrance == LavaArenaEntrance.CAVE && y <= LavaArenaEntrance.CAVE_FLOOR) {
+            if (y == LavaArenaEntrance.CAVE_FLOOR) {
+                return layout.entrance().isLanding(x, z) ? Blocks.POLISHED_BASALT : Blocks.BLACKSTONE;
+            }
+            return y >= LavaArenaEntrance.CAVE_FLOOR - 2 ? Blocks.BLACKSTONE : Blocks.DEEPSLATE;
+        }
+        if (entrance == LavaArenaEntrance.CAVE || entrance == LavaArenaEntrance.CAVE_ROCK) {
+            return ROCK[(int) (roll % ROCK.length)];
+        }
+        if (entrance != LavaArenaEntrance.OPEN && entrance != LavaArenaEntrance.APRON) {
+            // Terrace, landings, worn steps and the railing's base.
+            return y == ground ? Blocks.POLISHED_BLACKSTONE : y >= ground - 2 ? Blocks.BLACKSTONE : Blocks.DEEPSLATE;
         }
         float depth = layout.mountainDepth(x, z);
         if (depth > 0) {
@@ -106,5 +156,39 @@ final class LavaArenaTemplate implements ArenaTemplate {
             return layout.isObsidian(x, z) ? Blocks.OBSIDIAN : FLOOR_SURFACE[(int) (roll % FLOOR_SURFACE.length)];
         }
         return y >= ground - 2 ? Blocks.BLACKSTONE : Blocks.DEEPSLATE;
+    }
+
+    /** Returns a railing wall that joins the neighboring railing and the solid blocks beside it. */
+    private BlockState railing(int x, int y, int z) {
+        BlockState wall = Blocks.POLISHED_BLACKSTONE_WALL.defaultBlockState();
+        boolean north = joins(x, y, z - 1);
+        boolean south = joins(x, y, z + 1);
+        boolean west = joins(x - 1, y, z);
+        boolean east = joins(x + 1, y, z);
+        wall = side(wall, WallBlock.NORTH_WALL, north);
+        wall = side(wall, WallBlock.SOUTH_WALL, south);
+        wall = side(wall, WallBlock.WEST_WALL, west);
+        wall = side(wall, WallBlock.EAST_WALL, east);
+        // Like a placed wall: only a straight piece between two opposite sides has no post.
+        boolean straight = north && south && !west && !east || west && east && !north && !south;
+        return wall.setValue(WallBlock.UP, !straight);
+    }
+
+    private static BlockState side(BlockState wall, EnumProperty<WallSide> property, boolean joined) {
+        return wall.setValue(property, joined ? WallSide.LOW : WallSide.NONE);
+    }
+
+    /** Returns whether a railing wall joins the block at a position: another railing wall or a full solid block. */
+    private boolean joins(int x, int y, int z) {
+        if (!containsColumn(x, z)) {
+            return false;
+        }
+        LavaArenaEntrance entrance = layout.entrance();
+        int ground = layout.groundAt(x, z);
+        if (entrance.kind(x, z) == LavaArenaEntrance.RAIL && y == ground + 1) {
+            return true;
+        }
+        return y <= ground && !(y == ground && entrance.isStair(x, z)) && !entrance.isCaveAir(x, y, z)
+                && entrance.portalAt(x, y, z) == LavaArenaEntrance.NO_PORTAL;
     }
 }
