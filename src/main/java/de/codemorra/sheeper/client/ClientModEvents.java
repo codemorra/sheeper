@@ -6,8 +6,10 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.registry.ModBlockEntities;
 import de.codemorra.sheeper.registry.ModEntities;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import de.codemorra.sheeper.client.renderer.ArenaBarrierRenderer;
 import de.codemorra.sheeper.client.renderer.ElementalSheeperRenderer;
 import de.codemorra.sheeper.client.renderer.LavaProjectileRenderer;
 import de.codemorra.sheeper.client.renderer.LavaSheeperRenderer;
@@ -121,6 +123,7 @@ public class ClientModEvents {
      */
     @SubscribeEvent
     public static void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerBlockEntityRenderer(ModBlockEntities.ARENA_BARRIER.get(), ArenaBarrierRenderer::new);
         event.registerEntityRenderer(ModEntities.LAVA_SHEEPER.get(), LavaSheeperRenderer::new);
         event.registerEntityRenderer(ModEntities.LAVA_PROJECTILE.get(), LavaProjectileRenderer::new);
         event.registerEntityRenderer(ModEntities.LIGHTNING_SHEEPER.get(), ElementalSheeperRenderer::new);

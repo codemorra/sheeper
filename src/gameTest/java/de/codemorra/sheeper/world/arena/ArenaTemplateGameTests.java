@@ -6,6 +6,7 @@ import java.util.List;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.SheeperGameTests;
+import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Blocks;
@@ -76,8 +77,8 @@ public final class ArenaTemplateGameTests {
                 }
                 for (int y = 1; y + 1 < top; y++) {
                     BlockState floor = column[y - 1];
-                    standing[x][z][y] = !floor.isAir() && !floor.is(Blocks.LAVA) && !floor.is(Blocks.MAGMA_BLOCK)
-                            && column[y].isAir() && column[y + 1].isAir();
+                    standing[x][z][y] = !passable(floor) && !floor.is(Blocks.LAVA) && !floor.is(Blocks.MAGMA_BLOCK)
+                            && passable(column[y]) && passable(column[y + 1]);
                 }
                 int y = top - 1;
                 while (column[y].isAir()) {
@@ -100,6 +101,11 @@ public final class ArenaTemplateGameTests {
     }
 
     /** Counts the columns that a walk from the arrival reaches with steps of at most one block. */
+    /** Players walk through air and through the barrier that seals the cave. */
+    private static boolean passable(BlockState state) {
+        return state.isAir() || state.is(ModBlocks.ARENA_BARRIER.get());
+    }
+
     private static int reachableColumns(boolean[][][] standing, BlockPos arrival) {
         int width = standing.length;
         boolean[][] reachedColumn = new boolean[width][width];

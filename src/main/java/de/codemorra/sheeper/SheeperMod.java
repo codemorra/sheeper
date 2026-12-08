@@ -6,6 +6,7 @@ import de.codemorra.sheeper.entity.ElementalSheeperEntity;
 import de.codemorra.sheeper.entity.LavaSheeperEntity;
 import de.codemorra.sheeper.registry.ModItems;
 import de.codemorra.sheeper.registry.ModBlocks;
+import de.codemorra.sheeper.registry.ModBlockEntities;
 import de.codemorra.sheeper.config.SheeperConfig;
 import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
@@ -45,6 +46,7 @@ public class SheeperMod {
         ModNetwork.register();
         ModEntities.register(context.getModEventBus());
         ModBlocks.register(context.getModEventBus());
+        ModBlockEntities.register(context.getModEventBus());
         ModItems.register(context.getModEventBus());
         ModParticles.register(context.getModEventBus());
         ModSounds.register(context.getModEventBus());

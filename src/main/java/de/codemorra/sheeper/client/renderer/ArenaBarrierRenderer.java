@@ -1,0 +1,25 @@
+package de.codemorra.sheeper.client.renderer;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+
+import de.codemorra.sheeper.block.ArenaBarrierBlock;
+import de.codemorra.sheeper.block.ArenaBarrierBlockEntity;
+import de.codemorra.sheeper.client.ArenaBarrierFog;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+
+/**
+ * Draws nothing itself: vanilla calls it only for barriers inside the view frustum and render distance, and it hands
+ * those to the arena fog, which draws them after the world like the water arena's fog.
+ */
+public final class ArenaBarrierRenderer implements BlockEntityRenderer<ArenaBarrierBlockEntity> {
+    public ArenaBarrierRenderer(BlockEntityRendererProvider.Context context) {
+    }
+
+    @Override
+    public void render(ArenaBarrierBlockEntity barrier, float partialTick, PoseStack poseStack,
+            MultiBufferSource buffers, int light, int overlay) {
+        ArenaBarrierFog.mark(barrier.getBlockPos(), barrier.getBlockState().getValue(ArenaBarrierBlock.ELEMENT));
+    }
+}

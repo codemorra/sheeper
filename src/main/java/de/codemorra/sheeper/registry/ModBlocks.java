@@ -1,12 +1,15 @@
 package de.codemorra.sheeper.registry;
 
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.block.SheeperWoolBlock;
 import de.codemorra.sheeper.block.SheeperCarpetBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.Material;
 import net.minecraft.world.item.DyeColor;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
@@ -24,6 +27,15 @@ public class ModBlocks {
             () -> new ArenaPortalBlock(BlockBehaviour.Properties.copy(Blocks.NETHER_PORTAL)
                     // Unbreakable in Survival like bedrock; Creative mining deactivates the portal.
                     .strength(-1.0F, 3600000.0F).lightLevel(state -> 11)));
+
+    // No item: only commands and arena templates place the barrier. Unbreakable in Survival like bedrock.
+    public static final RegistryObject<ArenaBarrierBlock> ARENA_BARRIER = BLOCKS.register("arena_barrier",
+            () -> new ArenaBarrierBlock(BlockBehaviour.Properties.of(Material.GLASS).strength(-1.0F, 3600000.0F)
+                    .sound(SoundType.WOOL).noOcclusion().noLootTable()
+                    .isValidSpawn((state, level, pos, type) -> false)
+                    .isRedstoneConductor((state, level, pos) -> false)
+                    .isSuffocating((state, level, pos) -> false)
+                    .isViewBlocking((state, level, pos) -> false)));
 
     public static final RegistryObject<SheeperWoolBlock> WHITE_SHEEPER_WOOL = registerWool("white_sheeper_wool",
             Blocks.WHITE_WOOL, DyeColor.WHITE);

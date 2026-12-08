@@ -1,6 +1,7 @@
 package de.codemorra.sheeper.world.arena;
 
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.util.ResourceLocations;
@@ -104,6 +105,10 @@ final class LavaArenaTemplate implements ArenaTemplate {
         if (portal == LavaArenaEntrance.PORTAL_OPENING) {
             return ModBlocks.ARENA_PORTAL.get().defaultBlockState().setValue(ArenaPortalBlock.AXIS,
                     entrance.portalAlongX() ? Direction.Axis.X : Direction.Axis.Z);
+        }
+        if (entrance.isBarrier(x, y, z)) {
+            return ModBlocks.ARENA_BARRIER.get().defaultBlockState().setValue(ArenaBarrierBlock.ELEMENT,
+                    ArenaBarrierBlock.Element.LAVA);
         }
         if (entrance.isCaveAir(x, y, z)) {
             return Blocks.AIR.defaultBlockState();

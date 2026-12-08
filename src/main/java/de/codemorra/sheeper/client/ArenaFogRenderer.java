@@ -1,5 +1,7 @@
 package de.codemorra.sheeper.client;
 
+import java.util.List;
+
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
@@ -31,19 +33,27 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
 
 /**
- * Integrates fog along each visible ray's intersection with an arena.
+ * Integrates fog along each visible ray's intersection with an arena or an arena barrier.
  * Scene depth keeps foreground terrain in front of the fog, including when
  * viewing the volume from outside or along its upper boundary.
  */
 @Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public final class ArenaFogRenderer {
+    /**
+     * Fog per block of view distance inside a barrier: one block straight through hides about a third. Opacity stays
+     * uncapped, because only exponential fog composes seamlessly across the separately drawn columns.
+     */
+    private static final float BARRIER_DENSITY = 0.4F;
+    private static final double BARRIER_TIME_WRAP = 24000.0D * 20.0D;
+    private static final double NOISE_WRAP = 4096.0D;
+
     private static ShaderInstance shader;
     private static RenderTarget depthCopy;
     private static boolean capturedDepth;
     private static FogFrame pendingOptiFineFrame;
 
     private record FogFrame(ClientLevel level, int depthTexture, Matrix4f inverse,
-            Vector4f eye, Vec3 camera, float partialTick) {
+            Vector4f eye, Vec3 camera, float partialTick, List<ArenaBarrierFog.Column> barriers) {
     }
 
     private ArenaFogRenderer() {
@@ -127,7 +137,7 @@ public final class ArenaFogRenderer {
         }
         eye.mul(1.0F / eye.w());
         var frame = new FogFrame(minecraft.level, depthTexture, inverse, eye, camera.getPosition(),
-                event.getPartialTick());
+                event.getPartialTick(), ArenaBarrierFog.take());
         if (optiFine) {
             pendingOptiFineFrame = frame;
         } else {
@@ -149,6 +159,10 @@ public final class ArenaFogRenderer {
             drawPendingOptiFineFrame(minecraft);
         }
         pendingOptiFineFrame = null;
+        if (event.phase == TickEvent.Phase.END) {
+            // Barriers mark themselves anew in every frame; marks of a frame without fog must not linger.
+            ArenaBarrierFog.clear();
+        }
     }
 
     private static void drawPendingOptiFineFrame(Minecraft minecraft) {
@@ -162,7 +176,7 @@ public final class ArenaFogRenderer {
     private static boolean canRender(Minecraft minecraft, Camera camera) {
         ClientLevel level = minecraft.level;
         return level != null && shader != null && WaterArenaVisuals.canBlendFog(camera)
-                && (SheeperClientConfig.LIGHTNING_FOG_INTENSITY.get() > 0
+                && (!ArenaBarrierFog.isEmpty() || SheeperClientConfig.LIGHTNING_FOG_INTENSITY.get() > 0
                         && !LightningWeatherVisuals.visibleArenas(level).isEmpty()
                         || SheeperClientConfig.WATER_FOG_INTENSITY.get() > 0
                                 && !WaterArenaVisuals.activeVolumes(level).isEmpty());
@@ -180,6 +194,8 @@ public final class ArenaFogRenderer {
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShader(() -> shader);
         try {
+            shader.getUniform("FogVolumeShape").set(0.0F);
+            shader.getUniform("FogSwirl").set(0.0F);
             double renderDistance = minecraft.options.getEffectiveRenderDistance() * 16.0D;
             double time = frame.level().getGameTime() + (double) frame.partialTick();
             double stormIntensity = SheeperClientConfig.LIGHTNING_FOG_INTENSITY.get();
@@ -207,11 +223,40 @@ public final class ArenaFogRenderer {
                             bounds.maximumY() + 1);
                 }
             }
+            drawBarriers(frame, time);
         } finally {
             RenderSystem.disableBlend();
             RenderSystem.depthMask(true);
             RenderSystem.enableDepthTest();
             RenderSystem.setShader(() -> previous);
+        }
+    }
+
+    /**
+     * Draws each barrier column as a box of moving fog. The fog is dense enough that a 1-block barrier reads as a
+     * veil, and fills the view of a player standing inside it.
+     */
+    private static void drawBarriers(FogFrame frame, double time) {
+        if (frame.barriers().isEmpty()) {
+            return;
+        }
+        Vec3 camera = frame.camera();
+        shader.getUniform("FogVolumeShape").set(1.0F);
+        shader.getUniform("FogSwirl").set(1.0F);
+        shader.getUniform("FogDensity").set(BARRIER_DENSITY);
+        // Seconds, wrapped so the float keeps enough precision for a smooth drift.
+        shader.getUniform("FogTime").set((float) (time % BARRIER_TIME_WRAP / 20.0D));
+        // The noise is anchored in the world; a wrapped camera position keeps its float precision.
+        shader.getUniform("NoiseOrigin").set((float) (camera.x % NOISE_WRAP), (float) (camera.y % NOISE_WRAP),
+                (float) (camera.z % NOISE_WRAP));
+        for (var column : frame.barriers()) {
+            var element = column.element();
+            shader.getUniform("ArenaFogTint").set(element.red(), element.green(), element.blue(), 1.0F);
+            shader.getUniform("FogBoxMin").set((float) (column.x() - camera.x), (float) (column.bottom() - camera.y),
+                    (float) (column.z() - camera.z));
+            shader.getUniform("FogBoxMax").set((float) (column.x() + 1 - camera.x),
+                    (float) (column.top() + 1 - camera.y), (float) (column.z() + 1 - camera.z));
+            drawScreenQuad();
         }
     }
 
@@ -225,6 +270,11 @@ public final class ArenaFogRenderer {
         }
         shader.getUniform("FogCylinder").set((float) x, (float) z, (float) radius);
         shader.getUniform("FogHeights").set((float) (minimumY - camera.y), (float) (ceilingY - camera.y));
+        drawScreenQuad();
+    }
+
+    /** Runs the fog shader over the whole screen; the shader discards pixels whose rays miss the volume. */
+    private static void drawScreenQuad() {
         var vertices = Tesselator.getInstance().getBuilder();
         vertices.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
         vertices.vertex(-1, -1, 0).uv(0, 0).endVertex();

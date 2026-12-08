@@ -1,0 +1,34 @@
+package de.codemorra.sheeper.registry;
+
+import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.block.ArenaBarrierBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
+
+/**
+ * Registers block entity types for the Sheeper mod.
+ */
+public final class ModBlockEntities {
+    private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister
+            .create(ForgeRegistries.BLOCK_ENTITY_TYPES, SheeperMod.MODID);
+
+    @SuppressWarnings("DataFlowIssue") // Vanilla passes null as data fixer type for mod block entities.
+    public static final RegistryObject<BlockEntityType<ArenaBarrierBlockEntity>> ARENA_BARRIER = BLOCK_ENTITIES
+            .register("arena_barrier", () -> BlockEntityType.Builder.of(ArenaBarrierBlockEntity::new,
+                    ModBlocks.ARENA_BARRIER.get()).build(null));
+
+    private ModBlockEntities() {
+    }
+
+    /**
+     * Connects block entity registration to the mod lifecycle event bus.
+     *
+     * @param eventBus the mod event bus
+     */
+    public static void register(IEventBus eventBus) {
+        BLOCK_ENTITIES.register(eventBus);
+    }
+}

@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "element=none": { "model": "sheeper:block/arena_barrier_none" },
+    "element=lava": { "model": "sheeper:block/arena_barrier_lava" }
+  }
+}
