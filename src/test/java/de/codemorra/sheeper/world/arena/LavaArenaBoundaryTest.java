@@ -22,7 +22,7 @@ class LavaArenaBoundaryTest {
     private static void forEachArena(Check check) {
         for (int area : AREAS) {
             for (long seed : SEEDS) {
-                check.run(new LavaArenaLayout(area, 10, seed), "area " + area + ", seed " + seed);
+                check.run(new LavaArenaLayout(area, LavaTerrain.craterOnly(10), seed), "area " + area + ", seed " + seed);
             }
         }
     }

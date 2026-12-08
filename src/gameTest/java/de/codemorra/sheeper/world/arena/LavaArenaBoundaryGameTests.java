@@ -34,7 +34,7 @@ public final class LavaArenaBoundaryGameTests {
     private static void stops(GameTestContext context) {
         ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         ArenaSlots slots = ArenaSlots.get(level);
-        var reservation = slots.reserveLava(level, context.pos(5, 1, 5), ArenaSizeLimits.MIN_AREA, 20, 53, "")
+        var reservation = slots.reserveLava(level, context.pos(5, 1, 5), ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 53, "")
                 .orElseThrow();
         context.awaitCondition(1, BUILD_DEADLINE, "the arena to be built",
                 () -> slots.state(reservation).orElseThrow() == ArenaSlots.State.READY,
@@ -42,7 +42,7 @@ public final class LavaArenaBoundaryGameTests {
             ArenaPlacement placement = ArenaProtection.placementAt(level, ArenaSlotGameTests.arrival(reservation));
             // Above the crater lake, half a block below the ceiling with nothing around.
             BlockPos lake = placement.origin().offset(new LavaArenaTemplate(reservation.targetArea(),
-                    reservation.craterLakePercent(), reservation.seed()).center());
+                    reservation.terrain(), reservation.seed()).center());
             var player = context.player(8, 1, 8);
             Vec3 below = new Vec3(lake.getX() + 0.5, placement.boundary().ceiling() - player.getBbHeight() - 0.5,
                     lake.getZ() + 0.5);

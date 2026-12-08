@@ -27,10 +27,10 @@ public final class ArenaSeedGameTests {
         ServerLevel arenas = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         // Entered without an area, so the report must add the area the arena was created with.
         ArenaCode code = ArenaCode.parse("Vulkan").code();
-        var reservation = ArenaSlots.get(arenas).reserveLava(arenas, context.pos(5, 1, 5), 2500, 20, code.seed(), code.canonical()).orElseThrow();
+        var reservation = ArenaSlots.get(arenas).reserveLava(arenas, context.pos(5, 1, 5), 2500, LavaTerrain.craterOnly(20), code.seed(), code.canonical()).orElseThrow();
         // Ordinary players without operator rights may use the command.
         TestPlayer visitor = context.player(arenas, Vec3.atBottomCenterOf(
-                reservation.origin().offset(new LavaArenaTemplate(reservation.targetArea(), reservation.craterLakePercent(), code.seed()).arrival())));
+                reservation.origin().offset(new LavaArenaTemplate(reservation.targetArea(), reservation.terrain(), code.seed()).arrival())));
         TestPlayer outsider = context.player(context.level, Vec3.atBottomCenterOf(context.pos(3, 1, 3)));
 
         context.expect(run(visitor) == 1, "The command must succeed inside an arena");
