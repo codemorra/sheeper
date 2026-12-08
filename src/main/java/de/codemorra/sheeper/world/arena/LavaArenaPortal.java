@@ -30,10 +30,15 @@ public final class LavaArenaPortal {
     private LavaArenaPortal() {
     }
 
-    /** Sends a player who touched the surface of an Overworld portal into its arena. */
-    public static void enter(ServerPlayer player, BlockPos contact) {
+    /**
+     * Sends a player who touched a portal surface through it: from an Overworld portal into its arena, from an
+     * arena's return portal back to the Overworld.
+     */
+    public static void travel(ServerPlayer player, BlockPos contact) {
         if (Level.OVERWORLD.equals(player.getLevel().dimension())) {
             enterArena(player, contact);
+        } else if (ArenaProtection.placementAt(player.getLevel(), contact) != null) {
+            returnToOverworld(player);
         }
     }
 
@@ -82,12 +87,16 @@ public final class LavaArenaPortal {
         visit.putLong("Portal", reservation.portal().asLong());
         visit.putUUID("Arena", reservation.id());
         player.getPersistentData().put(VISIT, visit);
-        if (!teleport(player, arenas, arrival)) {
+        if (!teleport(player, arenas, arrival, placement.arrivalFacing().toYRot(), 0)) {
             player.getPersistentData().remove(VISIT);
         }
     }
 
-    /** Returns an arena visitor to the shared portal site, with an Overworld spawn fallback. */
+    /**
+     * Returns an arena visitor to the shared portal site, with an Overworld spawn fallback.
+     *
+     * @return whether the player was in the arena dimension and has been returned
+     */
     public static boolean leave(ServerPlayer player) {
         return SheeperArenas.DIMENSION.equals(player.getLevel().dimension()) && returnToOverworld(player);
     }
@@ -116,7 +125,7 @@ public final class LavaArenaPortal {
             message(player, "no_safe_return");
             return false;
         }
-        if (!teleport(player, overworld, arrival)) {
+        if (!teleport(player, overworld, arrival, player.getYRot(), player.getXRot())) {
             return false;
         }
         player.getPersistentData().remove(VISIT);
@@ -231,7 +240,7 @@ public final class LavaArenaPortal {
                 return false;
             }
         }
-        // Check terrain only so players can share the same arrival platform.
+        // Check terrain only so players can share the same arrival.
         return !level.getBlockCollisions(player, body).iterator().hasNext() && !level.containsAnyLiquid(body);
     }
 
@@ -247,14 +256,16 @@ public final class LavaArenaPortal {
                 && state.isFaceSturdy(level, floor, Direction.UP);
     }
 
-    private static boolean teleport(ServerPlayer player, ServerLevel level, Vec3 point) {
-        player.teleportTo(level, point.x, point.y, point.z, player.getYRot(), player.getXRot());
+    private static boolean teleport(ServerPlayer player, ServerLevel level, Vec3 point, float yaw, float pitch) {
+        player.teleportTo(level, point.x, point.y, point.z, yaw, pitch);
         if (player.getLevel() != level) {
             return false;
         }
         player.setDeltaMovement(Vec3.ZERO);
         player.hurtMarked = true;
         player.resetFallDistance();
+        // Keeps a player who walks straight back into a portal from bouncing between the dimensions. The portal
+        // block renews the cooldown while the player stays inside, so only a new step into it travels again.
         player.setPortalCooldown();
         level.playSound(null, point.x, point.y, point.z, SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 0.6F, 0.5F);
         return true;

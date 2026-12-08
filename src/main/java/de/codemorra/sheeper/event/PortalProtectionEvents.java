@@ -69,11 +69,12 @@ public final class PortalProtectionEvents {
 
     /**
      * Tells a player who tries to deactivate a portal in use that this is not possible now. Surface
-     * blocks only get the hint in Creative mode, where mining them would deactivate the portal.
+     * blocks only get the hint in Creative mode, where mining them would deactivate the portal. Other
+     * protected blocks, such as arena terrain, get no hint.
      */
     public static void warnLocked(Player player, BlockPos pos) {
-        if (player instanceof ServerPlayer serverPlayer && (player.getAbilities().instabuild
-                || ArenaPortals.isFrameBlock(player.getLevel(), pos))) {
+        if (player instanceof ServerPlayer serverPlayer && ArenaPortals.isPortalBlock(player.getLevel(), pos)
+                && (player.getAbilities().instabuild || ArenaPortals.isFrameBlock(player.getLevel(), pos))) {
             serverPlayer.displayClientMessage(Component.translatable("portal.sheeper.protection.locked"), true);
         }
     }

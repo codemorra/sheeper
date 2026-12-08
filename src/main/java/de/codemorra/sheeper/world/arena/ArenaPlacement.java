@@ -1,6 +1,7 @@
 package de.codemorra.sheeper.world.arena;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
@@ -15,21 +16,23 @@ public final class ArenaPlacement {
     private final ArenaTemplate template;
     private final BlockPos origin;
     private final BoundingBox bounds;
-    private final BoundingBox entrance;
     private final LavaArenaBoundary boundary;
 
     ArenaPlacement(ArenaTemplate template, BlockPos origin) {
         this.template = template;
         this.origin = origin.immutable();
         bounds = BoundingBox.fromCorners(this.origin, this.origin.offset(template.size()).offset(-1, -1, -1));
-        BoundingBox localEntrance = template.entranceProtection();
-        entrance = localEntrance.moved(origin.getX(), origin.getY(), origin.getZ());
         boundary = template.boundary(this.origin);
     }
 
-    /** Returns the player's feet position on the completed arena's arrival platform. */
+    /** Returns the player's feet position in front of the completed arena's return portal. */
     public BlockPos arrival() {
         return origin.offset(template.arrival());
+    }
+
+    /** Returns the direction an arriving player faces: towards the way out of the portal cave. */
+    public Direction arrivalFacing() {
+        return template.arrivalFacing();
     }
 
     BlockPos origin() {
@@ -67,7 +70,8 @@ public final class ArenaPlacement {
 
     /** Returns whether the template reserves this position for its entrance and exit access. */
     public boolean protectsEntrance(BlockPos pos) {
-        return entrance.isInside(pos);
+        return bounds.isInside(pos) && template.protectsEntrance(pos.getX() - origin.getX(), pos.getY() - origin.getY(),
+                pos.getZ() - origin.getZ());
     }
 
     boolean allowsBossEdit(BlockPos pos) {

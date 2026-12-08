@@ -33,7 +33,9 @@ class LavaArenaBoundaryTest {
             int crestFrom = LavaArenaLayout.FOOT_WIDTH + LavaArenaLayout.WALL_WIDTH;
             for (int x = 0; x < layout.width(); x++) {
                 for (int z = 0; z < layout.width(); z++) {
-                    if (layout.shape().contains(x, z) && layout.mountainDepth(x, z) >= crestFrom) {
+                    // The stairway may cut a notch into the crest, which the crest beyond it still closes.
+                    if (layout.shape().contains(x, z) && layout.mountainDepth(x, z) >= crestFrom
+                            && !LavaArenaLayoutTest.isWayColumn(layout, x, z)) {
                         // No body fits above the crest, and its top face rises two blocks above the highest eye.
                         assertTrue(layout.groundAt(x, z) + 1 >= LavaArenaBoundary.CEILING - EYE_BELOW_HEAD + 2,
                                 "Crest too low for the ceiling at " + x + "," + z + ": " + description);
@@ -50,7 +52,7 @@ class LavaArenaBoundaryTest {
                 for (int z = 0; z < layout.width(); z++) {
                     if (layout.isWalkableZone(x, z)) {
                         // Feet on the top face, a 1.8 block body and a jump of about 1.25 blocks.
-                        assertTrue(layout.groundAt(x, z) + 1 + 1.8 + 1.25 <= LavaArenaBoundary.CEILING,
+                        assertTrue(layout.surfaceAt(x, z) + 1 + 1.8 + 1.25 <= LavaArenaBoundary.CEILING,
                                 "Walkable ground reaches the ceiling at " + x + "," + z + ": " + description);
                     }
                 }
