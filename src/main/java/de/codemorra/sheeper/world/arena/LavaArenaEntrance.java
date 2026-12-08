@@ -174,6 +174,14 @@ final class LavaArenaEntrance {
         return kind[x][z] == CAVE && y > CAVE_FLOOR && y <= airTop(x, z);
     }
 
+    /**
+     * Returns whether the block belongs to the barrier that seals the cave: the whole air cross-section of the
+     * tunnel's second row, behind the ragged mouth, so players can pass while mobs and projectiles stay outside.
+     */
+    boolean isBarrier(int x, int y, int z) {
+        return isCaveAir(x, y, z) && shape.axial(x, z) == mouth + 1;
+    }
+
     /** Returns the highest air block of a cave column. */
     int airTop(int x, int z) {
         int row = shape.axial(x, z) - mouth;

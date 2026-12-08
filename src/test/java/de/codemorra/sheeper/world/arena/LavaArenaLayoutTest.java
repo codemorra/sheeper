@@ -224,6 +224,47 @@ class LavaArenaLayoutTest {
         });
     }
 
+    @Test
+    void aBarrierSealsOneWholeTunnelRowBehindTheMouth() {
+        forEachLayout((layout, description) -> {
+            LavaArenaEntrance entrance = layout.entrance();
+            ArenaShape shape = layout.shape();
+            int row = Integer.MIN_VALUE;
+            int blocks = 0;
+            for (int x = 0; x < layout.width(); x++) {
+                for (int z = 0; z < layout.width(); z++) {
+                    for (int y = 1; y <= LavaArenaEntrance.ROOF_TOP; y++) {
+                        if (!entrance.isBarrier(x, y, z)) {
+                            continue;
+                        }
+                        assertTrue(entrance.isTunnel(x, z), "The barrier must lie in the tunnel at " + x + "," + z
+                                + ": " + description);
+                        if (row == Integer.MIN_VALUE) {
+                            row = shape.axial(x, z);
+                        }
+                        assertEquals(row, shape.axial(x, z), "The barrier must form a single row: " + description);
+                        blocks++;
+                    }
+                }
+            }
+            // The tunnel is at least as wide as the portal frame and as high as the tunnel.
+            assertTrue(blocks >= 4 * LavaArenaEntrance.TUNNEL_HEIGHT,
+                    "The barrier must fill the tunnel's cross-section, found " + blocks + " blocks: " + description);
+            int open = 0;
+            for (int x = 0; x < layout.width(); x++) {
+                for (int z = 0; z < layout.width(); z++) {
+                    if (shape.axial(x, z) == row - 1 && entrance.isTunnel(x, z)) {
+                        open++;
+                        for (int y = 1; y <= LavaArenaEntrance.ROOF_TOP; y++) {
+                            assertFalse(entrance.isBarrier(x, y, z), "The mouth must stay open: " + description);
+                        }
+                    }
+                }
+            }
+            assertTrue(open > 0, "The barrier must lie behind the mouth row of the tunnel: " + description);
+        });
+    }
+
     /** Returns whether a column belongs to the terrace, the stairway or its railing. */
     static boolean isWayColumn(LavaArenaLayout layout, int x, int z) {
         byte kind = layout.entranceAt(x, z);

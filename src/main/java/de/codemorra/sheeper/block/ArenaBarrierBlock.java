@@ -1,0 +1,123 @@
+package de.codemorra.sheeper.block;
+
+import java.util.Locale;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.StringRepresentable;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BaseEntityBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.EntityCollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+/**
+ * An arena barrier shared by all arena types: players pass through it with resistance, while every other entity,
+ * including mobs, bosses and projectiles, collides with it. Projectiles find it because they trace blocks with their
+ * own collision context. Clients compute the same shapes and slowdown, so movement prediction needs no extra data.
+ * The block has no model; the client draws it as moving fog in the colour of its element. It works the same
+ * anywhere, like the vanilla barrier block, and only commands or arena templates place it.
+ */
+public final class ArenaBarrierBlock extends BaseEntityBlock {
+    public static final EnumProperty<Element> ELEMENT = EnumProperty.create("element", Element.class);
+
+    /** Movement factor inside the barrier; a walking player keeps about 45 percent of the usual speed. */
+    private static final double SLOWDOWN = 0.72D;
+
+    public ArenaBarrierBlock(Properties properties) {
+        super(properties);
+        registerDefaultState(stateDefinition.any().setValue(ELEMENT, Element.NONE));
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(ELEMENT);
+    }
+
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new ArenaBarrierBlockEntity(pos, state);
+    }
+
+    @Override
+    public RenderShape getRenderShape(BlockState state) {
+        // The block entity renderer hands the block to the arena fog instead.
+        return RenderShape.INVISIBLE;
+    }
+
+    @Override
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        // Contexts without an entity, such as path finding, see a solid block, so mobs do not plan routes through it.
+        return context instanceof EntityCollisionContext entityContext
+                && entityContext.getEntity() instanceof Player ? Shapes.empty() : Shapes.block();
+    }
+
+    @Override
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        // Like the light block: only creative players can target it, so others see no outline and click through it.
+        return context instanceof EntityCollisionContext entityContext
+                && entityContext.getEntity() instanceof Player player && player.isCreative()
+                ? Shapes.block() : Shapes.empty();
+    }
+
+    @Override
+    public VoxelShape getVisualShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return Shapes.empty();
+    }
+
+    @Override
+    public boolean propagatesSkylightDown(BlockState state, BlockGetter level, BlockPos pos) {
+        return true;
+    }
+
+    @Override
+    public void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
+        // Runs on both sides, so the local player predicts the same slowdown.
+        if (entity instanceof Player player && !player.isSpectator()) {
+            player.makeStuckInBlock(state, new Vec3(SLOWDOWN, SLOWDOWN, SLOWDOWN));
+        }
+    }
+
+    /** The arena type whose colour a barrier's fog shows; {@code NONE} is a neutral light grey. */
+    public enum Element implements StringRepresentable {
+        NONE(0.86F, 0.86F, 0.84F),
+        LAVA(0.95F, 0.38F, 0.08F);
+
+        private final float red;
+        private final float green;
+        private final float blue;
+
+        Element(float red, float green, float blue) {
+            this.red = red;
+            this.green = green;
+            this.blue = blue;
+        }
+
+        public float red() {
+            return red;
+        }
+
+        public float green() {
+            return green;
+        }
+
+        public float blue() {
+            return blue;
+        }
+
+        @Override
+        public String getSerializedName() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+}

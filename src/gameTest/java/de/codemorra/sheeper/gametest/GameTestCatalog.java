@@ -54,6 +54,7 @@ public final class GameTestCatalog {
         register(scenarios, AdultGameTests::add, GENERAL);
         register(scenarios, WoolGameTests::add, ITEMS);
         register(scenarios, CarpetGameTests::add, ITEMS);
+        register(scenarios, ArenaBarrierGameTests::add, GENERAL);
         register(scenarios, MuttonGameTests::add, ITEMS);
         register(scenarios, LifecycleGameTests::add, GENERAL);
         register(scenarios, ElementalGameTests::add, WATER, LIGHTNING);
