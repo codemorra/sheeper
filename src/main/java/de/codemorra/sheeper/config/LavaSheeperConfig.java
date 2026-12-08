@@ -4,6 +4,7 @@ import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.world.arena.ArenaAreaSettings;
 import de.codemorra.sheeper.world.arena.ArenaSizeLimits;
 import de.codemorra.sheeper.world.arena.LavaArenaLimits;
+import de.codemorra.sheeper.world.arena.LavaTerrain;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -122,9 +123,38 @@ public final class LavaSheeperConfig {
             .defineInRange("arena.terrain.craterLakePercent", 5, LavaArenaLimits.MIN_CRATER_LAKE_PERCENT,
                     LavaArenaLimits.MAX_CRATER_LAKE_PERCENT);
 
+    public static final ForgeConfigSpec.IntValue LAVA_PERCENT = BUILDER
+            .comment("Share of a lava arena's interior outside the crater lake that side lakes, rivers and puddles",
+                    "cover together, in percent. Each arena shows one or more of the enabled forms. 0 disables them.",
+                    "New arenas capture this value when their layout is selected; the same arena code gives a",
+                    "different landscape if this value differs. If the forms cannot hold the share, a warning is",
+                    "logged and the arena keeps less lava; with side lakes enabled the share is met within",
+                    LavaArenaLimits.LAVA_PERCENT_TOLERANCE + " percentage points.")
+            .defineInRange("arena.terrain.lavaPercent", 15, 0, LavaArenaLimits.MAX_LAVA_PERCENT);
+
+    public static final ForgeConfigSpec.BooleanValue LAKES_ENABLED = BUILDER
+            .comment("Whether new lava arenas may contain side lakes. Changes apply to portals activated afterwards.")
+            .define("arena.terrain.lakesEnabled", true);
+
+    public static final ForgeConfigSpec.BooleanValue RIVERS_ENABLED = BUILDER
+            .comment("Whether new lava arenas may contain lava rivers near the edge, crossed by rock bridges.",
+                    "Changes apply to portals activated afterwards.")
+            .define("arena.terrain.riversEnabled", true);
+
+    public static final ForgeConfigSpec.BooleanValue PUDDLES_ENABLED = BUILDER
+            .comment("Whether new lava arenas may contain small lava puddles all over the floor.",
+                    "Changes apply to portals activated afterwards.")
+            .define("arena.terrain.puddlesEnabled", true);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private LavaSheeperConfig() {
+    }
+
+    /** Returns the current terrain settings for new lava arenas. */
+    public static LavaTerrain terrain() {
+        return new LavaTerrain(CRATER_LAKE_PERCENT.get(), LAVA_PERCENT.get(), LAKES_ENABLED.get(),
+                RIVERS_ENABLED.get(), PUDDLES_ENABLED.get());
     }
 
     /** Returns the current area settings for new lava arenas. */
@@ -136,11 +166,21 @@ public final class LavaSheeperConfig {
     @SubscribeEvent
     public static void onLoad(ModConfigEvent.Loading event) {
         warnAboutInvertedAreaRange(event.getConfig());
+        warnAboutLavaWithoutForms(event.getConfig());
     }
 
     @SubscribeEvent
     public static void onReload(ModConfigEvent.Reloading event) {
         warnAboutInvertedAreaRange(event.getConfig());
+        warnAboutLavaWithoutForms(event.getConfig());
+    }
+
+    private static void warnAboutLavaWithoutForms(ModConfig config) {
+        if (config.getSpec() == SPEC && LAVA_PERCENT.get() > 0 && !LAKES_ENABLED.get() && !RIVERS_ENABLED.get()
+                && !PUDDLES_ENABLED.get()) {
+            SheeperMod.LOGGER.warn("{}: arena.terrain.lavaPercent is {} but no lava form is enabled; "
+                    + "new lava arenas get the crater lake only.", FILE_NAME, LAVA_PERCENT.get());
+        }
     }
 
     private static void warnAboutInvertedAreaRange(ModConfig config) {

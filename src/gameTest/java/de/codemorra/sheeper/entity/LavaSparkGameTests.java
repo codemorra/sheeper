@@ -11,6 +11,7 @@ import de.codemorra.sheeper.registry.ModEntities;
 import de.codemorra.sheeper.world.arena.ArenaSizeLimits;
 import de.codemorra.sheeper.world.arena.ArenaSlotGameTests;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
+import de.codemorra.sheeper.world.arena.LavaTerrain;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -125,7 +126,7 @@ public final class LavaSparkGameTests {
         ServerLevel arena = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         context.expect(arena != null, "The arena dimension must be available");
         ArenaSlots slots = ArenaSlots.get(arena);
-        var reservation = slots.reserveLava(arena, context.pos(5, 1, 5), ArenaSizeLimits.MIN_AREA, 20, 7, "").orElseThrow();
+        var reservation = slots.reserveLava(arena, context.pos(5, 1, 5), ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 7, "").orElseThrow();
         context.rule(GameRules.RULE_MOBGRIEFING, true);
         context.set(LavaSheeperConfig.SPARK_BLOCK_IGNITE_CHANCE_PERCENT, 100.0D);
         context.awaitCondition(1, 200, "the arena instance to be built",

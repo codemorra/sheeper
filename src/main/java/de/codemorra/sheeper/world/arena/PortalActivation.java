@@ -103,7 +103,7 @@ public final class PortalActivation {
         try {
             // An existing reservation without a portal is a leftover that must clear first.
             reservation = slots.reservationForPortal(frame.anchor()).isPresent() ? null
-                    : slots.reserveLava(arenas, frame.anchor(), area, LavaSheeperConfig.CRATER_LAKE_PERCENT.get(), seed,
+                    : slots.reserveLava(arenas, frame.anchor(), area, LavaSheeperConfig.terrain(), seed,
                             code != null ? code.canonical() : "")
                             .orElse(null);
         } catch (IllegalStateException failure) {

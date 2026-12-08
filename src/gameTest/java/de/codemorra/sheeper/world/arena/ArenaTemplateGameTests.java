@@ -23,10 +23,11 @@ public final class ArenaTemplateGameTests {
 
     private static void layouts(GameTestContext context) {
         int smallArea = ArenaSizeLimits.MIN_AREA;
-        int craterLakePercent = LavaSheeperConfig.CRATER_LAKE_PERCENT.get();
-        LavaArenaTemplate first = new LavaArenaTemplate(smallArea, craterLakePercent, 23);
-        LavaArenaTemplate same = new LavaArenaTemplate(smallArea, craterLakePercent, 23);
-        LavaArenaTemplate different = new LavaArenaTemplate(smallArea, craterLakePercent, 23 + (1L << 48));
+        // The configured terrain, further lava forms included.
+        LavaTerrain terrain = LavaSheeperConfig.terrain();
+        LavaArenaTemplate first = new LavaArenaTemplate(smallArea, terrain, 23);
+        LavaArenaTemplate same = new LavaArenaTemplate(smallArea, terrain, 23);
+        LavaArenaTemplate different = new LavaArenaTemplate(smallArea, terrain, 23 + (1L << 48));
         context.expect(first.id().equals(same.id()) && first.id().equals(different.id()),
                 "The stable template ID must survive a seed change");
         long signature = terrainSignature(first);
@@ -37,8 +38,9 @@ public final class ArenaTemplateGameTests {
         int maxArea = ArenaSizeLimits.MAX_AREA;
         verifyLayout(context, first, smallArea);
         verifyLayout(context, different, smallArea);
-        verifyLayout(context, new LavaArenaTemplate(defaultArea, craterLakePercent, Long.MIN_VALUE), defaultArea);
-        verifyLayout(context, new LavaArenaTemplate(maxArea, LavaArenaLimits.MAX_CRATER_LAKE_PERCENT, Long.MAX_VALUE), maxArea);
+        verifyLayout(context, new LavaArenaTemplate(defaultArea, terrain, Long.MIN_VALUE), defaultArea);
+        verifyLayout(context, new LavaArenaTemplate(maxArea,
+                LavaTerrain.craterOnly(LavaArenaLimits.MAX_CRATER_LAKE_PERCENT), Long.MAX_VALUE), maxArea);
         context.pass();
     }
 

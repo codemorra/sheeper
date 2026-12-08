@@ -35,9 +35,14 @@ final class LavaArenaTemplate implements ArenaTemplate {
     private final LavaArenaLayout layout;
     private final Vec3i size;
 
-    LavaArenaTemplate(int area, int craterLakePercent, long seed) {
-        layout = new LavaArenaLayout(area, craterLakePercent, seed);
+    LavaArenaTemplate(int area, LavaTerrain terrain, long seed) {
+        layout = new LavaArenaLayout(area, terrain, seed);
         size = new Vec3i(layout.width(), HEIGHT, layout.width());
+    }
+
+    /** Returns how many further lava columns the enabled forms could not hold; 0 if the share was met. */
+    int lavaShortfall() {
+        return layout.lavaShortfall();
     }
 
     @Override
@@ -121,6 +126,10 @@ final class LavaArenaTemplate implements ArenaTemplate {
         if (y == ground + 1 && entrance.kind(x, z) == LavaArenaEntrance.RAIL) {
             return railing(x, y, z);
         }
+        if (y == layout.notchLevel(x, z)) {
+            // A river's end flowing into the mountain below the rock.
+            return Blocks.LAVA.defaultBlockState();
+        }
         if (y <= ground) {
             return solid(x, y, z, ground).defaultBlockState();
         }
@@ -149,9 +158,14 @@ final class LavaArenaTemplate implements ArenaTemplate {
             // Terrace, landings, worn steps and the railing's base.
             return y == ground ? Blocks.POLISHED_BLACKSTONE : y >= ground - 2 ? Blocks.BLACKSTONE : Blocks.DEEPSLATE;
         }
+        LavaArenaForms forms = layout.forms();
+        if (forms.isBridge(x, z)) {
+            // Rubble stands out from the basalt floor, so crossings are easy to spot.
+            return y >= ground - 1 ? RUBBLE[(int) (roll % RUBBLE.length)] : Blocks.DEEPSLATE;
+        }
         float depth = layout.mountainDepth(x, z);
         if (depth > 0) {
-            Block[] palette = depth < LavaArenaLayout.FOOT_WIDTH && y >= ground - 2 ? RUBBLE : ROCK;
+            Block[] palette = depth < layout.footWidth(x, z) && y >= ground - 2 ? RUBBLE : ROCK;
             return palette[(int) (roll % palette.length)];
         }
         if (y == ground) {

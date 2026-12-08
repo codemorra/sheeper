@@ -30,7 +30,7 @@ class LavaArenaLayoutTest {
         for (int area : AREAS) {
             for (int share : SHARES) {
                 for (long seed : SEEDS) {
-                    check.run(new LavaArenaLayout(area, share, seed),
+                    check.run(new LavaArenaLayout(area, LavaTerrain.craterOnly(share), seed),
                             "area " + area + ", lava " + share + " percent, seed " + seed);
                 }
             }
@@ -50,16 +50,16 @@ class LavaArenaLayoutTest {
 
     @Test
     void theSameInputsGiveTheSameLayoutAndOtherSeedsDiffer() {
-        LavaArenaLayout first = new LavaArenaLayout(5000, 20, 99);
-        assertEquals(signature(first), signature(new LavaArenaLayout(5000, 20, 99)));
-        assertNotEquals(signature(first), signature(new LavaArenaLayout(5000, 20, 100)));
-        assertNotEquals(signature(first), signature(new LavaArenaLayout(5000, 25, 99)));
+        LavaArenaLayout first = new LavaArenaLayout(5000, LavaTerrain.craterOnly(20), 99);
+        assertEquals(signature(first), signature(new LavaArenaLayout(5000, LavaTerrain.craterOnly(20), 99)));
+        assertNotEquals(signature(first), signature(new LavaArenaLayout(5000, LavaTerrain.craterOnly(20), 100)));
+        assertNotEquals(signature(first), signature(new LavaArenaLayout(5000, LavaTerrain.craterOnly(25), 99)));
     }
 
     @Test
     void anInvalidLavaShareIsRejected() {
-        assertThrows(IllegalArgumentException.class, () -> new LavaArenaLayout(5000, 4, 1));
-        assertThrows(IllegalArgumentException.class, () -> new LavaArenaLayout(5000, 31, 1));
+        assertThrows(IllegalArgumentException.class, () -> new LavaArenaLayout(5000, LavaTerrain.craterOnly(4), 1));
+        assertThrows(IllegalArgumentException.class, () -> new LavaArenaLayout(5000, LavaTerrain.craterOnly(31), 1));
     }
 
     @Test
@@ -545,7 +545,7 @@ class LavaArenaLayoutTest {
 
     @Test
     void thePeaksDifferInHeight() {
-        LavaArenaLayout layout = new LavaArenaLayout(10000, 20, 5);
+        LavaArenaLayout layout = new LavaArenaLayout(10000, LavaTerrain.craterOnly(20), 5);
         int[] heights = new int[LavaArenaLayout.HEIGHT];
         for (int x = 0; x < layout.width(); x++) {
             for (int z = 0; z < layout.width(); z++) {
@@ -578,13 +578,15 @@ class LavaArenaLayoutTest {
 
     @Test
     void theWallsAboveTheFootAreSteep() {
-        LavaArenaLayout layout = new LavaArenaLayout(10000, 20, 3);
+        LavaArenaLayout layout = new LavaArenaLayout(10000, LavaTerrain.craterOnly(20), 3);
         long climbable = 0;
         long wallColumns = 0;
         for (int x = 0; x < layout.width() - 1; x++) {
             for (int z = 0; z < layout.width() - 1; z++) {
                 float depth = layout.mountainDepth(x, z);
-                if (depth > LavaArenaLayout.FOOT_WIDTH + 2 && depth < LavaArenaLayout.FOOT_WIDTH + LavaArenaLayout.WALL_WIDTH - 2) {
+                // The wall begins where the foot slope ends, which varies along the rim.
+                float foot = layout.footWidth(x, z);
+                if (depth > foot + 2 && depth < foot + LavaArenaLayout.WALL_WIDTH - 2) {
                     wallColumns++;
                     if (Math.abs(layout.groundAt(x, z) - layout.groundAt(x + 1, z)) <= 1
                             && Math.abs(layout.groundAt(x, z) - layout.groundAt(x, z + 1)) <= 1) {

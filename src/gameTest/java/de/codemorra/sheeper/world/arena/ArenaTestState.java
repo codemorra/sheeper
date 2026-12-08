@@ -112,6 +112,8 @@ public final class ArenaTestState {
                 ResourceLocation.tryParse(slot.getString("Element")), ResourceLocation.tryParse(slot.getString("Template")),
                 BlockPos.of(slot.getLong("Origin")), BlockPos.of(slot.getLong("Min")), BlockPos.of(slot.getLong("Max")),
                 BlockPos.of(slot.getLong("Portal")), slot.getLong("Seed"), slot.getInt("TargetArea"),
-                slot.getInt("CraterLakePercent"), slot.getInt("ActualArea"), slot.getString("Code"));
+                new LavaTerrain(slot.getInt("CraterLakePercent"), slot.getInt("LavaPercent"), slot.getBoolean("Lakes"),
+                        slot.getBoolean("Rivers"), slot.getBoolean("Puddles")),
+                slot.getInt("ActualArea"), slot.getString("Code"));
     }
 }
