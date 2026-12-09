@@ -138,11 +138,6 @@ final class LavaArenaTemplate implements ArenaTemplate {
         if (entrance.isCaveAir(x, y, z)) {
             return caveAir(x, y, z);
         }
-        if (entrance.kind(x, z) == LavaArenaEntrance.CAVE && layout.decor().stalactiteLength(x, z) > 0
-                && y == entrance.airTop(x, z) + 2) {
-            // Hidden in the roof: makes the stalactite below drip lava instead of water.
-            return Blocks.LAVA.defaultBlockState();
-        }
         int ground = layout.groundAt(x, z);
         if (y == ground && entrance.isStair(x, z)) {
             return Blocks.POLISHED_BLACKSTONE_STAIRS.defaultBlockState().setValue(StairBlock.FACING,
@@ -150,6 +145,9 @@ final class LavaArenaTemplate implements ArenaTemplate {
         }
         if (y == ground + 1 && entrance.kind(x, z) == LavaArenaEntrance.RAIL) {
             return railing(x, y, z);
+        }
+        if (y == ground + 2 && entrance.kind(x, z) == LavaArenaEntrance.RAIL && layout.decor().isRailTorch(x, z)) {
+            return Blocks.TORCH.defaultBlockState();
         }
         if (y == layout.notchLevel(x, z)) {
             // A river's end flowing into the mountain below the rock.
@@ -189,7 +187,7 @@ final class LavaArenaTemplate implements ArenaTemplate {
         return ArenaBiomes.LAVA;
     }
 
-    /** Returns the block in the cave's air: a lantern, a plant, a stalactite, lichen or air. */
+    /** Returns the block in the cave's air: a lantern, a plant, roots, lichen or air. */
     private BlockState caveAir(int x, int y, int z) {
         LavaArenaEntrance entrance = layout.entrance();
         LavaArenaDecor decor = layout.decor();
@@ -202,14 +200,6 @@ final class LavaArenaTemplate implements ArenaTemplate {
         }
         if (y == LavaArenaEntrance.CAVE_FLOOR + 1 && decor.coverAt(x, z) == LavaArenaDecor.MUSHROOM) {
             return Blocks.BROWN_MUSHROOM.defaultBlockState();
-        }
-        int top = entrance.airTop(x, z);
-        int length = decor.stalactiteLength(x, z);
-        if (length > 0 && y > top - length) {
-            return Blocks.POINTED_DRIPSTONE.defaultBlockState()
-                    .setValue(PointedDripstoneBlock.TIP_DIRECTION, Direction.DOWN)
-                    .setValue(PointedDripstoneBlock.THICKNESS,
-                            y == top - length + 1 ? DripstoneThickness.TIP : DripstoneThickness.FRUSTUM);
         }
         if (decor.isHangingRoots(x, y, z)) {
             return Blocks.HANGING_ROOTS.defaultBlockState();
@@ -387,9 +377,9 @@ final class LavaArenaTemplate implements ArenaTemplate {
         wall = side(wall, WallBlock.SOUTH_WALL, south);
         wall = side(wall, WallBlock.WEST_WALL, west);
         wall = side(wall, WallBlock.EAST_WALL, east);
-        // Like a placed wall: only a straight piece between two opposite sides has no post.
+        // Like a placed wall: only a straight piece between two opposite sides has no post, unless a torch stands on it.
         boolean straight = north && south && !west && !east || west && east && !north && !south;
-        return wall.setValue(WallBlock.UP, !straight);
+        return wall.setValue(WallBlock.UP, !straight || layout.decor().isRailTorch(x, z));
     }
 
     private static BlockState side(BlockState wall, EnumProperty<WallSide> property, boolean joined) {

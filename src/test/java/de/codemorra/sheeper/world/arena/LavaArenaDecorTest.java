@@ -123,8 +123,7 @@ class LavaArenaDecorTest {
     }
 
     @Test
-    void caveDecorationLeavesTheBarrierThePortalAndTheHeadroomFree() {
-        int stalactites = 0;
+    void caveDecorationLeavesTheBarrierAndThePortalFree() {
         for (Sample sample : SAMPLES) {
             LavaArenaLayout layout = sample.layout();
             LavaArenaDecor decor = layout.decor();
@@ -145,29 +144,9 @@ class LavaArenaDecorTest {
                     }
                     if (cave.isNearBarrier(x, z)) {
                         assertEquals(LavaArenaDecor.NONE, decor.coverAt(x, z), "A plant beside the barrier" + where);
-                        assertEquals(0, decor.stalactiteLength(x, z), "A stalactite beside the barrier" + where);
                     }
-                    int length = decor.stalactiteLength(x, z);
-                    if (length == 0) {
-                        continue;
-                    }
-                    stalactites++;
-                    assertTrue(top - length >= LavaArenaEntrance.CAVE_FLOOR + 2,
-                            "A stalactite leaves less than two blocks of headroom" + where);
-                    // The lava that makes it drip lies two above its root and must stay hidden in rock.
-                    int lava = top + 2;
-                    for (int[] side : SIDES) {
-                        int nx = x + side[0];
-                        int nz = z + side[1];
-                        assertFalse(cave.isCaveAir(nx, lava, nz), "Hidden lava beside cave air" + where);
-                        assertTrue(layout.entranceAt(nx, nz) == LavaArenaEntrance.CAVE
-                                || layout.entranceAt(nx, nz) == LavaArenaEntrance.CAVE_ROCK,
-                                "Hidden lava beside the open mountain" + where);
-                    }
-                    assertTrue(lava < layout.groundAt(x, z), "Hidden lava below the mountain's surface" + where);
                 }
             }
         }
-        assertTrue(stalactites > 0, "No sample holds a stalactite");
     }
 }
