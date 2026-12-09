@@ -6,12 +6,13 @@ import java.util.List;
 import java.util.SplittableRandom;
 
 /**
- * The rock formations of a lava arena in its data stage: spires and groups of basalt columns on open floor or standing
- * in side lakes and rivers, and scattered single rock blocks on the floor and foot slope. Formations keep clear of the
- * crater lake, puddles, the entrance, bridges, lava exits and lavafalls, with free ground between them, so the
- * walkable ground stays one connected area; ground that a formation would enclose becomes part of it. Likewise lava
- * that a formation would cut off from every exit becomes rock, and rock in lava takes no more interior lava than
- * the further lava share allows. Every formation stays below the boundary's ceiling.
+ * The rock formations of a lava arena in its data stage: spires and groups of basalt columns on larger open floor or
+ * standing in side lakes and rivers, crust floes flush with their lava, and scattered single rock blocks and heaps on
+ * the floor and foot slope. Formations keep clear of the crater lake, puddles, the entrance, bridges, lava exits and
+ * lavafalls, with free ground between them, so the walkable ground stays one connected area; ground that a formation
+ * would enclose becomes part of it. Likewise lava that a formation would cut off from every exit becomes rock, and
+ * rock in lava takes no more interior lava than the further lava share allows. Every formation stays
+ * below the boundary's ceiling.
  */
 final class LavaArenaRocks {
     /** Formation kinds, which set the material of a column. */
@@ -19,6 +20,10 @@ final class LavaArenaRocks {
     static final byte SPIRE = 1;
     static final byte BASALT = 2;
     static final byte BLOCK = 3;
+    /** A small plate of cooled crust flush with a lava surface. */
+    static final byte FLOE = 4;
+    /** Two to four loose rocks lying together on the floor. */
+    static final byte HEAP = 5;
 
     /** The highest rock of a formation, below the boundary's ceiling plane. */
     static final int MAX_TOP = LavaArenaBoundary.CEILING - 3;
@@ -33,6 +38,8 @@ final class LavaArenaRocks {
     private static final int BRIDGE_GAP = 3;
     /** Formations keep the walkable ring around the crater lake open. */
     private static final int CRATER_GAP = 4;
+    /** Formations on the floor stand where open ground reaches this far around them, not squeezed between lava. */
+    private static final int OPEN_GROUND = 5;
     /** Formations stay on the floor, away from the foot slope; single blocks may lie on it. */
     private static final int RIM_GAP = 3;
     /** Ground that a formation encloses becomes part of it, up to this many columns. */
@@ -47,6 +54,8 @@ final class LavaArenaRocks {
     private final float[][] fallDistance;
     private final float[][] bridgeDistance;
     private final float[][] craterDistance;
+    /** For floor columns, the distance to the nearest column that is not open walkable interior floor. */
+    private final float[][] openGround;
     /** The kind of a formation's column, or {@link #NONE}. */
     private final byte[][] base;
     /** The y of the highest block of a formation's column. */
@@ -77,25 +86,31 @@ final class LavaArenaRocks {
         boolean[][] fall = new boolean[width][width];
         boolean[][] bridge = new boolean[width][width];
         boolean[][] crater = new boolean[width][width];
+        boolean[][] open = new boolean[width][width];
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 fall[x][z] = layout.forms().isNotch(x, z) || layout.falls().isFall(x, z);
                 lava[x][z] = layout.isLava(x, z) || fall[x][z];
                 bridge[x][z] = layout.forms().isBridge(x, z);
                 crater[x][z] = layout.isCraterLake(x, z);
+                open[x][z] = layout.isInterior(x, z) && layout.isWalkableZone(x, z)
+                        && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN && !bridge[x][z];
             }
         }
         lavaDistance = LavaArenaLayout.distanceToNearest(lava, true);
         fallDistance = LavaArenaLayout.distanceToNearest(fall, true);
         bridgeDistance = LavaArenaLayout.distanceToNearest(bridge, true);
         craterDistance = LavaArenaLayout.distanceToNearest(crater, true);
+        openGround = LavaArenaLayout.distanceToNearest(open, false);
         reached = reach();
 
         // Counts grow with the arena; the look is tuned in game.
         int area = layout.shape().area();
-        place(Math.max(2, area / 1000), SPIRE);
-        place(Math.max(2, area / 1750), BASALT);
-        place(Math.max(3, area * 3 / 1000), BLOCK);
+        place(Math.max(3, area / 600), SPIRE);
+        place(Math.max(3, area / 1000), BASALT);
+        place(Math.max(8, area / 125), BLOCK);
+        place(Math.max(3, area / 500), HEAP);
+        place(Math.max(3, area / 400), FLOE);
     }
 
     /** Returns the formation kind of a column, or {@link #NONE} if no formation stands on it. */
@@ -131,13 +146,16 @@ final class LavaArenaRocks {
         int z = 1 + random.nextInt(width - 2);
         // A formation stands either wholly on the floor or wholly in one lake or river.
         boolean inLava = layout.isLava(x, z);
-        if (kind == BLOCK && inLava || !fits(x, z, kind, inLava)) {
+        boolean small = kind == BLOCK || kind == HEAP;
+        if (small && inLava || kind == FLOE && !inLava || !fits(x, z, kind, inLava)) {
             return false;
         }
         List<int[]> cells = new ArrayList<>();
         switch (kind) {
             case SPIRE -> spire(x, z, cells);
             case BASALT -> basaltGroup(x, z, cells);
+            case FLOE -> cluster(x, z, 1 + random.nextInt(3), 0, cells);
+            case HEAP -> cluster(x, z, 2 + random.nextInt(3), 1, cells);
             default -> cells.add(new int[] { x, z, surface(x, z) + 1 });
         }
         List<int[]> kept = new ArrayList<>();
@@ -221,7 +239,14 @@ final class LavaArenaRocks {
             return false;
         }
         for (int[] cell : enclosed) {
-            set(cell[0], cell[1], kind, layout.lavaTopAt(cell[0], cell[1]) + 1);
+            // Lavafalls pour into this lava; turning it to rock would leave them ending on dry ground.
+            if (fallDistance[cell[0]][cell[1]] < FALL_GAP) {
+                return false;
+            }
+        }
+        for (int[] cell : enclosed) {
+            // Floes stay flush with the lava; other formations rise above it.
+            set(cell[0], cell[1], kind, layout.lavaTopAt(cell[0], cell[1]) + (kind == FLOE ? 0 : 1));
         }
         lavaBudget -= enclosed.size();
         return true;
@@ -245,22 +270,24 @@ final class LavaArenaRocks {
     private boolean fits(int x, int z, byte kind, boolean inLava) {
         if (x < 1 || z < 1 || x >= width - 1 || z >= width - 1 || !layout.shape().contains(x, z)
                 || layout.entranceAt(x, z) != LavaArenaEntrance.OPEN || entranceDistance[x][z] < ENTRANCE_GAP
-                || fallDistance[x][z] < FALL_GAP || bridgeDistance[x][z] < BRIDGE_GAP
-                || craterDistance[x][z] < CRATER_GAP) {
+                || fallDistance[x][z] < FALL_GAP || bridgeDistance[x][z] < BRIDGE_GAP) {
             return false;
         }
         if (inLava) {
-            if (!layout.isLava(x, z) || layout.forms().isPuddle(x, z) || !layout.isInterior(x, z)) {
+            if (!layout.isLava(x, z) || layout.forms().isPuddle(x, z) || !layout.isInterior(x, z)
+                    || layout.isCraterLake(x, z)) {
                 return false;
             }
         } else {
-            float minRim = kind == BLOCK ? 1 - layout.footWidth(x, z) : RIM_GAP;
+            boolean small = kind == BLOCK || kind == HEAP;
+            float minRim = small ? 1 - layout.footWidth(x, z) : RIM_GAP;
             if (!layout.isWalkableZone(x, z) || layout.shape().distanceToRim(x, z) < minRim
-                    || lavaDistance[x][z] < LAVA_GAP) {
+                    || lavaDistance[x][z] < LAVA_GAP || craterDistance[x][z] < CRATER_GAP
+                    || !small && openGround[x][z] < OPEN_GROUND) {
                 return false;
             }
         }
-        int gap = kind == BLOCK ? BLOCK_GAP : GAP;
+        int gap = kind == BLOCK || kind == HEAP || kind == FLOE ? BLOCK_GAP : GAP;
         for (int dx = -gap; dx <= gap; dx++) {
             for (int dz = -gap; dz <= gap; dz++) {
                 int nx = x + dx;
@@ -289,6 +316,27 @@ final class LavaArenaRocks {
                 int cellTop = surface + (int) Math.round(height * (1 - 0.7 * t * t)) + random.nextInt(2);
                 cellTop = Math.min(MAX_TOP, Math.max(cellTop, surface(x + dx, z + dz) + 2));
                 cells.add(new int[] { x + dx, z + dz, cellTop });
+            }
+        }
+    }
+
+    /**
+     * A few columns grown from one, each a given height above its surface; the first one block higher for heaps.
+     * Cells: x, z, top.
+     */
+    private void cluster(int x, int z, int count, int height, List<int[]> cells) {
+        cells.add(new int[] { x, z, surface(x, z) + height + (height > 0 && count > 2 ? 1 : 0) });
+        int[][] steps = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        int cx = x;
+        int cz = z;
+        for (int i = 1; i < count; i++) {
+            int[] step = steps[random.nextInt(4)];
+            cx += step[0];
+            cz += step[1];
+            int nx = cx;
+            int nz = cz;
+            if (cells.stream().noneMatch(cell -> cell[0] == nx && cell[1] == nz)) {
+                cells.add(new int[] { nx, nz, surface(nx, nz) + height });
             }
         }
     }

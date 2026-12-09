@@ -13,28 +13,42 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.MultifaceBlock;
+import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DripstoneThickness;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.WallSide;
 
 /**
  * Places the blocks of a {@link LavaArenaLayout}: a volcanic caldera with a crater lake in its mountain range, a
- * portal cave with the return portal, a railed stairway from the cave's terrace down to the floor, lavafalls and rock
- * formations.
+ * portal cave with the return portal, a railed stairway from the cave's terrace down to the floor, lavafalls, rock
+ * formations and decoration.
  */
 final class LavaArenaTemplate implements ArenaTemplate {
     static final ResourceLocation ID = ResourceLocations.create(SheeperMod.MODID, "lava");
     static final int HEIGHT = LavaArenaLayout.HEIGHT;
 
     private static final Block[] FLOOR_SURFACE = { Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.BASALT,
-            Blocks.SMOOTH_BASALT, Blocks.SMOOTH_BASALT, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.TUFF };
+            Blocks.SMOOTH_BASALT, Blocks.SMOOTH_BASALT, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.TUFF,
+            Blocks.COARSE_DIRT };
     private static final Block[] RUBBLE = { Blocks.COBBLED_DEEPSLATE, Blocks.COBBLED_DEEPSLATE, Blocks.TUFF,
             Blocks.BLACKSTONE, Blocks.DEEPSLATE };
     private static final Block[] ROCK = { Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE,
             Blocks.COBBLED_DEEPSLATE, Blocks.BASALT, Blocks.BLACKSTONE };
+    private static final Block[] SCREE = { Blocks.GRAVEL, Blocks.GRAVEL, Blocks.COBBLED_DEEPSLATE, Blocks.TUFF,
+            Blocks.COBBLED_DEEPSLATE };
+    private static final Block[] CRACK = { Blocks.CRACKED_DEEPSLATE_TILES, Blocks.CRACKED_DEEPSLATE_TILES,
+            Blocks.DEEPSLATE };
+    private static final Block[] CRUST = { Blocks.OBSIDIAN, Blocks.OBSIDIAN, Blocks.OBSIDIAN, Blocks.CRYING_OBSIDIAN,
+            Blocks.BLACKSTONE, Blocks.BLACKSTONE };
+    private static final Block[] SLABS = { Blocks.BLACKSTONE_SLAB, Blocks.BLACKSTONE_SLAB, Blocks.POLISHED_BLACKSTONE_SLAB,
+            Blocks.COBBLED_DEEPSLATE_SLAB };
+    private static final Block[] FLOE = { Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BASALT };
     /** Lava that falls down a lavafall; still lava where a lavafall springs or runs level. */
     private static final BlockState FALLING_LAVA = Blocks.LAVA.defaultBlockState().setValue(LiquidBlock.LEVEL, 8);
 
@@ -122,7 +136,12 @@ final class LavaArenaTemplate implements ArenaTemplate {
                     ArenaBarrierBlock.Element.LAVA);
         }
         if (entrance.isCaveAir(x, y, z)) {
-            return Blocks.AIR.defaultBlockState();
+            return caveAir(x, y, z);
+        }
+        if (entrance.kind(x, z) == LavaArenaEntrance.CAVE && layout.decor().stalactiteLength(x, z) > 0
+                && y == entrance.airTop(x, z) + 2) {
+            // Hidden in the roof: makes the stalactite below drip lava instead of water.
+            return Blocks.LAVA.defaultBlockState();
         }
         int ground = layout.groundAt(x, z);
         if (y == ground && entrance.isStair(x, z)) {
@@ -138,6 +157,10 @@ final class LavaArenaTemplate implements ArenaTemplate {
         }
         if (y <= ground) {
             return solid(x, y, z, ground).defaultBlockState();
+        }
+        BlockState decoration = decoration(x, y, z, ground);
+        if (decoration != null) {
+            return decoration;
         }
         LavaArenaFalls falls = layout.falls();
         if (falls.isFall(x, z) && y <= falls.top(x, z)) {
@@ -166,9 +189,115 @@ final class LavaArenaTemplate implements ArenaTemplate {
         return ArenaBiomes.LAVA;
     }
 
+    /** Returns the block in the cave's air: a lantern, a plant, a stalactite, lichen or air. */
+    private BlockState caveAir(int x, int y, int z) {
+        LavaArenaEntrance entrance = layout.entrance();
+        LavaArenaDecor decor = layout.decor();
+        int fixture = entrance.fixtureAt(x, y, z);
+        if (fixture == LavaArenaEntrance.LANTERN) {
+            return Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true);
+        }
+        if (fixture == LavaArenaEntrance.CHAIN) {
+            return Blocks.CHAIN.defaultBlockState();
+        }
+        if (y == LavaArenaEntrance.CAVE_FLOOR + 1 && decor.coverAt(x, z) == LavaArenaDecor.MUSHROOM) {
+            return Blocks.BROWN_MUSHROOM.defaultBlockState();
+        }
+        int top = entrance.airTop(x, z);
+        int length = decor.stalactiteLength(x, z);
+        if (length > 0 && y > top - length) {
+            return Blocks.POINTED_DRIPSTONE.defaultBlockState()
+                    .setValue(PointedDripstoneBlock.TIP_DIRECTION, Direction.DOWN)
+                    .setValue(PointedDripstoneBlock.THICKNESS,
+                            y == top - length + 1 ? DripstoneThickness.TIP : DripstoneThickness.FRUSTUM);
+        }
+        if (decor.isHangingRoots(x, y, z)) {
+            return Blocks.HANGING_ROOTS.defaultBlockState();
+        }
+        return decor.isLichen(x, y, z) ? lichen(x, y, z) : Blocks.AIR.defaultBlockState();
+    }
+
+    /**
+     * Returns the decoration above the ground of a column outside the cave: lichen in a wall niche, a plant, a
+     * stalagmite or a bump; or null.
+     */
+    private BlockState decoration(int x, int y, int z, int ground) {
+        LavaArenaDecor decor = layout.decor();
+        if (layout.entranceAt(x, z) == LavaArenaEntrance.CAVE) {
+            return null;
+        }
+        if (decor.isWallLichen(x, y, z)) {
+            return wallLichen(x, y, z);
+        }
+        int up = y - ground;
+        return switch (decor.coverAt(x, z)) {
+            // A bottom slab, the default state, raises the floor by half a block.
+            case LavaArenaDecor.BUMP -> up == 1 ? SLABS[(int) (layout.hash(x, z, 22) % SLABS.length)].defaultBlockState() : null;
+            case LavaArenaDecor.DEAD_BUSH -> up == 1 ? Blocks.DEAD_BUSH.defaultBlockState() : null;
+            case LavaArenaDecor.MUSHROOM -> up == 1 ? Blocks.BROWN_MUSHROOM.defaultBlockState() : null;
+            case LavaArenaDecor.STALAGMITE -> stalagmite(up, decor.stalagmiteHeight(x, z));
+            default -> null;
+        };
+    }
+
+    /** Returns the mountains' rock at a block: one of its strata, otherwise the normal mix. */
+    private Block mountainRock(int x, int y, int z) {
+        Block stratum = stone(layout.decor().stratumAt(x, y, z));
+        return stratum != null ? stratum : ROCK[(int) (layout.hash(x ^ (y << 20), z, 20) % ROCK.length)];
+    }
+
+    private static Block stone(byte kind) {
+        return switch (kind) {
+            case LavaArenaDecor.TUFF -> Blocks.TUFF;
+            case LavaArenaDecor.BLACKSTONE -> Blocks.BLACKSTONE;
+            case LavaArenaDecor.BASALT -> Blocks.BASALT;
+            case LavaArenaDecor.CALCITE -> Blocks.CALCITE;
+            default -> null;
+        };
+    }
+
+    /** Glow lichen on every side face of a wall niche's air block that touches the wall. */
+    private BlockState wallLichen(int x, int y, int z) {
+        LavaArenaDecor decor = layout.decor();
+        BlockState lichen = Blocks.GLOW_LICHEN.defaultBlockState();
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            lichen = lichen.setValue(MultifaceBlock.getFaceProperty(direction),
+                    decor.isWallSolid(x + direction.getStepX(), y, z + direction.getStepZ()));
+        }
+        return lichen;
+    }
+
+    /** Returns the pointed dripstone of a stalagmite at a height above its ground, or null above its tip. */
+    private static BlockState stalagmite(int up, int height) {
+        if (up < 1 || up > height) {
+            return null;
+        }
+        return Blocks.POINTED_DRIPSTONE.defaultBlockState().setValue(PointedDripstoneBlock.TIP_DIRECTION, Direction.UP)
+                .setValue(PointedDripstoneBlock.THICKNESS, up == height ? DripstoneThickness.TIP : DripstoneThickness.FRUSTUM);
+    }
+
+    /** Glow lichen on every face of a cave air block that touches the cave's rock, except the floor. */
+    private BlockState lichen(int x, int y, int z) {
+        LavaArenaDecor decor = layout.decor();
+        BlockState lichen = Blocks.GLOW_LICHEN.defaultBlockState();
+        for (Direction direction : new Direction[] { Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST,
+                Direction.EAST }) {
+            lichen = lichen.setValue(MultifaceBlock.getFaceProperty(direction), decor.isCaveRock(x + direction.getStepX(),
+                    y + direction.getStepY(), z + direction.getStepZ()));
+        }
+        return lichen;
+    }
+
     private Block formation(byte kind, int x, int y, int z) {
         if (kind == LavaArenaRocks.BASALT) {
             return Blocks.BASALT;
+        }
+        long roll = layout.hash(x ^ (y << 20), z, 21);
+        if (kind == LavaArenaRocks.FLOE) {
+            return FLOE[(int) (roll % FLOE.length)];
+        }
+        if (kind == LavaArenaRocks.HEAP) {
+            return RUBBLE[(int) (roll % RUBBLE.length)];
         }
         return ROCK[(int) (layout.hash(x ^ (y << 20), z, 21) % ROCK.length)];
     }
@@ -180,13 +309,18 @@ final class LavaArenaTemplate implements ArenaTemplate {
         }
         byte entrance = layout.entranceAt(x, z);
         if (entrance == LavaArenaEntrance.CAVE && y <= LavaArenaEntrance.CAVE_FLOOR) {
-            if (y == LavaArenaEntrance.CAVE_FLOOR) {
-                return layout.entrance().isLanding(x, z) ? Blocks.POLISHED_BASALT : Blocks.BLACKSTONE;
+            if (layout.entrance().isLanding(x, z)) {
+                return y == LavaArenaEntrance.CAVE_FLOOR ? Blocks.POLISHED_BASALT : Blocks.BLACKSTONE;
+            }
+            Block patch = stone(layout.decor().caveStoneAt(x, y, z));
+            if (patch != null) {
+                return patch;
             }
             return y >= LavaArenaEntrance.CAVE_FLOOR - 2 ? Blocks.BLACKSTONE : Blocks.DEEPSLATE;
         }
         if (entrance == LavaArenaEntrance.CAVE || entrance == LavaArenaEntrance.CAVE_ROCK) {
-            return ROCK[(int) (roll % ROCK.length)];
+            Block patch = stone(layout.decor().caveStoneAt(x, y, z));
+            return patch != null ? patch : ROCK[(int) (roll % ROCK.length)];
         }
         if (entrance != LavaArenaEntrance.OPEN && entrance != LavaArenaEntrance.APRON) {
             // Terrace, landings, worn steps and the railing's base.
@@ -209,15 +343,35 @@ final class LavaArenaTemplate implements ArenaTemplate {
             return y >= ground - 1 ? RUBBLE[(int) (roll % RUBBLE.length)] : Blocks.DEEPSLATE;
         }
         float depth = layout.mountainDepth(x, z);
+        LavaArenaDecor decor = layout.decor();
         if (depth > 0) {
-            Block[] palette = depth < layout.footWidth(x, z) && y >= ground - 2 ? RUBBLE : ROCK;
-            return palette[(int) (roll % palette.length)];
+            if (decor.isGlowCrack(x, y, z)) {
+                return Blocks.MAGMA_BLOCK;
+            }
+            if (y == ground && decor.floorAt(x, z) == LavaArenaDecor.SCREE) {
+                return SCREE[(int) (roll % SCREE.length)];
+            }
+            if (depth < layout.footWidth(x, z) && y >= ground - 2) {
+                return RUBBLE[(int) (roll % RUBBLE.length)];
+            }
+            return mountainRock(x, y, z);
         }
         if (y == ground) {
             if (layout.isMagma(x, z)) {
                 return Blocks.MAGMA_BLOCK;
             }
-            return layout.isObsidian(x, z) ? Blocks.OBSIDIAN : FLOOR_SURFACE[(int) (roll % FLOOR_SURFACE.length)];
+            if (layout.isObsidian(x, z)) {
+                return Blocks.OBSIDIAN;
+            }
+            return switch (decor.floorAt(x, z)) {
+                case LavaArenaDecor.DIRT -> roll % 3 == 0 ? Blocks.PODZOL : Blocks.COARSE_DIRT;
+                case LavaArenaDecor.CRACK -> CRACK[(int) (roll % CRACK.length)];
+                case LavaArenaDecor.SCREE -> SCREE[(int) (roll % SCREE.length)];
+                case LavaArenaDecor.CRUST -> CRUST[(int) (roll % CRUST.length)];
+                // A bottom slab, the default state, sinks the top face by half a block.
+                case LavaArenaDecor.DIP -> SLABS[(int) (roll % SLABS.length)];
+                default -> FLOOR_SURFACE[(int) (roll % FLOOR_SURFACE.length)];
+            };
         }
         return y >= ground - 2 ? Blocks.BLACKSTONE : Blocks.DEEPSLATE;
     }

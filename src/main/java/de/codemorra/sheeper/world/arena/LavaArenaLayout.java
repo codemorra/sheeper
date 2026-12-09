@@ -8,7 +8,7 @@ import java.util.SplittableRandom;
 /**
  * The data stage of the lava arena: a caldera floor with a central crater lake and the further {@link LavaArenaForms}
  * inside a mountain range, the {@link LavaArenaEntrance} with the portal cave and the stairway down to the floor, the
- * {@link LavaArenaFalls} and the {@link LavaArenaRocks}. It holds only heights and masks, in coordinates relative to the arena's minimum corner, so that its invariants can be tested without
+ * {@link LavaArenaFalls}, the {@link LavaArenaRocks} and the {@link LavaArenaDecor}. It holds only heights and masks, in coordinates relative to the arena's minimum corner, so that its invariants can be tested without
  * Minecraft. {@link LavaArenaTemplate} turns it into blocks.
  */
 final class LavaArenaLayout {
@@ -16,7 +16,7 @@ final class LavaArenaLayout {
     static final int FLOOR = 12;
     /** The lava surface block, two blocks below the floor, so the crater lake lies slightly sunken. */
     static final int LAVA_LEVEL = FLOOR - 2;
-    static final int HEIGHT = 64;
+    static final int HEIGHT = 80;
     /** Widest climbable rubble slope at the mountain's foot; along the rim it narrows down to {@link #MIN_FOOT_WIDTH}. */
     static final int FOOT_WIDTH = 10;
     static final int MIN_FOOT_WIDTH = 2;
@@ -28,7 +28,8 @@ final class LavaArenaLayout {
      * be able to look over the crest into the empty dimension.
      */
     static final int CREST_MIN = FLOOR + 30;
-    static final int CREST_SPAN = 16;
+    /** The crest rises up to this much above its lowest height, three blocks below the template's top. */
+    static final int CREST_SPAN = HEIGHT - 3 - CREST_MIN;
     /** Floor between the entrance and the crater lake. */
     private static final int LAKE_CLEARANCE = 8;
     private static final double MAX_LAKE_RADIUS = 0.85;
@@ -69,6 +70,8 @@ final class LavaArenaLayout {
     /** Built last, so both are null while the ground takes shape. */
     private final LavaArenaFalls falls;
     private final LavaArenaRocks rocks;
+    /** Built after everything else, so it is null while the terrain takes shape. */
+    private final LavaArenaDecor decor;
     private int lavaColumns;
     private int furtherLavaColumns;
 
@@ -185,6 +188,7 @@ final class LavaArenaLayout {
                 }
             }
         }
+        decor = new LavaArenaDecor(this, seed);
     }
 
     ArenaShape shape() {
@@ -247,6 +251,10 @@ final class LavaArenaLayout {
 
     LavaArenaFalls falls() {
         return falls;
+    }
+
+    LavaArenaDecor decor() {
+        return decor;
     }
 
     LavaArenaRocks rocks() {
@@ -384,7 +392,7 @@ final class LavaArenaLayout {
     }
 
     /** Returns whether a column is open floor without lava, entrance, bridge, lavafall or formation. */
-    private boolean isPlainFloor(int x, int z) {
+    boolean isPlainFloor(int x, int z) {
         return !lake[x][z] && entranceAt(x, z) == LavaArenaEntrance.OPEN && !forms.isBridge(x, z)
                 && !falls.isFall(x, z) && !rocks.isBase(x, z);
     }
@@ -401,7 +409,7 @@ final class LavaArenaLayout {
     }
 
     /** Smooth value noise in [0, 1) with a feature size of one lattice cell. */
-    private double noise(int salt, double x, double z) {
+    double noise(int salt, double x, double z) {
         int x0 = (int) Math.floor(x);
         int z0 = (int) Math.floor(z);
         double fx = smooth(x - x0);
@@ -690,7 +698,11 @@ final class LavaArenaLayout {
             return floor + (int) Math.floor(0.6 * depth + rubble);
         }
         double start = floor + Math.floor(0.6 * foot + rubble);
-        double crest = CREST_MIN + Math.floor(CREST_SPAN * noise(3, x / 16.0, z / 16.0));
+        // Massifs and saddles around the whole ring, with smaller summits on them. Value noise clusters around its
+        // middle; the stretch uses the whole span, so low saddles and high massifs are about as common.
+        double massif = Math.min(1, Math.max(0, (noise(3, x / 28.0, z / 28.0) - 0.25) / 0.5));
+        double summits = noise(7, x / 10.0, z / 10.0);
+        double crest = CREST_MIN + Math.floor(CREST_SPAN * Math.min(0.999, 0.7 * massif + 0.3 * summits));
         double t = Math.min(1, (depth - foot) / WALL_WIDTH);
         double height = lerp(start, crest, t);
         if (t < 1) {
@@ -763,13 +775,14 @@ final class LavaArenaLayout {
     }
 
     /**
-     * The interior and the foot slope without lava, lavafalls and formations but with rock bridges across lavafalls, plus the cave floor, the terrace, the
+     * The interior and the foot slope without lava, lavafalls, formations, stalagmites and tree trunks but with rock bridges across lavafalls, plus the cave floor, the terrace, the
      * stairway and its apron: the ground that visitors are meant to walk on, at {@link #surfaceAt}. The railing, its
      * gaps and worn gaps in the stairs are left out.
      */
     boolean isWalkableZone(int x, int z) {
         if (x < 0 || z < 0 || x >= width || z >= width || !shape.contains(x, z) || isLava(x, z)
-                || falls != null && falls.isFall(x, z) && !falls.isCrossing(x, z) || rocks != null && rocks.isBase(x, z)) {
+                || falls != null && falls.isFall(x, z) && !falls.isCrossing(x, z) || rocks != null && rocks.isBase(x, z)
+                || decor != null && decor.isObstacle(x, z)) {
             return false;
         }
         return switch (entrance.kind(x, z)) {
