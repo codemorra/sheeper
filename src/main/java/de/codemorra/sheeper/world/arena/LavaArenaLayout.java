@@ -34,6 +34,11 @@ final class LavaArenaLayout {
     private static final int LAKE_CLEARANCE = 8;
     private static final double MAX_LAKE_RADIUS = 0.85;
     private static final int ANGLES = 720;
+    /** Every side lake and river gets at least this many exits flush with its surface, if its shore allows. */
+    static final int MIN_EXITS = 2;
+    /** One more exit per this many lava columns along a shore. */
+    private static final int EDGE_PER_EXIT = 24;
+    private static final double EXIT_SPACING = 8;
     /** Lava surfaces lie at {@link #LAVA_LEVEL} and up to two blocks above it. */
     private static final int LAVA_LEVELS = 3;
 
@@ -58,8 +63,13 @@ final class LavaArenaLayout {
     private final LavaArenaForms forms;
     private final float[][] shore;
     private final float[][] craterShore;
-    /** Per lava level above {@link #LAVA_LEVEL}: the distance to the nearest lava of that level; null if unused. */
+    /**
+     * Per lava level above {@link #LAVA_LEVEL}: the distance to the nearest lava of that level whose shore is flush
+     * with it, the crater lake and the exits of the other lakes and rivers; null if unused.
+     */
     private final float[][][] shoreAtLevel;
+    /** Per lava level: the distance to the nearest side lake or river of that level, whose shore is a step; or null. */
+    private final float[][][] stepAtLevel;
     /** The lowest ground beside lava, so that no lava spills out: its highest neighboring surface. */
     private final short[][] lowestGround;
     /** The lava level of each puddle column: the lowest floor around its puddle. */
@@ -135,17 +145,25 @@ final class LavaArenaLayout {
         }
         shore = distanceToNearest(banked, true);
         craterShore = distanceToNearest(crater, true);
+        boolean[][] exits = lakeExits(banked);
         shoreAtLevel = new float[LAVA_LEVELS][][];
+        stepAtLevel = new float[LAVA_LEVELS][][];
         for (int offset = 0; offset < LAVA_LEVELS; offset++) {
-            boolean[][] atLevel = new boolean[width][width];
-            boolean used = false;
+            boolean[][] flushAtLevel = new boolean[width][width];
+            boolean[][] sunkAtLevel = new boolean[width][width];
+            boolean flush = false;
+            boolean sunk = false;
             for (int x = 0; x < width; x++) {
                 for (int z = 0; z < width; z++) {
-                    atLevel[x][z] = banked[x][z] && lavaLevel(x, z) == LAVA_LEVEL + offset;
-                    used |= atLevel[x][z];
+                    boolean atLevel = banked[x][z] && lavaLevel(x, z) == LAVA_LEVEL + offset;
+                    flushAtLevel[x][z] = atLevel && (crater[x][z] || exits[x][z]);
+                    sunkAtLevel[x][z] = atLevel && !crater[x][z];
+                    flush |= flushAtLevel[x][z];
+                    sunk |= sunkAtLevel[x][z];
                 }
             }
-            shoreAtLevel[offset] = used ? distanceToNearest(atLevel, true) : null;
+            shoreAtLevel[offset] = flush ? distanceToNearest(flushAtLevel, true) : null;
+            stepAtLevel[offset] = sunk ? distanceToNearest(sunkAtLevel, true) : null;
         }
         puddleLevel = new short[width][width];
         levelPuddles();
@@ -671,15 +689,106 @@ final class LavaArenaLayout {
         }
     }
 
+    /**
+     * Chooses the exits of each side lake and river: spots along its edge beside open interior floor, at least
+     * {@link #MIN_EXITS} per lava body and more along long shores, spread apart. Each exit marks the lava within
+     * reach of its spot, whose shore stays flush with the surface.
+     *
+     * @param banked lava whose shore banks up to it, which excludes puddles
+     * @return the lava columns at the exits
+     */
+    private boolean[][] lakeExits(boolean[][] banked) {
+        boolean[][] exits = new boolean[width][width];
+        boolean[][] seen = new boolean[width][width];
+        SplittableRandom random = new SplittableRandom(seed ^ 0x6a09e667f3bcc909L);
+        int[][] steps = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (!banked[x][z] || crater[x][z] || seen[x][z]) {
+                    continue;
+                }
+                List<int[]> edge = new ArrayList<>();
+                ArrayDeque<int[]> queue = new ArrayDeque<>();
+                queue.add(new int[] { x, z });
+                seen[x][z] = true;
+                while (!queue.isEmpty()) {
+                    int[] at = queue.removeFirst();
+                    boolean beside = false;
+                    for (int[] step : steps) {
+                        int nx = at[0] + step[0];
+                        int nz = at[1] + step[1];
+                        if (nx < 0 || nz < 0 || nx >= width || nz >= width) {
+                            continue;
+                        }
+                        if (banked[nx][nz] && !crater[nx][nz]) {
+                            if (!seen[nx][nz]) {
+                                seen[nx][nz] = true;
+                                queue.add(new int[] { nx, nz });
+                            }
+                        } else if (!lake[nx][nz] && shape.contains(nx, nz) && isInterior(nx, nz)
+                                && entrance.kind(nx, nz) == LavaArenaEntrance.OPEN && !forms.isBridge(nx, nz)
+                                && !forms.isNotch(nx, nz)) {
+                            beside = true;
+                        }
+                    }
+                    if (beside) {
+                        edge.add(at);
+                    }
+                }
+                for (int[] spot : spreadExits(edge, random)) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        for (int dz = -1; dz <= 1; dz++) {
+                            int nx = spot[0] + dx;
+                            int nz = spot[1] + dz;
+                            if (nx >= 0 && nz >= 0 && nx < width && nz < width && banked[nx][nz] && !crater[nx][nz]) {
+                                exits[nx][nz] = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return exits;
+    }
+
+    /** Picks exit spots from a lava body's edge, at least {@link #EXIT_SPACING} apart where its shore allows. */
+    private static List<int[]> spreadExits(List<int[]> edge, SplittableRandom random) {
+        for (int i = edge.size() - 1; i > 0; i--) {
+            int j = random.nextInt(i + 1);
+            int[] swap = edge.get(i);
+            edge.set(i, edge.get(j));
+            edge.set(j, swap);
+        }
+        int wanted = Math.max(MIN_EXITS, edge.size() / EDGE_PER_EXIT);
+        List<int[]> chosen = new ArrayList<>();
+        for (int[] cell : edge) {
+            if (chosen.size() < wanted && chosen.stream()
+                    .allMatch(other -> Math.hypot(other[0] - cell[0], other[1] - cell[1]) >= EXIT_SPACING)) {
+                chosen.add(cell);
+            }
+        }
+        // A short shore still gets a second exit: the edge cell farthest from the first.
+        if (chosen.size() == 1 && edge.size() > 1) {
+            int[] first = chosen.get(0);
+            chosen.add(edge.stream().max((a, b) -> Double.compare(Math.hypot(a[0] - first[0], a[1] - first[1]),
+                    Math.hypot(b[0] - first[0], b[1] - first[1]))).orElseThrow());
+        }
+        return chosen;
+    }
+
     /** The basin floor with its gentle relief, sloping down to the lava and rising to a broken crater rim. */
     private int bankedFloor(int x, int z) {
         int floor = FLOOR + (int) Math.floor(2 * noise(0, x / 32.0, z / 32.0));
         double distance = shore[x][z];
-        // The shore is flush with the surface of the nearest lava, so visitors can climb out anywhere.
+        // The crater lake's shore is flush with its surface all around. Side lakes and rivers lie sunken one step below
+        // their shore and are flush with it only at their exits, so visitors climb out at several places.
         int bank = Integer.MAX_VALUE;
         for (int offset = 0; offset < LAVA_LEVELS; offset++) {
             if (shoreAtLevel[offset] != null) {
                 bank = Math.min(bank, LAVA_LEVEL + offset + (int) Math.floor(shoreAtLevel[offset][x][z] * 0.5));
+            }
+            if (stepAtLevel[offset] != null) {
+                bank = Math.min(bank, LAVA_LEVEL + offset + 1 + (int) Math.floor(stepAtLevel[offset][x][z] * 0.5));
             }
         }
         // Only the crater lake has a broken rim wall; other lava blends into the floor.
