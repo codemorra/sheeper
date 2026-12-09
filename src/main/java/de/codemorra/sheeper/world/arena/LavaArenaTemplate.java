@@ -33,9 +33,11 @@ final class LavaArenaTemplate implements ArenaTemplate {
     static final ResourceLocation ID = ResourceLocations.create(SheeperMod.MODID, "lava");
     static final int HEIGHT = LavaArenaLayout.HEIGHT;
 
+    /** Coarse dirt stands for soil, coarse dirt or podzol. */
     private static final Block[] FLOOR_SURFACE = { Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.BASALT,
-            Blocks.SMOOTH_BASALT, Blocks.SMOOTH_BASALT, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.TUFF,
-            Blocks.COARSE_DIRT };
+            Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.SMOOTH_BASALT, Blocks.SMOOTH_BASALT,
+            Blocks.SMOOTH_BASALT, Blocks.SMOOTH_BASALT, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE,
+            Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.TUFF, Blocks.TUFF, Blocks.COARSE_DIRT };
     private static final Block[] RUBBLE = { Blocks.COBBLED_DEEPSLATE, Blocks.COBBLED_DEEPSLATE, Blocks.TUFF,
             Blocks.BLACKSTONE, Blocks.DEEPSLATE };
     private static final Block[] ROCK = { Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE,
@@ -354,16 +356,24 @@ final class LavaArenaTemplate implements ArenaTemplate {
                 return Blocks.OBSIDIAN;
             }
             return switch (decor.floorAt(x, z)) {
-                case LavaArenaDecor.DIRT -> roll % 3 == 0 ? Blocks.PODZOL : Blocks.COARSE_DIRT;
+                case LavaArenaDecor.DIRT -> soil(roll);
                 case LavaArenaDecor.CRACK -> CRACK[(int) (roll % CRACK.length)];
                 case LavaArenaDecor.SCREE -> SCREE[(int) (roll % SCREE.length)];
                 case LavaArenaDecor.CRUST -> CRUST[(int) (roll % CRUST.length)];
                 // A bottom slab, the default state, sinks the top face by half a block.
                 case LavaArenaDecor.DIP -> SLABS[(int) (roll % SLABS.length)];
-                default -> FLOOR_SURFACE[(int) (roll % FLOOR_SURFACE.length)];
+                default -> {
+                    Block surface = FLOOR_SURFACE[(int) (roll % FLOOR_SURFACE.length)];
+                    yield surface == Blocks.COARSE_DIRT ? soil(roll / FLOOR_SURFACE.length) : surface;
+                }
             };
         }
         return y >= ground - 2 ? Blocks.BLACKSTONE : Blocks.DEEPSLATE;
+    }
+
+    /** Returns coarse dirt or podzol, each for half of the rolls. */
+    private static Block soil(long roll) {
+        return roll % 2 == 0 ? Blocks.PODZOL : Blocks.COARSE_DIRT;
     }
 
     /** Returns a railing wall that joins the neighboring railing and the solid blocks beside it. */
