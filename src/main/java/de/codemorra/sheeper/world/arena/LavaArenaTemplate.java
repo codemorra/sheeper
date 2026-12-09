@@ -238,6 +238,12 @@ final class LavaArenaTemplate implements ArenaTemplate {
         return stratum != null ? stratum : ROCK[(int) (layout.hash(x ^ (y << 20), z, 20) % ROCK.length)];
     }
 
+    private boolean touchesCaveAir(int x, int y, int z) {
+        LavaArenaEntrance cave = layout.entrance();
+        return cave.isCaveAir(x + 1, y, z) || cave.isCaveAir(x - 1, y, z) || cave.isCaveAir(x, y + 1, z)
+                || cave.isCaveAir(x, y - 1, z) || cave.isCaveAir(x, y, z + 1) || cave.isCaveAir(x, y, z - 1);
+    }
+
     private static Block stone(byte kind) {
         return switch (kind) {
             case LavaArenaDecor.TUFF -> Blocks.TUFF;
@@ -312,7 +318,11 @@ final class LavaArenaTemplate implements ArenaTemplate {
         }
         if (entrance == LavaArenaEntrance.CAVE || entrance == LavaArenaEntrance.CAVE_ROCK) {
             Block patch = stone(layout.decor().caveStoneAt(x, y, z));
-            return patch != null ? patch : ROCK[(int) (roll % ROCK.length)];
+            if (patch != null) {
+                return patch;
+            }
+            // The strata run on through the mountain above and beside the cave, but not along its own walls.
+            return touchesCaveAir(x, y, z) ? ROCK[(int) (roll % ROCK.length)] : mountainRock(x, y, z);
         }
         if (entrance != LavaArenaEntrance.OPEN && entrance != LavaArenaEntrance.APRON) {
             // Terrace, landings, worn steps and the railing's base.
