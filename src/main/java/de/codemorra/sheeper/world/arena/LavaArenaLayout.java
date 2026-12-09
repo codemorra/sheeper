@@ -374,6 +374,17 @@ final class LavaArenaLayout {
         }
     }
 
+    private boolean besidePuddle(int x, int z) {
+        for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
+            int nx = x + step[0];
+            int nz = z + step[1];
+            if (nx >= 0 && nz >= 0 && nx < width && nz < width && forms.isPuddle(nx, nz)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Returns the y of the lava block where a river flows into the mountain below rock, or -1 elsewhere. */
     int notchLevel(int x, int z) {
         return forms.isNotch(x, z) ? forms.levelAt(x, z) : -1;
@@ -664,7 +675,13 @@ final class LavaArenaLayout {
                     ground[x][z] = (short) Math.max(columnHeight(x, z, bankedFloor(x, z)), lavaLevel(x, z) + 1);
                 } else if (kind == LavaArenaEntrance.OPEN || kind == LavaArenaEntrance.CAVE
                         || kind == LavaArenaEntrance.CAVE_ROCK) {
-                    ground[x][z] = (short) Math.max(columnHeight(x, z, bankedFloor(x, z)), lowestGround[x][z]);
+                    int natural = columnHeight(x, z, bankedFloor(x, z));
+                    // A puddle lies at its lowest shore; a shore one step above it sinks to it, so the puddle stays
+                    // flush with the floor around it instead of only where the floor dips.
+                    if (natural == lowestGround[x][z] + 1 && kind == LavaArenaEntrance.OPEN && besidePuddle(x, z)) {
+                        natural--;
+                    }
+                    ground[x][z] = (short) Math.max(natural, lowestGround[x][z]);
                 } else {
                     int natural = columnHeight(x, z, bankedFloor(x, z));
                     boolean railing = kind == LavaArenaEntrance.RAIL || kind == LavaArenaEntrance.RAIL_GAP;
