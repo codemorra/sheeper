@@ -2,7 +2,9 @@ package de.codemorra.sheeper.world.arena;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.SplittableRandom;
 
 /**
@@ -45,6 +47,8 @@ final class LavaArenaRocks {
     /** Ground that a formation encloses becomes part of it, up to this many columns. */
     private static final int MAX_ENCLOSED = 6;
     private static final int ATTEMPTS = 40;
+    /** Lava pools from this many columns keep {@link LavaArenaLayout#MIN_EXITS} exits around a formation. */
+    private static final int SPLIT_POOL = 4;
 
     private final LavaArenaLayout layout;
     private final int width;
@@ -191,8 +195,8 @@ final class LavaArenaRocks {
     }
 
     /**
-     * Checks that the lava around a formation in lava keeps an exit flush with its surface. Small cut-off lava becomes
-     * part of the formation, within the lava budget.
+     * Checks that the lava around a formation in lava keeps an exit flush with its surface, and two for a larger pool.
+     * Small cut-off lava becomes part of the formation, within the lava budget.
      *
      * @param cells the formation's columns, already set
      * @return whether all lava keeps an exit; otherwise the cut-off lava is left as it was
@@ -209,7 +213,7 @@ final class LavaArenaRocks {
                 }
                 int level = layout.lavaTopAt(x, z);
                 List<int[]> pool = new ArrayList<>();
-                boolean exit = false;
+                Set<Long> exits = new HashSet<>();
                 ArrayDeque<int[]> queue = new ArrayDeque<>();
                 queue.add(new int[] { x, z });
                 seen[x][z] = true;
@@ -226,12 +230,15 @@ final class LavaArenaRocks {
                             }
                         } else if (layout.isWalkableZone(nx, nz) && base[nx][nz] == NONE
                                 && layout.groundAt(nx, nz) == level) {
-                            exit = true;
+                            exits.add((long) nx << 32 | nz);
                         }
                     }
                 }
-                if (!exit) {
+                if (exits.isEmpty()) {
                     enclosed.addAll(pool);
+                } else if (pool.size() >= SPLIT_POOL && exits.size() < LavaArenaLayout.MIN_EXITS) {
+                    // A formation must not split off a larger pool that only one exit would still reach.
+                    return false;
                 }
             }
         }
