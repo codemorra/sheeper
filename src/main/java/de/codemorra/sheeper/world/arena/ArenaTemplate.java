@@ -3,7 +3,9 @@ package de.codemorra.sheeper.world.arena;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Describes reusable terrain in coordinates relative to the arena's minimum corner. */
@@ -39,4 +41,10 @@ interface ArenaTemplate {
 
     /** Returns the block state at an in-bounds template position. */
     BlockState blockAt(int x, int y, int z);
+
+    /**
+     * Returns the biome at a relative position, which may lie outside the template: the placement writes it into
+     * every 4×4×4 biome cell of the arena's chunks, sampled at the cell's center.
+     */
+    ResourceKey<Biome> biomeAt(int x, int y, int z);
 }

@@ -1,6 +1,8 @@
 package de.codemorra.sheeper.world.arena;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.QuartPos;
+import net.minecraft.core.Registry;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
@@ -149,6 +151,10 @@ public final class ArenaPlacement {
                 }
             }
         }
+        var biomes = level.registryAccess().registryOrThrow(Registry.BIOME_REGISTRY);
+        ArenaBiomes.fill(level, level.getChunk(chunk.x, chunk.z), (x, y, z, sampler) -> biomes.getHolderOrThrow(
+                template.biomeAt(QuartPos.toBlock(x) + 2 - origin.getX(), QuartPos.toBlock(y) + 2 - origin.getY(),
+                        QuartPos.toBlock(z) + 2 - origin.getZ())));
         // Write it last so an interrupted placement can retry this chunk.
         if (!ArenaProtection.setInfrastructureBlock(level, marker, Blocks.BEDROCK.defaultBlockState(), flags)) {
             throw new IllegalStateException("Could not mark arena chunk " + chunk);

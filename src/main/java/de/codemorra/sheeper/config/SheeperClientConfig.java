@@ -97,6 +97,15 @@ public final class SheeperClientConfig {
             .comment("Density multiplier for water arena fog. Higher values make it denser. 0 hides it.")
             .defineInRange("arenas.water.fog.densityMultiplier", 1.0, 0.0, 3.0);
 
+    /** Local lava arena presentation; ash and ambient sounds follow the vanilla particle and sound settings. */
+    public static final ForgeConfigSpec.DoubleValue LAVA_FOG_INTENSITY = BUILDER
+            .comment("Density multiplier for the haze in lava arenas. Higher values make it denser. 0 hides it.")
+            .defineInRange("arenas.lava.fog.densityMultiplier", 1.0, 0.0, 3.0);
+
+    public static final ForgeConfigSpec.DoubleValue LAVA_TINT_STRENGTH = BUILDER
+            .comment("Strength multiplier for the reddish light and fog colour in lava arenas. 0 keeps neutral colours.")
+            .defineInRange("arenas.lava.tint.strengthMultiplier", 1.0, 0.0, 2.0);
+
     /** Presentation of the lightning arena itself. */
     public static final ForgeConfigSpec.DoubleValue LIGHTNING_FOG_INTENSITY = BUILDER
             .comment("Density multiplier for storm fog. 0 hides the fog. Daylight shading is independent.")

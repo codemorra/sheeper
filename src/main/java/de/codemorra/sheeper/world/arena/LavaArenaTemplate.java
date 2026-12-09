@@ -8,7 +8,9 @@ import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
@@ -150,6 +152,18 @@ final class LavaArenaTemplate implements ArenaTemplate {
             return Blocks.LAVA.defaultBlockState();
         }
         return Blocks.AIR.defaultBlockState();
+    }
+
+    /** The portal cave and its surrounding rock have their own, quieter biome; everything else is the arena's. */
+    @Override
+    public ResourceKey<Biome> biomeAt(int x, int y, int z) {
+        if (containsColumn(x, z) && y >= LavaArenaEntrance.CAVE_FLOOR - 1 && y <= LavaArenaEntrance.ROOF_TOP) {
+            byte kind = layout.entranceAt(x, z);
+            if (kind == LavaArenaEntrance.CAVE || kind == LavaArenaEntrance.CAVE_ROCK) {
+                return ArenaBiomes.LAVA_CAVE;
+            }
+        }
+        return ArenaBiomes.LAVA;
     }
 
     private Block formation(byte kind, int x, int y, int z) {

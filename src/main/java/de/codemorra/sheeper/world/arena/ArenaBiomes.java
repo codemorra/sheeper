@@ -1,0 +1,45 @@
+package de.codemorra.sheeper.world.arena;
+
+import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.util.ResourceLocations;
+import net.minecraft.core.Registry;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.chunk.LevelChunk;
+
+/**
+ * The biomes of arena instances. Clients derive each arena's atmosphere from them; outside an arena the chunks keep
+ * the dimension's own biome.
+ */
+public final class ArenaBiomes {
+    public static final ResourceKey<Biome> LAVA = key("lava_arena");
+    public static final ResourceKey<Biome> LAVA_CAVE = key("lava_arena_cave");
+
+    private ArenaBiomes() {
+    }
+
+    private static ResourceKey<Biome> key(String path) {
+        return ResourceKey.create(Registry.BIOME_REGISTRY, ResourceLocations.create(SheeperMod.MODID, path));
+    }
+
+    /**
+     * Replaces every biome of a loaded chunk and resends the chunk to players that already track it, because 1.19.2
+     * has no packet that updates biomes alone.
+     *
+     * @param level the arena dimension
+     * @param chunk the chunk to change
+     * @param biomes resolves the biome per 4×4×4 cell
+     */
+    static void fill(ServerLevel level, LevelChunk chunk, BiomeResolver biomes) {
+        chunk.fillBiomesFromNoise(biomes, level.getChunkSource().randomState().sampler());
+        chunk.setUnsaved(true);
+        var players = level.getChunkSource().chunkMap.getPlayers(chunk.getPos(), false);
+        if (!players.isEmpty()) {
+            var packet = new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null, true);
+            players.forEach(player -> player.connection.send(packet));
+        }
+    }
+}
