@@ -2,25 +2,40 @@ package de.codemorra.sheeper.client;
 
 import com.mojang.math.Vector3f;
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.config.SheeperClientConfig;
+import de.codemorra.sheeper.world.arena.ArenaAtmosphere;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.core.BlockPos;
+import net.minecraft.client.renderer.FogRenderer;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ViewportEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/** Provides neutral lighting and position-dependent fog for the arena dimension. */
+/**
+ * Provides the arena dimension's lighting and fog: neutral outside the arenas, tinted and hazy according to the
+ * {@link ArenaAtmosphere} of the biome at the camera inside them.
+ */
 @Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public final class ArenaDimensionEffects extends DimensionSpecialEffects {
     private static final Vector3f WHITE = new Vector3f(1, 1, 1);
     private static final float AMBIENT_LIGHT = 0.28F;
+    /** Share of the remaining way to the camera's atmosphere per tick: about one second to 90 %. */
+    private static final double ATMOSPHERE_BLEND = 0.1D;
+    /** Where the full haze becomes opaque; it starts at a tenth of that distance. */
+    private static final float HAZE_DISTANCE = 160.0F;
+    private static final float HAZE_START = 0.1F;
+
+    /** Blended over time, so crossing into or out of an arena or its cave never switches colours abruptly. */
+    private static ArenaAtmosphere atmosphere = ArenaAtmosphere.NEUTRAL;
+    private static ClientLevel atmosphereLevel;
 
     public ArenaDimensionEffects() {
         super(Float.NaN, false, SkyType.NONE, false, false);
@@ -52,6 +67,48 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
             float skyLight, int blockLightLevel, int skyLightLevel, Vector3f colors) {
         // Add constant ambient light while retaining vanilla block light and player effects.
         colors.lerp(WHITE, AMBIENT_LIGHT);
+        Vec3 tint = tinted(atmosphere.lightTint());
+        colors.mul((float) tint.x, (float) tint.y, (float) tint.z);
+    }
+
+    @SubscribeEvent
+    public static void updateAtmosphere(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        ClientLevel level = minecraft.level;
+        ArenaAtmosphere target = level != null && SheeperArenas.DIMENSION.equals(level.dimension())
+                ? SheeperArenas.atmosphereAt(level, minecraft.gameRenderer.getMainCamera().getBlockPosition())
+                : ArenaAtmosphere.NEUTRAL;
+        // A new level is entered through a loading screen, so it starts with its own atmosphere.
+        atmosphere = level == atmosphereLevel ? atmosphere.lerp(target, ATMOSPHERE_BLEND) : target;
+        atmosphereLevel = level;
+    }
+
+    @SubscribeEvent
+    public static void applyHaze(ViewportEvent.RenderFog event) {
+        ClientLevel level = Minecraft.getInstance().level;
+        float density = (float) (atmosphere.fogDensity() * SheeperClientConfig.LAVA_FOG_INTENSITY.get());
+        if (level == null || !SheeperArenas.DIMENSION.equals(level.dimension()) || density <= 0
+                || event.getMode() != FogRenderer.FogMode.FOG_TERRAIN || event.getType() != FogType.NONE) {
+            return;
+        }
+        // Approaches the vanilla fog continuously as the density fades towards 0.
+        float far = Math.min(event.getFarPlaneDistance(), HAZE_DISTANCE / density);
+        event.setFarPlaneDistance(far);
+        event.setNearPlaneDistance(Math.min(event.getNearPlaneDistance(), far * HAZE_START));
+        event.setCanceled(true);
+    }
+
+    /** Scales a tint's distance from white by the configured strength. */
+    private static Vec3 tinted(Vec3 tint) {
+        double strength = SheeperClientConfig.LAVA_TINT_STRENGTH.get();
+        return new Vec3(channel(tint.x, strength), channel(tint.y, strength), channel(tint.z, strength));
+    }
+
+    private static double channel(double tint, double strength) {
+        return Math.max(0, 1 + (tint - 1) * strength);
     }
 
     @SubscribeEvent
@@ -63,7 +120,7 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
             return;
         }
 
-        Vec3 tint = SheeperArenas.atmosphereAt(new BlockPos(camera.getPosition())).fogTint();
+        Vec3 tint = tinted(atmosphere.fogTint());
         float brightness = event.getRed() * 0.2126F + event.getGreen() * 0.7152F + event.getBlue() * 0.0722F;
         event.setRed(brightness * (float) tint.x);
         event.setGreen(brightness * (float) tint.y);

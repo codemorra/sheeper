@@ -16,13 +16,14 @@ public final class SheeperArenas {
     }
 
     /**
-     * Resolves the local atmosphere for a camera position in the arena dimension. Instanced arena
-     * bounds are not synchronized to clients, so every position uses the neutral atmosphere.
+     * Resolves the local atmosphere for a camera position in the arena dimension from the biome there, which the
+     * server writes into each arena's chunks.
      *
+     * @param level the arena dimension
      * @param pos the camera position
      * @return the atmosphere at that position
      */
-    public static ArenaAtmosphere atmosphereAt(BlockPos pos) {
-        return ArenaAtmosphere.NEUTRAL;
+    public static ArenaAtmosphere atmosphereAt(Level level, BlockPos pos) {
+        return ArenaAtmosphere.of(level.getBiome(pos));
     }
 }

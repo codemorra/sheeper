@@ -123,6 +123,9 @@ final class ArenaCleanup {
             chunk.setUnsaved(true);
         }
 
+        // Back to the dimension's own biome, so no arena atmosphere outlives its arena.
+        ArenaBiomes.fill(level, chunk, level.getChunkSource().getGenerator().getBiomeSource());
+
         // Remove entities after blocks so drops from removed containers are included.
         AABB volume = new AABB(bounds.minX(), Level.MIN_ENTITY_SPAWN_Y, bounds.minZ(),
                 bounds.maxX() + 1, Level.MAX_ENTITY_SPAWN_Y, bounds.maxZ() + 1);
