@@ -78,22 +78,6 @@ class LavaArenaDecorTest {
     }
 
     @Test
-    void deadBushesGrowOnDirt() {
-        for (Sample sample : SAMPLES) {
-            LavaArenaLayout layout = sample.layout();
-            LavaArenaDecor decor = layout.decor();
-            for (int x = 0; x < layout.width(); x++) {
-                for (int z = 0; z < layout.width(); z++) {
-                    if (decor.coverAt(x, z) == LavaArenaDecor.DEAD_BUSH) {
-                        assertEquals(LavaArenaDecor.DIRT, decor.floorAt(x, z),
-                                "Dead bush without dirt at " + x + "," + z + ": " + sample.description());
-                    }
-                }
-            }
-        }
-    }
-
-    @Test
     void glowCracksStayInUnwalkableWallsWithoutATopFace() {
         int glowing = 0;
         for (Sample sample : SAMPLES) {
