@@ -11,39 +11,17 @@ import java.util.function.BiPredicate;
 
 import org.junit.jupiter.api.Test;
 
+import de.codemorra.sheeper.world.arena.LavaArenaSamples.Sample;
+
 class LavaArenaFormsTest {
-    private static final int[] AREAS = { ArenaSizeLimits.MIN_AREA, 6500, 10000, ArenaSizeLimits.MAX_AREA };
-    private static final int[] LAVA_PERCENTS = { 15, LavaArenaLimits.MAX_LAVA_PERCENT };
     private static final long[] SEEDS = { 0, 1, 7, 42, -1 };
     private static final int[][] STEPS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
     private static final int[][] STEPS_WITH_DIAGONALS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { 1, -1 },
             { -1, 1 }, { -1, -1 } };
-
-    private record Sample(LavaArenaLayout layout, int lavaPercent, String description) {
-    }
-
-    private static final List<Sample> SAMPLES = samples();
-
-    private static List<Sample> samples() {
-        List<Sample> samples = new ArrayList<>();
-        for (int area : AREAS) {
-            for (int lavaPercent : LAVA_PERCENTS) {
-                for (long seed : SEEDS) {
-                    samples.add(new Sample(new LavaArenaLayout(area, new LavaTerrain(20, lavaPercent, true, true, true),
-                            seed), lavaPercent, "area " + area + ", lava " + lavaPercent + " percent, seed " + seed));
-                }
-            }
-        }
-        // Once left one of the three lava levels unused, which sank the whole floor to the bottom.
-        samples.add(new Sample(new LavaArenaLayout(10000, new LavaTerrain(5, 15, true, true, true),
-                8734936140201007995L), 15, "arena code 8734936140201007995@10000"));
-        // Holds a ring river.
-        samples.add(new Sample(ringLayout(), 30, "ring river"));
-        return samples;
-    }
+    private static final List<Sample> SAMPLES = LavaArenaSamples.ALL;
 
     private static LavaArenaLayout ringLayout() {
-        return new LavaArenaLayout(8000, new LavaTerrain(10, 30, true, true, true), 5);
+        return LavaArenaSamples.ringLayout();
     }
 
     @Test
@@ -95,6 +73,10 @@ class LavaArenaFormsTest {
                     if (layout.isLava(nx, nz)) {
                         assertEquals(level, layout.lavaTopAt(nx, nz), "Lava of two levels meets at " + x + "," + z
                                 + ": " + sample.description());
+                    } else if (layout.falls().isFall(nx, nz)) {
+                        // A lavafall's lava continues the lava: it never lies lower.
+                        assertTrue(layout.falls().bottom(nx, nz) >= level, "Lavafall below the lava at " + nx + ","
+                                + nz + ": " + sample.description());
                     } else if (layout.notchLevel(nx, nz) >= 0) {
                         assertEquals(level, layout.notchLevel(nx, nz), "Notch at another level at " + nx + "," + nz
                                 + ": " + sample.description());
@@ -165,7 +147,8 @@ class LavaArenaFormsTest {
         for (Sample sample : SAMPLES) {
             LavaArenaLayout layout = sample.layout();
             forEachColumn(layout, (x, z) -> {
-                if (layout.isInterior(x, z) && !layout.isLava(x, z)) {
+                // A lavafall's groove lies below its lava, which is never lower than the crater lake.
+                if (layout.isInterior(x, z) && !layout.isLava(x, z) && !layout.falls().isFall(x, z)) {
                     assertTrue(layout.groundAt(x, z) >= LavaArenaLayout.LAVA_LEVEL, "Floor at " + layout.groundAt(x, z)
                             + " at " + x + "," + z + ": " + sample.description());
                 }
@@ -235,7 +218,7 @@ class LavaArenaFormsTest {
     }
 
     @Test
-    void everyRiverHasBridgesAndOpenRiversEndInTheMountain() {
+    void everyRiverHasBridgesAboveItsLava() {
         int rivers = 0;
         for (Sample sample : SAMPLES) {
             LavaArenaLayout layout = sample.layout();
@@ -258,7 +241,7 @@ class LavaArenaFormsTest {
         LavaArenaLayout layout = ringLayout();
         List<int[]> ring = null;
         for (List<int[]> river : rivers(layout)) {
-            if (!touchesNotch(layout, river)) {
+            if (isRing(layout, river)) {
                 ring = river;
             }
         }
@@ -278,6 +261,48 @@ class LavaArenaFormsTest {
             }
         }
         assertTrue(nearest <= 10, "The ring's nearest bridge lies " + nearest + " blocks from the apron");
+    }
+
+    @Test
+    void everyRiverHasALavafallAndLongRiversMayHaveSeveral() {
+        boolean several = false;
+        for (Sample sample : SAMPLES) {
+            LavaArenaLayout layout = sample.layout();
+            for (List<int[]> river : rivers(layout)) {
+                int falls = 0;
+                for (LavaArenaFalls.Fall fall : layout.falls().falls()) {
+                    int[] end = fall.columns().get(fall.columns().size() - 1);
+                    boolean feeds = false;
+                    for (int[] cell : river) {
+                        feeds |= layout.isLava(cell[0], cell[1])
+                                && Math.abs(cell[0] - end[0]) + Math.abs(cell[1] - end[1]) == 1;
+                    }
+                    falls += feeds ? 1 : 0;
+                }
+                assertTrue(falls > 0, "A river without a lavafall at " + river.get(0)[0] + "," + river.get(0)[1]
+                        + ": " + sample.description());
+                several |= falls > 1;
+            }
+        }
+        assertTrue(several, "No river has several lavafalls");
+    }
+
+    @Test
+    void openRiverEndsEitherFlowIntoTheMountainOrEndOnTheFloor() {
+        boolean intoMountain = false;
+        boolean onFloor = false;
+        for (Sample sample : SAMPLES) {
+            LavaArenaLayout layout = sample.layout();
+            for (List<int[]> river : rivers(layout)) {
+                if (!isRing(layout, river)) {
+                    boolean notched = touchesNotch(layout, river);
+                    intoMountain |= notched;
+                    onFloor |= !notched;
+                }
+            }
+        }
+        assertTrue(intoMountain, "No river end flows into the mountain");
+        assertTrue(onFloor, "No open river ends on the floor at both ends");
     }
 
     @Test
@@ -406,6 +431,22 @@ class LavaArenaFormsTest {
             }
         }
         return rivers;
+    }
+
+    /** Returns whether a river circles the arena's center: its columns lie in every direction around it. */
+    private static boolean isRing(LavaArenaLayout layout, List<int[]> river) {
+        boolean[] directions = new boolean[36];
+        int center = layout.shape().center();
+        for (int[] cell : river) {
+            double angle = Math.atan2(cell[1] - center, cell[0] - center) + Math.PI;
+            directions[Math.min(35, (int) (angle / (2 * Math.PI) * 36))] = true;
+        }
+        for (boolean direction : directions) {
+            if (!direction) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean touchesNotch(LavaArenaLayout layout, List<int[]> river) {

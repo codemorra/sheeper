@@ -12,6 +12,11 @@ import java.util.SplittableRandom;
  * them, and splits the requested share between them; what the chosen forms cannot hold overflows to the other enabled forms, side lakes
  * first. Forms keep walkable ground between each other, the crater lake and the entrance. Lakes and rivers lie up to
  * two blocks above the crater lake, each at its own level.
+ * <p>
+ * Some side lakes reach the mountain edge. Each of them and the short arms by which every river reaches the rim, one
+ * or more per river, become anchors of {@link LavaArenaFalls}; the way of each lavafall from there into the mountains
+ * is kept clear of the entrance and of river ends. Each end of an open river either flows into the mountain or ends
+ * rounded on the floor.
  */
 final class LavaArenaForms {
     /** Walkable ground kept between lakes, rivers and the crater lake. */
@@ -40,6 +45,20 @@ final class LavaArenaForms {
     private static final double BRIDGE_SPACING = 28;
     private static final int PUDDLE_SPAN = 4;
     private static final int MIN_PUDDLE = 4;
+    /** Chance in percent that a side lake reaches the mountain edge and receives a lavafall. */
+    private static final int MOUNTAIN_LAKE_CHANCE = 40;
+    /** Distance from the rim within which a lake column counts as reaching the mountain edge. */
+    static final double MOUNTAIN_EDGE = 1;
+    /** Half width of a river's arm to the rim. */
+    private static final double ARM_HALF_WIDTH = 1.2;
+    /** A river gets one arm with a lavafall plus up to one more per this many blocks of its length. */
+    private static final double ARM_SPACING = 90;
+    /**
+     * How far a lavafall may reach into the mountain: across the widest foot slope and the whole wall up to the crest.
+     */
+    static final int MAX_FALL_DEPTH = LavaArenaLayout.FOOT_WIDTH + LavaArenaLayout.WALL_WIDTH + 2;
+    /** Entrance clearance of a lavafall's way: its own gap plus room for a second column beside it. */
+    private static final int FALL_ENTRANCE_GAP = ENTRANCE_GAP + 1;
 
     private enum Kind {
         RIVER, LAKES, PUDDLES
@@ -78,6 +97,8 @@ final class LavaArenaForms {
     private final int maxLake;
     private int shortfall;
     private int tolerance;
+    /** Lavafall anchors: x and z of a lava column at the mountain edge and the angle of the way into the mountain. */
+    private final List<double[]> fallAnchors = new ArrayList<>();
 
     /**
      * @param craterLake the crater lake's columns
@@ -162,6 +183,49 @@ final class LavaArenaForms {
     /** Returns how many requested lava columns the enabled forms could not hold beyond the tolerance; usually 0. */
     int shortfall() {
         return shortfall;
+    }
+
+    /**
+     * Returns the lavafall anchors: x and z of a lava column at the mountain edge, and the angle around the arena's
+     * center along which the lavafall's way leads from it into the mountain.
+     */
+    List<double[]> fallAnchors() {
+        return fallAnchors;
+    }
+
+    /** Returns whether the way of a lavafall from the rim along an angle into the mountain is clear. */
+    private boolean fallClear(double angle) {
+        double radius = shape.rimRadius(angle) - 0.5;
+        return fallClear((int) Math.floor(shape.center() + 0.5 + radius * Math.cos(angle)),
+                (int) Math.floor(shape.center() + 0.5 + radius * Math.sin(angle)), angle);
+    }
+
+    /**
+     * Returns whether the way of a lavafall from an anchor up into the mountain, as {@link LavaArenaFalls} traces it,
+     * keeps clear of the entrance and of river ends in the mountain, up to its highest spring on the crest.
+     */
+    private boolean fallClear(int anchorX, int anchorZ, double angle) {
+        if (anchorX < 0 || anchorZ < 0 || anchorX >= width || anchorZ >= width) {
+            return false;
+        }
+        List<int[]> way = LavaArenaFalls.trace(shape, footWidth, anchorX, anchorZ, angle,
+                LavaArenaLayout.WALL_WIDTH + 1, 0);
+        if (way == null) {
+            return false;
+        }
+        for (int[] column : way) {
+            int x = column[0];
+            int z = column[1];
+            if (x < 1 || z < 1 || x >= width - 1 || z >= width - 1 || entranceDistance[x][z] < FALL_ENTRANCE_GAP) {
+                return false;
+            }
+            for (int[] step : new int[][] { { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
+                if (notch[x + step[0]][z + step[1]]) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private void updateRoom() {
@@ -262,28 +326,25 @@ final class LavaArenaForms {
         if (want < minLake / 2) {
             return 0;
         }
-        // The roomiest free spot, with a little randomness, so lakes spread over the free floor.
-        int centerX = -1;
-        int centerZ = -1;
-        double bestScore = 0;
-        for (int x = 0; x < width; x++) {
-            for (int z = 0; z < width; z++) {
-                float rim = shape.distanceToRim(x, z);
-                if (rim < 6 || room[x][z] < 2 || lakeRoom[x][z] < GAP + 1 || entranceDistance[x][z] < ENTRANCE_GAP + 1
-                        || puddleRoom[x][z] < PUDDLE_BANK_GAP + 1) {
-                    continue;
-                }
-                double score = Math.min(room[x][z], rim) + 6 * random.nextDouble();
-                if (score > bestScore) {
-                    bestScore = score;
-                    centerX = x;
-                    centerZ = z;
-                }
-            }
-        }
-        if (centerX < 0) {
+        // A lake that cannot reach the mountain edge with a clear way for its lavafall lies on the floor instead.
+        int got = random.nextInt(100) < MOUNTAIN_LAKE_CHANCE ? placeLake(want, true) : 0;
+        return got > 0 ? got : placeLake(want, false);
+    }
+
+    /**
+     * Places one side lake of about {@code want} columns.
+     *
+     * @param mountain whether the lake reaches the mountain edge, where a lavafall comes down into it
+     * @return the lake's columns, or 0 if it does not fit
+     */
+    private int placeLake(int want, boolean mountain) {
+        int[] center = lakeCenter(mountain, want);
+        if (center == null) {
             return 0;
         }
+        int centerX = center[0];
+        int centerZ = center[1];
+        int rimLimit = mountain ? 0 : 3;
         double[] outline = LavaArenaLayout.lakeOutline(random);
         double low = 1;
         double high = 3 + 1.5 * Math.sqrt(want);
@@ -291,7 +352,7 @@ final class LavaArenaForms {
         int bestCount = -1;
         for (int i = 0; i < 12; i++) {
             double radius = (low + high) / 2;
-            int count = fillLake(outline, centerX, centerZ, radius).size();
+            int count = fillLake(outline, centerX, centerZ, radius, rimLimit).size();
             // Prefer staying below the request: a further lake can take the rest, but excess cannot be undone.
             boolean better = bestCount < 0 || (count <= want ? bestCount > want || count > bestCount
                     : bestCount > want && count < bestCount);
@@ -309,7 +370,7 @@ final class LavaArenaForms {
         boolean[][] best = null;
         for (int i = 0; i < 6 && best == null && bestCount >= minLake / 2; i++) {
             boolean[][] mask = new boolean[width][width];
-            for (int[] cell : fillLake(outline, centerX, centerZ, bestRadius)) {
+            for (int[] cell : fillLake(outline, centerX, centerZ, bestRadius, rimLimit)) {
                 mask[cell[0]][cell[1]] = true;
             }
             int cut = cutOff(mask, Math.max(4, bestCount / 10));
@@ -318,10 +379,14 @@ final class LavaArenaForms {
                 bestCount += cut;
             } else {
                 bestRadius *= 0.85;
-                bestCount = fillLake(outline, centerX, centerZ, bestRadius).size();
+                bestCount = fillLake(outline, centerX, centerZ, bestRadius, rimLimit).size();
             }
         }
         if (best == null || bestCount < minLake / 2) {
+            return 0;
+        }
+        double[] anchor = mountain ? lakeAnchor(best) : null;
+        if (mountain && anchor == null) {
             return 0;
         }
         short surface = drawLevel();
@@ -349,8 +414,63 @@ final class LavaArenaForms {
             }
         }
         levelLakes(best, surface);
+        if (anchor != null) {
+            fallAnchors.add(anchor);
+        }
         updateRoom();
         return bestCount;
+    }
+
+    /**
+     * Picks the center of a new side lake: the roomiest free spot, with a little randomness, so lakes spread over the
+     * free floor. A lake at the mountain lies close enough to the rim to reach it, where a lavafall can come down.
+     *
+     * @return x and z of the center, or null if no spot is free
+     */
+    private int[] lakeCenter(boolean mountain, int want) {
+        int[] center = null;
+        double bestScore = 0;
+        double maxRim = 4 + Math.sqrt(want) / 2;
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                float rim = shape.distanceToRim(x, z);
+                if ((mountain ? rim < 3 || rim > maxRim : rim < 6) || room[x][z] < 2 || lakeRoom[x][z] < GAP + 1
+                        || entranceDistance[x][z] < ENTRANCE_GAP + 1 || puddleRoom[x][z] < PUDDLE_BANK_GAP + 1) {
+                    continue;
+                }
+                double score = (mountain ? room[x][z] : Math.min(room[x][z], rim)) + 6 * random.nextDouble();
+                if (score > bestScore && (!mountain
+                        || fallClear(Math.atan2(z - shape.center(), x - shape.center())))) {
+                    bestScore = score;
+                    center = new int[] { x, z };
+                }
+            }
+        }
+        return center;
+    }
+
+    /**
+     * Returns the lavafall anchor of a lake at the lake column closest to the rim, or null if the lake does not reach
+     * the mountain edge or the lavafall's way from there is not clear.
+     */
+    private double[] lakeAnchor(boolean[][] lake) {
+        int anchorX = -1;
+        int anchorZ = -1;
+        float nearest = Float.MAX_VALUE;
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (lake[x][z] && shape.distanceToRim(x, z) < nearest) {
+                    nearest = shape.distanceToRim(x, z);
+                    anchorX = x;
+                    anchorZ = z;
+                }
+            }
+        }
+        if (nearest > MOUNTAIN_EDGE) {
+            return null;
+        }
+        double angle = Math.atan2(anchorZ - shape.center(), anchorX - shape.center());
+        return fallClear(anchorX, anchorZ, angle) ? new double[] { anchorX, anchorZ, angle } : null;
     }
 
     /** Sets every side lake connected to the new lake to one level, so touching lakes never spill into each other. */
@@ -456,8 +576,12 @@ final class LavaArenaForms {
                 && !lava[x][z] && !mask[x][z];
     }
 
-    /** Fills the lake outline from its center over free columns; returns the filled columns. */
-    private List<int[]> fillLake(double[] outline, int centerX, int centerZ, double radius) {
+    /**
+     * Fills the lake outline from its center over free columns; returns the filled columns.
+     *
+     * @param rimLimit the least distance to the rim of a lake column
+     */
+    private List<int[]> fillLake(double[] outline, int centerX, int centerZ, double radius, int rimLimit) {
         stampId++;
         List<int[]> cells = new ArrayList<>();
         cells.add(new int[] { centerX, centerZ });
@@ -468,7 +592,8 @@ final class LavaArenaForms {
                 int x = at[0] + step[0];
                 int z = at[1] + step[1];
                 if (x < 0 || z < 0 || x >= width || z >= width || stamp[x][z] == stampId || lava[x][z]
-                        || lakeRoom[x][z] < GAP || entranceDistance[x][z] < ENTRANCE_GAP || shape.distanceToRim(x, z) < 3
+                        || lakeRoom[x][z] < GAP || entranceDistance[x][z] < ENTRANCE_GAP
+                        || shape.distanceToRim(x, z) < rimLimit
                         || puddleRoom[x][z] < PUDDLE_BANK_GAP) {
                     continue;
                 }
@@ -502,6 +627,8 @@ final class LavaArenaForms {
             double[] lattice = lattice();
             long bridgeSeed = random.nextLong();
             short surface = drawLevel();
+            boolean startMountain = random.nextBoolean();
+            boolean endMountain = random.nextBoolean();
             double feasible = feasibleArc(start, direction, inset, riverWidth);
             if (feasible < MIN_RIVER_ARC) {
                 continue;
@@ -515,7 +642,8 @@ final class LavaArenaForms {
             int bestCount = -1;
             for (int i = 0; i < 14; i++) {
                 double arc = (low + high) / 2;
-                int count = river(start, direction, inset, riverWidth, arc, lattice, bridgeSeed, surface, false);
+                int count = river(start, direction, inset, riverWidth, arc, lattice, bridgeSeed, surface, startMountain,
+                        endMountain, 0);
                 if (bestCount < 0 || Math.abs(count - target) < Math.abs(bestCount - target)) {
                     bestCount = count;
                     bestArc = arc;
@@ -526,7 +654,12 @@ final class LavaArenaForms {
                     high = arc;
                 }
             }
-            int count = river(start, direction, inset, riverWidth, bestArc, lattice, bridgeSeed, surface, true);
+            int count = river(start, direction, inset, riverWidth, bestArc, lattice, bridgeSeed, surface, startMountain,
+                    endMountain, armCount(bestArc));
+            if (count < 0) {
+                // No arm reaches the rim with a clear way for its lavafall.
+                continue;
+            }
             updateRoom();
             return count;
         }
@@ -613,7 +746,7 @@ final class LavaArenaForms {
             if (i < RING_SAMPLES) {
                 double half = riverWidth / 2
                         + 0.6 * (noise(widthLattice, (double) index / RING_SAMPLES * widthLattice.length) * 2 - 1);
-                course.add(new double[] { cx, cz, along, half });
+                course.add(new double[] { cx, cz, along, half, 0 });
             }
         }
         double length = along;
@@ -627,13 +760,102 @@ final class LavaArenaForms {
             bridgeAt[i] = entranceAlong + length * i / bridges + (bridgeRandom.nextDouble() - 0.5) * 6;
             bridgeWidth[i] = 2 + bridgeRandom.nextInt(2);
         }
-        int count = rasterize(course, length, true, bridgeAt, bridgeWidth, surface, false);
+        List<Double> arms = addArms(course, length, true, bridgeAt, armCount(length));
+        if (arms.isEmpty()) {
+            return 0;
+        }
+        int count = rasterize(course, length, true, bridgeAt, bridgeWidth, surface, false, arms, false, false);
         if (count > limit) {
             return 0;
         }
-        rasterize(course, length, true, bridgeAt, bridgeWidth, surface, true);
+        rasterize(course, length, true, bridgeAt, bridgeWidth, surface, true, arms, false, false);
         updateRoom();
         return count;
+    }
+
+    /** Draws how many arms with a lavafall a river of the given length wants: one, plus more on long rivers. */
+    private int armCount(double length) {
+        return 1 + random.nextInt(1 + (int) (length / ARM_SPACING));
+    }
+
+    /**
+     * Adds short arms to a river's course that lead from the river straight to the rim, where lavafalls come down.
+     * Each lies midway between two bridges, or between an open river's end and its outer bridge, where its way into
+     * the mountain is clear. A ring's arms lie as far from the entrance's bridge as possible.
+     *
+     * @param course the river's course; the arms' points are appended, marked with the arm's number from 1
+     * @param length the course's length; for an open river without its ramps
+     * @param bridgeAt the bridges' positions along the course; for a ring the entrance's bridge first
+     * @param wanted the most arms to add
+     * @return the angles of the added arms around the arena's center, in the order of their numbers; empty if none
+     *         fits
+     */
+    private List<Double> addArms(List<double[]> course, double length, boolean ring, double[] bridgeAt, int wanted) {
+        List<Double> middles = new ArrayList<>();
+        if (ring) {
+            for (int i = 0; i < bridgeAt.length; i++) {
+                double next = i + 1 < bridgeAt.length ? bridgeAt[i + 1] : bridgeAt[0] + length;
+                middles.add(((bridgeAt[i] + next) / 2 % length + length) % length);
+            }
+            double entranceAlong = bridgeAt[0];
+            middles.sort((a, b) -> Double.compare(ringApart(b, entranceAlong, length),
+                    ringApart(a, entranceAlong, length)));
+        } else {
+            double[] stops = new double[bridgeAt.length + 2];
+            stops[stops.length - 1] = length;
+            System.arraycopy(bridgeAt, 0, stops, 1, bridgeAt.length);
+            Arrays.sort(stops);
+            for (int i = 0; i + 1 < stops.length; i++) {
+                middles.add((stops[i] + stops[i + 1]) / 2);
+            }
+            for (int i = middles.size() - 1; i > 0; i--) {
+                int j = random.nextInt(i + 1);
+                middles.set(i, middles.set(j, middles.get(i)));
+            }
+        }
+        List<double[]> river = new ArrayList<>(course);
+        List<Double> angles = new ArrayList<>();
+        for (double middle : middles) {
+            if (angles.size() >= wanted) {
+                break;
+            }
+            double[] junction = null;
+            for (double[] point : river) {
+                double apart = ring ? ringApart(point[2], middle, length) : Math.abs(point[2] - middle);
+                if (junction == null || apart < (ring ? ringApart(junction[2], middle, length)
+                        : Math.abs(junction[2] - middle))) {
+                    junction = point;
+                }
+            }
+            double angle = Math.atan2(junction[1] - shape.center(), junction[0] - shape.center());
+            if (!fallClear(angle)) {
+                continue;
+            }
+            List<double[]> arm = new ArrayList<>();
+            boolean fits = true;
+            double end = shape.rimRadius(angle) + 1;
+            for (double radius = Math.hypot(junction[0] - shape.center(), junction[1] - shape.center());
+                    radius <= end && fits; radius += 0.5) {
+                double cx = shape.center() + radius * Math.cos(angle);
+                double cz = shape.center() + radius * Math.sin(angle);
+                int x = (int) Math.round(cx);
+                int z = (int) Math.round(cz);
+                fits = entranceDistance[x][z] >= ARM_HALF_WIDTH + ENTRANCE_GAP
+                        && (shape.distanceToRim(x, z) < 0 || room[x][z] >= ARM_HALF_WIDTH + GAP);
+                arm.add(new double[] { cx, cz, junction[2], ARM_HALF_WIDTH, angles.size() + 1 });
+            }
+            if (fits) {
+                course.addAll(arm);
+                angles.add(angle);
+            }
+        }
+        return angles;
+    }
+
+    /** Returns the distance between two positions along a ring of the given length. */
+    private static double ringApart(double a, double b, double length) {
+        double apart = Math.abs(a - b) % length;
+        return Math.min(apart, length - apart);
     }
 
     /**
@@ -659,15 +881,17 @@ final class LavaArenaForms {
     }
 
     /**
-     * Lays out a river: it starts at the mountain edge, follows the rim at the inset over {@code arc} blocks and
-     * ends at the mountain edge again, where its lava reaches one block into the mountain. Rock bridges cross it at
-     * intervals.
+     * Lays out a river: it follows the rim at the inset over {@code arc} blocks. Each end either turns to the mountain
+     * edge, where its lava reaches one block into the mountain, or ends rounded on the floor. Rock bridges cross it at
+     * intervals, and arms lead to the rim for its lavafalls.
      *
-     * @param apply whether to keep the river; otherwise only its interior lava is counted
-     * @return the interior lava columns
+     * @param startMountain whether the start end flows into the mountain
+     * @param endMountain whether the far end flows into the mountain
+     * @param arms the most arms with a lavafall; 0 to only count the river's interior lava without keeping it
+     * @return the interior lava columns, or -1 if the river should be kept but no arm fits
      */
     private int river(double start, int direction, double inset, double riverWidth, double arc, double[] lattice,
-            long bridgeSeed, short surface, boolean apply) {
+            long bridgeSeed, short surface, boolean startMountain, boolean endMountain, int arms) {
         SplittableRandom bridgeRandom = new SplittableRandom(bridgeSeed);
         int bridges = Math.max(1, (int) Math.round(arc / BRIDGE_SPACING));
         double[] bridgeAt = new double[bridges];
@@ -679,7 +903,7 @@ final class LavaArenaForms {
         List<double[]> course = new ArrayList<>();
         // The river, ramps included, lies within the stretch that feasibleArc checked from the start on.
         double angle = start;
-        for (double s = -RIVER_RAMP; s <= arc + RIVER_RAMP; s += 0.5) {
+        for (double s = startMountain ? -RIVER_RAMP : 0; s <= arc + (endMountain ? RIVER_RAMP : 0); s += 0.5) {
             double depth;
             if (s < 0) {
                 depth = lerp(-1, inset, smooth((s + RIVER_RAMP) / RIVER_RAMP));
@@ -691,25 +915,36 @@ final class LavaArenaForms {
             double radius = shape.rimRadius(angle) - depth;
             double half = riverWidth / 2 + 0.6 * (noise(lattice, 40 + s / 9) * 2 - 1);
             course.add(new double[] { shape.center() + radius * Math.cos(angle),
-                    shape.center() + radius * Math.sin(angle), s, half });
+                    shape.center() + radius * Math.sin(angle), s, half, 0 });
             angle += direction * 0.5 / Math.max(4, shape.rimRadius(angle) - inset);
         }
-        return rasterize(course, arc, false, bridgeAt, bridgeWidth, surface, apply);
+        if (arms == 0) {
+            return rasterize(course, arc, false, bridgeAt, bridgeWidth, surface, false, List.of(), false, false);
+        }
+        List<Double> angles = addArms(course, arc, false, bridgeAt, arms);
+        if (angles.isEmpty()) {
+            return -1;
+        }
+        return rasterize(course, arc, false, bridgeAt, bridgeWidth, surface, true, angles, startMountain, endMountain);
     }
 
     /**
      * Turns a river's course into lava columns and bridges.
      *
-     * @param course points of the course: x, z, position along it, half width
+     * @param course points of the course: x, z, position along it, half width, and the number of the arm from 1 or 0
      * @param length the course's length between its ramps; for a ring its whole length
      * @param ring whether the course closes on itself, without ends
-     * @param apply whether to keep the river; otherwise only its interior lava is counted
+     * @param apply whether to keep the river and anchor its lavafalls; otherwise only its interior lava is counted
+     * @param fallAngles per arm, the angle along which its lavafall's way leads into the mountain
+     * @param startNotch whether the start end reaches one block into the mountain
+     * @param endNotch whether the far end reaches one block into the mountain
      * @return the interior lava columns
      */
     private int rasterize(List<double[]> course, double length, boolean ring, double[] bridgeAt, double[] bridgeWidth,
-            short surface, boolean apply) {
+            short surface, boolean apply, List<Double> fallAngles, boolean startNotch, boolean endNotch) {
         float[][] best = new float[width][width];
         float[][] along = new float[width][width];
+        int[][] arm = new int[width][width];
         for (float[] row : best) {
             Arrays.fill(row, Float.MAX_VALUE);
         }
@@ -727,11 +962,15 @@ final class LavaArenaForms {
                     if (outside < best[x][z]) {
                         best[x][z] = outside;
                         along[x][z] = (float) point[2];
+                        arm[x][z] = (int) point[4];
                     }
                 }
             }
         }
         int count = 0;
+        int[][] anchors = new int[fallAngles.size()][];
+        float[] nearest = new float[fallAngles.size()];
+        Arrays.fill(nearest, Float.MAX_VALUE);
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 // Each column keeps its distance to other forms, so a river's end never touches lava at another level.
@@ -740,8 +979,9 @@ final class LavaArenaForms {
                 }
                 float rim = shape.distanceToRim(x, z);
                 if (rim < 0) {
-                    // Only the far end of an open river reaches into the mountain, by one block below the rock.
-                    if (apply && !ring && along[x][z] > length && rim >= -1) {
+                    // An open river's end may reach into the mountain, by one block below the rock.
+                    boolean notched = along[x][z] < 0 ? startNotch : along[x][z] > length && endNotch;
+                    if (apply && !ring && notched && rim >= -1) {
                         notch[x][z] = true;
                         level[x][z] = surface;
                         obstacle[x][z] = true;
@@ -761,6 +1001,11 @@ final class LavaArenaForms {
                 isBridge &= ring || along[x][z] >= 0 && along[x][z] <= length;
                 if (!isBridge) {
                     count++;
+                    int number = arm[x][z];
+                    if (number > 0 && rim < nearest[number - 1]) {
+                        nearest[number - 1] = rim;
+                        anchors[number - 1] = new int[] { x, z };
+                    }
                 }
                 if (apply) {
                     lava[x][z] = !isBridge;
@@ -769,6 +1014,11 @@ final class LavaArenaForms {
                     obstacle[x][z] = true;
                     lakeObstacle[x][z] = true;
                 }
+            }
+        }
+        for (int i = 0; apply && i < anchors.length; i++) {
+            if (anchors[i] != null) {
+                fallAnchors.add(new double[] { anchors[i][0], anchors[i][1], fallAngles.get(i) });
             }
         }
         return count;
