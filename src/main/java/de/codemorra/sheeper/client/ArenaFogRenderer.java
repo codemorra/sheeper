@@ -5,6 +5,7 @@ import java.util.List;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.shaders.FogShape;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -40,10 +41,10 @@ import org.lwjgl.opengl.GL30;
 @Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public final class ArenaFogRenderer {
     /**
-     * Fog per block of view distance inside a barrier: one block straight through hides about a third. Opacity stays
+     * Fog per block of view distance inside a barrier: one block straight through hides about a fifth. Opacity stays
      * uncapped, because only exponential fog composes seamlessly across the separately drawn columns.
      */
-    private static final float BARRIER_DENSITY = 0.4F;
+    private static final float BARRIER_DENSITY = 0.22F;
     private static final double BARRIER_TIME_WRAP = 24000.0D * 20.0D;
     private static final double NOISE_WRAP = 4096.0D;
 
@@ -51,6 +52,9 @@ public final class ArenaFogRenderer {
     private static RenderTarget depthCopy;
     private static boolean capturedDepth;
     private static FogFrame pendingOptiFineFrame;
+    private static float terrainFogStart = Float.MAX_VALUE;
+    private static float terrainFogEnd = Float.MAX_VALUE;
+    private static FogShape terrainFogShape = FogShape.SPHERE;
 
     private record FogFrame(ClientLevel level, int depthTexture, Matrix4f inverse,
             Vector4f eye, Vec3 camera, float partialTick, List<ArenaBarrierFog.Column> barriers) {
@@ -74,6 +78,10 @@ public final class ArenaFogRenderer {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             return;
         }
+        // Vanilla resets the fog after the world layers; barriers fade like the terrain's fog of this frame.
+        terrainFogStart = RenderSystem.getShaderFogStart();
+        terrainFogEnd = RenderSystem.getShaderFogEnd();
+        terrainFogShape = RenderSystem.getShaderFogShape();
         capturedDepth = false;
         Minecraft minecraft = Minecraft.getInstance();
         if (!canRender(minecraft, event.getCamera()) || OptiFineShaderDepth.isActive()) {
@@ -250,14 +258,38 @@ public final class ArenaFogRenderer {
         shader.getUniform("NoiseOrigin").set((float) (camera.x % NOISE_WRAP), (float) (camera.y % NOISE_WRAP),
                 (float) (camera.z % NOISE_WRAP));
         for (var column : frame.barriers()) {
+            float visibility = terrainFogVisibility(column, camera);
+            if (visibility <= 0.0F) {
+                continue;
+            }
             var element = column.element();
-            shader.getUniform("ArenaFogTint").set(element.red(), element.green(), element.blue(), 1.0F);
+            shader.getUniform("ArenaFogTint").set(element.red(), element.green(), element.blue(), visibility);
             shader.getUniform("FogBoxMin").set((float) (column.x() - camera.x), (float) (column.bottom() - camera.y),
                     (float) (column.z() - camera.z));
             shader.getUniform("FogBoxMax").set((float) (column.x() + 1 - camera.x),
                     (float) (column.top() + 1 - camera.y), (float) (column.z() + 1 - camera.z));
             drawScreenQuad();
         }
+    }
+
+    /**
+     * Returns how much of a barrier column the terrain fog leaves visible, from 1 before the fog starts to 0 where it
+     * hides the terrain, so a barrier fades out together with the cave behind it.
+     */
+    private static float terrainFogVisibility(ArenaBarrierFog.Column column, Vec3 camera) {
+        if (terrainFogEnd <= terrainFogStart) {
+            return terrainFogEnd < Float.MAX_VALUE ? 0.0F : 1.0F;
+        }
+        double dx = column.x() + 0.5D - camera.x;
+        double dz = column.z() + 0.5D - camera.z;
+        double distance;
+        if (terrainFogShape == FogShape.CYLINDER) {
+            distance = Math.hypot(dx, dz);
+        } else {
+            double dy = Mth.clamp(camera.y, column.bottom(), column.top() + 1.0D) - camera.y;
+            distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        }
+        return 1.0F - Mth.clamp((float) ((distance - terrainFogStart) / (terrainFogEnd - terrainFogStart)), 0.0F, 1.0F);
     }
 
     /** Projects one bounded fog cylinder using camera-relative coordinates to retain world precision. */

@@ -16,8 +16,8 @@ import java.util.function.BooleanSupplier;
  * bushes, mushrooms and stalagmites stand on it.</li>
  * <li>Mountains: rock strata, glowing magma cracks in unwalkable wall parts (never a top face) and glow lichen in wall
  * niches.</li>
- * <li>Portal cave: glow lichen, hanging roots, stalactites that drip lava from hidden lava above them, mushrooms and
- * patches of tuff and calcite on the inner walls and floor.</li>
+ * <li>Portal cave: glow lichen, hanging roots, mushrooms and patches of tuff and calcite on the inner walls and floor.</li>
+ * <li>Way into the arena: occasional torches on the railing.</li>
  * </ul>
  * Stalagmites are the only obstacles: they keep clear of the entrance, bridges, lava and formations, and never cut the
  * walkable ground apart. Dips and bumps stay away from lava, so the exits flush with it stay free. The
@@ -74,8 +74,6 @@ final class LavaArenaDecor {
     private static final int CRACK_MIN_HEIGHT = 4;
     /** One in this many air blocks in a wall niche carries glow lichen. */
     private static final int WALL_LICHEN_ODDS = 30;
-    /** Stalactites leave this many blocks free above the cave floor. */
-    private static final int CAVE_HEADROOM = 2;
 
     private final LavaArenaLayout layout;
     private final int width;
@@ -244,38 +242,27 @@ final class LavaArenaDecor {
     }
 
     /**
-     * Returns the length of a stalactite hanging from the cave's roof at a column, 1 or 2, or 0 for none. Stalactites
-     * hang only in the chamber and leave headroom above the floor. Each one needs the rock around the block two above
-     * its root, where hidden lava makes it drip lava instead of water.
+     * Returns whether a torch stands on the railing post of a column: on about every sixth post, never on two
+     * neighboring ones.
      */
-    int stalactiteLength(int x, int z) {
-        LavaArenaEntrance cave = layout.entrance();
-        if (layout.entranceAt(x, z) != LavaArenaEntrance.CAVE || cave.isTunnel(x, z)) {
-            return 0;
+    boolean isRailTorch(int x, int z) {
+        if (!isTorchCandidate(x, z)) {
+            return false;
         }
-        int top = cave.airTop(x, z);
-        long roll = layout.hash(x, z, 45);
-        int length = 1 + (int) (roll / 6 % 2);
-        if (roll % 6 != 0 || !isUndecoratedCaveAir(x, top, z) || !isEnclosed(x, top + 2, z)) {
-            return 0;
-        }
-        return top - length >= LavaArenaEntrance.CAVE_FLOOR + CAVE_HEADROOM ? length : 0;
-    }
-
-    /** Returns whether a block of the cave's rock has rock on every side and above, so lava in it stays hidden. */
-    private boolean isEnclosed(int x, int y, int z) {
-        LavaArenaEntrance cave = layout.entrance();
-        for (int[] step : new int[][] { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }) {
-            int nx = x + step[0];
-            int nz = z + step[2];
-            int ny = y + step[1];
-            byte kind = nx >= 0 && nz >= 0 && nx < width && nz < width ? layout.entranceAt(nx, nz) : LavaArenaEntrance.OPEN;
-            if (kind != LavaArenaEntrance.CAVE && kind != LavaArenaEntrance.CAVE_ROCK || cave.isCaveAir(nx, ny, nz)
-                    || cave.portalAt(nx, ny, nz) != LavaArenaEntrance.NO_PORTAL || ny > layout.groundAt(nx, nz)) {
-                return false;
+        long roll = layout.hash(x, z, 60);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if ((dx != 0 || dz != 0) && isTorchCandidate(x + dx, z + dz) && layout.hash(x + dx, z + dz, 60) < roll) {
+                    return false;
+                }
             }
         }
         return true;
+    }
+
+    private boolean isTorchCandidate(int x, int z) {
+        return x >= 0 && z >= 0 && x < width && z < width && layout.entranceAt(x, z) == LavaArenaEntrance.RAIL
+                && layout.hash(x, z, 60) % 6 == 0;
     }
 
     /** Returns whether a block touches the cave's air beyond the barrier and its neighboring rows. */
