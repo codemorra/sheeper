@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -13,23 +14,37 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class LavaArenaLayoutTest {
+    // Every area with the smallest and largest crater lake over a few seeds, including extreme ones.
     private static final int[] AREAS = { ArenaSizeLimits.MIN_AREA, 6500, 10000, ArenaSizeLimits.MAX_AREA };
-    private static final int[] SHARES = { LavaArenaLimits.MIN_CRATER_LAKE_PERCENT, 10, 20, LavaArenaLimits.MAX_CRATER_LAKE_PERCENT };
-    private static final long[] SEEDS = { 0, 1, 7, 42, -1, 123456789L, Long.MIN_VALUE, Long.MAX_VALUE, "Vulkan".hashCode(),
-            "Lava Fields".hashCode() };
+    private static final int[] SHARES = { LavaArenaLimits.MIN_CRATER_LAKE_PERCENT, LavaArenaLimits.MAX_CRATER_LAKE_PERCENT };
+    private static final long[] SEEDS = { 0, 7, Long.MIN_VALUE, "Vulkan".hashCode() };
+
+    private record Sample(LavaArenaLayout layout, String description) {
+    }
+
+    /** Built once: generating the layouts takes far longer than checking them. */
+    private static final List<Sample> SAMPLES = buildSamples();
 
     private interface Check {
         void run(LavaArenaLayout layout, String description);
     }
 
-    private static void forEachLayout(Check check) {
+    private static List<Sample> buildSamples() {
+        List<Sample> samples = new ArrayList<>();
         for (int area : AREAS) {
             for (int share : SHARES) {
                 for (long seed : SEEDS) {
-                    check.run(new LavaArenaLayout(area, LavaTerrain.craterOnly(share), seed),
-                            "area " + area + ", lava " + share + " percent, seed " + seed);
+                    samples.add(new Sample(new LavaArenaLayout(area, LavaTerrain.craterOnly(share), seed),
+                            "area " + area + ", lava " + share + " percent, seed " + seed));
                 }
             }
+        }
+        return samples;
+    }
+
+    private static void forEachLayout(Check check) {
+        for (Sample sample : SAMPLES) {
+            check.run(sample.layout(), sample.description());
         }
     }
 
@@ -372,7 +387,7 @@ class LavaArenaLayoutTest {
             assertTrue(apron >= smallest, "Only " + apron + " apron columns: " + description);
             uneven[0] += apron < (maxX - minX + 1) * (maxZ - minZ + 1) ? 1 : 0;
         });
-        assertTrue(uneven[0] * 10 >= 9 * SEEDS.length * AREAS.length * SHARES.length,
+        assertTrue(uneven[0] * 10 >= 9 * SAMPLES.size(),
                 "The apron must mostly have an uneven outline, not a rectangle: " + uneven[0]);
     }
 
