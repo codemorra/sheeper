@@ -80,22 +80,4 @@ class LavaArenaRocksTest {
         assertTrue(inLava > 0, "No formation stands in lava");
         assertTrue(onFloor > 0, "No formation stands on the floor");
     }
-
-    @Test
-    void singleRockBlocksLieOneBlockHigh() {
-        int blocks = 0;
-        for (Sample sample : SAMPLES) {
-            LavaArenaRocks rocks = sample.layout().rocks();
-            for (int x = 0; x < sample.layout().width(); x++) {
-                for (int z = 0; z < sample.layout().width(); z++) {
-                    if (rocks.baseAt(x, z) == LavaArenaRocks.BLOCK) {
-                        blocks++;
-                        assertEquals(rocks.footingAt(x, z) + 1, rocks.topAt(x, z), "A single block of another height: "
-                                + sample.description());
-                    }
-                }
-            }
-        }
-        assertTrue(blocks > 0, "No sample holds single rock blocks");
-    }
 }

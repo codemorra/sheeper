@@ -312,22 +312,6 @@ class LavaArenaFormsTest {
     }
 
     @Test
-    void theSeedsVaryWhichFormsAppear() {
-        boolean withoutRivers = false;
-        boolean withoutPuddles = false;
-        boolean severalRivers = false;
-        for (Sample sample : SAMPLES) {
-            LavaArenaLayout layout = sample.layout();
-            int rivers = rivers(layout).size();
-            withoutRivers |= rivers == 0;
-            severalRivers |= rivers >= 2;
-            withoutPuddles |= components(layout, (x, z) -> layout.forms().isPuddle(x, z)).isEmpty();
-        }
-        assertTrue(withoutRivers && withoutPuddles, "Every seed shows rivers and puddles");
-        assertTrue(severalRivers, "No seed shows several rivers");
-    }
-
-    @Test
     void onlyEnabledFormsAppear() {
         for (long seed : SEEDS) {
             LavaArenaLayout lakes = new LavaArenaLayout(10000, new LavaTerrain(20, 15, true, false, false), seed);

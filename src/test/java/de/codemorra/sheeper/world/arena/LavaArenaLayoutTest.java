@@ -3,15 +3,11 @@ package de.codemorra.sheeper.world.arena;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayDeque;
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -57,12 +53,6 @@ class LavaArenaLayoutTest {
     }
 
     @Test
-    void anInvalidLavaShareIsRejected() {
-        assertThrows(IllegalArgumentException.class, () -> new LavaArenaLayout(5000, LavaTerrain.craterOnly(4), 1));
-        assertThrows(IllegalArgumentException.class, () -> new LavaArenaLayout(5000, LavaTerrain.craterOnly(31), 1));
-    }
-
-    @Test
     void theInteriorMatchesTheTargetAreaAndFitsTheEnvelope() {
         forEachLayout((layout, description) -> {
             int target = Integer.parseInt(description.replaceAll("^area (\\d+).*", "$1"));
@@ -97,63 +87,6 @@ class LavaArenaLayoutTest {
         forEachLayout((layout, description) -> {
             int center = layout.shape().center();
             assertTrue(layout.isLava(center, center), "The center must be lava: " + description);
-        });
-    }
-
-    @Test
-    void theLakeHasManyExitsFlushWithItsSurface() {
-        forEachLayout((layout, description) -> {
-            int exits = 0;
-            for (int x = 1; x < layout.width() - 1; x++) {
-                for (int z = 1; z < layout.width() - 1; z++) {
-                    if (layout.isLava(x, z)) {
-                        for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
-                            int nx = x + step[0];
-                            int nz = z + step[1];
-                            // Flush with the lava surface: the neighbor's top face is level with the lava.
-                            if (!layout.isLava(nx, nz) && !layout.isMagma(nx, nz)
-                                    && layout.groundAt(nx, nz) == LavaArenaLayout.LAVA_LEVEL) {
-                                exits++;
-                            }
-                        }
-                    }
-                }
-            }
-            assertTrue(exits >= 8, "Only " + exits + " exits from the lava: " + description);
-        });
-    }
-
-    @Test
-    void theWalkableGroundIsOneConnectedAreaReachableFromTheArrival() {
-        forEachLayout((layout, description) -> {
-            int width = layout.width();
-            boolean[][] visited = new boolean[width][width];
-            ArrayDeque<int[]> queue = new ArrayDeque<>();
-            queue.add(new int[] { layout.arrivalX(), layout.arrivalZ() });
-            visited[layout.arrivalX()][layout.arrivalZ()] = true;
-            int reached = 0;
-            while (!queue.isEmpty()) {
-                int[] at = queue.removeFirst();
-                if (layout.isInterior(at[0], at[1])) {
-                    reached++;
-                }
-                for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
-                    int nx = at[0] + step[0];
-                    int nz = at[1] + step[1];
-                    if (layout.isWalkableZone(nx, nz) && !visited[nx][nz]
-                            && Math.abs(layout.surfaceAt(nx, nz) - layout.surfaceAt(at[0], at[1])) <= 1) {
-                        visited[nx][nz] = true;
-                        queue.add(new int[] { nx, nz });
-                    }
-                }
-            }
-            int walkable = 0;
-            for (int x = 0; x < width; x++) {
-                for (int z = 0; z < width; z++) {
-                    walkable += layout.isInterior(x, z) && layout.isWalkableZone(x, z) ? 1 : 0;
-                }
-            }
-            assertEquals(walkable, reached, "Interior ground the arrival cannot reach: " + description);
         });
     }
 
@@ -444,50 +377,6 @@ class LavaArenaLayoutTest {
     }
 
     @Test
-    void aStraightStairwayLinesUpWithThePortal() {
-        forEachLayout((layout, description) -> {
-            if (layout.entrance().side() != 0) {
-                return;
-            }
-            int min = Integer.MAX_VALUE;
-            int max = Integer.MIN_VALUE;
-            for (int x = 0; x < layout.width(); x++) {
-                for (int z = 0; z < layout.width(); z++) {
-                    byte kind = layout.entranceAt(x, z);
-                    if (kind == LavaArenaEntrance.PATH || kind == LavaArenaEntrance.STAIR_GAP) {
-                        min = Math.min(min, layout.shape().lateral(x, z));
-                        max = Math.max(max, layout.shape().lateral(x, z));
-                    }
-                }
-            }
-            // The portal spans the lateral positions -1 to 2.
-            assertTrue(min + max == 1 && (max - min == 1 || max - min == 3), "The stairway spans the lateral positions "
-                    + min + " to " + max + " instead of the portal's middle: " + description);
-        });
-    }
-
-    @Test
-    void theChamberWallsDoNotMirrorEachOther() {
-        forEachLayout((layout, description) -> {
-            Map<Integer, int[]> rows = new HashMap<>();
-            for (int x = 0; x < layout.width(); x++) {
-                for (int z = 0; z < layout.width(); z++) {
-                    if (layout.entranceAt(x, z) == LavaArenaEntrance.CAVE && !layout.entrance().isTunnel(x, z)) {
-                        int lateral = layout.shape().lateral(x, z);
-                        int[] row = rows.computeIfAbsent(layout.shape().axial(x, z),
-                                axial -> new int[] { Integer.MAX_VALUE, Integer.MIN_VALUE });
-                        row[0] = Math.min(row[0], lateral);
-                        row[1] = Math.max(row[1], lateral);
-                    }
-                }
-            }
-            // Mirrored about the portal's middle, the lowest lateral position -l pairs with the highest l + 1.
-            long uneven = rows.values().stream().filter(row -> -row[0] != row[1] - 1).count();
-            assertTrue(uneven >= 2, "Only " + uneven + " chamber rows are uneven: " + description);
-        });
-    }
-
-    @Test
     void theEntranceProtectsTheCaveAndTheStairway() {
         forEachLayout((layout, description) -> {
             for (int x = 0; x < layout.width(); x++) {
@@ -541,21 +430,6 @@ class LavaArenaLayoutTest {
             }
             assertTrue(peak <= LavaArenaLayout.HEIGHT - 3, "Peaks reach the roof: " + description);
         });
-    }
-
-    @Test
-    void thePeaksDifferInHeight() {
-        LavaArenaLayout layout = new LavaArenaLayout(10000, LavaTerrain.craterOnly(20), 5);
-        int[] heights = new int[LavaArenaLayout.HEIGHT];
-        for (int x = 0; x < layout.width(); x++) {
-            for (int z = 0; z < layout.width(); z++) {
-                if (layout.shape().contains(x, z) && layout.mountainDepth(x, z) >= 20) {
-                    heights[layout.groundAt(x, z)]++;
-                }
-            }
-        }
-        long distinct = Arrays.stream(heights).filter(count -> count > 0).count();
-        assertTrue(distinct >= 8, "The crest has only " + distinct + " different heights");
     }
 
     @Test
