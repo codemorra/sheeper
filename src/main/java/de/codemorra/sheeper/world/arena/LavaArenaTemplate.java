@@ -11,6 +11,7 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -19,7 +20,8 @@ import net.minecraft.world.level.block.state.properties.WallSide;
 
 /**
  * Places the blocks of a {@link LavaArenaLayout}: a volcanic caldera with a crater lake in its mountain range, a
- * portal cave with the return portal and a railed stairway from the cave's terrace down to the floor.
+ * portal cave with the return portal, a railed stairway from the cave's terrace down to the floor, lavafalls and rock
+ * formations.
  */
 final class LavaArenaTemplate implements ArenaTemplate {
     static final ResourceLocation ID = ResourceLocations.create(SheeperMod.MODID, "lava");
@@ -31,6 +33,8 @@ final class LavaArenaTemplate implements ArenaTemplate {
             Blocks.BLACKSTONE, Blocks.DEEPSLATE };
     private static final Block[] ROCK = { Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE,
             Blocks.COBBLED_DEEPSLATE, Blocks.BASALT, Blocks.BLACKSTONE };
+    /** Lava that falls down a lavafall; still lava where a lavafall springs or runs level. */
+    private static final BlockState FALLING_LAVA = Blocks.LAVA.defaultBlockState().setValue(LiquidBlock.LEVEL, 8);
 
     private final LavaArenaLayout layout;
     private final Vec3i size;
@@ -133,10 +137,26 @@ final class LavaArenaTemplate implements ArenaTemplate {
         if (y <= ground) {
             return solid(x, y, z, ground).defaultBlockState();
         }
+        LavaArenaFalls falls = layout.falls();
+        if (falls.isFall(x, z) && y <= falls.top(x, z)) {
+            // Finished flow shapes: the arena's protection keeps the lava from spreading or drying up.
+            return falls.top(x, z) == falls.bottom(x, z) ? Blocks.LAVA.defaultBlockState() : FALLING_LAVA;
+        }
+        if (falls.isFall(x, z) && y >= falls.roofBottom(x, z) && y <= falls.roofTop(x, z)) {
+            // The rock above a lavafall's opening in the mountain.
+            return ROCK[(int) (layout.hash(x ^ (y << 20), z, 20) % ROCK.length)].defaultBlockState();
+        }
         if (y <= layout.lavaTopAt(x, z)) {
             return Blocks.LAVA.defaultBlockState();
         }
         return Blocks.AIR.defaultBlockState();
+    }
+
+    private Block formation(byte kind, int x, int y, int z) {
+        if (kind == LavaArenaRocks.BASALT) {
+            return Blocks.BASALT;
+        }
+        return ROCK[(int) (layout.hash(x ^ (y << 20), z, 21) % ROCK.length)];
     }
 
     private Block solid(int x, int y, int z, int ground) {
@@ -157,6 +177,17 @@ final class LavaArenaTemplate implements ArenaTemplate {
         if (entrance != LavaArenaEntrance.OPEN && entrance != LavaArenaEntrance.APRON) {
             // Terrace, landings, worn steps and the railing's base.
             return y == ground ? Blocks.POLISHED_BLACKSTONE : y >= ground - 2 ? Blocks.BLACKSTONE : Blocks.DEEPSLATE;
+        }
+        if (layout.falls().isFall(x, z)) {
+            // The groove's bed, like the bed of the lava it flows into.
+            return y >= ground - 1 ? Blocks.BLACKSTONE : layout.mountainDepth(x, z) > 0 ? ROCK[(int) (roll % ROCK.length)]
+                    : Blocks.DEEPSLATE;
+        }
+        LavaArenaRocks rocks = layout.rocks();
+        if (rocks.isBase(x, z)) {
+            int footing = rocks.footingAt(x, z);
+            return y > footing ? formation(rocks.baseAt(x, z), x, y, z)
+                    : y >= footing - 2 ? Blocks.BLACKSTONE : Blocks.DEEPSLATE;
         }
         LavaArenaForms forms = layout.forms();
         if (forms.isBridge(x, z)) {

@@ -7,8 +7,8 @@ import java.util.SplittableRandom;
 
 /**
  * The data stage of the lava arena: a caldera floor with a central crater lake and the further {@link LavaArenaForms}
- * inside a mountain range, and the {@link LavaArenaEntrance} with the portal cave and the stairway down to the floor. It holds only heights and
- * masks, in coordinates relative to the arena's minimum corner, so that its invariants can be tested without
+ * inside a mountain range, the {@link LavaArenaEntrance} with the portal cave and the stairway down to the floor, the
+ * {@link LavaArenaFalls} and the {@link LavaArenaRocks}. It holds only heights and masks, in coordinates relative to the arena's minimum corner, so that its invariants can be tested without
  * Minecraft. {@link LavaArenaTemplate} turns it into blocks.
  */
 final class LavaArenaLayout {
@@ -66,6 +66,9 @@ final class LavaArenaLayout {
     private final float[][] footWidth;
     private final short[][] ground;
     private final short[][] lavaTop;
+    /** Built last, so both are null while the ground takes shape. */
+    private final LavaArenaFalls falls;
+    private final LavaArenaRocks rocks;
     private int lavaColumns;
     private int furtherLavaColumns;
 
@@ -156,6 +159,32 @@ final class LavaArenaLayout {
             }
         }
         shapeGround();
+        falls = new LavaArenaFalls(this, forms.fallAnchors(), clearance, footWidth, seed);
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (falls.isFall(x, z)) {
+                    // The lava fills a groove in the ground.
+                    ground[x][z] = (short) (falls.bottom(x, z) - 1);
+                }
+            }
+        }
+        // Rock in lava may lower the further lava share only down to the tolerance.
+        int leastFurther = (int) Math.ceil(
+                (terrain.lavaPercent() - LavaArenaLimits.LAVA_PERCENT_TOLERANCE) / 100.0 * (shape.area() - lavaColumns));
+        rocks = new LavaArenaRocks(this, clearance, Math.max(0, furtherLavaColumns - leastFurther), seed);
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (rocks.isBase(x, z)) {
+                    ground[x][z] = (short) rocks.topAt(x, z);
+                    if (lake[x][z]) {
+                        // Rock standing in a lake or river.
+                        lake[x][z] = false;
+                        lavaTop[x][z] = 0;
+                        furtherLavaColumns -= isInterior(x, z) ? 1 : 0;
+                    }
+                }
+            }
+        }
     }
 
     ArenaShape shape() {
@@ -216,13 +245,30 @@ final class LavaArenaLayout {
         return forms;
     }
 
-    /** Returns the y of the highest solid block; for lava columns, of the lake bed; for the cave, of its roof. */
+    LavaArenaFalls falls() {
+        return falls;
+    }
+
+    LavaArenaRocks rocks() {
+        return rocks;
+    }
+
+    /**
+     * Returns the y of the highest solid block of the ground: for lava columns and lavafalls, of the bed; for the
+     * cave, of its roof; for formations, of their top. Only the rock above a lavafall's opening lies higher.
+     */
     int groundAt(int x, int z) {
         return ground[x][z];
     }
 
-    /** Returns the y of the block that visitors walk on: the cave floor in the cave, otherwise the ground. */
+    /**
+     * Returns the y of the block that visitors walk on: the cave floor in the cave, the rock of a bridge across a
+     * lavafall, otherwise the ground.
+     */
     int surfaceAt(int x, int z) {
+        if (falls != null && falls.isCrossing(x, z)) {
+            return falls.roofTop(x, z);
+        }
         return entrance.kind(x, z) == LavaArenaEntrance.CAVE ? LavaArenaEntrance.CAVE_FLOOR : ground[x][z];
     }
 
@@ -337,9 +383,10 @@ final class LavaArenaLayout {
                 && hash(x, z, 12) % 9 == 0;
     }
 
-    /** Returns whether a column is open floor without lava, entrance or bridge. */
+    /** Returns whether a column is open floor without lava, entrance, bridge, lavafall or formation. */
     private boolean isPlainFloor(int x, int z) {
-        return !lake[x][z] && entranceAt(x, z) == LavaArenaEntrance.OPEN && !forms.isBridge(x, z);
+        return !lake[x][z] && entranceAt(x, z) == LavaArenaEntrance.OPEN && !forms.isBridge(x, z)
+                && !falls.isFall(x, z) && !rocks.isBase(x, z);
     }
 
     /** Returns a stable pseudo-random value for a column and purpose. */
@@ -716,12 +763,13 @@ final class LavaArenaLayout {
     }
 
     /**
-     * The interior and the foot slope without lava, plus the cave floor, the terrace, the stairway and its apron: the ground
-     * that visitors are meant to walk on, at {@link #surfaceAt}. The railing, its gaps and worn gaps in the stairs
-     * are left out.
+     * The interior and the foot slope without lava, lavafalls and formations but with rock bridges across lavafalls, plus the cave floor, the terrace, the
+     * stairway and its apron: the ground that visitors are meant to walk on, at {@link #surfaceAt}. The railing, its
+     * gaps and worn gaps in the stairs are left out.
      */
     boolean isWalkableZone(int x, int z) {
-        if (x < 0 || z < 0 || x >= width || z >= width || !shape.contains(x, z) || isLava(x, z)) {
+        if (x < 0 || z < 0 || x >= width || z >= width || !shape.contains(x, z) || isLava(x, z)
+                || falls != null && falls.isFall(x, z) && !falls.isCrossing(x, z) || rocks != null && rocks.isBase(x, z)) {
             return false;
         }
         return switch (entrance.kind(x, z)) {

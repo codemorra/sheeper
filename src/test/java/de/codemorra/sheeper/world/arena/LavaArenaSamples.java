@@ -1,0 +1,46 @@
+package de.codemorra.sheeper.world.arena;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Lava arena layouts shared by the layout stage tests. They are built once, because every test class that keeps its
+ * own layouts would multiply the memory they take.
+ */
+final class LavaArenaSamples {
+    private static final int[] AREAS = { ArenaSizeLimits.MIN_AREA, 6500, 10000, ArenaSizeLimits.MAX_AREA };
+    private static final int[] LAVA_PERCENTS = { 15, LavaArenaLimits.MAX_LAVA_PERCENT };
+    private static final long[] SEEDS = { 0, 1, 7, 42, -1 };
+
+    record Sample(LavaArenaLayout layout, int lavaPercent, String description) {
+    }
+
+    /** All areas and lava shares from the default to the maximum, over several seeds, plus regression cases. */
+    static final List<Sample> ALL = build();
+
+    private LavaArenaSamples() {
+    }
+
+    private static List<Sample> build() {
+        List<Sample> samples = new ArrayList<>();
+        for (int area : AREAS) {
+            for (int lavaPercent : LAVA_PERCENTS) {
+                for (long seed : SEEDS) {
+                    samples.add(new Sample(new LavaArenaLayout(area, new LavaTerrain(20, lavaPercent, true, true, true),
+                            seed), lavaPercent, "area " + area + ", lava " + lavaPercent + " percent, seed " + seed));
+                }
+            }
+        }
+        // Once left one of the three lava levels unused, which sank the whole floor to the bottom.
+        samples.add(new Sample(new LavaArenaLayout(10000, new LavaTerrain(5, 15, true, true, true),
+                8734936140201007995L), 15, "arena code 8734936140201007995@10000"));
+        // Holds a ring river.
+        samples.add(new Sample(ringLayout(), 30, "ring river"));
+        return samples;
+    }
+
+    /** Returns a layout that holds a ring river. */
+    static LavaArenaLayout ringLayout() {
+        return new LavaArenaLayout(8000, new LavaTerrain(10, 30, true, true, true), 5);
+    }
+}
