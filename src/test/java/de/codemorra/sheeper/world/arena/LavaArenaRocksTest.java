@@ -64,8 +64,13 @@ class LavaArenaRocksTest {
                             + where);
                     if (layout.forms().isLava(x, z)) {
                         inLava++;
-                        assertTrue(rocks.topAt(x, z) > layout.forms().levelAt(x, z), "Formation below its lava"
-                                + where);
+                        if (rocks.baseAt(x, z) == LavaArenaRocks.FLOE) {
+                            assertEquals(layout.forms().levelAt(x, z), rocks.topAt(x, z), "Floe not flush with its lava"
+                                    + where);
+                        } else {
+                            assertTrue(rocks.topAt(x, z) > layout.forms().levelAt(x, z), "Formation below its lava"
+                                    + where);
+                        }
                     } else {
                         onFloor++;
                     }

@@ -29,6 +29,13 @@ final class LavaArenaEntrance {
     /** Level natural floor in front of the stairway's foot. */
     static final byte APRON = 8;
 
+    /** Parts of the hanging lanterns in front of the portal. */
+    static final int NO_FIXTURE = 0;
+    static final int CHAIN = 1;
+    static final int LANTERN = 2;
+    /** The lanterns hang this high above the cave floor, so visitors walk beneath them. */
+    private static final int LANTERN_HEIGHT = 4;
+
     /** Parts of the return portal. */
     static final int NO_PORTAL = 0;
     static final int PORTAL_FRAME = 1;
@@ -180,6 +187,28 @@ final class LavaArenaEntrance {
      */
     boolean isBarrier(int x, int y, int z) {
         return isCaveAir(x, y, z) && shape.axial(x, z) == mouth + 1;
+    }
+
+    /**
+     * Returns the part of the two lanterns that hang on chains from the roof above the landing, in line with the
+     * portal's frame posts.
+     */
+    int fixtureAt(int x, int y, int z) {
+        int lateral = shape.lateral(x, z);
+        if (kind[x][z] != CAVE || shape.axial(x, z) != back - ARRIVAL_SETBACK + 1 || lateral != -1 && lateral != 2) {
+            return NO_FIXTURE;
+        }
+        int lantern = CAVE_FLOOR + LANTERN_HEIGHT;
+        int top = airTop(x, z);
+        if (top < lantern || y < lantern || y > top) {
+            return NO_FIXTURE;
+        }
+        return y == lantern ? LANTERN : CHAIN;
+    }
+
+    /** Returns whether a cave column lies in the barrier's row or in a row next to it, which stay undecorated. */
+    boolean isNearBarrier(int x, int z) {
+        return kind[x][z] == CAVE && Math.abs(shape.axial(x, z) - (mouth + 1)) <= 1;
     }
 
     /** Returns the highest air block of a cave column. */
