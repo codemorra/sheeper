@@ -59,7 +59,7 @@ final class LavaArenaDecor {
     private static final int CRATER_GAP = 4;
     private static final int ROCK_GAP = 2;
     /** One in this many open floor columns carries a dead bush on its own patch of dirt. */
-    private static final int SINGLE_BUSH_ODDS = 45;
+    private static final int SINGLE_BUSH_ODDS = 90;
     /** One in this many open floor columns away from lava and the entrance sinks into a dip or rises into a bump. */
     private static final int UNEVEN_ODDS = 9;
     /** One in this many open floor columns far from lava carries a mushroom. */
@@ -144,7 +144,7 @@ final class LavaArenaDecor {
         if (!walls.isEmpty()) {
             repeat(Math.max(3, area / 1500), () -> glowCrack(walls.get(random.nextInt(walls.size()))));
         }
-        repeat(Math.max(2, area / 3000), this::bushPatch);
+        repeat(Math.max(1, area / 6000), this::bushPatch);
         repeat(Math.max(3, area / 800), this::stalagmites);
         scatter();
     }
