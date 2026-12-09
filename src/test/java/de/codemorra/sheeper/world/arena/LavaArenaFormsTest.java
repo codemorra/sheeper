@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BiPredicate;
 
 import org.junit.jupiter.api.Test;
@@ -90,21 +92,25 @@ class LavaArenaFormsTest {
     }
 
     @Test
-    void everyLavaSurfaceHasAnExitFlushWithIt() {
+    void everyLavaSurfaceHasExitsFlushWithIt() {
         for (Sample sample : SAMPLES) {
             LavaArenaLayout layout = sample.layout();
             for (List<int[]> surface : components(layout, (x, z) -> layout.isLava(x, z))) {
                 int level = layout.lavaTopAt(surface.get(0)[0], surface.get(0)[1]);
-                boolean exit = false;
+                Set<Long> exits = new HashSet<>();
                 for (int[] cell : surface) {
                     for (int[] step : STEPS) {
                         int nx = cell[0] + step[0];
                         int nz = cell[1] + step[1];
-                        exit |= layout.isWalkableZone(nx, nz) && layout.groundAt(nx, nz) == level;
+                        if (layout.isWalkableZone(nx, nz) && layout.groundAt(nx, nz) == level) {
+                            exits.add((long) nx << 32 | nz);
+                        }
                     }
                 }
-                assertTrue(exit, "No exit from the lava at " + surface.get(0)[0] + "," + surface.get(0)[1] + ": "
-                        + sample.description());
+                // Lowered shores leave the lava only at exits: larger surfaces need more than one way out.
+                int wanted = surface.size() >= 4 ? LavaArenaLayout.MIN_EXITS : 1;
+                assertTrue(exits.size() >= wanted, exits.size() + " exits from the lava at " + surface.get(0)[0] + ","
+                        + surface.get(0)[1] + ": " + sample.description());
             }
         }
     }
