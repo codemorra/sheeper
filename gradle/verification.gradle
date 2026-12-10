@@ -137,14 +137,14 @@ ext.prepareGameTestWorld = { File runDirectory ->
 }
 
 // The server keeps running after a failed test and exits with the number of failed tests. The run tasks
-// therefore ignore the exit value and remember it; the verifying task evaluates the complete report together
-// with it, and a run task started on its own still fails.
+// therefore ignore the exit value and remember it; a verifying task evaluates the complete report together
+// with it, and a run task started without one of its verifiers still fails.
 ext.gameTestExitValues = [:]
-ext.recordGameTestExit = { Task task, String verifier ->
+ext.recordGameTestExit = { Task task, List<String> verifiers ->
     def exitValue = task.executionResult.get().exitValue
     gameTestExitValues[task.path] = exitValue
-    if (exitValue != 0 && !gradle.taskGraph.hasTask(verifier)) {
-        throw new GradleException("The GameTest server exited with value ${exitValue}. Run ${verifier} to see which tests failed.")
+    if (exitValue != 0 && !verifiers.any { gradle.taskGraph.hasTask(it) }) {
+        throw new GradleException("The GameTest server exited with value ${exitValue}. Run ${verifiers[0].substring(1)} to see which tests failed.")
     }
 }
 
@@ -152,7 +152,7 @@ ext.recordGameTestExit = { Task task, String verifier ->
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     dependsOn 'gameTestClasses'
     ignoreExitValue = true
-    doLast { recordGameTestExit(it, ':verifyGameTestResults') }
+    doLast { recordGameTestExit(it, [':verifyGameTestResults']) }
     // The cheap tooling check must fail before the long server run starts.
     mustRunAfter 'build', 'checkGameTestTooling'
     timeout = java.time.Duration.ofMinutes(10)
@@ -243,11 +243,22 @@ tasks.register('verifyGameTestResults') {
     }
 }
 
-// Targeted runs write below build/gametest-selected and build/reports/gametest-selected, so they
-// never touch the reports of the full verification that CI uploads.
+// Targeted runs and the pull request check write below build/gametest-selected and
+// build/reports/gametest-selected, so they never touch the reports of the full verification.
 def selectionFile = layout.buildDirectory.file('gametest-selected/selection.txt').get().asFile
 def selectedRunDirectory = layout.buildDirectory.dir('gametest-selected/run').get().asFile
 def selectedReportDirectory = layout.buildDirectory.dir('reports/gametest-selected').get().asFile
+
+// Core GameTests of verifyPullRequest: test world, world-local configs, arena protection and the lava
+// portal/arena flow. They are resolved against the catalog like -PgameTest, so a renamed test fails early.
+def pullRequestGameTests = [
+        'gametest_world_is_controlled_flat_world',
+        'configs_are_world_local',
+        'arena_instances_protect_terrain_and_entrances',
+        'lava_portal_shared_round_trip',
+        'seeded_lava_arena_scales_and_repeats',
+        'lava_portal_returns_players_after_death'
+]
 
 // Resolves -PgameTest / -PgameTestGroups against the catalog in a plain JVM before any server starts.
 tasks.register('resolveGameTestSelection', JavaExec) {
@@ -265,6 +276,10 @@ tasks.register('resolveGameTestSelection', JavaExec) {
     ignoreExitValue = true
     outputs.upToDateWhen { false }
     doFirst {
+        // The pull request check takes no selection properties (see taskGraph.whenReady) and runs its core set.
+        if (gradle.taskGraph.hasTask(':verifyPullRequest')) {
+            args = [selectionFile.path, "--tests=${pullRequestGameTests.join(',')}".toString()]
+        }
         // Nothing of an earlier targeted run may survive into this one.
         delete selectionFile.parentFile, selectedReportDirectory
     }
@@ -278,7 +293,9 @@ tasks.register('resolveGameTestSelection', JavaExec) {
 tasks.matching { it.name == 'runSelectedGameTestServer' }.configureEach {
     dependsOn 'gameTestClasses', 'resolveGameTestSelection'
     ignoreExitValue = true
-    doLast { recordGameTestExit(it, ':verifySelectedGameTests') }
+    doLast { recordGameTestExit(it, [':verifySelectedGameTests', ':verifyPullRequest']) }
+    // The cheap checks of verifyPullRequest must fail before the server run starts.
+    mustRunAfter 'build', 'checkGameTestTooling'
     timeout = java.time.Duration.ofMinutes(10)
     doFirst {
         delete selectedRunDirectory, selectedReportDirectory
@@ -287,29 +304,34 @@ tasks.matching { it.name == 'runSelectedGameTestServer' }.configureEach {
     }
 }
 
+// Checks the report of the selected run against the resolved selection and returns the number of results.
+def checkSelectedGameTests = {
+    ['resolveGameTestSelection', 'runSelectedGameTestServer'].each {
+        if (!tasks.named(it).get().state.didWork) {
+            throw new GradleException("${it} did not run, so there are no current results for the selection.")
+        }
+    }
+    def selected = selectionFile.readLines('UTF-8').findAll { !it.isBlank() }
+    checkGameTestReport(selectedReportDirectory, 'build/gametest-selected/run/logs/', selected,
+            gameTestExitValues[':runSelectedGameTestServer'])
+}
+
 tasks.register('verifySelectedGameTests') {
     group = 'verification'
     description = 'Runs only the GameTests chosen with -PgameTest and/or -PgameTestGroups. Does not replace verifyMod.'
     dependsOn 'runSelectedGameTestServer'
     doLast {
-        ['resolveGameTestSelection', 'runSelectedGameTestServer'].each {
-            if (!tasks.named(it).get().state.didWork) {
-                throw new GradleException("${it} did not run, so there are no current results for the selection.")
-            }
-        }
-        def selected = selectionFile.readLines('UTF-8').findAll { !it.isBlank() }
-        def count = checkGameTestReport(selectedReportDirectory, 'build/gametest-selected/run/logs/', selected,
-                gameTestExitValues[':runSelectedGameTestServer'])
+        def count = checkSelectedGameTests()
         logger.lifecycle("Verified ${count} selected GameTests. Report: ${new File(selectedReportDirectory, 'results.xml')}")
         logger.lifecycle('Targeted run only: ./gradlew verifyMod remains the complete verification.')
     }
 }
 
-// verifyMod always covers every test, so a selection next to it can only be a mistake.
+// verifyMod and verifyPullRequest fix their GameTests themselves, so a selection next to them can only be a mistake.
 gradle.taskGraph.whenReady { graph ->
-    def complete = ['verifyMod', 'verifyGameTestResults', 'runGameTestServer'].findAll { graph.hasTask(":${it}") }
-    if (!complete.isEmpty() && (project.hasProperty('gameTest') || project.hasProperty('gameTestGroups'))) {
-        throw new GradleException("-PgameTest and -PgameTestGroups only apply to verifySelectedGameTests; ${complete.join(', ')} always runs every GameTest. Remove the selection or run the tasks separately.")
+    def fixed = ['verifyMod', 'verifyGameTestResults', 'runGameTestServer', 'verifyPullRequest'].findAll { graph.hasTask(":${it}") }
+    if (!fixed.isEmpty() && (project.hasProperty('gameTest') || project.hasProperty('gameTestGroups'))) {
+        throw new GradleException("-PgameTest and -PgameTestGroups only apply to verifySelectedGameTests; ${fixed.join(', ')} runs a fixed set of GameTests. Remove the selection or run the tasks separately.")
     }
 }
 
@@ -404,4 +426,15 @@ tasks.register('verifyMod') {
     description = 'Builds the release JAR, checks the GameTest tooling and runs resource checks, the JUnit tests and all required Sheeper GameTests.'
     // build already runs the JUnit tests through check; naming test keeps them mandatory here.
     dependsOn 'build', 'test', 'checkGameTestTooling', 'verifyReleaseContents', 'verifyGameTestResults'
+}
+
+tasks.register('verifyPullRequest') {
+    group = 'verification'
+    description = 'Runs the checks of verifyMod, but only the core GameTests; the quick check for pull requests.'
+    dependsOn 'build', 'test', 'checkGameTestTooling', 'verifyReleaseContents', 'runSelectedGameTestServer'
+    doLast {
+        def count = checkSelectedGameTests()
+        logger.lifecycle("Verified ${count} core GameTests. Report: ${new File(selectedReportDirectory, 'results.xml')}")
+        logger.lifecycle('Core GameTests only: ./gradlew verifyMod runs the full suite.')
+    }
 }
