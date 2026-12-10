@@ -6,15 +6,21 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  release:
+  # The full suite runs before the draft; the draft is only created if every check passes.
+  verify:
+    name: Verify mod
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      jar: ${{ steps.metadata.outputs.jar }}
+      title: ${{ steps.metadata.outputs.title }}
 
     steps:
       - name: Check out tagged sources
@@ -61,16 +67,51 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Build release jar
-        run: ./gradlew clean build --no-daemon
+      - name: Build and verify mod
+        run: ./gradlew verifyMod --no-daemon
+
+      - name: Upload verification reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: verification-reports
+          path: |
+            build/reports/gametest/
+            build/gametest/run/logs/
+            build/gametest/run/crash-reports/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload release jar
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-jar
+          path: ${{ steps.metadata.outputs.jar }}
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Create release draft
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download release jar
+        uses: actions/download-artifact@v8
+        with:
+          name: release-jar
+          path: build/libs
 
       - name: Create release draft
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
-          RELEASE_TITLE: ${{ steps.metadata.outputs.title }}
-          RELEASE_JAR: ${{ steps.metadata.outputs.jar }}
+          RELEASE_TITLE: ${{ needs.verify.outputs.title }}
+          RELEASE_JAR: ${{ needs.verify.outputs.jar }}
         run: |
           if [ ! -f "$RELEASE_JAR" ]; then
             echo "::error::Expected release jar was not found."

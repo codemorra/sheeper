@@ -14,9 +14,9 @@ concurrency:
 
 jobs:
   verify:
-    name: Verify mod
+    name: Verify pull request
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
 
     steps:
       - name: Check out pull request
@@ -33,8 +33,8 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Build and verify mod
-        run: ./gradlew verifyMod --no-daemon
+      - name: Build and verify core tests
+        run: ./gradlew verifyPullRequest --no-daemon
 
       - name: Upload verification reports
         if: always()
@@ -42,8 +42,8 @@ jobs:
         with:
           name: verification-reports
           path: |
-            build/reports/gametest/
-            build/gametest/run/logs/
-            build/gametest/run/crash-reports/
+            build/reports/gametest-selected/
+            build/gametest-selected/run/logs/
+            build/gametest-selected/run/crash-reports/
           if-no-files-found: warn
           retention-days: 7
