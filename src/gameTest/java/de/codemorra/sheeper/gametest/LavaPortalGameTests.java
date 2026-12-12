@@ -51,6 +51,8 @@ final class LavaPortalGameTests {
                 LavaPortalGameTests::deathReturn));
         tests.add(new SheeperGameTests.Scenario("lava_arena_return_portal_leads_back_without_bouncing", 250,
                 LavaPortalGameTests::returnPortal));
+        tests.add(new SheeperGameTests.Scenario("lava_arena_return_portal_leads_to_its_own_entrance", 310,
+                LavaPortalGameTests::foreignReturnPortal));
         tests.add(new SheeperGameTests.Scenario("lava_arena_return_command_is_for_operators",
                 LavaPortalGameTests::returnCommand));
     }
@@ -291,6 +293,57 @@ final class LavaPortalGameTests {
                         });
             });
         });
+    }
+
+    /** A visitor who reaches another arena (e.g. in Creative) leaves through that arena's own entrance. */
+    private static void foreignReturnPortal(GameTestContext context) {
+        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        PortalFrame entryFrame = TestPortals.activate(context, 3, 8, null);
+        PortalFrame otherFrame = TestPortals.activate(context, 12, 8, null);
+        TestPlayer traveller = context.player(context.level, TestPortals.opening(entryFrame));
+        TestPlayer resident = context.player(context.level, TestPortals.opening(otherFrame));
+        touch(traveller, TestPortals.opening(entryFrame));
+        touch(resident, TestPortals.opening(otherFrame));
+        ServerLevel arenas = arenaLevel(context);
+        context.awaitCondition(1, ARRIVAL_DEADLINE, "both visitors to arrive",
+                () -> traveller.getLevel() == arenas && resident.getLevel() == arenas,
+                () -> ArenaPortalStates.player("traveller", traveller) + ", "
+                        + ArenaPortalStates.player("resident", resident),
+                () -> {
+                    ArenaPlacement other = ArenaProtection.placementAt(arenas, resident.blockPosition());
+                    ArenaSlots slots = ArenaSlots.get(arenas);
+                    var travellerArena = slots.reservationAt(traveller.blockPosition()).orElseThrow();
+                    var residentArena = slots.reservationAt(resident.blockPosition()).orElseThrow();
+                    context.expect(other != null && !travellerArena.id().equals(residentArena.id()),
+                            "The two entrances must lead into different arenas");
+                    BlockPos portal = returnPortalBehind(arenas, other);
+                    context.expect(portal != null, "The other arena must have a return portal behind its arrival");
+                    Vec3 outside = Vec3.atBottomCenterOf(other.arrival());
+                    traveller.teleportTo(arenas, outside.x, outside.y, outside.z, traveller.getYRot(), 0);
+                    touch(traveller, outside);
+                    context.awaitCondition(context.tick(), context.tick() + COOLDOWN_TICKS,
+                            "the traveller's portal lock to expire", () -> !traveller.isOnPortalCooldown(), () -> {
+                                touch(traveller, Vec3.atBottomCenterOf(portal));
+                                awaitTransfer(context, "the traveller to return through the other arena's portal",
+                                        traveller, context.level, () -> {
+                                            context.expect(traveller.position().distanceToSqr(
+                                                    Vec3.atBottomCenterOf(otherFrame.anchor())) <= 16,
+                                                    "A return portal must lead to its own arena's entrance: "
+                                                            + ArenaPortalStates.player("traveller", traveller));
+                                            context.pass();
+                                        });
+                            });
+                });
+    }
+
+    private static BlockPos returnPortalBehind(ServerLevel arenas, ArenaPlacement placement) {
+        for (int behind = 1; behind <= 5; behind++) {
+            BlockPos pos = placement.arrival().relative(placement.arrivalFacing().getOpposite(), behind);
+            if (arenas.getBlockState(pos).is(ModBlocks.ARENA_PORTAL.get())) {
+                return pos;
+            }
+        }
+        return null;
     }
 
     private static void returnCommand(GameTestContext context) {

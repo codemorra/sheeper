@@ -32,13 +32,15 @@ public final class LavaArenaPortal {
 
     /**
      * Sends a player who touched a portal surface through it: from an Overworld portal into its arena, from an
-     * arena's return portal back to the Overworld.
+     * arena's return portal back to the Overworld portal of that arena, whichever portal the player entered through.
      */
     public static void travel(ServerPlayer player, BlockPos contact) {
         if (Level.OVERWORLD.equals(player.getLevel().dimension())) {
             enterArena(player, contact);
         } else if (ArenaProtection.placementAt(player.getLevel(), contact) != null) {
-            returnToOverworld(player);
+            BlockPos anchor = ArenaSlots.get(player.getLevel()).reservationAt(contact)
+                    .map(ArenaSlots.Reservation::portal).orElse(null);
+            returnToOverworld(player, anchor);
         }
     }
 
