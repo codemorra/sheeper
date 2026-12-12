@@ -9,11 +9,9 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 /** Allocates chunk-aligned cells with clear space between their arena footprints. */
 final class ArenaGrid {
-    static final int BUFFER = 512;
+    // Two buffers keep footprints at least 32 chunks apart, the maximum view distance.
+    static final int BUFFER = 256;
     private static final int CHUNK_SIZE = 16;
-    // New cells keep away from the dimension origin, where the former fixed arenas were built.
-    private static final int FIRST_EDGE = 2048;
-    private static final int FIRST_CENTER = 3072;
 
     private ArenaGrid() {
     }
@@ -40,10 +38,10 @@ final class ArenaGrid {
         return Optional.empty();
     }
 
+    // Cells tile from edge 0, so a mirrored grid in the negative area would keep the same distance to them.
     private static int firstCenter(double borderMin, int halfSize, int spacing) {
-        int edge = Math.max(FIRST_EDGE, (int) Math.ceil(borderMin));
-        int offset = Math.max(0, edge + halfSize - FIRST_CENTER);
-        return FIRST_CENTER + Mth.positiveCeilDiv(offset, spacing) * spacing;
+        int edge = Math.max(0, (int) Math.ceil(borderMin));
+        return halfSize + Mth.positiveCeilDiv(edge, spacing) * spacing;
     }
 
     /** Half-open cell bounds keep touching cells disjoint. */
