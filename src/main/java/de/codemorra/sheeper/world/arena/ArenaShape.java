@@ -3,9 +3,10 @@ package de.codemorra.sheeper.world.arena;
 import java.util.SplittableRandom;
 
 /**
- * A connected, irregular interior with a continuous outer ring that depends on the layout: the mountain range, or a
- * lava sea up to the island's edge with a stretch of mountains on the portal side. On one block axis the mountains
- * bulge outwards and hold the portal cave without taking room from the interior.
+ * A connected, irregular interior with a continuous outer ring that depends on the layout: the mountain range, a lava
+ * sea up to the island's edge with a stretch of mountains on the portal side, or the void beyond a crumbling cliff
+ * edge. On one block axis the mountains bulge outwards, or a rock floats in the void, and hold the portal cave without
+ * taking room from the interior.
  */
 final class ArenaShape {
     private static final int SAMPLES = 720;
@@ -29,6 +30,15 @@ final class ArenaShape {
     private static final int RANGE_FOG_GAP = 10;
     /** Least lava sea between the island's shore and the start of the fog edge (test value). */
     static final int FOG_GAP = 10;
+    /** The void layout's floating rock: depth of its center beyond the rim and its radius. */
+    private static final int ROCK_CENTER_DEPTH = 22;
+    private static final int ROCK_RADIUS = 14;
+    /** Width of the void layout's crumbling ring beyond the rim. */
+    static final int CRUMBLE_WIDTH = 3;
+    /** Least void between the cliff edge and the start of the fog edge (test value). */
+    static final int VOID_FOG_GAP = 8;
+    /** Half the width of the corridor across the void that holds the rock arch to the floating rock. */
+    private static final int BRIDGE_HALF_WIDTH = 8;
 
     private final LavaArenaVariant variant;
     private final int center;
@@ -39,6 +49,8 @@ final class ArenaShape {
     private final int outX;
     private final int outZ;
     private final double entranceRim;
+    private final int bulgeDepth;
+    private final int bulgeRadius;
     /** The fog edge relative to the center column, or null for a layout enclosed by mountains. */
     private final ArenaEdge edge;
     /**
@@ -82,10 +94,17 @@ final class ArenaShape {
             rangeEnds[side] = new double[] { px, pz, tz / length, -tx / length };
         }
 
+        boolean floating = variant == LavaArenaVariant.VOID;
+        bulgeDepth = floating ? ROCK_CENTER_DEPTH : BULGE_CENTER_DEPTH;
+        bulgeRadius = floating ? ROCK_RADIUS : BULGE_RADIUS;
         if (variant == LavaArenaVariant.ISLAND) {
             edge = fitEdge();
             double seaReach = edge.maxRadius() + ArenaEdge.SEA_BEYOND_FOG;
-            center = (int) Math.ceil(Math.max(seaReach, entranceRim + BULGE_CENTER_DEPTH + BULGE_RADIUS)) + 2;
+            center = (int) Math.ceil(Math.max(seaReach, entranceRim + bulgeDepth + bulgeRadius)) + 2;
+        } else if (floating) {
+            edge = fitEdge();
+            center = (int) Math.ceil(Math.max(maxRadius * scale + CRUMBLE_WIDTH + 1,
+                    entranceRim + bulgeDepth + bulgeRadius)) + 2;
         } else {
             edge = null;
             center = (int) Math.ceil(maxRadius * scale) + MOUNTAIN_WIDTH + BULGE_MARGIN + 2;
@@ -110,20 +129,24 @@ final class ArenaShape {
     }
 
     /**
-     * Fits the fog edge around the island: a smooth curve that keeps at least {@link #FOG_GAP} blocks of sea in front
-     * of every shore, stays further out before the mountains on the portal side and keeps the portal cave within the
-     * side bound. The required distance per direction is smoothed to a few harmonics, then pushed out until it is met
-     * everywhere, so the fog follows the island without its sharp bends.
+     * Fits the fog edge around a layout without an enclosing range: a smooth curve that keeps at least
+     * {@link #FOG_GAP} blocks of sea in front of every shore of the island, and further out before its mountains on the
+     * portal side, or {@link #VOID_FOG_GAP} blocks of void beyond the cliff. It keeps the portal cave clear of the fog
+     * and, on the island, within the side bound. The required distance per direction is smoothed to a few harmonics,
+     * then pushed out until it is met everywhere, so the fog follows the interior without its sharp bends.
      */
     private ArenaEdge fitEdge() {
         double[] required = new double[SAMPLES];
-        // The side bound lies half a column behind the cave's farthest rock, which stays inside it.
-        double behindCave = entranceRim + LavaArenaEntrance.ROCK_REACH + 1.5 - ArenaEdge.BOUND_BEYOND_FOG;
+        boolean island = variant == LavaArenaVariant.ISLAND;
+        // The fog, and the island's side bound, lie half a column behind the cave's farthest rock.
+        double behindCave = entranceRim + LavaArenaEntrance.ROCK_REACH + 1.5
+                - (island ? ArenaEdge.BOUND_BEYOND_FOG : 0);
         double axisAngle = Math.atan2(outZ, outX);
         for (int i = 0; i < SAMPLES; i++) {
             double angle = i * (2 * Math.PI) / SAMPLES;
             double off = angle - axisAngle;
-            required[i] = rimRadius(angle) + FOG_GAP + RANGE_FOG_GAP * rangeWeight(off);
+            required[i] = rimRadius(angle)
+                    + (island ? FOG_GAP + RANGE_FOG_GAP * rangeWeight(off) : VOID_FOG_GAP);
             // Directions through the cave's rock reach the line just behind it.
             if (Math.cos(off) > 0 && Math.abs(behindCave * Math.tan(off)) <= LavaArenaEntrance.ROCK_HALF_WIDTH + 1) {
                 required[i] = Math.max(required[i], behindCave / Math.cos(off));
@@ -204,9 +227,19 @@ final class ArenaShape {
         return center + outZ * axial + outX * lateral;
     }
 
-    /** Returns whether a column lies in the mountains' round bulge on the entrance axis. */
+    /** Returns whether a column lies in the round bulge on the entrance axis: the mountains' or the floating rock. */
     boolean isInBulge(int x, int z) {
-        return Math.hypot(axial(x, z) - entranceRim - BULGE_CENTER_DEPTH, lateral(x, z)) <= BULGE_RADIUS;
+        return bulgeReach(x, z) <= 1;
+    }
+
+    /** Returns the axial position of the bulge's front, where it lies closest to the interior. */
+    double bulgeFront() {
+        return entranceRim + bulgeDepth - bulgeRadius;
+    }
+
+    /** Returns a column's distance from the bulge's center relative to its radius: 0 at the center, 1 at its outline. */
+    double bulgeReach(int x, int z) {
+        return Math.hypot(axial(x, z) - entranceRim - bulgeDepth, lateral(x, z)) / bulgeRadius;
     }
 
     /**
@@ -284,6 +317,12 @@ final class ArenaShape {
         }
         if (isInBulge(x, z)) {
             return true;
+        }
+        if (variant == LavaArenaVariant.VOID) {
+            // The plateau with its crumbling ring and the corridor of the rock arch; the void between stays empty.
+            int axial = axial(x, z);
+            return distances[x][z] >= -CRUMBLE_WIDTH - 1 || Math.abs(lateral(x, z)) <= BRIDGE_HALF_WIDTH
+                    && axial >= entranceRim - 2 && axial <= entranceRim + bulgeDepth;
         }
         return edge == null ? distances[x][z] >= -MOUNTAIN_WIDTH
                 : edge.contains(x - center, z - center, ArenaEdge.SEA_BEYOND_FOG);

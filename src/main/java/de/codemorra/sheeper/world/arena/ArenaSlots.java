@@ -54,6 +54,11 @@ public final class ArenaSlots extends SavedData {
     private final ArrayDeque<Slot> builds = new ArrayDeque<>();
     private final ArrayDeque<Slot> cleanups = new ArrayDeque<>();
     private long nextSlotId;
+    /**
+     * Horizontal reach beyond an arena above the void in which its darkness keeps surrounding a player: far past
+     * any jump off its edge, and well inside the gap to the next cell.
+     */
+    static final int VOID_SURROUNDINGS = 64;
     private boolean readable = true;
 
     public enum State {
@@ -366,6 +371,32 @@ public final class ArenaSlots extends SavedData {
         }
         ArenaPlacement placement = slot.placement();
         return placement.contains(pos) ? placement : null;
+    }
+
+    /**
+     * Finds the arena above the void around a position outside the arena volume, for example the position of a
+     * player falling past its edge or below its plateau: within {@link #VOID_SURROUNDINGS} blocks of its footprint,
+     * at any height.
+     *
+     * @return the placement, or null if no arena above the void is that near or it is being cleaned up
+     */
+    @Nullable
+    ArenaPlacement voidPlacementAround(BlockPos pos) {
+        if (!readable) {
+            return null;
+        }
+        for (Slot slot : slots.values()) {
+            Reservation reservation = slot.reservation;
+            if (reservation != null && slot.state != State.RELEASING
+                    && pos.getX() >= reservation.min().getX() - VOID_SURROUNDINGS
+                    && pos.getX() <= reservation.max().getX() + VOID_SURROUNDINGS
+                    && pos.getZ() >= reservation.min().getZ() - VOID_SURROUNDINGS
+                    && pos.getZ() <= reservation.max().getZ() + VOID_SURROUNDINGS) {
+                ArenaPlacement placement = slot.placement();
+                return placement.boundary().voidEdge() ? placement : null;
+            }
+        }
+        return null;
     }
 
     /**

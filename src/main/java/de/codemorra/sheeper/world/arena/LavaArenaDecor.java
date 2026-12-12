@@ -519,7 +519,7 @@ final class LavaArenaDecor {
     private boolean isRock(int x, int z) {
         return layout.shape().contains(x, z) && layout.mountainDepth(x, z) > 0
                 && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN && !layout.falls().isFall(x, z)
-                && !layout.forms().isNotch(x, z) && !layout.isWalkableZone(x, z);
+                && !layout.forms().isNotch(x, z) && !layout.isWalkableZone(x, z) && !layout.isVoidColumn(x, z);
     }
 
     /** Returns whether a block of a mountain column shows a side face to a lower neighboring column. */

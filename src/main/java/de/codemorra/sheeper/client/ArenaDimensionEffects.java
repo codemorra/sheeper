@@ -4,6 +4,8 @@ import com.mojang.math.Vector3f;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.config.SheeperClientConfig;
 import de.codemorra.sheeper.world.arena.ArenaAtmosphere;
+import de.codemorra.sheeper.world.arena.LavaArenaBoundary;
+import de.codemorra.sheeper.world.arena.LavaArenaConfinement;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -81,6 +83,12 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
         ArenaAtmosphere target = level != null && SheeperArenas.DIMENSION.equals(level.dimension())
                 ? SheeperArenas.atmosphereAt(level, minecraft.gameRenderer.getMainCamera().getBlockPosition())
                 : ArenaAtmosphere.NEUTRAL;
+        LavaArenaBoundary boundary = LavaArenaConfinement.clientBoundary();
+        // Outside the cave an arena above the void is dark, also past its edge, where no arena biome is written.
+        if (level != null && SheeperArenas.DIMENSION.equals(level.dimension()) && boundary != null
+                && boundary.voidEdge() && target != ArenaAtmosphere.LAVA_CAVE) {
+            target = ArenaAtmosphere.LAVA_VOID;
+        }
         // A new level is entered through a loading screen, so it starts with its own atmosphere.
         atmosphere = level == atmosphereLevel ? atmosphere.lerp(target, ATMOSPHERE_BLEND) : target;
         atmosphereLevel = level;
@@ -122,8 +130,9 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
 
         Vec3 tint = tinted(atmosphere.fogTint());
         float brightness = event.getRed() * 0.2126F + event.getGreen() * 0.7152F + event.getBlue() * 0.0722F;
-        event.setRed(brightness * (float) tint.x);
-        event.setGreen(brightness * (float) tint.y);
-        event.setBlue(brightness * (float) tint.z);
+        float light = brightness * (float) atmosphere.fogLight();
+        event.setRed(light * (float) tint.x);
+        event.setGreen(light * (float) tint.y);
+        event.setBlue(light * (float) tint.z);
     }
 }

@@ -6,6 +6,7 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Describes reusable terrain in coordinates relative to the arena's minimum corner. */
@@ -36,8 +37,24 @@ interface ArenaTemplate {
         return x > 0 && z > 0 && x < size().getX() - 1 && z < size().getZ() - 1;
     }
 
+    /**
+     * Returns the block that marks a placed chunk one block below the origin. It must differ from air and stay
+     * hidden: below a floor that rests on bedrock, bedrock does.
+     */
+    default BlockState chunkMarker() {
+        return Blocks.BEDROCK.defaultBlockState();
+    }
+
     /** Returns the invisible planes that enclose players and Sheeper mobs once the template is placed at the origin. */
     LavaArenaBoundary boundary(BlockPos origin);
+
+    /**
+     * Returns whether Sheeper mobs may stand on a column, in template coordinates; true unless the template borders
+     * the void there.
+     */
+    default boolean holdsMobs(int x, int z) {
+        return true;
+    }
 
     /** Returns the block state at an in-bounds template position. */
     BlockState blockAt(int x, int y, int z);

@@ -24,6 +24,15 @@ public final class ArenaProtection {
         return ArenaSlots.get(level).placementAt(pos);
     }
 
+    /** Returns the arena above the void around this position, also outside the arena volume. */
+    @Nullable
+    public static ArenaPlacement voidPlacementAround(ServerLevel level, BlockPos pos) {
+        if (!SheeperArenas.DIMENSION.equals(level.dimension())) {
+            return null;
+        }
+        return ArenaSlots.get(level).voidPlacementAround(pos);
+    }
+
     /**
      * Returns whether normal game interactions must preserve this position. Only the server knows the
      * instance bounds, so a client level never reports protection.
