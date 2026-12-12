@@ -136,11 +136,7 @@ final class LavaArenaTemplate implements ArenaTemplate {
         if (!containsColumn(x, z)) {
             return Blocks.AIR.defaultBlockState();
         }
-        if (layout.isVoidColumn(x, z)) {
-            // A river that reaches the cliff pours over it into the void.
-            return y <= layout.notchLevel(x, z) ? FALLING_LAVA : Blocks.AIR.defaultBlockState();
-        }
-        if (y < layout.bottomAt(x, z)) {
+        if (layout.isVoidColumn(x, z) || y < layout.bottomAt(x, z)) {
             return Blocks.AIR.defaultBlockState();
         }
         if (y == 0 && variant != LavaArenaVariant.VOID) {

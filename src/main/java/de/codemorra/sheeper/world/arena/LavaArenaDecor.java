@@ -57,7 +57,7 @@ final class LavaArenaDecor {
     private static final int LAVA_GAP = 2;
     private static final int BRIDGE_GAP = 3;
     private static final int CRATER_GAP = 4;
-    static final int ROCK_GAP = 2;
+    private static final int ROCK_GAP = 2;
     /** One in this many open floor columns carries a dead bush on its own patch of dirt. */
     private static final int SINGLE_BUSH_ODDS = 90;
     /** One in this many open floor columns away from lava and the entrance sinks into a dip or rises into a bump. */
@@ -80,8 +80,6 @@ final class LavaArenaDecor {
     private final long seed;
     /** The stream of the current attempt; each attempt has its own, so no outcome shifts the attempts after it. */
     private SplittableRandom random;
-    /** Whether the current attempts decorate the interior's core rather than the rim zone. */
-    private boolean core;
     private final float[][] entranceDistance;
     private final float[][] lavaDistance;
     private final float[][] bridgeDistance;
@@ -124,17 +122,9 @@ final class LavaArenaDecor {
         rockDistance = LavaArenaLayout.distanceToNearest(rock, true);
         reached = reach();
 
-        // Counts grow with the arena; the look is tuned in game. The core and the rim zone share them by area; the
-        // core comes first, from what every layout shares, so it comes out the same in each.
+        // Counts grow with the arena; the look is tuned in game.
         int area = layout.shape().area();
-        int coreArea = 0;
-        for (int x = 0; x < width; x++) {
-            for (int z = 0; z < width; z++) {
-                coreArea += layout.shape().distanceToRim(x, z) >= LavaArenaLayout.RIM_ZONE ? 1 : 0;
-            }
-        }
-        double share = (double) coreArea / area;
-        split(Math.max(3, area / 1200), share, 0x2f6c8e1b93d4a705L, this::floorCrack);
+        repeat(Math.max(3, area / 1200), 0x2f6c8e1b93d4a705L, this::floorCrack);
         crust();
         List<int[]> foot = new ArrayList<>();
         List<int[]> walls = new ArrayList<>();
@@ -150,7 +140,6 @@ final class LavaArenaDecor {
                 }
             }
         }
-        core = false;
         if (!foot.isEmpty()) {
             repeat(Math.max(3, area / 1500), 0x6b43a9b5c2d1e087L,
                     () -> screeFan(foot.get(random.nextInt(foot.size()))));
@@ -159,8 +148,8 @@ final class LavaArenaDecor {
             repeat(Math.max(3, area / 1500), 0x1f83d9abfb41bd6bL,
                     () -> glowCrack(walls.get(random.nextInt(walls.size()))));
         }
-        split(Math.max(1, area / 6000), share, 0x5be0cd19137e2179L, this::bushPatch);
-        split(Math.max(3, area / 800), share, 0x510e527fade682d1L, this::stalagmites);
+        repeat(Math.max(1, area / 6000), 0x5be0cd19137e2179L, this::bushPatch);
+        repeat(Math.max(3, area / 800), 0x510e527fade682d1L, this::stalagmites);
         scatter();
     }
 
@@ -330,26 +319,6 @@ final class LavaArenaDecor {
         }
     }
 
-    /** Shares a count between the interior's core, decorated first, and the rim zone, by the core's share of the area. */
-    private void split(int count, double share, long salt, BooleanSupplier attempt) {
-        int inCore = (int) Math.round(count * share);
-        core = true;
-        repeat(inCore, salt, attempt);
-        core = false;
-        repeat(count - inCore, salt ^ 0x7137449123ef65cdL, attempt);
-    }
-
-    /** Returns whether a decoration may start at a column in the current pass. */
-    private boolean startsHere(int x, int z) {
-        float rim = layout.shape().distanceToRim(x, z);
-        return core ? rim >= LavaArenaLayout.RIM_ZONE : rim < LavaArenaLayout.CORE_EDGE;
-    }
-
-    /** Returns whether a decoration of the current pass may take a column: core and rim zone never meet. */
-    private boolean withinPass(int x, int z) {
-        return layout.shape().distanceToRim(x, z) >= LavaArenaLayout.CORE_EDGE == core;
-    }
-
     /** Returns whether flat decoration may change a column's top block. */
     private boolean isOpenFloor(int x, int z) {
         return x > 0 && z > 0 && x < width - 1 && z < width - 1 && layout.isInterior(x, z) && layout.isWalkableZone(x, z)
@@ -361,7 +330,7 @@ final class LavaArenaDecor {
     private boolean bushPatch() {
         int x = 1 + random.nextInt(width - 2);
         int z = 1 + random.nextInt(width - 2);
-        if (!startsHere(x, z) || !isOpenFloor(x, z) || floor[x][z] != PLAIN || lavaDistance[x][z] < 3) {
+        if (!isOpenFloor(x, z) || floor[x][z] != PLAIN || lavaDistance[x][z] < 3) {
             return false;
         }
         List<int[]> cells = blob(x, z, 1.5 + 1.5 * random.nextDouble());
@@ -386,7 +355,7 @@ final class LavaArenaDecor {
                 int cx = x + dx;
                 int cz = z + dz;
                 if (Math.hypot(dx, dz) <= radius * (0.75 + 0.5 * random.nextDouble()) && isOpenFloor(cx, cz)
-                        && floor[cx][cz] == PLAIN && cover[cx][cz] == NONE && withinPass(cx, cz)) {
+                        && floor[cx][cz] == PLAIN && cover[cx][cz] == NONE) {
                     cells.add(new int[] { cx, cz });
                 }
             }
@@ -398,14 +367,13 @@ final class LavaArenaDecor {
     private boolean stalagmites() {
         int x = 1 + random.nextInt(width - 2);
         int z = 1 + random.nextInt(width - 2);
-        if (!startsHere(x, z) || !fitsObstacle(x, z)) {
+        if (!fitsObstacle(x, z)) {
             return false;
         }
         List<int[]> tips = new ArrayList<>();
         int count = 1 + random.nextInt(4);
         for (int[] cell : blob(x, z, 1.5)) {
-            if (tips.size() < count && fitsObstacle(cell[0], cell[1]) && withinPass(cell[0], cell[1])
-                    && random.nextInt(2) == 0) {
+            if (tips.size() < count && fitsObstacle(cell[0], cell[1]) && random.nextInt(2) == 0) {
                 tips.add(cell);
             }
         }
@@ -475,7 +443,7 @@ final class LavaArenaDecor {
     private boolean floorCrack() {
         int x = 1 + random.nextInt(width - 2);
         int z = 1 + random.nextInt(width - 2);
-        if (!startsHere(x, z) || !isOpenFloor(x, z) || floor[x][z] != PLAIN) {
+        if (!isOpenFloor(x, z) || floor[x][z] != PLAIN) {
             return false;
         }
         double heading = random.nextDouble() * Math.PI * 2;
@@ -486,7 +454,7 @@ final class LavaArenaDecor {
         for (int step = 0; step < length; step++) {
             int cx = (int) Math.floor(px);
             int cz = (int) Math.floor(pz);
-            if (!isOpenFloor(cx, cz) || floor[cx][cz] != PLAIN || !withinPass(cx, cz)) {
+            if (!isOpenFloor(cx, cz) || floor[cx][cz] != PLAIN) {
                 break;
             }
             cells.add(new int[] { cx, cz });
@@ -539,7 +507,7 @@ final class LavaArenaDecor {
                 }
                 int cx = (int) Math.floor(px - Math.sin(heading) * side);
                 int cz = (int) Math.floor(pz + Math.cos(heading) * side);
-                if (isScreeGround(cx, cz) && entranceDistance[cx][cz] >= PATCH_ENTRANCE_GAP && withinPass(cx, cz)) {
+                if (isScreeGround(cx, cz) && entranceDistance[cx][cz] >= PATCH_ENTRANCE_GAP) {
                     cells.add(new int[] { cx, cz });
                 }
             }

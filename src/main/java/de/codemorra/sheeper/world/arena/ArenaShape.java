@@ -44,11 +44,8 @@ final class ArenaShape {
     static final int CRUMBLE_WIDTH = 3;
     /** Least void between the cliff edge and the start of the fog edge (test value). */
     static final int VOID_FOG_GAP = 8;
-    /**
-     * Half the width of the corridor across the void that holds the rock arch to the floating rock: wide enough for a
-     * stairway that first leads sideways along the rock, with its railing and the ledge below.
-     */
-    private static final int BRIDGE_HALF_WIDTH = 14;
+    /** Half the width of the corridor across the void that holds the rock arch to the floating rock. */
+    private static final int BRIDGE_HALF_WIDTH = 8;
     /** The cave's bays of lava sea: their number, half their width at the rim and how much they widen outwards. */
     private static final int MIN_BAYS = 2;
     private static final int MAX_BAYS = 4;
@@ -124,21 +121,18 @@ final class ArenaShape {
         boolean floating = variant == LavaArenaVariant.VOID;
         bulgeDepth = floating ? ROCK_CENTER_DEPTH : BULGE_CENTER_DEPTH;
         bulgeRadius = floating ? ROCK_RADIUS : BULGE_RADIUS;
-        ArenaEdge islandEdge = fitEdge(true);
-        ArenaEdge voidEdge = fitEdge(false);
         edge = switch (variant) {
-            case ISLAND, CAVE -> islandEdge;
-            case VOID -> voidEdge;
+            case ISLAND, CAVE -> fitEdge(true);
+            case VOID -> fitEdge(false);
             case MOUNTAINS -> null;
         };
-        // Every layout of a seed and area shares the widest footprint, so the interior lies at the same columns of
-        // the data stage in each and comes out the same.
-        int mountains = (int) Math.ceil(maxRadius * scale) + MOUNTAIN_WIDTH + BULGE_MARGIN + 2;
-        int island = (int) Math.ceil(Math.max(islandEdge.maxRadius() + ArenaEdge.SEA_BEYOND_FOG,
-                entranceRim + BULGE_CENTER_DEPTH + BULGE_RADIUS)) + 2;
-        int plateau = (int) Math.ceil(Math.max(maxRadius * scale + CRUMBLE_WIDTH + 1,
-                entranceRim + ROCK_CENTER_DEPTH + ROCK_RADIUS)) + 2;
-        center = Math.max(mountains, Math.max(island, plateau));
+        center = switch (variant) {
+            case MOUNTAINS -> (int) Math.ceil(maxRadius * scale) + MOUNTAIN_WIDTH + BULGE_MARGIN + 2;
+            case ISLAND, CAVE -> (int) Math.ceil(Math.max(edge.maxRadius() + ArenaEdge.SEA_BEYOND_FOG,
+                    entranceRim + bulgeDepth + bulgeRadius)) + 2;
+            case VOID -> (int) Math.ceil(Math.max(maxRadius * scale + CRUMBLE_WIDTH + 1,
+                    entranceRim + bulgeDepth + bulgeRadius)) + 2;
+        };
         if (center > MAX_HALF_SPAN) {
             throw new IllegalStateException("Arena outline exceeds its maximum footprint");
         }
@@ -248,6 +242,26 @@ final class ArenaShape {
             depth = Math.min(depth, Math.abs(-dx * sin + dz * cos) - halfWidth);
         }
         return depth;
+    }
+
+    /**
+     * Returns whether the rim in a direction lies on a stretch of the cave's wall rather than in a bay, with a margin
+     * to each bay's side; always true outside the cave.
+     *
+     * @param margin the blocks the rim point keeps from each bay's strip
+     */
+    boolean wallAtRim(double angle, double margin) {
+        double radius = rimRadius(angle);
+        double dx = radius * Math.cos(angle);
+        double dz = radius * Math.sin(angle);
+        for (double[] bay : bays) {
+            double cos = Math.cos(bay[0]);
+            double sin = Math.sin(bay[0]);
+            if (dx * cos + dz * sin > 0 && Math.abs(-dx * sin + dz * cos) < bay[1] + margin) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

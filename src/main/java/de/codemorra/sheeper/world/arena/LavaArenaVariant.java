@@ -10,8 +10,8 @@ import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * The layouts of the lava arena: the same interior inside a different outer ring and portal room. Each layout is its
- * own template, so a reservation keeps the layout it was built with.
+ * The layouts of the lava arena: each a complete arena with its own interior, outer ring and portal room, built from
+ * the same interior elements. Each layout is its own template, so a reservation keeps the layout it was built with.
  */
 public enum LavaArenaVariant {
     /** A caldera enclosed by its rim mountains, with the portal cave in a bulge of the range. */
@@ -33,6 +33,15 @@ public enum LavaArenaVariant {
 
     LavaArenaVariant(String path) {
         templateId = ResourceLocations.create(SheeperMod.MODID, path);
+    }
+
+    /**
+     * Returns the seed from which this layout generates an arena, so the same arena seed gives a different arena in
+     * each layout. The mountains keep the arena seed itself; the salt follows the declaration order, so new layouts
+     * go at the end.
+     */
+    long generationSeed(long seed) {
+        return seed ^ ordinal() * 0x9e3779b97f4a7c15L;
     }
 
     /** Returns the template ID that a reservation of this layout stores. */

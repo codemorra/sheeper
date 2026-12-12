@@ -244,7 +244,9 @@ final class LavaArenaForms {
 
     private void place(LavaTerrain terrain, int target, int tolerance) {
         List<Kind> enabled = new ArrayList<>();
-        if (terrain.rivers()) {
+        // Rivers run along a mountain wall; the island and the void lack one, so the other forms take their share.
+        LavaArenaVariant variant = shape.variant();
+        if (terrain.rivers() && (variant == LavaArenaVariant.MOUNTAINS || variant == LavaArenaVariant.CAVE)) {
             enabled.add(Kind.RIVER);
         }
         if (terrain.puddles()) {
@@ -252,6 +254,11 @@ final class LavaArenaForms {
         }
         if (terrain.lakes()) {
             enabled.add(Kind.LAKES);
+        }
+        if (enabled.isEmpty()) {
+            // Only the crater lake remains.
+            shortfall = target > tolerance ? target : 0;
+            return;
         }
         this.tolerance = tolerance;
         List<Kind> chosen = new ArrayList<>();
@@ -610,8 +617,8 @@ final class LavaArenaForms {
     // Rivers
 
     private int placeRiver(int want) {
-        // Sometimes a ring around the whole arena, if the share allows one.
-        if (random.nextBoolean()) {
+        // Sometimes a ring around the whole arena, if the share allows one; only the mountains enclose it all around.
+        if (random.nextBoolean() && shape.variant() == LavaArenaVariant.MOUNTAINS) {
             int ring = placeRing(want + tolerance);
             if (ring > 0) {
                 return ring;
@@ -871,7 +878,8 @@ final class LavaArenaForms {
             int x = (int) Math.round(shape.center() + radius * Math.cos(angle));
             int z = (int) Math.round(shape.center() + radius * Math.sin(angle));
             if (x < 0 || z < 0 || x >= width || z >= width || shape.distanceToRim(x, z) < 1
-                    || room[x][z] < riverWidth / 2 + GAP || entranceDistance[x][z] < riverWidth / 2 + ENTRANCE_GAP) {
+                    || room[x][z] < riverWidth / 2 + GAP || entranceDistance[x][z] < riverWidth / 2 + ENTRANCE_GAP
+                    || !shape.wallAtRim(angle, inset + riverWidth)) {
                 break;
             }
             length++;

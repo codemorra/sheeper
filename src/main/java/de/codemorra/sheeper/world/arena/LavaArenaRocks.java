@@ -15,9 +15,6 @@ import java.util.SplittableRandom;
  * would enclose becomes part of it. Likewise lava that a formation would cut off from every exit becomes rock, and
  * rock in lava takes no more interior lava than the further lava share allows. Every formation stays
  * below the boundary's ceiling.
- * <p>
- * Formations within the interior's core, away from the rim zone where the layouts differ, are placed first and only
- * from what the layouts share, so they come out the same in every layout of a seed; those in the rim zone follow.
  */
 final class LavaArenaRocks {
     /** Formation kinds, which set the material of a column. */
@@ -55,7 +52,7 @@ final class LavaArenaRocks {
 
     private final LavaArenaLayout layout;
     private final int width;
-    private SplittableRandom random;
+    private final SplittableRandom random;
     private final float[][] entranceDistance;
     private final float[][] lavaDistance;
     private final float[][] fallDistance;
@@ -111,25 +108,13 @@ final class LavaArenaRocks {
         openGround = LavaArenaLayout.distanceToNearest(open, false);
         reached = reach();
 
-        // Counts grow with the arena; the look is tuned in game. The core and the rim zone share them by area.
+        // Counts grow with the arena; the look is tuned in game.
         int area = layout.shape().area();
-        int coreArea = 0;
-        for (int x = 0; x < width; x++) {
-            for (int z = 0; z < width; z++) {
-                coreArea += layout.shape().distanceToRim(x, z) >= LavaArenaLayout.RIM_ZONE ? 1 : 0;
-            }
-        }
-        double core = (double) coreArea / area;
-        int[] counts = { Math.max(3, area / 600), Math.max(3, area / 1000), Math.max(8, area / 125),
-                Math.max(3, area / 500), Math.max(3, area / 400) };
-        byte[] kinds = { SPIRE, BASALT, BLOCK, HEAP, FLOE };
-        for (int i = 0; i < kinds.length; i++) {
-            place((int) Math.round(counts[i] * core), kinds[i], true);
-        }
-        random = new SplittableRandom(seed ^ 0x3c6ef372fe94f82bL);
-        for (int i = 0; i < kinds.length; i++) {
-            place(counts[i] - (int) Math.round(counts[i] * core), kinds[i], false);
-        }
+        place(Math.max(3, area / 600), SPIRE);
+        place(Math.max(3, area / 1000), BASALT);
+        place(Math.max(8, area / 125), BLOCK);
+        place(Math.max(3, area / 500), HEAP);
+        place(Math.max(3, area / 400), FLOE);
     }
 
     /** Returns the formation kind of a column, or {@link #NONE} if no formation stands on it. */
@@ -152,25 +137,18 @@ final class LavaArenaRocks {
         return footing[x][z];
     }
 
-    /**
-     * Places formations of a kind at random free spots.
-     *
-     * @param core whether to place them in the interior's core, otherwise in the rim zone
-     */
-    private void place(int count, byte kind, boolean core) {
+    /** Places formations of a kind at random free spots. */
+    private void place(int count, byte kind) {
         int placed = 0;
         for (int attempt = 0; attempt < count * ATTEMPTS && placed < count; attempt++) {
-            placed += formation(kind, core) ? 1 : 0;
+            placed += formation(kind) ? 1 : 0;
         }
     }
 
-    /** Places one formation of a kind at a random free spot in the core or the rim zone; returns whether it fits. */
-    private boolean formation(byte kind, boolean core) {
+    /** Places one formation of a kind at a random free spot; returns whether it fits. */
+    private boolean formation(byte kind) {
         int x = 1 + random.nextInt(width - 2);
         int z = 1 + random.nextInt(width - 2);
-        if (layout.shape().distanceToRim(x, z) >= LavaArenaLayout.RIM_ZONE != core) {
-            return false;
-        }
         // A formation stands either wholly on the floor or wholly in one lake or river.
         boolean inLava = layout.isLava(x, z);
         boolean small = kind == BLOCK || kind == HEAP;
@@ -187,11 +165,7 @@ final class LavaArenaRocks {
         }
         List<int[]> kept = new ArrayList<>();
         for (int[] cell : cells) {
-            // A core formation reaches only a little into the rim zone, where the ground beside it differs per
-            // layout; one of the rim zone stays far enough out that the core's decor keeps its distance to it.
-            float rim = layout.shape().distanceToRim(cell[0], cell[1]);
-            if (fits(cell[0], cell[1], kind, inLava) && (core ? rim >= LavaArenaLayout.CORE_EDGE
-                    : rim < LavaArenaLayout.CORE_EDGE - LavaArenaDecor.ROCK_GAP)) {
+            if (fits(cell[0], cell[1], kind, inLava)) {
                 kept.add(cell);
             }
         }
