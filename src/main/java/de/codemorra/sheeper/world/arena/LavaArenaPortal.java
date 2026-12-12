@@ -108,10 +108,26 @@ public final class LavaArenaPortal {
         return returnToOverworld(player, visit.contains("Portal", Tag.TAG_LONG) ? BlockPos.of(visit.getLong("Portal")) : null);
     }
 
+    /**
+     * Brings a player to the Overworld: in front of the portal's opening if possible, facing away from it, else
+     * somewhere around the portal site, else at the world spawn.
+     *
+     * @param anchor the Overworld portal's anchor, or {@code null} to go straight to the world spawn
+     * @return whether the player has been moved
+     */
     static boolean returnToOverworld(ServerPlayer player, @Nullable BlockPos anchor) {
         ServerLevel overworld = player.getServer().overworld();
-        Vec3 arrival = anchor != null && Level.isInSpawnableBounds(anchor)
-                ? findSafeLanding(player, overworld, anchor.north(), 4) : null;
+        float yaw = player.getYRot();
+        Vec3 arrival = null;
+        if (anchor != null && Level.isInSpawnableBounds(anchor)) {
+            Landing front = findFrontLanding(player, overworld, anchor);
+            if (front != null) {
+                arrival = front.point();
+                yaw = front.yaw();
+            } else {
+                arrival = findSafeLanding(player, overworld, anchor.north(), 4);
+            }
+        }
         if (arrival == null) {
             BlockPos sharedSpawn = overworld.getSharedSpawnPos();
             BlockPos insideBorder = overworld.getWorldBorder().clampToBounds(sharedSpawn.getX(), sharedSpawn.getY(),
@@ -127,7 +143,7 @@ public final class LavaArenaPortal {
             message(player, "no_safe_return");
             return false;
         }
-        if (!teleport(player, overworld, arrival, player.getYRot(), player.getXRot())) {
+        if (!teleport(player, overworld, arrival, yaw, player.getXRot())) {
             return false;
         }
         player.getPersistentData().remove(VISIT);
@@ -207,6 +223,50 @@ public final class LavaArenaPortal {
 
     private static void message(ServerPlayer player, String status) {
         player.displayClientMessage(Component.translatable("portal.sheeper.lava." + status), true);
+    }
+
+    /**
+     * Finds a safe spot directly in front of or behind the portal's opening, nearest rows first, at the opening's
+     * floor height or one block above or below.
+     *
+     * @return the spot and the yaw facing away from the portal, or {@code null} if the portal is unknown or both
+     *         sides are blocked
+     */
+    @Nullable
+    private static Landing findFrontLanding(ServerPlayer player, ServerLevel overworld, BlockPos anchor) {
+        Direction.Axis axis = portalAxis(overworld, anchor);
+        if (axis == null) {
+            return null;
+        }
+        Direction.Axis normal = axis == Direction.Axis.X ? Direction.Axis.Z : Direction.Axis.X;
+        Direction along = Direction.get(Direction.AxisDirection.POSITIVE, axis);
+        Direction[] sides = { Direction.get(Direction.AxisDirection.POSITIVE, normal),
+                Direction.get(Direction.AxisDirection.NEGATIVE, normal) };
+        for (int distance = 1; distance <= 2; distance++) {
+            for (Direction side : sides) {
+                for (int column = 0; column < 2; column++) {
+                    for (int dy : new int[] { 0, 1, -1 }) {
+                        Vec3 point = Vec3.atBottomCenterOf(anchor.relative(along, column).relative(side, distance).above(dy));
+                        if (isSafeLanding(player, overworld, point)) {
+                            return new Landing(point, side.toYRot());
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Reads the portal's axis from its saved structure, which outlives a damaged surface. */
+    @Nullable
+    private static Direction.Axis portalAxis(ServerLevel overworld, BlockPos anchor) {
+        ServerLevel arenas = arenaLevel(overworld);
+        ArenaPortals.Structure portal = arenas == null ? null : ArenaSlots.get(arenas).portalStructures().anchor(anchor);
+        BlockState state = portal == null ? null : portal.blocks().get(anchor);
+        return state != null && state.hasProperty(ArenaPortalBlock.AXIS) ? state.getValue(ArenaPortalBlock.AXIS) : null;
+    }
+
+    private record Landing(Vec3 point, float yaw) {
     }
 
     private static Vec3 findSafeLanding(ServerPlayer player, ServerLevel level, BlockPos center, int radius) {
