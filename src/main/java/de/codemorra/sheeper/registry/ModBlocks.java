@@ -3,6 +3,7 @@ package de.codemorra.sheeper.registry;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
+import de.codemorra.sheeper.block.GeyserBlock;
 import de.codemorra.sheeper.block.SheeperWoolBlock;
 import de.codemorra.sheeper.block.SheeperCarpetBlock;
 import net.minecraft.world.level.block.Block;
@@ -36,6 +37,10 @@ public class ModBlocks {
                     .isRedstoneConductor((state, level, pos) -> false)
                     .isSuffocating((state, level, pos) -> false)
                     .isViewBlocking((state, level, pos) -> false)));
+
+    // No item: only lava arena templates place geysers. Arena protection keeps them, like the floor around them.
+    public static final RegistryObject<GeyserBlock> GEYSER = BLOCKS.register("geyser",
+            () -> new GeyserBlock(BlockBehaviour.Properties.copy(Blocks.BASALT).noLootTable()));
 
     public static final RegistryObject<SheeperWoolBlock> WHITE_SHEEPER_WOOL = registerWool("white_sheeper_wool",
             Blocks.WHITE_WOOL, DyeColor.WHITE);

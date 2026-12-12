@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 class LavaArenaCaveTest {
     private static final int[] AREAS = { ArenaSizeLimits.MIN_AREA, 10000, ArenaSizeLimits.MAX_AREA };
     private static final long[] SEEDS = { 0, 7 };
-    private static final LavaTerrain TERRAIN = new LavaTerrain(20, 30, true, true, true);
+    private static final LavaTerrain TERRAIN = new LavaTerrain(20, 30, true, true, true, 0);
     /** Once left walkable floor beside the portal cave, whose rock stood out of it as a block. */
     private static final long OPEN_BESIDE_CAVE = 4812858241443609773L;
 

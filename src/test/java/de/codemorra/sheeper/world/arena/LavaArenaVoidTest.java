@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 class LavaArenaVoidTest {
     private static final int[] AREAS = { ArenaSizeLimits.MIN_AREA, 10000, ArenaSizeLimits.MAX_AREA };
     private static final long[] SEEDS = { 0, 7, Long.MIN_VALUE };
-    private static final LavaTerrain TERRAIN = new LavaTerrain(20, 30, true, true, true);
+    private static final LavaTerrain TERRAIN = new LavaTerrain(20, 30, true, true, true, 0);
 
     private record Sample(LavaArenaLayout layout, int area, String description) {
     }

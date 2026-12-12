@@ -70,7 +70,7 @@ public final class ArenaSlotGameTests {
 
         // Further lava with one form switched off, so reloading must keep every terrain setting.
         var first = slots.reserveLava(level, firstPortal, LavaArenaVariant.MOUNTAINS, ArenaSizeLimits.MIN_AREA,
-                new LavaTerrain(20, 15, true, false, true), 31, "").orElseThrow();
+                new LavaTerrain(20, 15, true, false, true, 0), 31, "").orElseThrow();
         var second = slots.reserveLava(level, secondPortal, LavaArenaVariant.MOUNTAINS, 6500, LavaTerrain.craterOnly(20), -40, "").orElseThrow();
         context.expect(first.slotId() != second.slotId() && !first.id().equals(second.id())
                 && !first.footprint().intersects(second.footprint()),

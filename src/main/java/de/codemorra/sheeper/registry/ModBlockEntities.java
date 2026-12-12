@@ -2,6 +2,7 @@ package de.codemorra.sheeper.registry;
 
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.block.ArenaBarrierBlockEntity;
+import de.codemorra.sheeper.block.GeyserBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
@@ -19,6 +20,11 @@ public final class ModBlockEntities {
     public static final RegistryObject<BlockEntityType<ArenaBarrierBlockEntity>> ARENA_BARRIER = BLOCK_ENTITIES
             .register("arena_barrier", () -> BlockEntityType.Builder.of(ArenaBarrierBlockEntity::new,
                     ModBlocks.ARENA_BARRIER.get()).build(null));
+
+    @SuppressWarnings("DataFlowIssue") // Vanilla passes null as data fixer type for mod block entities.
+    public static final RegistryObject<BlockEntityType<GeyserBlockEntity>> GEYSER = BLOCK_ENTITIES
+            .register("geyser", () -> BlockEntityType.Builder.of(GeyserBlockEntity::new,
+                    ModBlocks.GEYSER.get()).build(null));
 
     private ModBlockEntities() {
     }

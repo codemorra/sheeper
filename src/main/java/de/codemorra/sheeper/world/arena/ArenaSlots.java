@@ -700,6 +700,7 @@ public final class ArenaSlots extends SavedData {
                 tag.putBoolean("Lakes", terrain.lakes());
                 tag.putBoolean("Rivers", terrain.rivers());
                 tag.putBoolean("Puddles", terrain.puddles());
+                tag.putInt("AreaPerGeyser", terrain.areaPerGeyser());
                 tag.putInt("ActualArea", reservation.actualArea());
                 tag.putString("Code", reservation.code());
                 tag.putInt("Progress", progress);
@@ -724,7 +725,7 @@ public final class ArenaSlots extends SavedData {
                         BlockPos.of(tag.getLong("Origin")), BlockPos.of(tag.getLong("Min")), BlockPos.of(tag.getLong("Max")),
                         BlockPos.of(tag.getLong("Portal")), tag.getLong("Seed"), tag.getInt("TargetArea"),
                         new LavaTerrain(tag.getInt("CraterLakePercent"), tag.getInt("LavaPercent"), tag.getBoolean("Lakes"),
-                                tag.getBoolean("Rivers"), tag.getBoolean("Puddles")),
+                                tag.getBoolean("Rivers"), tag.getBoolean("Puddles"), tag.getInt("AreaPerGeyser")),
                         tag.getInt("ActualArea"),
                         tag.getString("Code"));
                 if (slot.reservation.element() == null || slot.reservation.template() == null

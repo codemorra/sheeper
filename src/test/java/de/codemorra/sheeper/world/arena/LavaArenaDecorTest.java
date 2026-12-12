@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,59 @@ class LavaArenaDecorTest {
             }
         }
         assertTrue(stalagmites > 0, "No sample holds a stalagmite");
+    }
+
+    @Test
+    void geysersStayOnOpenFloorAwayFromLavaTheEntranceAndEachOther() {
+        List<Sample> samples = new ArrayList<>(SAMPLES);
+        LavaTerrain terrain = new LavaTerrain(20, 15, true, true, true, 1000);
+        for (LavaArenaVariant variant : new LavaArenaVariant[] { LavaArenaVariant.ISLAND, LavaArenaVariant.VOID,
+                LavaArenaVariant.CAVE }) {
+            samples.add(new Sample(new LavaArenaLayout(variant, 10000, terrain, 7), 15, variant + ", seed 7"));
+        }
+        for (Sample sample : samples) {
+            LavaArenaLayout layout = sample.layout();
+            List<int[]> geysers = new ArrayList<>();
+            for (int x = 0; x < layout.width(); x++) {
+                for (int z = 0; z < layout.width(); z++) {
+                    if (layout.decor().floorAt(x, z) == LavaArenaDecor.GEYSER) {
+                        geysers.add(new int[] { x, z });
+                    }
+                }
+            }
+            assertFalse(geysers.isEmpty(), "No geyser: " + sample.description());
+            for (int[] geyser : geysers) {
+                int x = geyser[0];
+                int z = geyser[1];
+                String where = " at " + x + "," + z + ": " + sample.description();
+                assertTrue(layout.isInterior(x, z) && layout.isWalkableZone(x, z) && layout.isPlainFloor(x, z),
+                        "A geyser must lie in open floor" + where);
+                for (int dx = -6; dx <= 6; dx++) {
+                    for (int dz = -6; dz <= 6; dz++) {
+                        int nx = x + dx;
+                        int nz = z + dz;
+                        double apart = Math.hypot(dx, dz);
+                        assertFalse(apart < 7 && layout.entranceAt(nx, nz) != LavaArenaEntrance.OPEN,
+                                "A geyser must keep clear of the stairway and the portal cave" + where);
+                        assertFalse(apart < 3 && (layout.isLava(nx, nz) || layout.forms().isNotch(nx, nz)
+                                || layout.falls().isFall(nx, nz) || layout.forms().isBridge(nx, nz)),
+                                "A geyser must keep away from lava and bridges" + where);
+                    }
+                }
+                for (int[] other : geysers) {
+                    assertTrue(other == geyser || Math.hypot(other[0] - x, other[1] - z) >= 10,
+                            "Two geysers stand too close" + where);
+                }
+            }
+        }
+        LavaArenaLayout none = new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, 10000,
+                new LavaTerrain(20, 15, true, true, true, 0), 7);
+        for (int x = 0; x < none.width(); x++) {
+            for (int z = 0; z < none.width(); z++) {
+                assertFalse(none.decor().floorAt(x, z) == LavaArenaDecor.GEYSER,
+                        "No geysers without a geyser density at " + x + "," + z);
+            }
+        }
     }
 
     @Test

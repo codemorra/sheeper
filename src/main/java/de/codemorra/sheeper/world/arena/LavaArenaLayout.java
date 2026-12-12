@@ -299,7 +299,7 @@ final class LavaArenaLayout {
                 }
             }
         }
-        decor = new LavaArenaDecor(this, seed);
+        decor = new LavaArenaDecor(this, seed, terrain.areaPerGeyser());
         ceiling = isCave() ? new LavaArenaCeiling(this, seed) : null;
     }
 
