@@ -92,7 +92,7 @@ public final class ArenaSlotGameTests {
 
     private static void reloadBuild(GameTestContext context, ServerLevel level, ArenaSlots.Reservation first,
             ArenaSlots.Reservation second) {
-        var layout = new LavaArenaTemplate(first.targetArea(), first.terrain(), first.seed());
+        var layout = new LavaArenaTemplate(LavaArenaVariant.MOUNTAINS, first.targetArea(), first.terrain(), first.seed());
         var placement = new ArenaPlacement(layout, first.origin());
         // Model a metadata save ahead of the actual chunk writes.
         ArenaSlots resumed = SavedArenaSlots.reload(level,
@@ -411,6 +411,6 @@ public final class ArenaSlotGameTests {
     }
 
     private static LavaArenaTemplate template(ArenaSlots.Reservation reservation) {
-        return new LavaArenaTemplate(reservation.targetArea(), reservation.terrain(), reservation.seed());
+        return new LavaArenaTemplate(LavaArenaVariant.MOUNTAINS, reservation.targetArea(), reservation.terrain(), reservation.seed());
     }
 }

@@ -34,7 +34,7 @@ public final class LavaArenaBiomeGameTests {
                 () -> slots.state(reservation).orElseThrow() == ArenaSlots.State.READY,
                 () -> "state " + slots.state(reservation), () -> {
             BlockPos cave = ArenaSlotGameTests.arrival(reservation);
-            BlockPos lake = reservation.origin().offset(new LavaArenaTemplate(reservation.targetArea(),
+            BlockPos lake = reservation.origin().offset(new LavaArenaTemplate(LavaArenaVariant.MOUNTAINS, reservation.targetArea(),
                     reservation.terrain(), reservation.seed()).center()).above(4);
             expectBiome(context, level, cave, ArenaBiomes.LAVA_CAVE, ArenaAtmosphere.LAVA_CAVE,
                     "The portal cave must carry the cave biome");
