@@ -25,7 +25,7 @@ import net.minecraft.world.level.block.state.properties.WallSide;
 /**
  * Places the blocks of a {@link LavaArenaLayout}: a volcanic caldera with a crater lake in its mountain range, a
  * portal cave with the return portal, a railed stairway from the cave's terrace down to the floor, lavafalls, rock
- * formations and decoration.
+ * formations and decoration, and in the cave layout its rock ceiling.
  */
 final class LavaArenaTemplate implements ArenaTemplate {
     static final int HEIGHT = LavaArenaLayout.HEIGHT;
@@ -116,7 +116,7 @@ final class LavaArenaTemplate implements ArenaTemplate {
         double center = layout.shape().center() + 0.5;
         return LavaArenaBoundary.of(origin, size,
                 edge == null ? null : edge.moved(origin.getX() + center, origin.getZ() + center),
-                layout.shape().variant() == LavaArenaVariant.VOID);
+                layout.shape().variant() == LavaArenaVariant.VOID, layout.ceiling() != null);
     }
 
     /** Above the void, an invisible block without collision marks placed chunks: nothing hides one there. */
@@ -180,6 +180,9 @@ final class LavaArenaTemplate implements ArenaTemplate {
         if (y <= ground) {
             return solid(x, y, z, ground).defaultBlockState();
         }
+        if (layout.isPassageRoof(x, y, z)) {
+            return mountainRock(x, y, z).defaultBlockState();
+        }
         BlockState decoration = decoration(x, y, z, ground);
         if (decoration != null) {
             return decoration;
@@ -192,6 +195,13 @@ final class LavaArenaTemplate implements ArenaTemplate {
         if (falls.isFall(x, z) && y >= falls.roofBottom(x, z) && y <= falls.roofTop(x, z)) {
             // The rock above a lavafall's opening in the mountain.
             return ROCK[(int) (layout.hash(x ^ (y << 20), z, 20) % ROCK.length)].defaultBlockState();
+        }
+        LavaArenaCeiling ceiling = layout.ceiling();
+        if (ceiling != null) {
+            BlockState cave = ceilingBlock(ceiling, x, y, z);
+            if (cave != null) {
+                return cave;
+            }
         }
         if (y <= layout.lavaTopAt(x, z)) {
             return Blocks.LAVA.defaultBlockState();
@@ -209,6 +219,34 @@ final class LavaArenaTemplate implements ArenaTemplate {
             }
         }
         return ArenaBiomes.LAVA;
+    }
+
+    /**
+     * Returns the block of the cave layout's ceiling above a column's ground: the lava of a lavafall or pool between
+     * its layers, its rock with magma veins, the rock of a formation reaching up into it, or a stalactite; or null.
+     */
+    private BlockState ceilingBlock(LavaArenaCeiling ceiling, int x, int y, int z) {
+        if (ceiling.isFall(x, y, z)) {
+            return FALLING_LAVA;
+        }
+        if (ceiling.isPool(x, y, z)) {
+            return Blocks.LAVA.defaultBlockState();
+        }
+        if (ceiling.isRock(x, y, z)) {
+            if (ceiling.isFormationHang(x, y, z)) {
+                return formation(layout.rocks().baseAt(x, z), x, y, z).defaultBlockState();
+            }
+            return ceiling.isVein(x, y, z) ? Blocks.MAGMA_BLOCK.defaultBlockState()
+                    : mountainRock(x, y, z).defaultBlockState();
+        }
+        int length = ceiling.stalactiteLength(x, z);
+        int tip = ceiling.underside(x, z) - length;
+        if (length > 0 && y >= tip && y < ceiling.underside(x, z)) {
+            return Blocks.POINTED_DRIPSTONE.defaultBlockState()
+                    .setValue(PointedDripstoneBlock.TIP_DIRECTION, Direction.DOWN)
+                    .setValue(PointedDripstoneBlock.THICKNESS, y == tip ? DripstoneThickness.TIP : DripstoneThickness.FRUSTUM);
+        }
+        return null;
     }
 
     /** Returns the block in the cave's air: a lantern, a plant, roots, lichen or air. */

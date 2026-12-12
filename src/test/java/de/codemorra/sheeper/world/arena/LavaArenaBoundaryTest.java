@@ -63,7 +63,7 @@ class LavaArenaBoundaryTest {
     @Test
     void thePlanesCoverTheFootprintAndLeaveRoomOnlyBetweenThem() {
         BlockPos origin = new BlockPos(2048, 64, -3072);
-        LavaArenaBoundary boundary = LavaArenaBoundary.of(origin, new Vec3i(201, LavaArenaTemplate.HEIGHT, 201), null, false);
+        LavaArenaBoundary boundary = LavaArenaBoundary.of(origin, new Vec3i(201, LavaArenaTemplate.HEIGHT, 201), null, false, false);
         assertEquals(origin.getY() + 1, boundary.bottom());
         assertEquals(origin.getY() + LavaArenaLayout.FLOOR + 24, boundary.ceiling());
         assertTrue(boundary.covers(2048, -3072) && boundary.covers(2248.9, -2871.1));

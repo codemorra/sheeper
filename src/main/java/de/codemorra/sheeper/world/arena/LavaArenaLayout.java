@@ -2,13 +2,15 @@ package de.codemorra.sheeper.world.arena;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.SplittableRandom;
 
 /**
  * The data stage of the lava arena: a caldera floor with a central crater lake and the further {@link LavaArenaForms}
  * inside a mountain range, the {@link LavaArenaEntrance} with the portal cave and the stairway down to the floor, the
- * {@link LavaArenaFalls}, the {@link LavaArenaRocks} and the {@link LavaArenaDecor}. It holds only heights and masks, in coordinates relative to the arena's minimum corner, so that its invariants can be tested without
+ * {@link LavaArenaFalls}, the {@link LavaArenaRocks}, the {@link LavaArenaDecor} and, in the cave, the
+ * {@link LavaArenaCeiling}. It holds only heights and masks, in coordinates relative to the arena's minimum corner, so that its invariants can be tested without
  * Minecraft. {@link LavaArenaTemplate} turns it into blocks.
  */
 final class LavaArenaLayout {
@@ -70,6 +72,14 @@ final class LavaArenaLayout {
     private static final double SEA_GAP_SPAN = 30;
     /** Largest radius of a sea island's irregular outline relative to its size: 1 plus its harmonics' amplitudes. */
     private static final double OUTLINE_REACH = 1.42;
+    /** Distance from the portal cave's air within which its rock keeps its full height, as a solid shell. */
+    private static final int CAVE_SHELL = 2;
+    /** Columns beyond the shell over which the rock falls away into the mountain around it. */
+    private static final int CAVE_SHOULDER = 10;
+    /** Blocks from the stairway's surface to its passage's roof: room for a jump. */
+    private static final int PASSAGE_CLEARANCE = 5;
+    /** Noise value above which the mountain overhangs a terrace column right in front of the cave's mouth. */
+    private static final double MOUTH_LIP_THRESHOLD = 0.45;
     /** Lava surfaces lie at {@link #LAVA_LEVEL} and up to two blocks above it. */
     private static final int LAVA_LEVELS = 3;
 
@@ -116,11 +126,19 @@ final class LavaArenaLayout {
     private final boolean[][] floatingRock;
     private final short[][] ground;
     private final short[][] lavaTop;
+    /**
+     * Where the stairway runs through the mountain, the y of the lowest and highest block of the rock above it, so it
+     * leads through a passage rather than a cut open to the sky; 0 elsewhere.
+     */
+    private final short[][] passageBottom;
+    private final short[][] passageTop;
     /** Built last, so both are null while the ground takes shape. */
     private final LavaArenaFalls falls;
     private final LavaArenaRocks rocks;
     /** Built after everything else, so it is null while the terrain takes shape. */
     private final LavaArenaDecor decor;
+    /** The cave's rock ceiling, built after the decor; null in other layouts. */
+    private final LavaArenaCeiling ceiling;
     private int lavaColumns;
     private int furtherLavaColumns;
 
@@ -131,6 +149,8 @@ final class LavaArenaLayout {
         lake = new boolean[width][width];
         ground = new short[width][width];
         lavaTop = new short[width][width];
+        passageBottom = new short[width][width];
+        passageTop = new short[width][width];
         voidColumn = new boolean[width][width];
         bottom = new short[width][width];
         floatingRock = new boolean[width][width];
@@ -196,12 +216,13 @@ final class LavaArenaLayout {
         // Forms may cut off ground that only touches the rest diagonally.
         furtherLavaColumns += sealPockets();
         sea = new boolean[width][width];
-        if (isIsland()) {
+        if (isIsland() || isCave()) {
             for (int x = 0; x < width; x++) {
                 for (int z = 0; z < width; z++) {
-                    // Beyond the shore and outside the mountains, away from the stairway's land strip.
+                    // Beyond the shore and outside the mountains or the cave's wall, away from the stairway's land
+                    // strip.
                     boolean beyond = !shape.isInBulge(x, z) && mountainDepth(x, z) >= footWidth[x][z]
-                            && shape.rangeDepth(x, z) < 0;
+                            && (isIsland() ? shape.rangeDepth(x, z) : shape.caveWallDepth(x, z)) < 0;
                     if (shape.contains(x, z) && entrance.kind(x, z) == LavaArenaEntrance.OPEN && beyond) {
                         sea[x][z] = true;
                         lake[x][z] = true;
@@ -262,9 +283,10 @@ final class LavaArenaLayout {
         if (isVoid()) {
             finishVoid();
         }
-        // Lavafalls pour from a mountain wall, which the island and the void lack.
-        falls = new LavaArenaFalls(this, isIsland() || isVoid() ? List.of() : forms.fallAnchors(), clearance,
-                footWidth, seed);
+        // Lavafalls pour from a mountain wall, which the island and the void lack, and the cave's bays.
+        List<double[]> anchors = isIsland() || isVoid() ? List.of()
+                : forms.fallAnchors().stream().filter(this::besideWall).toList();
+        falls = new LavaArenaFalls(this, anchors, clearance, footWidth, seed);
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 if (falls.isFall(x, z)) {
@@ -291,6 +313,33 @@ final class LavaArenaLayout {
             }
         }
         decor = new LavaArenaDecor(this, seed);
+        ceiling = isCave() ? new LavaArenaCeiling(this, seed) : null;
+    }
+
+    /**
+     * Returns whether a lavafall anchor faces a wall that follows the rim, as in the mountains: in the cave a bay may
+     * leave no wall to pour from. The fall runs up to the crest and may step sideways, so a margin is kept around it.
+     *
+     * @param anchor the anchor as x, z and the direction of its way into the mountain
+     */
+    private boolean besideWall(double[] anchor) {
+        if (!isCave()) {
+            return true;
+        }
+        double cos = Math.cos(anchor[2]);
+        double sin = Math.sin(anchor[2]);
+        int reach = FOOT_WIDTH + WALL_WIDTH + 2;
+        for (int along = 0; along <= reach; along++) {
+            for (int across = -4; across <= 4; across++) {
+                int x = (int) Math.round(anchor[0] + along * cos - across * sin);
+                int z = (int) Math.round(anchor[1] + along * sin + across * cos);
+                if (x < 0 || z < 0 || x >= width || z >= width
+                        || shape.caveWallDepth(x, z) < -shape.distanceToRim(x, z)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     ArenaShape shape() {
@@ -307,6 +356,10 @@ final class LavaArenaLayout {
 
     private boolean isVoid() {
         return shape.variant() == LavaArenaVariant.VOID;
+    }
+
+    private boolean isCave() {
+        return shape.variant() == LavaArenaVariant.CAVE;
     }
 
     /**
@@ -712,6 +765,11 @@ final class LavaArenaLayout {
 
     LavaArenaDecor decor() {
         return decor;
+    }
+
+    /** Returns the cave's rock ceiling, or null for a layout under the open sky. */
+    LavaArenaCeiling ceiling() {
+        return ceiling;
     }
 
     LavaArenaRocks rocks() {
@@ -1131,6 +1189,7 @@ final class LavaArenaLayout {
                     ground[x][z] = (short) Math.max(natural, lowestGround[x][z]);
                 } else {
                     int natural = columnHeight(x, z, bankedFloor(x, z));
+                    passageTop[x][z] = (short) natural;
                     boolean railing = kind == LavaArenaEntrance.RAIL || kind == LavaArenaEntrance.RAIL_GAP;
                     if (railing && !isVoid() && shape.distanceToRim(x, z) < -FOOT_WIDTH
                             && natural >= entrance.surface(x, z) + 2) {
@@ -1147,11 +1206,144 @@ final class LavaArenaLayout {
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 byte kind = entrance.kind(x, z);
-                if (kind == LavaArenaEntrance.CAVE || kind == LavaArenaEntrance.CAVE_ROCK) {
+                if (isVoid() && (kind == LavaArenaEntrance.CAVE || kind == LavaArenaEntrance.CAVE_ROCK)) {
                     ground[x][z] = (short) Math.max(ground[x][z], LavaArenaEntrance.ROOF_TOP);
                 }
             }
         }
+        if (!isVoid()) {
+            // Above the void the cave lies in a floating rock and the stairway leads over the arch in the open.
+            roofPassage(shapeCaveRock());
+        } else {
+            for (short[] column : passageTop) {
+                Arrays.fill(column, (short) 0);
+            }
+        }
+    }
+
+    /**
+     * Shapes the rock around the portal cave as part of the mountain: it keeps its full height only as far as the
+     * cave's air needs a solid shell, and beyond that it falls away unevenly with the distance to the air, so the
+     * mountain around it rises to it in a rounded shoulder instead of the planned rock standing out as a block. Only
+     * the mountain behind the walkable foot slope rises.
+     */
+    private float[][] shapeCaveRock() {
+        boolean[][] air = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                air[x][z] = entrance.kind(x, z) == LavaArenaEntrance.CAVE;
+            }
+        }
+        float[][] distance = distanceToNearest(air, true);
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                byte kind = entrance.kind(x, z);
+                boolean mountain = kind == LavaArenaEntrance.OPEN && shape.contains(x, z) && !lake[x][z]
+                        && !forms.isNotch(x, z) && mountainDepth(x, z) >= footWidth[x][z];
+                if (kind != LavaArenaEntrance.CAVE && kind != LavaArenaEntrance.CAVE_ROCK && !mountain
+                        || distance[x][z] > CAVE_SHELL + CAVE_SHOULDER) {
+                    continue;
+                }
+                ground[x][z] = (short) Math.max(ground[x][z], caveRockHeight(x, z, distance[x][z]));
+            }
+        }
+        return distance;
+    }
+
+    /**
+     * Returns the height of the rock around the portal cave at a column, by its distance from the cave's air.
+     */
+    private int caveRockHeight(int x, int z, float distance) {
+        double fall = 1 + 0.8 * noise(86, x / 4.0, z / 4.0);
+        return (int) Math.round(LavaArenaEntrance.ROOF_TOP + 2 * noise(85, x / 5.0, z / 5.0)
+                - Math.max(0, distance - CAVE_SHELL) * fall);
+    }
+
+    /**
+     * Roofs a sideways stairway where it runs through the mountain beside the terrace: the rock that the way cut
+     * through stays above it as a natural passage, at least {@link #PASSAGE_CLEARANCE} blocks above the way and the
+     * walkable ground beside it and two blocks thick. In front of the terrace and on its other side the way stays
+     * open to the sky; only along the cave's mouth the rock may overhang the terrace in places. A lone roofed column,
+     * which would hang as a loose block, stays open.
+     *
+     * @implNote expects {@link #passageTop} to hold the natural mountain height of every entrance column
+     * @param caveAirDistance each column's distance to the portal cave's air
+     */
+    private void roofPassage(float[][] caveAirDistance) {
+        boolean[][] roofed = new boolean[width][width];
+        for (int x = 1; x < width - 1; x++) {
+            for (int z = 1; z < width - 1; z++) {
+                byte kind = entrance.kind(x, z);
+                // Right in front of the mouth, rock of the mountain may overhang the terrace in places, so the cave
+                // sits in the slope; elsewhere only a sideways flight runs through the mountain.
+                boolean lip = entrance.againstMouth(x, z) && noise(88, x / 2.0, z / 2.0) > MOUTH_LIP_THRESHOLD;
+                boolean stairway = kind == LavaArenaEntrance.PATH || kind == LavaArenaEntrance.RAIL
+                        || kind == LavaArenaEntrance.RAIL_GAP || kind == LavaArenaEntrance.STAIR_GAP;
+                if (!lip && !(stairway && entrance.beyondTerraceSide(x, z))) {
+                    continue;
+                }
+                int way = 0;
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        byte near = entrance.kind(x + dx, z + dz);
+                        if (!isMountainRock(near)) {
+                            way = Math.max(way, entrance.surface(x + dx, z + dz)
+                                    + (near == LavaArenaEntrance.STAIR_GAP ? 1 : 0));
+                        } else if (isWalkableZone(x + dx, z + dz)) {
+                            // Ground beside the way, such as the foot slope next to its railing.
+                            way = Math.max(way, surfaceAt(x + dx, z + dz));
+                        }
+                    }
+                }
+                int bottom = way + PASSAGE_CLEARANCE + (noise(87, x / 3.0, z / 3.0) > 0.6 ? 1 : 0);
+                if (caveAirDistance[x][z] <= CAVE_SHELL + CAVE_SHOULDER) {
+                    // The way beside the cave runs through its rock as well.
+                    passageTop[x][z] = (short) Math.max(passageTop[x][z], caveRockHeight(x, z, caveAirDistance[x][z]));
+                }
+                if (passageTop[x][z] > bottom) {
+                    passageBottom[x][z] = (short) bottom;
+                    roofed[x][z] = true;
+                }
+            }
+        }
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                int neighbors = 0;
+                for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
+                    int nx = x + step[0];
+                    int nz = z + step[1];
+                    boolean rock = nx >= 0 && nz >= 0 && nx < width && nz < width
+                            && (roofed[nx][nz] || isMountainRock(entrance.kind(nx, nz))
+                                    && ground[nx][nz] >= passageBottom[x][z]);
+                    neighbors += rock ? 1 : 0;
+                }
+                if (!roofed[x][z] || neighbors < 2) {
+                    passageBottom[x][z] = 0;
+                    passageTop[x][z] = 0;
+                }
+            }
+        }
+    }
+
+    /** Returns whether a column of this entrance kind is rock of the mountain or the cave up to its ground. */
+    private static boolean isMountainRock(byte kind) {
+        return kind == LavaArenaEntrance.OPEN || kind == LavaArenaEntrance.CAVE
+                || kind == LavaArenaEntrance.CAVE_ROCK;
+    }
+
+    /** Returns whether a block above a column's ground belongs to the rock above the stairway's passage. */
+    boolean isPassageRoof(int x, int y, int z) {
+        return passageBottom[x][z] != 0 && y >= passageBottom[x][z] && y <= passageTop[x][z];
+    }
+
+    /** Returns the y of the lowest block of the rock above the stairway's passage at a column, or 0 for none. */
+    int passageBottom(int x, int z) {
+        return passageBottom[x][z];
+    }
+
+    /** Returns the y of the highest block of the rock above the stairway's passage at a column, or 0 for none. */
+    int passageTop(int x, int z) {
+        return passageTop[x][z];
     }
 
     /**
@@ -1277,10 +1469,11 @@ final class LavaArenaLayout {
             // The crumbling ring sinks by up to two blocks towards the void.
             return floor - (int) (noise(13, x / 3.0, z / 3.0) * 2.6 * Math.min(1, depth / ArenaShape.CRUMBLE_WIDTH));
         }
-        if (isIsland() && !shape.isInBulge(x, z)) {
-            double range = shape.rangeDepth(x, z);
+        if ((isIsland() || isCave()) && !shape.isInBulge(x, z)) {
+            double range = isIsland() ? shape.rangeDepth(x, z) : shape.caveWallDepth(x, z);
             if (range >= 0) {
-                // The mountains on the portal side, also where they reach into the sea as an arm.
+                // The island's mountains on the portal side, also where they reach into the sea as an arm, or the
+                // cave's wall, also where it turns along a bay.
                 return mountainHeight(x, z, floor, range);
             }
             // The shore sinks evenly from the floor to the sea, flush with its surface. Small bumps keep it from lying

@@ -4,8 +4,8 @@ import java.util.SplittableRandom;
 
 /**
  * A connected, irregular interior with a continuous outer ring that depends on the layout: the mountain range, a lava
- * sea up to the island's edge with a stretch of mountains on the portal side, or the void beyond a crumbling cliff
- * edge. On one block axis the mountains bulge outwards, or a rock floats in the void, and hold the portal cave without
+ * sea up to the island's edge with a stretch of mountains on the portal side, the void beyond a crumbling cliff edge,
+ * or the cave's rock wall, which opens in a few bays of lava sea that run out into the fog. On one block axis the mountains bulge outwards, or a rock floats in the void, and hold the portal cave without
  * taking room from the interior.
  */
 final class ArenaShape {
@@ -17,6 +17,13 @@ final class ArenaShape {
     static final int MAX_HALF_SPAN = 200;
     /** Smallest rim distance from the center on the entrance axis, which leaves room for the stairway and floor. */
     static final int MIN_ENTRANCE_RIM = 20;
+    /**
+     * Half the width around the entrance axis over which the rim runs straight across in front of the portal cave;
+     * beyond it the rim turns back out at 45 degrees until it meets the outline. The entrance axis lies where the rim
+     * comes closest to the center, so the outline beside it often curves out; the straight front keeps the interior
+     * from reaching around the cave, so the mountains enclose it on both sides.
+     */
+    private static final int ENTRANCE_FRONT_HALF_WIDTH = LavaArenaEntrance.ROCK_HALF_WIDTH + 6;
     /** Depth below the rim of the center of the round bulge around the entrance axis. */
     private static final int BULGE_CENTER_DEPTH = 22;
     private static final int BULGE_RADIUS = 20;
@@ -42,6 +49,14 @@ final class ArenaShape {
      * stairway that first leads sideways along the rock, with its railing and the ledge below.
      */
     private static final int BRIDGE_HALF_WIDTH = 14;
+    /** The cave's bays of lava sea: their number, half their width at the rim and how much they widen outwards. */
+    private static final int MIN_BAYS = 2;
+    private static final int MAX_BAYS = 4;
+    private static final double BAY_MIN_HALF_WIDTH = 6;
+    private static final double BAY_MAX_HALF_WIDTH = 14;
+    private static final double BAY_WIDENING = 0.3;
+    /** Bays keep this angle from the entrance axis, so the portal cave always lies in a stretch of wall. */
+    private static final double BAY_AXIS_GAP = Math.toRadians(70);
 
     private final LavaArenaVariant variant;
     private final int center;
@@ -61,6 +76,8 @@ final class ArenaShape {
      * and the wall's outward normal there, as {x, z, normal x, normal z}. Beyond, the wall runs on straight.
      */
     private final double[][] rangeEnds = new double[2][];
+    /** The cave's bays: their direction from the center and half their width at the rim; empty in other layouts. */
+    private final double[][] bays;
 
     ArenaShape(LavaArenaVariant variant, int targetArea, long seed) {
         if (targetArea <= 0) {
@@ -78,9 +95,15 @@ final class ArenaShape {
             maxRadius = Math.max(maxRadius, radius);
         }
         // The polar area integral is half the integral of the squared radius.
-        scale = Math.sqrt(targetArea / (Math.PI * sum / SAMPLES));
+        double fitted = Math.sqrt(targetArea / (Math.PI * sum / SAMPLES));
+        // The straight front before the portal cave takes some interior; growing the outline makes up for it. The
+        // outline only grows, so the axis keeps the room it was chosen for.
+        int axis = entranceAxis(fitted);
+        for (int pass = 0; pass < 3; pass++) {
+            fitted *= Math.sqrt(targetArea / (double) Math.max(1, interiorArea(fitted, maxRadius, axis)));
+        }
+        scale = fitted;
 
-        int axis = entranceAxis();
         outX = Math.round((float) Math.cos(axis * Math.PI / 2));
         outZ = Math.round((float) Math.sin(axis * Math.PI / 2));
         entranceRim = rimRadius(axis * Math.PI / 2);
@@ -97,13 +120,14 @@ final class ArenaShape {
             rangeEnds[side] = new double[] { px, pz, tz / length, -tx / length };
         }
 
+        bays = variant == LavaArenaVariant.CAVE ? planBays(seed) : new double[0][];
         boolean floating = variant == LavaArenaVariant.VOID;
         bulgeDepth = floating ? ROCK_CENTER_DEPTH : BULGE_CENTER_DEPTH;
         bulgeRadius = floating ? ROCK_RADIUS : BULGE_RADIUS;
         ArenaEdge islandEdge = fitEdge(true);
         ArenaEdge voidEdge = fitEdge(false);
         edge = switch (variant) {
-            case ISLAND -> islandEdge;
+            case ISLAND, CAVE -> islandEdge;
             case VOID -> voidEdge;
             case MOUNTAINS -> null;
         };
@@ -124,7 +148,7 @@ final class ArenaShape {
             for (int z = 0; z < width(); z++) {
                 int dx = x - center;
                 int dz = z - center;
-                float distance = (float) (outline.radius(Math.atan2(dz, dx)) * scale - Math.hypot(dx, dz));
+                float distance = (float) rimDistance(dx, dz, scale, outX, outZ, entranceRim);
                 distances[x][z] = distance;
                 if (distance >= 0) {
                     counted++;
@@ -179,20 +203,101 @@ final class ArenaShape {
     }
 
     /**
+     * Spreads the cave's bays over the rim away from the entrance axis: each lies in its own share of the free arc, at
+     * a random place within it, so they neither touch each other nor the portal cave's wall.
+     *
+     * @return per bay its direction as {@code atan2(dz, dx)} and half its width at the rim
+     */
+    private double[][] planBays(long seed) {
+        // Its own stream, so the bays change nothing else drawn from the seed.
+        SplittableRandom random = new SplittableRandom(seed ^ 0x5be0cd19137e2179L);
+        int count = MIN_BAYS + random.nextInt(MAX_BAYS - MIN_BAYS + 1);
+        double axisAngle = Math.atan2(outZ, outX);
+        double share = (2 * Math.PI - 2 * BAY_AXIS_GAP) / count;
+        double[][] planned = new double[count][];
+        for (int i = 0; i < count; i++) {
+            double angle = axisAngle + BAY_AXIS_GAP + share * (i + 0.2 + 0.6 * random.nextDouble());
+            double rim = rimRadius(angle);
+            // Narrower on a small arena, and never more than a fifth of the share's length along the rim.
+            double halfWidth = Math.min(BAY_MAX_HALF_WIDTH, Math.max(BAY_MIN_HALF_WIDTH,
+                    Math.min(rim * 0.25, share * rim / 5)));
+            planned[i] = new double[] { angle, BAY_MIN_HALF_WIDTH + random.nextDouble() * (halfWidth - BAY_MIN_HALF_WIDTH) };
+        }
+        return planned;
+    }
+
+    /**
+     * Returns how far a column lies behind the cave's wall, in blocks; negative in front of it. The wall follows the
+     * rim except in the bays, straight strips around their direction that widen outwards. Beside a bay the wall's
+     * depth is the column's distance from the bay's side, so the wall turns along it out through the fog and nobody
+     * gets behind it.
+     */
+    double caveWallDepth(int x, int z) {
+        double dx = x - center;
+        double dz = z - center;
+        double depth = -distances[x][z];
+        for (double[] bay : bays) {
+            double cos = Math.cos(bay[0]);
+            double sin = Math.sin(bay[0]);
+            double along = dx * cos + dz * sin;
+            if (along <= 0) {
+                continue;
+            }
+            double rim = rimRadius(bay[0]);
+            double halfWidth = bay[1] + Math.max(0, along - rim) * BAY_WIDENING;
+            depth = Math.min(depth, Math.abs(-dx * sin + dz * cos) - halfWidth);
+        }
+        return depth;
+    }
+
+    /**
+     * Returns a column's distance inside the rim, negative outside: to the outline, or to the straight front before
+     * the portal cave where that lies closer.
+     *
+     * @param dx the column's x offset from the center column
+     * @param dz the column's z offset
+     */
+    private double rimDistance(int dx, int dz, double scale, int axisX, int axisZ, double axisRim) {
+        double distance = outline.radius(Math.atan2(dz, dx)) * scale - Math.hypot(dx, dz);
+        int axial = dx * axisX + dz * axisZ;
+        if (axial > 0) {
+            // Centered between the lateral positions 0 and 1, like everything leading out of the cave.
+            double lateral = Math.abs(-dx * axisZ + dz * axisX - 0.5);
+            distance = Math.min(distance, axisRim + Math.max(0, lateral - ENTRANCE_FRONT_HALF_WIDTH) - axial);
+        }
+        return distance;
+    }
+
+    /** Counts the interior columns that an outline scale gives, with the straight front before the portal cave. */
+    private int interiorArea(double scale, double maxRadius, int axis) {
+        int axisX = Math.round((float) Math.cos(axis * Math.PI / 2));
+        int axisZ = Math.round((float) Math.sin(axis * Math.PI / 2));
+        double axisRim = outline.radius(axis * Math.PI / 2) * scale;
+        int reach = (int) Math.ceil(maxRadius * scale) + 1;
+        int counted = 0;
+        for (int dx = -reach; dx <= reach; dx++) {
+            for (int dz = -reach; dz <= reach; dz++) {
+                counted += rimDistance(dx, dz, scale, axisX, axisZ, axisRim) >= 0 ? 1 : 0;
+            }
+        }
+        return counted;
+    }
+
+    /**
      * Picks the block axis direction with the shortest rim distance that still leaves room for the entrance, so that
      * the cave lies close to the crater lake; without such a direction, the one with the most room.
      *
      * @return the direction as a quarter turn from +x towards +z, 0 to 3
      */
-    private int entranceAxis() {
+    private int entranceAxis(double scale) {
         int shortest = -1;
         int longest = 0;
         for (int axis = 0; axis < 4; axis++) {
-            double radius = rimRadius(axis * Math.PI / 2);
-            if (radius >= MIN_ENTRANCE_RIM && (shortest < 0 || radius < rimRadius(shortest * Math.PI / 2))) {
+            double radius = outline.radius(axis * Math.PI / 2) * scale;
+            if (radius >= MIN_ENTRANCE_RIM && (shortest < 0 || radius < outline.radius(shortest * Math.PI / 2) * scale)) {
                 shortest = axis;
             }
-            if (radius > rimRadius(longest * Math.PI / 2)) {
+            if (radius > outline.radius(longest * Math.PI / 2) * scale) {
                 longest = axis;
             }
         }

@@ -28,7 +28,6 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public final class ArenaDimensionEffects extends DimensionSpecialEffects {
     private static final Vector3f WHITE = new Vector3f(1, 1, 1);
-    private static final float AMBIENT_LIGHT = 0.28F;
     /** Share of the remaining way to the camera's atmosphere per tick: about one second to 90 %. */
     private static final double ATMOSPHERE_BLEND = 0.1D;
     /** Where the full haze becomes opaque; it starts at a tenth of that distance. */
@@ -68,7 +67,7 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
     public void adjustLightmapColors(ClientLevel level, float partialTick, float skyDarken, float blockLightFlicker,
             float skyLight, int blockLightLevel, int skyLightLevel, Vector3f colors) {
         // Add constant ambient light while retaining vanilla block light and player effects.
-        colors.lerp(WHITE, AMBIENT_LIGHT);
+        colors.lerp(WHITE, (float) atmosphere.ambientLight());
         Vec3 tint = tinted(atmosphere.lightTint());
         colors.mul((float) tint.x, (float) tint.y, (float) tint.z);
     }
@@ -88,6 +87,11 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
         if (level != null && SheeperArenas.DIMENSION.equals(level.dimension()) && boundary != null
                 && boundary.voidEdge() && target != ArenaAtmosphere.LAVA_CAVE) {
             target = ArenaAtmosphere.LAVA_VOID;
+        }
+        // Under the cave layout's rock ceiling, also past its edge, the arena is darker outside the portal cave.
+        if (level != null && SheeperArenas.DIMENSION.equals(level.dimension()) && boundary != null
+                && boundary.roofed() && target != ArenaAtmosphere.LAVA_CAVE) {
+            target = ArenaAtmosphere.LAVA_ROOFED;
         }
         // A new level is entered through a loading screen, so it starts with its own atmosphere.
         atmosphere = level == atmosphereLevel ? atmosphere.lerp(target, ATMOSPHERE_BLEND) : target;

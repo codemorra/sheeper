@@ -34,6 +34,8 @@ public final class LavaArenaBoundaryGameTests {
                 LavaArenaBoundaryGameTests::sideBound));
         tests.add(new SheeperGameTests.Scenario("lava_void_edge_holds_mobs_and_lets_players_fall",
                 LavaArenaBoundaryGameTests::voidEdge));
+        tests.add(new SheeperGameTests.Scenario("lava_cave_ceiling_holds_players_below_its_lowest_layer",
+                LavaArenaBoundaryGameTests::caveCeiling));
     }
 
     private static void stops(GameTestContext context) {
@@ -245,6 +247,62 @@ public final class LavaArenaBoundaryGameTests {
         }
         context.expect(markers > 0, "The placed chunks must be marked");
         context.pass();
+    }
+
+    private static void caveCeiling(GameTestContext context) {
+        ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
+        ArenaSlots slots = ArenaSlots.get(level);
+        var reservation = slots.reserveLava(level, context.pos(5, 1, 5), LavaArenaVariant.CAVE,
+                ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 67, "").orElseThrow();
+        context.expect(reservation.template().equals(LavaArenaVariant.CAVE.templateId()),
+                "The reservation must store the cave layout, not " + reservation.template());
+        context.awaitCondition(1, BUILD_DEADLINE, "the cave to be built",
+                () -> slots.state(reservation).orElseThrow() == ArenaSlots.State.READY,
+                () -> "state " + slots.state(reservation), () -> {
+            ArenaPlacement placement = ArenaProtection.placementAt(level, ArenaSlotGameTests.arrival(reservation));
+            LavaArenaBoundary boundary = placement.boundary();
+            context.expect(boundary.roofed() && boundary.hasSideBound(),
+                    "The cave must be roofed and bounded at its bays");
+            LavaArenaLayout layout = new LavaArenaLayout(LavaArenaVariant.CAVE, reservation.targetArea(),
+                    reservation.terrain(), reservation.seed());
+            LavaArenaCeiling ceiling = layout.ceiling();
+            // Walkable ground below an opening, and walkable ground below the closed lowest layer.
+            int[] opening = null;
+            int[] closed = null;
+            for (int x = 0; x < layout.width(); x++) {
+                for (int z = 0; z < layout.width(); z++) {
+                    if (!layout.isWalkableZone(x, z) || layout.groundAt(x, z) >= LavaArenaBoundary.CEILING - 4) {
+                        continue;
+                    }
+                    if (ceiling.isOpening(x, z)) {
+                        opening = opening == null ? new int[] { x, z } : opening;
+                    } else if (!ceiling.isMerged(x, z)) {
+                        closed = closed == null ? new int[] { x, z } : closed;
+                    }
+                }
+            }
+            context.expect(opening != null && closed != null, "The cave must have open and closed ceiling");
+            BlockPos origin = placement.origin();
+            int plane = boundary.ceiling();
+            context.expect(!level.getBlockState(origin.offset(closed[0], LavaArenaBoundary.CEILING, closed[1])).isAir(),
+                    "The lowest layer must reach the ceiling plane outside its openings");
+            context.expect(level.getBlockState(new BlockPos(origin.getX() + opening[0], plane, origin.getZ() + opening[1]))
+                    .isAir(), "An opening must leave the ceiling plane open");
+            var player = context.player(8, 1, 8);
+            Vec3 below = new Vec3(origin.getX() + opening[0] + 0.5, plane - player.getBbHeight() - 0.5,
+                    origin.getZ() + opening[1] + 0.5);
+            player.teleportTo(level, below.x, below.y, below.z, 0, 0);
+            context.awaitCondition(context.tick() + 1, context.tick() + 20,
+                    "the roofed boundary to reach the player's client",
+                    () -> receivedBoundary(player, boundary), () -> player.payloadPackets.size() + " payloads",
+                    () -> {
+                        player.standAt(below);
+                        player.move(MoverType.SELF, UP);
+                        context.near(player.getBoundingBox().maxY, plane,
+                                "Players must stop at the lowest layer's plane below an opening");
+                        context.pass();
+                    });
+        });
     }
 
     /** Returns whether a column and its neighbours hold nothing from the origin up to the ceiling. */

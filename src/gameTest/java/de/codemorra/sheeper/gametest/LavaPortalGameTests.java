@@ -56,6 +56,7 @@ final class LavaPortalGameTests {
                     // The only enabled layout, so the portal's seed must choose the island.
                     context.set(LavaSheeperConfig.MOUNTAINS_LAYOUT_ENABLED, false);
                     context.set(LavaSheeperConfig.VOID_LAYOUT_ENABLED, false);
+                    context.set(LavaSheeperConfig.CAVE_LAYOUT_ENABLED, false);
                     returnPortal(context, "lava_island");
                 }));
         tests.add(new SheeperGameTests.Scenario("lava_void_return_portal_leads_back_without_bouncing", 250,
@@ -63,7 +64,16 @@ final class LavaPortalGameTests {
                     // The only enabled layout, so the portal's seed must choose the void.
                     context.set(LavaSheeperConfig.MOUNTAINS_LAYOUT_ENABLED, false);
                     context.set(LavaSheeperConfig.ISLAND_LAYOUT_ENABLED, false);
+                    context.set(LavaSheeperConfig.CAVE_LAYOUT_ENABLED, false);
                     returnPortal(context, "lava_void");
+                }));
+        tests.add(new SheeperGameTests.Scenario("lava_cave_return_portal_leads_back_without_bouncing", 250,
+                context -> {
+                    // The only enabled layout, so the portal's seed must choose the cave.
+                    context.set(LavaSheeperConfig.MOUNTAINS_LAYOUT_ENABLED, false);
+                    context.set(LavaSheeperConfig.ISLAND_LAYOUT_ENABLED, false);
+                    context.set(LavaSheeperConfig.VOID_LAYOUT_ENABLED, false);
+                    returnPortal(context, "lava_cave");
                 }));
         tests.add(new SheeperGameTests.Scenario("lava_arena_return_portal_leads_to_its_own_entrance", 310,
                 LavaPortalGameTests::foreignReturnPortal));

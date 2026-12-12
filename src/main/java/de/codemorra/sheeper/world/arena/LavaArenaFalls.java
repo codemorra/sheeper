@@ -311,7 +311,7 @@ final class LavaArenaFalls {
     /**
      * Returns the columns from the anchor up into the mountain, each beside the previous one, up to the first column
      * that lies {@code spring} blocks beyond the foot slope and {@code inner} further columns; null if the way leaves
-     * the arena. The way climbs straight up the slope, so it crosses the foot slope on the shortest way; where the
+     * the arena or turns back onto itself. The way climbs straight up the slope, so it crosses the foot slope on the shortest way; where the
      * slope gives no direction it keeps to the angle. {@link LavaArenaForms} checks the same way before it anchors a
      * lavafall.
      *
@@ -350,12 +350,13 @@ final class LavaArenaFalls {
                 double viaX = Math.hypot(nx + 0.5 - px, z + 0.5 - pz);
                 double viaZ = Math.hypot(x + 0.5 - px, nz + 0.5 - pz);
                 int[] corner = viaX <= viaZ ? new int[] { nx, z } : new int[] { x, nz };
-                if (!shape.contains(corner[0], corner[1])) {
+                if (!shape.contains(corner[0], corner[1]) || contains(way, corner)) {
                     return null;
                 }
                 way.add(corner);
             }
-            if (!shape.contains(nx, nz)) {
+            // Where two parts of the rim meet in a crease, the slope can turn the way back onto itself.
+            if (!shape.contains(nx, nz) || contains(way, new int[] { nx, nz })) {
                 return null;
             }
             way.add(new int[] { nx, nz });
