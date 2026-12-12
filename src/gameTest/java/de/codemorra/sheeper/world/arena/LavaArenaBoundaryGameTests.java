@@ -176,13 +176,18 @@ public final class LavaArenaBoundaryGameTests {
                     middle.z + away.z * cliff)) {
                 cliff += 0.25;
             }
-            double air = cliff;
-            while (air < ArenaShape.MAX_HALF_SPAN && (!placement.contains(column(middle, away, air, origin.getY() + 5))
-                    || !emptyColumn(level, column(middle, away, air, origin.getY()), boundary.ceiling()))) {
-                air += 0.25;
+            // Anywhere within the arena's columns, beyond its ring or beside the rock arch.
+            BlockPos open = null;
+            for (int x = reservation.min().getX(); open == null && x <= reservation.max().getX(); x++) {
+                for (int z = reservation.min().getZ(); open == null && z <= reservation.max().getZ(); z++) {
+                    BlockPos candidate = new BlockPos(x, origin.getY() + 5, z);
+                    if (placement.contains(candidate)
+                            && emptyColumn(level, new BlockPos(x, origin.getY(), z), boundary.ceiling())) {
+                        open = candidate;
+                    }
+                }
             }
-            context.expect(air < ArenaShape.MAX_HALF_SPAN, "The plateau must end in open void beyond its edge");
-            BlockPos open = column(middle, away, air, origin.getY() + 5);
+            context.expect(open != null, "The plateau must end in open void beyond its edge");
             Vec3 overVoid = new Vec3(open.getX() + 0.5, open.getY(), open.getZ() + 0.5);
             var player = context.player(8, 1, 8);
             double high = boundary.ceiling() - player.getBbHeight() - 0.5;
@@ -240,10 +245,6 @@ public final class LavaArenaBoundaryGameTests {
         }
         context.expect(markers > 0, "The placed chunks must be marked");
         context.pass();
-    }
-
-    private static BlockPos column(Vec3 middle, Vec3 away, double distance, int y) {
-        return new BlockPos(middle.x + away.x * distance, y, middle.z + away.z * distance);
     }
 
     /** Returns whether a column and its neighbours hold nothing from the origin up to the ceiling. */

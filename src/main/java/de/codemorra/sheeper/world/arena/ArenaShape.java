@@ -37,8 +37,11 @@ final class ArenaShape {
     static final int CRUMBLE_WIDTH = 3;
     /** Least void between the cliff edge and the start of the fog edge (test value). */
     static final int VOID_FOG_GAP = 8;
-    /** Half the width of the corridor across the void that holds the rock arch to the floating rock. */
-    private static final int BRIDGE_HALF_WIDTH = 8;
+    /**
+     * Half the width of the corridor across the void that holds the rock arch to the floating rock: wide enough for a
+     * stairway that first leads sideways along the rock, with its railing and the ledge below.
+     */
+    private static final int BRIDGE_HALF_WIDTH = 14;
 
     private final LavaArenaVariant variant;
     private final int center;
@@ -97,18 +100,21 @@ final class ArenaShape {
         boolean floating = variant == LavaArenaVariant.VOID;
         bulgeDepth = floating ? ROCK_CENTER_DEPTH : BULGE_CENTER_DEPTH;
         bulgeRadius = floating ? ROCK_RADIUS : BULGE_RADIUS;
-        if (variant == LavaArenaVariant.ISLAND) {
-            edge = fitEdge();
-            double seaReach = edge.maxRadius() + ArenaEdge.SEA_BEYOND_FOG;
-            center = (int) Math.ceil(Math.max(seaReach, entranceRim + bulgeDepth + bulgeRadius)) + 2;
-        } else if (floating) {
-            edge = fitEdge();
-            center = (int) Math.ceil(Math.max(maxRadius * scale + CRUMBLE_WIDTH + 1,
-                    entranceRim + bulgeDepth + bulgeRadius)) + 2;
-        } else {
-            edge = null;
-            center = (int) Math.ceil(maxRadius * scale) + MOUNTAIN_WIDTH + BULGE_MARGIN + 2;
-        }
+        ArenaEdge islandEdge = fitEdge(true);
+        ArenaEdge voidEdge = fitEdge(false);
+        edge = switch (variant) {
+            case ISLAND -> islandEdge;
+            case VOID -> voidEdge;
+            case MOUNTAINS -> null;
+        };
+        // Every layout of a seed and area shares the widest footprint, so the interior lies at the same columns of
+        // the data stage in each and comes out the same.
+        int mountains = (int) Math.ceil(maxRadius * scale) + MOUNTAIN_WIDTH + BULGE_MARGIN + 2;
+        int island = (int) Math.ceil(Math.max(islandEdge.maxRadius() + ArenaEdge.SEA_BEYOND_FOG,
+                entranceRim + BULGE_CENTER_DEPTH + BULGE_RADIUS)) + 2;
+        int plateau = (int) Math.ceil(Math.max(maxRadius * scale + CRUMBLE_WIDTH + 1,
+                entranceRim + ROCK_CENTER_DEPTH + ROCK_RADIUS)) + 2;
+        center = Math.max(mountains, Math.max(island, plateau));
         if (center > MAX_HALF_SPAN) {
             throw new IllegalStateException("Arena outline exceeds its maximum footprint");
         }
@@ -134,10 +140,11 @@ final class ArenaShape {
      * portal side, or {@link #VOID_FOG_GAP} blocks of void beyond the cliff. It keeps the portal cave clear of the fog
      * and, on the island, within the side bound. The required distance per direction is smoothed to a few harmonics,
      * then pushed out until it is met everywhere, so the fog follows the interior without its sharp bends.
+     *
+     * @param island whether to fit the island's edge rather than the void's
      */
-    private ArenaEdge fitEdge() {
+    private ArenaEdge fitEdge(boolean island) {
         double[] required = new double[SAMPLES];
-        boolean island = variant == LavaArenaVariant.ISLAND;
         // The fog, and the island's side bound, lie half a column behind the cave's farthest rock.
         double behindCave = entranceRim + LavaArenaEntrance.ROCK_REACH + 1.5
                 - (island ? ArenaEdge.BOUND_BEYOND_FOG : 0);
@@ -319,10 +326,11 @@ final class ArenaShape {
             return true;
         }
         if (variant == LavaArenaVariant.VOID) {
-            // The plateau with its crumbling ring and the corridor of the rock arch; the void between stays empty.
+            // The plateau with its crumbling ring and the corridor of the rock arch; the void between stays empty. The
+            // corridor starts well inside the rim on the axis, because the rim beside the axis may lie further in.
             int axial = axial(x, z);
             return distances[x][z] >= -CRUMBLE_WIDTH - 1 || Math.abs(lateral(x, z)) <= BRIDGE_HALF_WIDTH
-                    && axial >= entranceRim - 2 && axial <= entranceRim + bulgeDepth;
+                    && axial >= entranceRim - BRIDGE_HALF_WIDTH && axial <= entranceRim + bulgeDepth;
         }
         return edge == null ? distances[x][z] >= -MOUNTAIN_WIDTH
                 : edge.contains(x - center, z - center, ArenaEdge.SEA_BEYOND_FOG);
