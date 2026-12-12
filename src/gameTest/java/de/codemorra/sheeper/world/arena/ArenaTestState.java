@@ -113,7 +113,7 @@ public final class ArenaTestState {
                 BlockPos.of(slot.getLong("Origin")), BlockPos.of(slot.getLong("Min")), BlockPos.of(slot.getLong("Max")),
                 BlockPos.of(slot.getLong("Portal")), slot.getLong("Seed"), slot.getInt("TargetArea"),
                 new LavaTerrain(slot.getInt("CraterLakePercent"), slot.getInt("LavaPercent"), slot.getBoolean("Lakes"),
-                        slot.getBoolean("Rivers"), slot.getBoolean("Puddles")),
+                        slot.getBoolean("Rivers"), slot.getBoolean("Puddles"), slot.getInt("AreaPerGeyser")),
                 slot.getInt("ActualArea"), slot.getString("Code"));
     }
 }

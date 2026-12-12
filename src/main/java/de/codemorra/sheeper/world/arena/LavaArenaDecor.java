@@ -11,8 +11,8 @@ import java.util.function.BooleanSupplier;
 /**
  * The decoration of a lava arena in its data stage, placed last.
  * <ul>
- * <li>Floor: cracks, crust at lava edges, scree fans at the wall foot and dirt patches only change
- * the top block; scattered single bottom slabs form shallow dips in place of the top block and bumps on it; dead
+ * <li>Floor: geysers sunken into the floor like the dips, placed first; cracks, crust at lava edges, scree fans at
+ * the wall foot and dirt patches only change the top block; scattered single bottom slabs form shallow dips in place of the top block and bumps on it; dead
  * bushes, mushrooms and stalagmites stand on it.</li>
  * <li>Mountains: rock strata, glowing magma cracks in unwalkable wall parts (never a top face) and glow lichen in wall
  * niches.</li>
@@ -20,7 +20,8 @@ import java.util.function.BooleanSupplier;
  * <li>Way into the arena: occasional torches on the railing.</li>
  * </ul>
  * Stalagmites are the only obstacles: they keep clear of the entrance, bridges, lava and formations, and never cut the
- * walkable ground apart. Dips and bumps stay away from lava, so the exits flush with it stay free. The
+ * walkable ground apart. Dips, bumps and geysers stay away from lava, so the exits flush with it stay free; geysers
+ * also keep clear of the entrance, bridges, the crater lake, formations and each other. The
  * barrier and the cave rows next to it stay undecorated.
  */
 final class LavaArenaDecor {
@@ -32,6 +33,8 @@ final class LavaArenaDecor {
     static final byte CRUST = 5;
     /** A bottom slab in place of the top block: a shallow dip in the floor. */
     static final byte DIP = 6;
+    /** A geyser's vent in place of the top block, sunken like a dip. */
+    static final byte GEYSER = 7;
 
     /** Kinds of the block on top of the ground. */
     static final byte NONE = 0;
@@ -58,6 +61,10 @@ final class LavaArenaDecor {
     private static final int BRIDGE_GAP = 3;
     private static final int CRATER_GAP = 4;
     private static final int ROCK_GAP = 2;
+    /** Geysers keep this far from lava, so a launched player does not land in it right away. */
+    private static final int GEYSER_LAVA_GAP = 3;
+    /** Least distance between two geysers. */
+    private static final int GEYSER_SPACING = 10;
     /** One in this many open floor columns carries a dead bush on its own patch of dirt. */
     private static final int SINGLE_BUSH_ODDS = 90;
     /** One in this many open floor columns away from lava and the entrance sinks into a dip or rises into a bump. */
@@ -94,7 +101,8 @@ final class LavaArenaDecor {
     /** The walkable columns connected to the arrival. */
     private boolean[][] reached;
 
-    LavaArenaDecor(LavaArenaLayout layout, long seed) {
+    /** @param areaPerGeyser interior area in blocks squared per geyser; 0 for no geysers */
+    LavaArenaDecor(LavaArenaLayout layout, long seed, int areaPerGeyser) {
         this.layout = layout;
         width = layout.width();
         this.seed = seed;
@@ -124,6 +132,22 @@ final class LavaArenaDecor {
 
         // Counts grow with the arena; the look is tuned in game.
         int area = layout.shape().area();
+        if (areaPerGeyser > 0) {
+            // Drawn from the columns that fit, as open floor is only a small part of the footprint.
+            List<int[]> spots = new ArrayList<>();
+            for (int x = 1; x < width - 1; x++) {
+                for (int z = 1; z < width - 1; z++) {
+                    if (fitsObstacle(x, z) && lavaDistance[x][z] >= GEYSER_LAVA_GAP) {
+                        spots.add(new int[] { x, z });
+                    }
+                }
+            }
+            List<int[]> geysers = new ArrayList<>();
+            if (!spots.isEmpty()) {
+                repeat(Math.max(1, Math.round((float) area / areaPerGeyser)), 0x3c6ef372fe94f82bL,
+                        () -> geyser(spots.get(random.nextInt(spots.size())), geysers));
+            }
+        }
         repeat(Math.max(3, area / 1200), 0x2f6c8e1b93d4a705L, this::floorCrack);
         crust();
         List<int[]> foot = new ArrayList<>();
@@ -437,6 +461,20 @@ final class LavaArenaDecor {
                 }
             }
         }
+    }
+
+    /** A geyser at a spot of open floor away from lava and the entrance, unless another geyser stands near. */
+    private boolean geyser(int[] spot, List<int[]> placed) {
+        int x = spot[0];
+        int z = spot[1];
+        for (int[] other : placed) {
+            if (Math.hypot(other[0] - x, other[1] - z) < GEYSER_SPACING) {
+                return false;
+            }
+        }
+        placed.add(new int[] { x, z });
+        floor[x][z] = GEYSER;
+        return true;
     }
 
     /** A crack in the floor: a narrow winding line of darker rock, flush with the floor. */

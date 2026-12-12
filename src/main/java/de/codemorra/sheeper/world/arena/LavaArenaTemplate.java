@@ -428,6 +428,7 @@ final class LavaArenaTemplate implements ArenaTemplate {
                 case LavaArenaDecor.CRUST -> CRUST[(int) (roll % CRUST.length)];
                 // A bottom slab, the default state, sinks the top face by half a block.
                 case LavaArenaDecor.DIP -> SLABS[(int) (roll % SLABS.length)];
+                case LavaArenaDecor.GEYSER -> ModBlocks.GEYSER.get();
                 default -> {
                     Block surface = FLOOR_SURFACE[(int) (roll % FLOOR_SURFACE.length)];
                     yield surface == Blocks.COARSE_DIRT ? soil(roll / FLOOR_SURFACE.length) : surface;

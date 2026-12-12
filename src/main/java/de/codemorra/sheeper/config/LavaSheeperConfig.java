@@ -174,6 +174,50 @@ public final class LavaSheeperConfig {
                     "Existing arenas keep their layout.")
             .define("arena.layouts.caveEnabled", true);
 
+    public static final ForgeConfigSpec.BooleanValue GEYSERS_ENABLED = BUILDER
+            .comment("Whether lava arenas have geysers: vents in the floor that erupt in an irregular rhythm, hurting",
+                    "players above them and launching them up. false places none in new arenas and stops the",
+                    "eruptions of existing geysers at once; their vents keep steaming.")
+            .define("arena.environment.geysers.enabled", true);
+
+    public static final ForgeConfigSpec.IntValue AREA_PER_GEYSER = BUILDER
+            .comment("Interior area in blocks squared per geyser; smaller values give more geysers. Arenas place fewer",
+                    "where the floor offers no room. New arenas capture this value when their layout is selected;",
+                    "the same arena code gives a different landscape if this value differs.")
+            .defineInRange("arena.environment.geysers.areaPerGeyser", 1000, LavaArenaLimits.MIN_AREA_PER_GEYSER,
+                    LavaArenaLimits.MAX_AREA_PER_GEYSER);
+
+    public static final ForgeConfigSpec.DoubleValue GEYSER_MIN_INTERVAL_SECONDS = BUILDER
+            .comment("Shortest rest of a geyser between two eruptions, in seconds; each rest is drawn anew.",
+                    "Must not exceed arena.environment.geysers.maxIntervalSeconds; otherwise the range between both",
+                    "values is used and a warning is logged. Changes apply from each geyser's next rest.")
+            .defineInRange("arena.environment.geysers.minIntervalSeconds", 8.0D, 1.0D, 120.0D);
+
+    public static final ForgeConfigSpec.DoubleValue GEYSER_MAX_INTERVAL_SECONDS = BUILDER
+            .comment("Longest rest of a geyser between two eruptions, in seconds. Equal minimum and maximum give a",
+                    "steady rhythm. Changes apply from each geyser's next rest.")
+            .defineInRange("arena.environment.geysers.maxIntervalSeconds", 20.0D, 1.0D, 120.0D);
+
+    public static final ForgeConfigSpec.DoubleValue GEYSER_WARNING_SECONDS = BUILDER
+            .comment("How long a geyser steams more strongly before it erupts, in seconds. 0 gives no warning.",
+                    "Changes apply from each geyser's next eruption.")
+            .defineInRange("arena.environment.geysers.warningSeconds", 1.5D, 0.0D, 10.0D);
+
+    public static final ForgeConfigSpec.DoubleValue GEYSER_ERUPTION_SECONDS = BUILDER
+            .comment("How long a geyser's fountain lasts, in seconds. A player in it is hit and launched once per",
+                    "eruption. Changes apply from each geyser's next eruption.")
+            .defineInRange("arena.environment.geysers.eruptionSeconds", 2.0D, 0.5D, 10.0D);
+
+    public static final ForgeConfigSpec.DoubleValue GEYSER_DAMAGE = BUILDER
+            .comment("Damage of an eruption to a player in its fountain, in health points (2 = one heart). Fire",
+                    "Resistance halves it. 0 only launches the player. Changes apply at once.")
+            .defineInRange("arena.environment.geysers.damage", 4.0D, 0.0D, 40.0D);
+
+    public static final ForgeConfigSpec.DoubleValue GEYSER_LAUNCH_HEIGHT_BLOCKS = BUILDER
+            .comment("How high an eruption launches a player in its fountain, in blocks. 0 launches nobody.",
+                    "Changes apply at once.")
+            .defineInRange("arena.environment.geysers.launchHeightBlocks", 4.5D, 0.0D, 12.0D);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private LavaSheeperConfig() {
@@ -182,7 +226,29 @@ public final class LavaSheeperConfig {
     /** Returns the current terrain settings for new lava arenas. */
     public static LavaTerrain terrain() {
         return new LavaTerrain(CRATER_LAKE_PERCENT.get(), LAVA_PERCENT.get(), LAKES_ENABLED.get(),
-                RIVERS_ENABLED.get(), PUDDLES_ENABLED.get());
+                RIVERS_ENABLED.get(), PUDDLES_ENABLED.get(), GEYSERS_ENABLED.get() ? AREA_PER_GEYSER.get() : 0);
+    }
+
+    /** Returns the shortest rest between two geyser eruptions in ticks, the smaller of both interval bounds. */
+    public static int geyserMinIntervalTicks() {
+        return seconds(Math.min(GEYSER_MIN_INTERVAL_SECONDS.get(), GEYSER_MAX_INTERVAL_SECONDS.get()));
+    }
+
+    /** Returns the longest rest between two geyser eruptions in ticks, the larger of both interval bounds. */
+    public static int geyserMaxIntervalTicks() {
+        return seconds(Math.max(GEYSER_MIN_INTERVAL_SECONDS.get(), GEYSER_MAX_INTERVAL_SECONDS.get()));
+    }
+
+    public static int geyserWarningTicks() {
+        return seconds(GEYSER_WARNING_SECONDS.get());
+    }
+
+    public static int geyserEruptionTicks() {
+        return Math.max(1, seconds(GEYSER_ERUPTION_SECONDS.get()));
+    }
+
+    private static int seconds(double seconds) {
+        return (int) Math.round(seconds * 20);
     }
 
     /** Returns the layouts that new lava arenas may use; empty if all are disabled. */
@@ -211,6 +277,7 @@ public final class LavaSheeperConfig {
 
     @SubscribeEvent
     public static void onLoad(ModConfigEvent.Loading event) {
+        warnAboutInvertedGeyserInterval(event.getConfig());
         warnAboutInvertedAreaRange(event.getConfig());
         warnAboutLavaWithoutForms(event.getConfig());
         warnAboutNoLayout(event.getConfig());
@@ -218,6 +285,7 @@ public final class LavaSheeperConfig {
 
     @SubscribeEvent
     public static void onReload(ModConfigEvent.Reloading event) {
+        warnAboutInvertedGeyserInterval(event.getConfig());
         warnAboutInvertedAreaRange(event.getConfig());
         warnAboutLavaWithoutForms(event.getConfig());
         warnAboutNoLayout(event.getConfig());
@@ -235,6 +303,14 @@ public final class LavaSheeperConfig {
                 && !PUDDLES_ENABLED.get()) {
             SheeperMod.LOGGER.warn("{}: arena.terrain.lavaPercent is {} but no lava form is enabled; "
                     + "new lava arenas get the crater lake only.", FILE_NAME, LAVA_PERCENT.get());
+        }
+    }
+
+    private static void warnAboutInvertedGeyserInterval(ModConfig config) {
+        if (config.getSpec() == SPEC && GEYSER_MIN_INTERVAL_SECONDS.get() > GEYSER_MAX_INTERVAL_SECONDS.get()) {
+            SheeperMod.LOGGER.warn("{}: arena.environment.geysers.minIntervalSeconds {} exceeds maxIntervalSeconds {}; "
+                    + "geysers rest for the range between both values.", FILE_NAME,
+                    GEYSER_MIN_INTERVAL_SECONDS.get(), GEYSER_MAX_INTERVAL_SECONDS.get());
         }
     }
 
