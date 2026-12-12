@@ -19,7 +19,12 @@ public enum LavaArenaVariant {
     /** An island in a lava sea that fades into fog, with the portal cave in a stretch of mountains on one side. */
     ISLAND("lava_island"),
     /** A plateau above the void with a crumbling edge, with the portal cave in a floating rock in front of it. */
-    VOID("lava_void");
+    VOID("lava_void"),
+    /**
+     * A cave under a layered rock ceiling, enclosed by a rock wall that opens in bays of lava sea into the fog, with the
+     * portal cave in the wall.
+     */
+    CAVE("lava_cave");
 
     // Keeps the layout draw independent of the other random choices made from the same seed.
     private static final long LAYOUT_SALT = 0x2f8c61d94b07a3e5L;

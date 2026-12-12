@@ -180,7 +180,7 @@ class LavaArenaVoidTest {
         BlockPos origin = new BlockPos(1000, 96, -2000);
         ArenaEdge edge = layout.shape().edge().moved(origin.getX(), origin.getZ());
         LavaArenaBoundary boundary = LavaArenaBoundary.of(origin, new Vec3i(layout.width(), 80, layout.width()),
-                edge, true);
+                edge, true, false);
         assertFalse(boundary.hasSideBound());
         assertEquals(LavaArenaBoundary.OPEN_BOTTOM, boundary.bottom());
         assertEquals(origin.getY(), boundary.originY());

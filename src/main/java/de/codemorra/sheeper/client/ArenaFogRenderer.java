@@ -63,6 +63,8 @@ public final class ArenaFogRenderer {
     private static final double EDGE_FADE_ABOVE_CEILING = 40.0D;
     /** Reddish grey haze of a lava sea; fixed, because it hides where the world ends. */
     private static final float[] LAVA_EDGE_TINT = { 0.50F, 0.27F, 0.21F };
+    /** The lava sea's haze under the cave layout's rock ceiling, darker like the cave (test value). */
+    private static final float[] ROOFED_EDGE_TINT = { 0.25F, 0.135F, 0.105F };
     /** Pitch black darkness around a plateau above the void: beyond its edge, above and below. */
     private static final float[] VOID_EDGE_TINT = { 0.0F, 0.0F, 0.0F };
     /** The void's fog closes in overhead from this far above the arena's ceiling. */
@@ -273,7 +275,7 @@ public final class ArenaFogRenderer {
         ArenaEdge edge = boundary.edge();
         Vec3 camera = frame.camera();
         boolean dark = boundary.voidEdge();
-        float[] tint = dark ? VOID_EDGE_TINT : LAVA_EDGE_TINT;
+        float[] tint = dark ? VOID_EDGE_TINT : boundary.roofed() ? ROOFED_EDGE_TINT : LAVA_EDGE_TINT;
         shader.getUniform("FogVolumeShape").set(2.0F);
         shader.getUniform("FogSwirl").set(0.0F);
         shader.getUniform("FogDensity").set(EDGE_DENSITY);

@@ -21,9 +21,10 @@ import net.minecraft.world.phys.AABB;
  * @param ceiling the highest allowed head height
  * @param edge the fog edge in world coordinates; null within mountains
  * @param voidEdge whether the edge borders the void: it then carries black fog all around but no side bound
+ * @param roofed whether a rock ceiling covers the arena, as in the cave layout, which keeps it darker
  */
 public record LavaArenaBoundary(int minX, int minZ, int maxX, int maxZ, int bottom, int ceiling,
-        @Nullable ArenaEdge edge, boolean voidEdge) {
+        @Nullable ArenaEdge edge, boolean voidEdge, boolean roofed) {
     /** Ceiling height above the origin. Every crest rises above it, so nobody can climb over or see out. */
     static final int CEILING = LavaArenaLayout.FLOOR + 24;
     /** Floor height above the origin: the top face of the bedrock layer. */
@@ -38,11 +39,13 @@ public record LavaArenaBoundary(int minX, int minZ, int maxX, int maxZ, int bott
      *
      * @param edge the fog edge in world coordinates, or null within mountains
      * @param voidEdge whether the edge borders the void, which leaves the floor open and sets no side bound
+     * @param roofed whether a rock ceiling covers the arena
      */
-    static LavaArenaBoundary of(BlockPos origin, Vec3i size, @Nullable ArenaEdge edge, boolean voidEdge) {
+    static LavaArenaBoundary of(BlockPos origin, Vec3i size, @Nullable ArenaEdge edge, boolean voidEdge,
+            boolean roofed) {
         return new LavaArenaBoundary(origin.getX(), origin.getZ(), origin.getX() + size.getX() - 1,
                 origin.getZ() + size.getZ() - 1, voidEdge ? OPEN_BOTTOM : origin.getY() + BOTTOM,
-                origin.getY() + CEILING, edge, voidEdge);
+                origin.getY() + CEILING, edge, voidEdge, roofed);
     }
 
     /** Returns the y of the arena's origin: its bedrock layer, or the lowest points of a plateau above the void. */

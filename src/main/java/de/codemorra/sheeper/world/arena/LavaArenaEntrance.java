@@ -145,6 +145,20 @@ final class LavaArenaEntrance {
         return side;
     }
 
+    /**
+     * Returns whether a column lies beyond the terrace's end towards which a sideways stairway leads, where its flight
+     * cuts through the mountain; never for a straight stairway.
+     */
+    boolean beyondTerraceSide(int x, int z) {
+        int lateral = shape.lateral(x, z);
+        return side > 0 ? lateral > TERRACE_REACH + 1 : side < 0 && lateral < -TERRACE_REACH;
+    }
+
+    /** Returns whether a column belongs to the terrace's row right in front of the cave's mouth. */
+    boolean againstMouth(int x, int z) {
+        return kind[x][z] == TERRACE && shape.axial(x, z) == mouth - 1;
+    }
+
     /** Returns the smallest axial position of any entrance column, which the crater lake keeps away from. */
     int minAxial() {
         return minAxial;

@@ -17,7 +17,8 @@ class LavaArenaInteriorTest {
         for (int area : AREAS) {
             for (long seed : SEEDS) {
                 LavaArenaLayout mountains = new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, area, TERRAIN, seed);
-                for (LavaArenaVariant variant : new LavaArenaVariant[] { LavaArenaVariant.ISLAND, LavaArenaVariant.VOID }) {
+                for (LavaArenaVariant variant : new LavaArenaVariant[] { LavaArenaVariant.ISLAND, LavaArenaVariant.VOID,
+                        LavaArenaVariant.CAVE }) {
                     LavaArenaLayout other = new LavaArenaLayout(variant, area, TERRAIN, seed);
                     String description = variant + ", area " + area + ", seed " + seed;
                     assertEquals(mountains.width(), other.width(), "Footprint: " + description);

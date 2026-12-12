@@ -54,6 +54,7 @@ public record LavaArenaBoundaryPacket(@Nullable LavaArenaBoundary boundary) {
                 }
                 buffer.writeBoolean(boundary.voidEdge());
             }
+            buffer.writeBoolean(boundary.roofed());
         }
     }
 
@@ -84,7 +85,8 @@ public record LavaArenaBoundaryPacket(@Nullable LavaArenaBoundary boundary) {
             }
             voidEdge = buffer.readBoolean();
         }
-        var boundary = new LavaArenaBoundary(minX, minZ, maxX, maxZ, bottom, ceiling, edge, voidEdge);
+        boolean roofed = buffer.readBoolean();
+        var boundary = new LavaArenaBoundary(minX, minZ, maxX, maxZ, bottom, ceiling, edge, voidEdge, roofed);
         long spanX = (long) boundary.maxX() - boundary.minX();
         long spanZ = (long) boundary.maxZ() - boundary.minZ();
         if (spanX < 0 || spanZ < 0 || spanX > MAX_SPAN || spanZ > MAX_SPAN || boundary.ceiling() <= boundary.bottom()) {

@@ -29,6 +29,7 @@ class LavaArenaVariantTest {
         for (long seed : new long[] { 0, 7, Long.MIN_VALUE, Long.MAX_VALUE }) {
             assertEquals(LavaArenaVariant.ISLAND, LavaArenaVariant.forSeed(seed, List.of(LavaArenaVariant.ISLAND)));
             assertEquals(LavaArenaVariant.VOID, LavaArenaVariant.forSeed(seed, List.of(LavaArenaVariant.VOID)));
+            assertEquals(LavaArenaVariant.CAVE, LavaArenaVariant.forSeed(seed, List.of(LavaArenaVariant.CAVE)));
             assertEquals(LavaArenaVariant.MOUNTAINS, LavaArenaVariant.forSeed(seed, List.of(LavaArenaVariant.MOUNTAINS)));
             assertEquals(LavaArenaVariant.MOUNTAINS, LavaArenaVariant.forSeed(seed, List.of()));
         }

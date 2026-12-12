@@ -168,6 +168,12 @@ public final class LavaSheeperConfig {
                     "Existing arenas keep their layout.")
             .define("arena.layouts.voidEnabled", true);
 
+    public static final ForgeConfigSpec.BooleanValue CAVE_LAYOUT_ENABLED = BUILDER
+            .comment("Whether new lava arenas may use the cave layout: a cave under a rock ceiling with lavafalls, whose",
+                    "wall opens in bays of lava sea into fog. Changes apply to portals activated afterwards.",
+                    "Existing arenas keep their layout.")
+            .define("arena.layouts.caveEnabled", true);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private LavaSheeperConfig() {
@@ -190,6 +196,9 @@ public final class LavaSheeperConfig {
         }
         if (VOID_LAYOUT_ENABLED.get()) {
             layouts.add(LavaArenaVariant.VOID);
+        }
+        if (CAVE_LAYOUT_ENABLED.get()) {
+            layouts.add(LavaArenaVariant.CAVE);
         }
         return layouts;
     }
