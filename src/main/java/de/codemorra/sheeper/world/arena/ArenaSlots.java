@@ -684,7 +684,7 @@ public final class ArenaSlots extends SavedData {
                     new ArenaGrid.Cell(tag.getInt("CellX"), tag.getInt("CellZ"), tag.getInt("CellHalfSize")));
             slot.state = State.valueOf(tag.getString("State"));
             if (slot.id < 0 || slot.cell.halfSize() <= ArenaGrid.BUFFER
-                    || slot.cell.x() <= slot.cell.halfSize() || slot.cell.z() <= slot.cell.halfSize()) {
+                    || slot.cell.x() < slot.cell.halfSize() || slot.cell.z() < slot.cell.halfSize()) {
                 throw new IllegalArgumentException("Invalid saved arena cell");
             }
             if (slot.state != State.FREE) {
