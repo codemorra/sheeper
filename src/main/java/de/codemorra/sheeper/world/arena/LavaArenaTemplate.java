@@ -1,10 +1,8 @@
 package de.codemorra.sheeper.world.arena;
 
-import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.registry.ModBlocks;
-import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
@@ -30,7 +28,6 @@ import net.minecraft.world.level.block.state.properties.WallSide;
  * formations and decoration.
  */
 final class LavaArenaTemplate implements ArenaTemplate {
-    static final ResourceLocation ID = ResourceLocations.create(SheeperMod.MODID, "lava");
     static final int HEIGHT = LavaArenaLayout.HEIGHT;
 
     /** Coarse dirt stands for soil, coarse dirt or podzol. */
@@ -54,10 +51,12 @@ final class LavaArenaTemplate implements ArenaTemplate {
     /** Lava that falls down a lavafall; still lava where a lavafall springs or runs level. */
     private static final BlockState FALLING_LAVA = Blocks.LAVA.defaultBlockState().setValue(LiquidBlock.LEVEL, 8);
 
+    private final LavaArenaVariant variant;
     private final LavaArenaLayout layout;
     private final Vec3i size;
 
-    LavaArenaTemplate(int area, LavaTerrain terrain, long seed) {
+    LavaArenaTemplate(LavaArenaVariant variant, int area, LavaTerrain terrain, long seed) {
+        this.variant = variant;
         layout = new LavaArenaLayout(area, terrain, seed);
         size = new Vec3i(layout.width(), HEIGHT, layout.width());
     }
@@ -69,7 +68,7 @@ final class LavaArenaTemplate implements ArenaTemplate {
 
     @Override
     public ResourceLocation id() {
-        return ID;
+        return variant.templateId();
     }
 
     @Override

@@ -41,7 +41,7 @@ public final class LavaArenaBoundaryGameTests {
                 () -> "state " + slots.state(reservation), () -> {
             ArenaPlacement placement = ArenaProtection.placementAt(level, ArenaSlotGameTests.arrival(reservation));
             // Above the crater lake, half a block below the ceiling with nothing around.
-            BlockPos lake = placement.origin().offset(new LavaArenaTemplate(reservation.targetArea(),
+            BlockPos lake = placement.origin().offset(new LavaArenaTemplate(LavaArenaVariant.MOUNTAINS, reservation.targetArea(),
                     reservation.terrain(), reservation.seed()).center());
             var player = context.player(8, 1, 8);
             Vec3 below = new Vec3(lake.getX() + 0.5, placement.boundary().ceiling() - player.getBbHeight() - 0.5,

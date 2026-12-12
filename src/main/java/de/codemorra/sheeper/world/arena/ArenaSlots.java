@@ -119,7 +119,7 @@ public final class ArenaSlots extends SavedData {
             throw new IllegalArgumentException("Invalid area for a new arena: " + area);
         }
 
-        LavaArenaTemplate template = new LavaArenaTemplate(area, terrain, seed);
+        LavaArenaTemplate template = new LavaArenaTemplate(LavaArenaVariant.MOUNTAINS, area, terrain, seed);
         if (template.lavaShortfall() > 0) {
             SheeperMod.LOGGER.warn("The enabled lava forms could not hold {} lava columns of the requested further lava "
                     + "share of {} percent in the arena with seed {}; the arena keeps less lava.",
@@ -631,10 +631,9 @@ public final class ArenaSlots extends SavedData {
 
         ArenaPlacement placement() {
             if (placement == null) {
-                if (!LavaArenaTemplate.ID.equals(reservation.template())) {
-                    throw new IllegalArgumentException("Unknown arena template " + reservation.template());
-                }
-                LavaArenaTemplate template = new LavaArenaTemplate(reservation.targetArea(), reservation.terrain(),
+                LavaArenaVariant variant = LavaArenaVariant.byTemplateId(reservation.template())
+                        .orElseThrow(() -> new IllegalArgumentException("Unknown arena template " + reservation.template()));
+                LavaArenaTemplate template = new LavaArenaTemplate(variant, reservation.targetArea(), reservation.terrain(),
                         reservation.seed());
                 ArenaPlacement restored = new ArenaPlacement(template, reservation.origin());
                 if (template.area() != reservation.actualArea()
@@ -697,6 +696,7 @@ public final class ArenaSlots extends SavedData {
                         tag.getInt("ActualArea"),
                         tag.getString("Code"));
                 if (slot.reservation.element() == null || slot.reservation.template() == null
+                        || LavaArenaVariant.byTemplateId(slot.reservation.template()).isEmpty()
                         || !slot.cell.contains(slot.reservation.footprint())) {
                     throw new IllegalArgumentException("Invalid saved arena reservation");
                 }
