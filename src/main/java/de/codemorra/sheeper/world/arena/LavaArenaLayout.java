@@ -39,6 +39,15 @@ final class LavaArenaLayout {
     /** One more exit per this many lava columns along a shore. */
     private static final int EDGE_PER_EXIT = 24;
     private static final double EXIT_SPACING = 8;
+    /** Blocks by which the island's waterline reaches out or back along the shore. */
+    private static final double SHORE_JAG = 2.5;
+    /** Depth of the island's lava sea below its surface. */
+    static final int SEA_DEPTH = 3;
+    /** Open sea between two groups of islands around the fog edge, along the edge: least and added random span. */
+    private static final double SEA_GAP_MIN = 8;
+    private static final double SEA_GAP_SPAN = 30;
+    /** Largest radius of a sea island's irregular outline relative to its size: 1 plus its harmonics' amplitudes. */
+    private static final double OUTLINE_REACH = 1.42;
     /** Lava surfaces lie at {@link #LAVA_LEVEL} and up to two blocks above it. */
     private static final int LAVA_LEVELS = 3;
 
@@ -60,6 +69,8 @@ final class LavaArenaLayout {
     /** All lava with an open surface: the crater lake, side lakes, rivers and puddles. */
     private final boolean[][] lake;
     private final boolean[][] crater;
+    /** The island's lava sea around the interior; empty in other layouts. */
+    private final boolean[][] sea;
     private final LavaArenaForms forms;
     private final float[][] shore;
     private final float[][] craterShore;
@@ -85,9 +96,9 @@ final class LavaArenaLayout {
     private int lavaColumns;
     private int furtherLavaColumns;
 
-    LavaArenaLayout(int area, LavaTerrain terrain, long seed) {
+    LavaArenaLayout(LavaArenaVariant variant, int area, LavaTerrain terrain, long seed) {
         this.seed = seed;
-        shape = new ArenaShape(area, seed);
+        shape = new ArenaShape(variant, area, seed);
         width = shape.width();
         lake = new boolean[width][width];
         ground = new short[width][width];
@@ -114,6 +125,13 @@ final class LavaArenaLayout {
                 double varied = MIN_FOOT_WIDTH + (FOOT_WIDTH - MIN_FOOT_WIDTH) * spread;
                 double away = Math.min(1, Math.max(0, (clearance[x][z] - FULL_FOOT_NEAR_ENTRANCE) / 10.0));
                 footWidth[x][z] = (float) lerp(FOOT_WIDTH, varied, away);
+                if (isIsland()) {
+                    // A ragged waterline: the shore reaches out in tongues or lets the sea in, away from the stairway
+                    // and the mountains, whose foot keeps its usual width.
+                    double ragged = (noise(9, x / 5.0, z / 5.0) - 0.5) * 2 * SHORE_JAG;
+                    double open = 1 - shape.rangeWeight(x, z);
+                    footWidth[x][z] = (float) Math.max(1, footWidth[x][z] + ragged * away * open);
+                }
             }
         }
         shapeLake(outline, heading, rim, terrain.craterLakePercent(), clearance);
@@ -136,6 +154,20 @@ final class LavaArenaLayout {
         }
         // Forms may cut off ground that only touches the rest diagonally.
         furtherLavaColumns += sealPockets();
+        sea = new boolean[width][width];
+        if (isIsland()) {
+            for (int x = 0; x < width; x++) {
+                for (int z = 0; z < width; z++) {
+                    // Beyond the shore and outside the mountains, away from the stairway's land strip.
+                    boolean beyond = !shape.isInBulge(x, z) && mountainDepth(x, z) >= footWidth[x][z]
+                            && shape.rangeDepth(x, z) < 0;
+                    if (shape.contains(x, z) && entrance.kind(x, z) == LavaArenaEntrance.OPEN && beyond) {
+                        sea[x][z] = true;
+                        lake[x][z] = true;
+                    }
+                }
+            }
+        }
         // Puddles lie flush in the floor: they neither lower the floor around them nor break the crater rim.
         boolean[][] banked = new boolean[width][width];
         for (int x = 0; x < width; x++) {
@@ -156,8 +188,8 @@ final class LavaArenaLayout {
             for (int x = 0; x < width; x++) {
                 for (int z = 0; z < width; z++) {
                     boolean atLevel = banked[x][z] && lavaLevel(x, z) == LAVA_LEVEL + offset;
-                    flushAtLevel[x][z] = atLevel && (crater[x][z] || exits[x][z]);
-                    sunkAtLevel[x][z] = atLevel && !crater[x][z];
+                    flushAtLevel[x][z] = atLevel && (isFlushAllAround(x, z) || exits[x][z]);
+                    sunkAtLevel[x][z] = atLevel && !isFlushAllAround(x, z);
                     flush |= flushAtLevel[x][z];
                     sunk |= sunkAtLevel[x][z];
                 }
@@ -180,7 +212,11 @@ final class LavaArenaLayout {
             }
         }
         shapeGround();
-        falls = new LavaArenaFalls(this, forms.fallAnchors(), clearance, footWidth, seed);
+        if (isIsland()) {
+            raiseSeaIslands();
+        }
+        // Lavafalls pour from a mountain wall, which the island lacks.
+        falls = new LavaArenaFalls(this, isIsland() ? List.of() : forms.fallAnchors(), clearance, footWidth, seed);
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 if (falls.isFall(x, z)) {
@@ -211,6 +247,139 @@ final class LavaArenaLayout {
 
     ArenaShape shape() {
         return shape;
+    }
+
+    private boolean isIsland() {
+        return shape.variant() == LavaArenaVariant.ISLAND;
+    }
+
+    /** Returns whether a column belongs to the island's lava sea. */
+    boolean isSea(int x, int z) {
+        return sea[x][z];
+    }
+
+    /** The crater lake and the sea lie flush with their shore all around; other lava only at its exits. */
+    private boolean isFlushAllAround(int x, int z) {
+        return crater[x][z] || sea[x][z];
+    }
+
+    /**
+     * Raises islands from the sea around the fog edge, so the island's surroundings fade into the fog rather than
+     * ending in an empty lava plain. Going round the edge, stretches of open sea alternate with groups: a single hill
+     * or mountain, a cluster of small rocks side by side, or a long rock front. Each island has an irregular outline
+     * and rises in steps from the lava. All stand behind the side bound, out of reach.
+     */
+    private void raiseSeaIslands() {
+        ArenaEdge edge = shape.edge();
+        SplittableRandom random = new SplittableRandom(seed ^ 0x1b873593cc9e2d51L);
+        double start = random.nextDouble() * 2 * Math.PI;
+        // Arc length in blocks along the fog edge, from the first group's start.
+        double along = 0;
+        double perimeter = 2 * Math.PI * (edge.minRadius() + edge.maxRadius()) / 2;
+        while (true) {
+            int kind = random.nextInt(10);
+            double length;
+            if (kind < 4) {
+                length = raiseSeaCluster(edge, start, along, perimeter, random);
+            } else if (kind < 6) {
+                length = raiseSeaFront(edge, start, along, perimeter, random);
+            } else {
+                double size = 5 + random.nextDouble() * 4;
+                boolean mountain = random.nextInt(2) == 0;
+                int cliff = LAVA_LEVEL + 1 + random.nextInt(3);
+                int peak = mountain ? LavaArenaBoundary.CEILING - 6 + random.nextInt(20) : cliff + 4 + random.nextInt(8);
+                raiseSeaIsland(edge, angleAt(start, along + size, perimeter), size, random.nextDouble() * 6, cliff, peak,
+                        mountain, random);
+                length = 2 * size;
+            }
+            along += length + SEA_GAP_MIN + random.nextDouble() * SEA_GAP_SPAN;
+            if (along > perimeter - SEA_GAP_MIN - 20) {
+                return;
+            }
+        }
+    }
+
+    private static double angleAt(double start, double along, double perimeter) {
+        return start + along / perimeter * 2 * Math.PI;
+    }
+
+    /** Raises two to four small rocks side by side; returns the arc length they take. */
+    private double raiseSeaCluster(ArenaEdge edge, double start, double along, double perimeter,
+            SplittableRandom random) {
+        int count = 2 + random.nextInt(3);
+        double used = 0;
+        for (int i = 0; i < count; i++) {
+            double size = 2.5 + random.nextDouble() * 3;
+            int cliff = LAVA_LEVEL + 1 + random.nextInt(2);
+            int peak = cliff + 2 + random.nextInt(7);
+            raiseSeaIsland(edge, angleAt(start, along + used + size, perimeter), size, random.nextDouble() * 9, cliff,
+                    peak, false, random);
+            used += 2 * size + random.nextDouble() * 3;
+        }
+        return used;
+    }
+
+    /** Raises a long rock front of overlapping crags with a broken crest; returns the arc length it takes. */
+    private double raiseSeaFront(ArenaEdge edge, double start, double along, double perimeter,
+            SplittableRandom random) {
+        double length = 24 + random.nextDouble() * 22;
+        double offset = 1 + random.nextDouble() * 4;
+        int cliff = LAVA_LEVEL + 1 + random.nextInt(4);
+        for (double at = 0; at < length; at += 3 + random.nextDouble() * 3) {
+            // The front swings gently in and out and is highest in its middle.
+            offset = Math.max(0, Math.min(8, offset + (random.nextDouble() - 0.5) * 3));
+            double middle = Math.sin(Math.PI * at / length);
+            double size = 4 + random.nextDouble() * 3;
+            int peak = (int) (cliff + 8 + middle * 22 + random.nextInt(8));
+            raiseSeaIsland(edge, angleAt(start, along + at, perimeter), size, offset, cliff, peak, true, random);
+        }
+        return length;
+    }
+
+    /**
+     * Raises one island from the sea, with an irregular outline and a shore at or a few blocks above the lava.
+     *
+     * @param angle   the direction of its center from the arena center
+     * @param size    its mean radius in blocks
+     * @param offset  how much further than just behind the side bound its near shore lies, in blocks
+     * @param cliff   the height of its shore
+     * @param peak    the height of its top
+     * @param pointed whether it rises to a peak like a mountain rather than as a rounded hill
+     */
+    private void raiseSeaIsland(ArenaEdge edge, double angle, double size, double offset, int cliff, int peak,
+            boolean pointed, SplittableRandom random) {
+        // The outline reaches at most OUTLINE_REACH times the size out; the near shore stays a block behind the bound.
+        double distance = edge.radiusAt(angle) + size * OUTLINE_REACH + ArenaEdge.BOUND_BEYOND_FOG + 1 + offset;
+        double centerX = shape.center() + distance * Math.cos(angle);
+        double centerZ = shape.center() + distance * Math.sin(angle);
+        double[] phases = { random.nextDouble() * 2 * Math.PI, random.nextDouble() * 2 * Math.PI,
+                random.nextDouble() * 2 * Math.PI };
+        int reach = (int) Math.ceil(size * OUTLINE_REACH);
+        for (int x = (int) centerX - reach; x <= (int) centerX + reach; x++) {
+            for (int z = (int) centerZ - reach; z <= (int) centerZ + reach; z++) {
+                // Where the edge bends, a column could still fall short of the bound: it stays sea.
+                if (x < 0 || z < 0 || x >= width || z >= width || !sea[x][z]
+                        || edge.contains(x - shape.center(), z - shape.center(), ArenaEdge.BOUND_BEYOND_FOG + 1)) {
+                    continue;
+                }
+                double dx = x - centerX;
+                double dz = z - centerZ;
+                double turn = Math.atan2(dz, dx);
+                double outline = size * (1 + 0.22 * Math.cos(2 * turn + phases[0])
+                        + 0.12 * Math.cos(3 * turn + phases[1]) + 0.08 * Math.cos(5 * turn + phases[2]));
+                double q = Math.hypot(dx, dz) / outline;
+                if (q > 1) {
+                    continue;
+                }
+                double rise = pointed ? Math.pow(1 - q, 1.6) : 1 - q * q;
+                double relief = 1.5 * (noise(8, x / 6.0, z / 6.0) * 2 - 1);
+                int top = (int) Math.round(Math.max(cliff, lerp(cliff, peak, rise) + relief));
+                lake[x][z] = false;
+                lavaTop[x][z] = 0;
+                // Overlapping islands keep the higher ground.
+                ground[x][z] = (short) Math.max(ground[x][z] > LAVA_LEVEL ? ground[x][z] : 0, top);
+            }
+        }
     }
 
     int width() {
@@ -667,7 +836,7 @@ final class LavaArenaLayout {
                 byte kind = entrance.kind(x, z);
                 if (lake[x][z]) {
                     int level = lavaLevel(x, z);
-                    int depth = Math.min(4, 1 + (int) (inner[x][z] / 3));
+                    int depth = sea[x][z] ? SEA_DEPTH : Math.min(4, 1 + (int) (inner[x][z] / 3));
                     ground[x][z] = (short) (level - depth);
                     lavaTop[x][z] = (short) level;
                 } else if (forms.isNotch(x, z)) {
@@ -721,7 +890,7 @@ final class LavaArenaLayout {
         int[][] steps = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
-                if (!banked[x][z] || crater[x][z] || seen[x][z]) {
+                if (!banked[x][z] || isFlushAllAround(x, z) || seen[x][z]) {
                     continue;
                 }
                 List<int[]> edge = new ArrayList<>();
@@ -737,7 +906,7 @@ final class LavaArenaLayout {
                         if (nx < 0 || nz < 0 || nx >= width || nz >= width) {
                             continue;
                         }
-                        if (banked[nx][nz] && !crater[nx][nz]) {
+                        if (banked[nx][nz] && !isFlushAllAround(nx, nz)) {
                             if (!seen[nx][nz]) {
                                 seen[nx][nz] = true;
                                 queue.add(new int[] { nx, nz });
@@ -757,7 +926,8 @@ final class LavaArenaLayout {
                         for (int dz = -1; dz <= 1; dz++) {
                             int nx = spot[0] + dx;
                             int nz = spot[1] + dz;
-                            if (nx >= 0 && nz >= 0 && nx < width && nz < width && banked[nx][nz] && !crater[nx][nz]) {
+                            if (nx >= 0 && nz >= 0 && nx < width && nz < width && banked[nx][nz]
+                                    && !isFlushAllAround(nx, nz)) {
                                 exits[nx][nz] = true;
                             }
                         }
@@ -817,6 +987,24 @@ final class LavaArenaLayout {
 
     private int columnHeight(int x, int z, int floor) {
         double depth = mountainDepth(x, z);
+        if (isIsland() && !shape.isInBulge(x, z)) {
+            double range = shape.rangeDepth(x, z);
+            if (range >= 0) {
+                // The mountains on the portal side, also where they reach into the sea as an arm.
+                return mountainHeight(x, z, floor, range);
+            }
+            // The shore sinks evenly from the floor to the sea, flush with its surface. Small bumps keep it from lying
+            // flat; they grow towards the sea, so the basin floor keeps its own gentle relief. The ground beside the
+            // sea never sinks below its surface.
+            double t = Math.min(1, depth / footWidth[x][z]);
+            double bumps = (noise(10, x / 5.0, z / 5.0) - 0.5) * 2.6 * t;
+            return (int) Math.round(lerp(floor, LAVA_LEVEL, t) + bumps);
+        }
+        return mountainHeight(x, z, floor, depth);
+    }
+
+    /** The mountain over the rim: its climbable foot slope, then a wall up to an uneven crest. */
+    private int mountainHeight(int x, int z, int floor, double depth) {
         // Rubble only lies on the mountain's foot: on the floor it would lift whole shores above their lava.
         double rubble = depth > 0 ? 1.6 * noise(2, x / 9.0, z / 9.0) : 0;
         double foot = footWidth[x][z];

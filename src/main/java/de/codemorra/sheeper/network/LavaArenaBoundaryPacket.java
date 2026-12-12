@@ -4,6 +4,7 @@ import java.util.function.Supplier;
 
 import javax.annotation.Nullable;
 
+import de.codemorra.sheeper.world.arena.ArenaEdge;
 import de.codemorra.sheeper.world.arena.ArenaProtection;
 import de.codemorra.sheeper.world.arena.LavaArenaBoundary;
 import de.codemorra.sheeper.world.arena.LavaArenaConfinement;
@@ -12,9 +13,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.NetworkEvent;
 
 /**
- * Tells a player which lava arena planes enclose them, so the client can predict collisions with them.
+ * Tells a player which lava arena bounds enclose them, so the client can predict collisions with them and draw the
+ * fog of the arena's edge.
  *
- * @param boundary the enclosing planes, or null outside every lava arena
+ * @param boundary the enclosing bounds, or null outside every lava arena
  */
 public record LavaArenaBoundaryPacket(@Nullable LavaArenaBoundary boundary) {
     /** Limits the footprint a client accepts; arena footprints are far smaller. */
@@ -35,16 +37,44 @@ public record LavaArenaBoundaryPacket(@Nullable LavaArenaBoundary boundary) {
             buffer.writeInt(boundary.maxZ());
             buffer.writeInt(boundary.bottom());
             buffer.writeInt(boundary.ceiling());
+            ArenaEdge edge = boundary.edge();
+            buffer.writeBoolean(edge != null);
+            if (edge != null) {
+                buffer.writeDouble(edge.centerX());
+                buffer.writeDouble(edge.centerZ());
+                for (double coefficient : edge.coefficients()) {
+                    buffer.writeDouble(coefficient);
+                }
+            }
         }
     }
 
-    /** Rejects planes that would cover an implausible area or leave no room between them. */
+    /** Rejects bounds that would cover an implausible area or leave no room between the planes. */
     public static LavaArenaBoundaryPacket decode(FriendlyByteBuf buffer) {
         if (!buffer.readBoolean()) {
             return new LavaArenaBoundaryPacket(null);
         }
-        var boundary = new LavaArenaBoundary(buffer.readInt(), buffer.readInt(), buffer.readInt(), buffer.readInt(),
-                buffer.readInt(), buffer.readInt());
+        int minX = buffer.readInt();
+        int minZ = buffer.readInt();
+        int maxX = buffer.readInt();
+        int maxZ = buffer.readInt();
+        int bottom = buffer.readInt();
+        int ceiling = buffer.readInt();
+        ArenaEdge edge = null;
+        if (buffer.readBoolean()) {
+            double centerX = buffer.readDouble();
+            double centerZ = buffer.readDouble();
+            double[] coefficients = new double[ArenaEdge.COEFFICIENTS];
+            for (int i = 0; i < coefficients.length; i++) {
+                coefficients[i] = buffer.readDouble();
+            }
+            // The edge rejects non-finite values and radii that are not positive.
+            edge = new ArenaEdge(centerX, centerZ, coefficients);
+            if (edge.maxRadius() > MAX_SPAN) {
+                throw new IllegalArgumentException("Invalid lava arena edge: " + edge);
+            }
+        }
+        var boundary = new LavaArenaBoundary(minX, minZ, maxX, maxZ, bottom, ceiling, edge);
         long spanX = (long) boundary.maxX() - boundary.minX();
         long spanZ = (long) boundary.maxZ() - boundary.minZ();
         if (spanX < 0 || spanZ < 0 || spanX > MAX_SPAN || spanZ > MAX_SPAN || boundary.ceiling() <= boundary.bottom()) {

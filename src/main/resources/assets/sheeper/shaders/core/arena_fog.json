@@ -140,6 +140,55 @@
         0,
         0
       ]
+    },
+    {
+      "name": "FogPolarA",
+      "type": "float",
+      "count": 4,
+      "values": [
+        1,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "FogPolarB",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "FogPolarC",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "FogRamp",
+      "type": "float",
+      "count": 1,
+      "values": [
+        1
+      ]
+    },
+    {
+      "name": "FogFade",
+      "type": "float",
+      "count": 2,
+      "values": [
+        0,
+        1
+      ]
     }
   ]
 }

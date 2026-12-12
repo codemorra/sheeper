@@ -28,7 +28,7 @@ public final class LavaArenaBiomeGameTests {
     private static void biomes(GameTestContext context) {
         ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         ArenaSlots slots = ArenaSlots.get(level);
-        var reservation = slots.reserveLava(level, context.pos(5, 1, 5), ArenaSizeLimits.MIN_AREA,
+        var reservation = slots.reserveLava(level, context.pos(5, 1, 5), LavaArenaVariant.MOUNTAINS, ArenaSizeLimits.MIN_AREA,
                 LavaTerrain.craterOnly(20), 61, "").orElseThrow();
         context.awaitCondition(1, BUILD_DEADLINE, "the arena to be built",
                 () -> slots.state(reservation).orElseThrow() == ArenaSlots.State.READY,

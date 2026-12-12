@@ -53,8 +53,8 @@ class ArenaGridTest {
     @Test
     void refusesABorderWithoutRoom() {
         WorldBorder border = new WorldBorder();
-        // Reaches up to 1000, short of the 1120 one cell needs from the origin.
-        border.setSize(2000);
+        // Reaches up to 900, short of the 928 one cell needs from the origin.
+        border.setSize(1800);
         assertTrue(ArenaGrid.find(border, ArenaShape.MAX_HALF_SPAN, List.of()).isEmpty());
     }
 }

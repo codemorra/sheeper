@@ -2,6 +2,8 @@ package de.codemorra.sheeper.client;
 
 import java.util.List;
 
+import javax.annotation.Nullable;
+
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
@@ -15,6 +17,10 @@ import com.mojang.math.Matrix4f;
 import com.mojang.math.Vector4f;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.config.SheeperClientConfig;
+import de.codemorra.sheeper.world.arena.ArenaEdge;
+import de.codemorra.sheeper.world.arena.LavaArenaBoundary;
+import de.codemorra.sheeper.world.arena.LavaArenaConfinement;
+import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -46,6 +52,17 @@ public final class ArenaFogRenderer {
      */
     private static final float BARRIER_DENSITY = 0.22F;
     private static final double BARRIER_TIME_WRAP = 24000.0D * 20.0D;
+    /**
+     * Full fog per block beyond an arena's edge. The fog rises smoothly from nothing at the edge to this density
+     * {@link ArenaEdge#FOG_RAMP} blocks further out, which on that way already hides about 99 % of the view.
+     */
+    private static final float EDGE_DENSITY = (float) (Math.log(100) / (ArenaEdge.FOG_RAMP / 2));
+    /** The edge's fog starts to fade this far below the arena's ceiling: at the basin floor (test value). */
+    private static final double EDGE_FADE_BELOW_CEILING = 24.0D;
+    /** The edge's fog has faded out completely this high above the arena's ceiling (test value). */
+    private static final double EDGE_FADE_ABOVE_CEILING = 40.0D;
+    /** Reddish grey haze of a lava sea; fixed, because it hides where the world ends. */
+    private static final float[] LAVA_EDGE_TINT = { 0.50F, 0.27F, 0.21F };
     private static final double NOISE_WRAP = 4096.0D;
 
     private static ShaderInstance shader;
@@ -184,7 +201,7 @@ public final class ArenaFogRenderer {
     private static boolean canRender(Minecraft minecraft, Camera camera) {
         ClientLevel level = minecraft.level;
         return level != null && shader != null && WaterArenaVisuals.canBlendFog(camera)
-                && (!ArenaBarrierFog.isEmpty() || SheeperClientConfig.LIGHTNING_FOG_INTENSITY.get() > 0
+                && (!ArenaBarrierFog.isEmpty() || edgeBoundary(level) != null || SheeperClientConfig.LIGHTNING_FOG_INTENSITY.get() > 0
                         && !LightningWeatherVisuals.visibleArenas(level).isEmpty()
                         || SheeperClientConfig.WATER_FOG_INTENSITY.get() > 0
                                 && !WaterArenaVisuals.activeVolumes(level).isEmpty());
@@ -231,6 +248,7 @@ public final class ArenaFogRenderer {
                             bounds.maximumY() + 1);
                 }
             }
+            drawEdge(frame);
             drawBarriers(frame, time);
         } finally {
             RenderSystem.disableBlend();
@@ -238,6 +256,38 @@ public final class ArenaFogRenderer {
             RenderSystem.enableDepthTest();
             RenderSystem.setShader(() -> previous);
         }
+    }
+
+    /** Draws the fog beyond the edge of the lava arena the player is in, if its layout has one. */
+    private static void drawEdge(FogFrame frame) {
+        LavaArenaBoundary boundary = edgeBoundary(frame.level());
+        if (boundary == null) {
+            return;
+        }
+        ArenaEdge edge = boundary.edge();
+        Vec3 camera = frame.camera();
+        shader.getUniform("FogVolumeShape").set(2.0F);
+        shader.getUniform("FogSwirl").set(0.0F);
+        shader.getUniform("FogDensity").set(EDGE_DENSITY);
+        shader.getUniform("ArenaFogTint").set(LAVA_EDGE_TINT[0], LAVA_EDGE_TINT[1], LAVA_EDGE_TINT[2], 1.0F);
+        shader.getUniform("FogCylinder").set((float) (edge.centerX() - camera.x), (float) (edge.centerZ() - camera.z),
+                0.0F);
+        double[] radius = edge.coefficients();
+        shader.getUniform("FogPolarA").set((float) radius[0], (float) radius[1], (float) radius[2], (float) radius[3]);
+        shader.getUniform("FogPolarB").set((float) radius[4], (float) radius[5], (float) radius[6], (float) radius[7]);
+        shader.getUniform("FogPolarC").set((float) radius[8], (float) edge.minRadius(), (float) edge.maxRadius());
+        shader.getUniform("FogHeights").set((float) (boundary.bottom() - 1 - camera.y), 0.0F);
+        shader.getUniform("FogRamp").set((float) ArenaEdge.FOG_RAMP);
+        shader.getUniform("FogFade").set((float) (boundary.ceiling() - EDGE_FADE_BELOW_CEILING - camera.y),
+                (float) (boundary.ceiling() + EDGE_FADE_ABOVE_CEILING - camera.y));
+        drawScreenQuad();
+    }
+
+    @Nullable
+    private static LavaArenaBoundary edgeBoundary(ClientLevel level) {
+        LavaArenaBoundary boundary = LavaArenaConfinement.clientBoundary();
+        return boundary != null && boundary.edge() != null && SheeperArenas.DIMENSION.equals(level.dimension())
+                ? boundary : null;
     }
 
     /**

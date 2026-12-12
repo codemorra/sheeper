@@ -46,7 +46,7 @@ class LavaArenaFormsTest {
     void aZeroShareOrNoEnabledFormLeavesOnlyTheCraterLake() {
         for (LavaTerrain terrain : List.of(new LavaTerrain(20, 0, true, true, true),
                 new LavaTerrain(20, 30, false, false, false))) {
-            LavaArenaLayout layout = new LavaArenaLayout(6500, terrain, 3);
+            LavaArenaLayout layout = new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, 6500, terrain, 3);
             assertEquals(0, layout.furtherLavaColumns(), terrain.toString());
             forEachColumn(layout, (x, z) -> assertFalse(layout.forms().isLava(x, z) || layout.forms().isBridge(x, z)
                     || layout.forms().isNotch(x, z), terrain + " at " + x + "," + z));
@@ -314,10 +314,10 @@ class LavaArenaFormsTest {
     @Test
     void onlyEnabledFormsAppear() {
         for (long seed : SEEDS) {
-            LavaArenaLayout lakes = new LavaArenaLayout(10000, new LavaTerrain(20, 15, true, false, false), seed);
+            LavaArenaLayout lakes = new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, 10000, new LavaTerrain(20, 15, true, false, false), seed);
             forEachColumn(lakes, (x, z) -> assertFalse(lakes.forms().isBridge(x, z) || lakes.forms().isNotch(x, z)
                     || lakes.forms().isPuddle(x, z), "Lakes only, seed " + seed));
-            LavaArenaLayout rivers = new LavaArenaLayout(10000, new LavaTerrain(20, 15, false, true, false), seed);
+            LavaArenaLayout rivers = new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, 10000, new LavaTerrain(20, 15, false, true, false), seed);
             int riverColumns = 0;
             for (List<int[]> river : rivers(rivers)) {
                 riverColumns += river.size();
@@ -325,7 +325,7 @@ class LavaArenaFormsTest {
             int formColumns = components(rivers, (x, z) -> rivers.forms().isLava(x, z) || rivers.forms().isBridge(x, z),
                     STEPS_WITH_DIAGONALS).stream().mapToInt(List::size).sum();
             assertEquals(formColumns, riverColumns, "Rivers only, seed " + seed);
-            LavaArenaLayout puddles = new LavaArenaLayout(10000, new LavaTerrain(20, 15, false, false, true), seed);
+            LavaArenaLayout puddles = new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, 10000, new LavaTerrain(20, 15, false, false, true), seed);
             forEachColumn(puddles, (x, z) -> assertEquals(puddles.forms().isLava(x, z), puddles.forms().isPuddle(x, z),
                     "Puddles only, seed " + seed));
         }

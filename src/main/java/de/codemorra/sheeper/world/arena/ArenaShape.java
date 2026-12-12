@@ -3,15 +3,17 @@ package de.codemorra.sheeper.world.arena;
 import java.util.SplittableRandom;
 
 /**
- * A connected, irregular interior with a continuous outer margin for the mountain range. On one block axis the
- * range bulges outwards, where it holds the portal cave without taking room from the interior.
+ * A connected, irregular interior with a continuous outer ring that depends on the layout: the mountain range, or a
+ * lava sea up to the island's edge with a stretch of mountains on the portal side. On one block axis the mountains
+ * bulge outwards and hold the portal cave without taking room from the interior.
  */
 final class ArenaShape {
     private static final int SAMPLES = 720;
     /** Width of the margin around the interior that holds the mountain range. */
     static final int MOUNTAIN_WIDTH = 30;
-    // The generator envelope is independent of the configurable test range.
-    static final int MAX_HALF_SPAN = 300;
+    // The generator envelope is independent of the configurable test range. Measured over 5,000 seeds at the largest
+    // area: up to 176 for the mountains and 189 for the island; the rest is headroom.
+    static final int MAX_HALF_SPAN = 200;
     /** Smallest rim distance from the center on the entrance axis, which leaves room for the stairway and floor. */
     static final int MIN_ENTRANCE_RIM = 20;
     /** Depth below the rim of the center of the round bulge around the entrance axis. */
@@ -19,7 +21,16 @@ final class ArenaShape {
     private static final int BULGE_RADIUS = 20;
     /** Extra margin of the footprint, so that the bulge fits on any axis. */
     private static final int BULGE_MARGIN = BULGE_CENTER_DEPTH + BULGE_RADIUS - MOUNTAIN_WIDTH;
+    /** Half the angle around the entrance axis over which the island's mountains stand at full height. */
+    private static final double RANGE_HALF_ANGLE = Math.toRadians(35);
+    /** Angle beyond that over which the fog edge moves back in to the usual distance from the shore. */
+    private static final double RANGE_TAPER_ANGLE = Math.toRadians(20);
+    /** Extra distance of the fog edge where the island's mountains stand, so their wall stays clear of the fog. */
+    private static final int RANGE_FOG_GAP = 10;
+    /** Least lava sea between the island's shore and the start of the fog edge (test value). */
+    static final int FOG_GAP = 10;
 
+    private final LavaArenaVariant variant;
     private final int center;
     private final float[][] distances;
     private final int area;
@@ -28,11 +39,19 @@ final class ArenaShape {
     private final int outX;
     private final int outZ;
     private final double entranceRim;
+    /** The fog edge relative to the center column, or null for a layout enclosed by mountains. */
+    private final ArenaEdge edge;
+    /**
+     * Where the island's mountains leave the rim on either side, relative to the center column: the point on the rim
+     * and the wall's outward normal there, as {x, z, normal x, normal z}. Beyond, the wall runs on straight.
+     */
+    private final double[][] rangeEnds = new double[2][];
 
-    ArenaShape(int targetArea, long seed) {
+    ArenaShape(LavaArenaVariant variant, int targetArea, long seed) {
         if (targetArea <= 0) {
             throw new IllegalArgumentException("Invalid arena area: " + targetArea);
         }
+        this.variant = variant;
         SplittableRandom random = new SplittableRandom(seed);
         outline = new Outline(1.05 + random.nextDouble() * 0.25, angle(random), angle(random),
                 angle(random), angle(random));
@@ -45,7 +64,32 @@ final class ArenaShape {
         }
         // The polar area integral is half the integral of the squared radius.
         scale = Math.sqrt(targetArea / (Math.PI * sum / SAMPLES));
-        center = (int) Math.ceil(maxRadius * scale) + MOUNTAIN_WIDTH + BULGE_MARGIN + 2;
+
+        int axis = entranceAxis();
+        outX = Math.round((float) Math.cos(axis * Math.PI / 2));
+        outZ = Math.round((float) Math.sin(axis * Math.PI / 2));
+        entranceRim = rimRadius(axis * Math.PI / 2);
+        double axisAngle = Math.atan2(outZ, outX);
+        for (int side = 0; side < 2; side++) {
+            double angle = axisAngle + (side == 0 ? RANGE_HALF_ANGLE : -RANGE_HALF_ANGLE);
+            double px = rimRadius(angle) * Math.cos(angle);
+            double pz = rimRadius(angle) * Math.sin(angle);
+            double step = 0.01;
+            double tx = rimRadius(angle + step) * Math.cos(angle + step) - rimRadius(angle - step) * Math.cos(angle - step);
+            double tz = rimRadius(angle + step) * Math.sin(angle + step) - rimRadius(angle - step) * Math.sin(angle - step);
+            double length = Math.hypot(tx, tz);
+            // The rim runs counterclockwise, so its outward normal points to the right of the tangent.
+            rangeEnds[side] = new double[] { px, pz, tz / length, -tx / length };
+        }
+
+        if (variant == LavaArenaVariant.ISLAND) {
+            edge = fitEdge();
+            double seaReach = edge.maxRadius() + ArenaEdge.SEA_BEYOND_FOG;
+            center = (int) Math.ceil(Math.max(seaReach, entranceRim + BULGE_CENTER_DEPTH + BULGE_RADIUS)) + 2;
+        } else {
+            edge = null;
+            center = (int) Math.ceil(maxRadius * scale) + MOUNTAIN_WIDTH + BULGE_MARGIN + 2;
+        }
         if (center > MAX_HALF_SPAN) {
             throw new IllegalStateException("Arena outline exceeds its maximum footprint");
         }
@@ -63,11 +107,45 @@ final class ArenaShape {
             }
         }
         area = counted;
+    }
 
-        int axis = entranceAxis();
-        outX = Math.round((float) Math.cos(axis * Math.PI / 2));
-        outZ = Math.round((float) Math.sin(axis * Math.PI / 2));
-        entranceRim = rimRadius(axis * Math.PI / 2);
+    /**
+     * Fits the fog edge around the island: a smooth curve that keeps at least {@link #FOG_GAP} blocks of sea in front
+     * of every shore, stays further out before the mountains on the portal side and keeps the portal cave within the
+     * side bound. The required distance per direction is smoothed to a few harmonics, then pushed out until it is met
+     * everywhere, so the fog follows the island without its sharp bends.
+     */
+    private ArenaEdge fitEdge() {
+        double[] required = new double[SAMPLES];
+        // The side bound lies half a column behind the cave's farthest rock, which stays inside it.
+        double behindCave = entranceRim + LavaArenaEntrance.ROCK_REACH + 1.5 - ArenaEdge.BOUND_BEYOND_FOG;
+        double axisAngle = Math.atan2(outZ, outX);
+        for (int i = 0; i < SAMPLES; i++) {
+            double angle = i * (2 * Math.PI) / SAMPLES;
+            double off = angle - axisAngle;
+            required[i] = rimRadius(angle) + FOG_GAP + RANGE_FOG_GAP * rangeWeight(off);
+            // Directions through the cave's rock reach the line just behind it.
+            if (Math.cos(off) > 0 && Math.abs(behindCave * Math.tan(off)) <= LavaArenaEntrance.ROCK_HALF_WIDTH + 1) {
+                required[i] = Math.max(required[i], behindCave / Math.cos(off));
+            }
+        }
+        double[] coefficients = new double[ArenaEdge.COEFFICIENTS];
+        for (int i = 0; i < SAMPLES; i++) {
+            double angle = i * (2 * Math.PI) / SAMPLES;
+            coefficients[0] += required[i] / SAMPLES;
+            for (int k = 1; k <= ArenaEdge.HARMONICS; k++) {
+                coefficients[2 * k - 1] += 2 * required[i] * Math.cos(k * angle) / SAMPLES;
+                coefficients[2 * k] += 2 * required[i] * Math.sin(k * angle) / SAMPLES;
+            }
+        }
+        ArenaEdge smooth = new ArenaEdge(0, 0, coefficients);
+        double shortfall = 0;
+        for (int i = 0; i < SAMPLES; i++) {
+            shortfall = Math.max(shortfall, required[i] - smooth.radiusAt(i * (2 * Math.PI) / SAMPLES));
+        }
+        // A little extra covers the directions between the samples.
+        coefficients[0] += shortfall + 0.5;
+        return new ArenaEdge(0, 0, coefficients);
     }
 
     /**
@@ -126,8 +204,53 @@ final class ArenaShape {
         return center + outZ * axial + outX * lateral;
     }
 
-    private boolean isInBulge(int x, int z) {
+    /** Returns whether a column lies in the mountains' round bulge on the entrance axis. */
+    boolean isInBulge(int x, int z) {
         return Math.hypot(axial(x, z) - entranceRim - BULGE_CENTER_DEPTH, lateral(x, z)) <= BULGE_RADIUS;
+    }
+
+    /**
+     * Returns how far a column lies behind the wall of the island's mountains on the portal side, in blocks; negative
+     * in front of it. Around the entrance axis the wall follows the rim. Where it leaves the rim, it runs on straight
+     * as an arm into the sea, beyond the side bound into the fog, so no one gets behind the mountains; the arm never
+     * reaches into the interior. Columns that no part of the wall faces get negative infinity.
+     */
+    double rangeDepth(int x, int z) {
+        double dx = x - center;
+        double dz = z - center;
+        double off = Math.atan2(dz, dx) - Math.atan2(outZ, outX);
+        off = Math.atan2(Math.sin(off), Math.cos(off));
+        double rimDepth = -distances[x][z];
+        if (Math.abs(off) <= RANGE_HALF_ANGLE) {
+            return rimDepth;
+        }
+        if (Math.abs(off) > RANGE_HALF_ANGLE + Math.PI / 2) {
+            return Double.NEGATIVE_INFINITY;
+        }
+        double[] end = rangeEnds[off > 0 ? 0 : 1];
+        double lineDepth = (dx - end[0]) * end[2] + (dz - end[1]) * end[3];
+        return Math.min(lineDepth, rimDepth);
+    }
+
+    /** Returns how fully the fog edge keeps its extra distance before the island's mountains at a column. */
+    double rangeWeight(int x, int z) {
+        return rangeWeight(Math.atan2(z - center, x - center) - Math.atan2(outZ, outX));
+    }
+
+    /** @param off the direction's angle from the entrance axis, in radians */
+    private static double rangeWeight(double off) {
+        double away = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
+        double t = Math.min(1, Math.max(0, (RANGE_HALF_ANGLE + RANGE_TAPER_ANGLE - away) / RANGE_TAPER_ANGLE));
+        return t * t * (3 - 2 * t);
+    }
+
+    LavaArenaVariant variant() {
+        return variant;
+    }
+
+    /** Returns the fog edge relative to the center column, or null for a layout enclosed by mountains. */
+    ArenaEdge edge() {
+        return edge;
     }
 
     int center() {
@@ -156,8 +279,14 @@ final class ArenaShape {
     }
 
     boolean contains(int x, int z) {
-        return x >= 0 && z >= 0 && x < width() && z < width()
-                && (distances[x][z] >= -MOUNTAIN_WIDTH || isInBulge(x, z));
+        if (x < 0 || z < 0 || x >= width() || z >= width()) {
+            return false;
+        }
+        if (isInBulge(x, z)) {
+            return true;
+        }
+        return edge == null ? distances[x][z] >= -MOUNTAIN_WIDTH
+                : edge.contains(x - center, z - center, ArenaEdge.SEA_BEYOND_FOG);
     }
 
     boolean isInsideShell(int x, int z) {

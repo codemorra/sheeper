@@ -57,7 +57,7 @@ final class LavaArenaTemplate implements ArenaTemplate {
 
     LavaArenaTemplate(LavaArenaVariant variant, int area, LavaTerrain terrain, long seed) {
         this.variant = variant;
-        layout = new LavaArenaLayout(area, terrain, seed);
+        layout = new LavaArenaLayout(variant, area, terrain, seed);
         size = new Vec3i(layout.width(), HEIGHT, layout.width());
     }
 
@@ -112,7 +112,10 @@ final class LavaArenaTemplate implements ArenaTemplate {
 
     @Override
     public LavaArenaBoundary boundary(BlockPos origin) {
-        return LavaArenaBoundary.of(origin, size);
+        ArenaEdge edge = layout.shape().edge();
+        double center = layout.shape().center() + 0.5;
+        return LavaArenaBoundary.of(origin, size,
+                edge == null ? null : edge.moved(origin.getX() + center, origin.getZ() + center));
     }
 
     @Override

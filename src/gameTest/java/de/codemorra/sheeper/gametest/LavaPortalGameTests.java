@@ -50,7 +50,13 @@ final class LavaPortalGameTests {
         tests.add(new SheeperGameTests.Scenario("lava_portal_returns_players_after_death",
                 LavaPortalGameTests::deathReturn));
         tests.add(new SheeperGameTests.Scenario("lava_arena_return_portal_leads_back_without_bouncing", 250,
-                LavaPortalGameTests::returnPortal));
+                context -> returnPortal(context, null)));
+        tests.add(new SheeperGameTests.Scenario("lava_island_return_portal_leads_back_without_bouncing", 250,
+                context -> {
+                    // The only enabled layout, so the portal's seed must choose the island.
+                    context.set(LavaSheeperConfig.MOUNTAINS_LAYOUT_ENABLED, false);
+                    returnPortal(context, "lava_island");
+                }));
         tests.add(new SheeperGameTests.Scenario("lava_arena_return_portal_leads_to_its_own_entrance", 310,
                 LavaPortalGameTests::foreignReturnPortal));
         tests.add(new SheeperGameTests.Scenario("lava_arena_return_command_is_for_operators",
@@ -246,7 +252,10 @@ final class LavaPortalGameTests {
         });
     }
 
-    private static void returnPortal(GameTestContext context) {
+    /**
+     * @param layout the path of the template ID the arena must be built from, or null for any layout
+     */
+    private static void returnPortal(GameTestContext context, String layout) {
         context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
         PortalFrame frame = TestPortals.activate(context, 11, 12, null);
         BlockPos entry = frame.anchor();
@@ -257,6 +266,10 @@ final class LavaPortalGameTests {
             ArenaPlacement placement = ArenaProtection.placementAt(arenas, player.blockPosition());
             context.expect(placement != null && player.blockPosition().equals(placement.arrival()),
                     "The visitor must arrive at the arena's arrival: " + ArenaPortalStates.player("visitor", player));
+            if (layout != null) {
+                String built = ArenaSlots.get(arenas).reservationForPortal(entry).orElseThrow().template().getPath();
+                context.expect(built.equals(layout), "The arena must have the layout " + layout + ", not " + built);
+            }
             Direction facing = placement.arrivalFacing();
             context.expect(Math.abs(Mth.wrapDegrees(player.getYRot() - facing.toYRot())) < 0.01F,
                     "The visitor must face the cave exit " + facing + ", yaw " + player.getYRot());

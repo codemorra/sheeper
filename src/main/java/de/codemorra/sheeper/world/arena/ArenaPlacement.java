@@ -41,7 +41,7 @@ public final class ArenaPlacement {
         return origin;
     }
 
-    /** Returns the invisible planes that enclose players and Sheeper mobs in this arena. */
+    /** Returns the invisible bounds that enclose players and Sheeper mobs in this arena. */
     public LavaArenaBoundary boundary() {
         return boundary;
     }
@@ -81,9 +81,12 @@ public final class ArenaPlacement {
                 && template.isInsideShell(pos.getX() - origin.getX(), pos.getZ() - origin.getZ());
     }
 
-    /** Returns whether a body lies between the arena's planes and above its columns, for example after a teleport. */
+    /**
+     * Returns whether a body lies between the arena's planes, within its side bound and above its columns, for example
+     * after a teleport.
+     */
     public boolean containsBody(AABB body) {
-        if (!boundary.containsHeight(body)) {
+        if (!boundary.containsHeight(body) || !boundary.containsSide(body)) {
             return false;
         }
         for (int x = Mth.floor(body.minX); x < Mth.ceil(body.maxX); x++) {
