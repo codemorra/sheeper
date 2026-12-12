@@ -266,16 +266,13 @@ final class LavaArenaTemplate implements ArenaTemplate {
     }
 
     /**
-     * Returns the decoration above the ground of a column outside the cave: lichen in a wall niche, a plant, a
-     * stalagmite or a bump; or null.
+     * Returns the decoration above the ground of a column outside the cave: a plant, a stalagmite or a bump; or
+     * null.
      */
     private BlockState decoration(int x, int y, int z, int ground) {
         LavaArenaDecor decor = layout.decor();
         if (layout.entranceAt(x, z) == LavaArenaEntrance.CAVE) {
             return null;
-        }
-        if (decor.isWallLichen(x, y, z)) {
-            return wallLichen(x, y, z);
         }
         int up = y - ground;
         return switch (decor.coverAt(x, z)) {
@@ -308,17 +305,6 @@ final class LavaArenaTemplate implements ArenaTemplate {
             case LavaArenaDecor.CALCITE -> Blocks.CALCITE;
             default -> null;
         };
-    }
-
-    /** Glow lichen on every side face of a wall niche's air block that touches the wall. */
-    private BlockState wallLichen(int x, int y, int z) {
-        LavaArenaDecor decor = layout.decor();
-        BlockState lichen = Blocks.GLOW_LICHEN.defaultBlockState();
-        for (Direction direction : Direction.Plane.HORIZONTAL) {
-            lichen = lichen.setValue(MultifaceBlock.getFaceProperty(direction),
-                    decor.isWallSolid(x + direction.getStepX(), y, z + direction.getStepZ()));
-        }
-        return lichen;
     }
 
     /** Returns the pointed dripstone of a stalagmite at a height above its ground, or null above its tip. */
