@@ -24,8 +24,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * Keeps players and Sheeper mobs between the invisible floor and ceiling of their lava arena (D61), like the planes
- * of a water arena, and within the side bound of a layout without mountains. Projectiles and all other entities pass
- * freely. Clients predict the stop, but vanilla ignores vertical deviations in reported player positions, so the
+ * of a water arena, and within the side bound of the island. Above the void Sheeper mobs stop at the cliff edge, while
+ * players may fall. Projectiles and all other entities pass freely. Clients predict the stop, but vanilla ignores vertical deviations in reported player positions, so the
  * server also returns a player who crossed a bound.
  */
 public final class LavaArenaConfinement {
@@ -124,12 +124,25 @@ public final class LavaArenaConfinement {
             double surface = Math.min(boundary.bottom(), body.minY);
             result.add(Shapes.box(reach.minX - 1, surface - 1, reach.minZ - 1, reach.maxX + 1, surface, reach.maxZ + 1));
         }
-        if (boundary.edge() != null && boundary.containsSide(body)) {
+        if (boundary.hasSideBound() && boundary.containsSide(body)) {
             // Columns beyond the side bound become walls; a body already outside is left free to return.
             for (int x = Mth.floor(reach.minX) - 1; x <= Mth.floor(reach.maxX) + 1; x++) {
                 for (int z = Mth.floor(reach.minZ) - 1; z <= Mth.floor(reach.maxZ) + 1; z++) {
                     if (!boundary.withinSide(x, z)) {
                         result.add(Shapes.box(x, boundary.bottom(), z, x + 1, boundary.ceiling(), z + 1));
+                    }
+                }
+            }
+        }
+        if (entity.level instanceof ServerLevel level && !(entity instanceof Player)) {
+            ArenaPlacement placement = ArenaProtection.placementAt(level, entity.blockPosition());
+            // Columns without ground for mobs become walls; a mob already beyond them is left free to return.
+            if (placement != null && placement.holdsMobs(entity.getX(), entity.getZ())) {
+                for (int x = Mth.floor(reach.minX) - 1; x <= Mth.floor(reach.maxX) + 1; x++) {
+                    for (int z = Mth.floor(reach.minZ) - 1; z <= Mth.floor(reach.maxZ) + 1; z++) {
+                        if (!placement.holdsMobs(x + 0.5D, z + 0.5D)) {
+                            result.add(Shapes.box(x, reach.minY - 1, z, x + 1, reach.maxY + 1, z + 1));
+                        }
                     }
                 }
             }

@@ -22,9 +22,16 @@ public record LavaArenaBoundaryPacket(@Nullable LavaArenaBoundary boundary) {
     /** Limits the footprint a client accepts; arena footprints are far smaller. */
     private static final int MAX_SPAN = 4096;
 
-    /** Describes the lava arena at the player's position, or none outside every lava arena. */
+    /**
+     * Describes the lava arena at the player's position, or none outside every lava arena. An arena above the void
+     * stays described well around it at any height, so its darkness keeps surrounding a player who fell or
+     * jumped off.
+     */
     public static LavaArenaBoundaryPacket capture(ServerPlayer player) {
         var placement = ArenaProtection.placementAt(player.getLevel(), player.blockPosition());
+        if (placement == null) {
+            placement = ArenaProtection.voidPlacementAround(player.getLevel(), player.blockPosition());
+        }
         return new LavaArenaBoundaryPacket(placement == null ? null : placement.boundary());
     }
 
@@ -45,6 +52,7 @@ public record LavaArenaBoundaryPacket(@Nullable LavaArenaBoundary boundary) {
                 for (double coefficient : edge.coefficients()) {
                     buffer.writeDouble(coefficient);
                 }
+                buffer.writeBoolean(boundary.voidEdge());
             }
         }
     }
@@ -61,6 +69,7 @@ public record LavaArenaBoundaryPacket(@Nullable LavaArenaBoundary boundary) {
         int bottom = buffer.readInt();
         int ceiling = buffer.readInt();
         ArenaEdge edge = null;
+        boolean voidEdge = false;
         if (buffer.readBoolean()) {
             double centerX = buffer.readDouble();
             double centerZ = buffer.readDouble();
@@ -73,8 +82,9 @@ public record LavaArenaBoundaryPacket(@Nullable LavaArenaBoundary boundary) {
             if (edge.maxRadius() > MAX_SPAN) {
                 throw new IllegalArgumentException("Invalid lava arena edge: " + edge);
             }
+            voidEdge = buffer.readBoolean();
         }
-        var boundary = new LavaArenaBoundary(minX, minZ, maxX, maxZ, bottom, ceiling, edge);
+        var boundary = new LavaArenaBoundary(minX, minZ, maxX, maxZ, bottom, ceiling, edge, voidEdge);
         long spanX = (long) boundary.maxX() - boundary.minX();
         long spanZ = (long) boundary.maxZ() - boundary.minZ();
         if (spanX < 0 || spanZ < 0 || spanX > MAX_SPAN || spanZ > MAX_SPAN || boundary.ceiling() <= boundary.bottom()) {

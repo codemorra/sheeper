@@ -106,7 +106,9 @@ final class LavaArenaEntrance {
         airLeft = new int[back - mouth + 1];
         airRight = new int[back - mouth + 1];
         shapeCave(random);
-        side = random.nextInt(3) - 1;
+        int drawn = random.nextInt(3) - 1;
+        // Straight across the void, so the rock arch stays short.
+        side = shape.variant() == LavaArenaVariant.VOID ? 0 : drawn;
         markCave();
         markTerrace();
         markStairway(random);
@@ -381,7 +383,9 @@ final class LavaArenaEntrance {
                     lane++) {
                 int x = shape.columnX(cursor.sideways() ? lane : along, cursor.sideways() ? along : lane);
                 int z = shape.columnZ(cursor.sideways() ? lane : along, cursor.sideways() ? along : lane);
-                if (!shape.contains(x, z) || shape.distanceToRim(x, z) < -LavaArenaLayout.FOOT_WIDTH + 1) {
+                // Above the void the apron needs the plateau itself, not its crumbling edge.
+                double least = shape.variant() == LavaArenaVariant.VOID ? 1 : -LavaArenaLayout.FOOT_WIDTH + 1;
+                if (!shape.contains(x, z) || shape.distanceToRim(x, z) < least) {
                     return false;
                 }
             }
@@ -466,7 +470,9 @@ final class LavaArenaEntrance {
                 int straight = highestWalkNeighbor(x, z, false);
                 int height = straight != Integer.MIN_VALUE ? straight : highestWalkNeighbor(x, z, true);
                 if (height != Integer.MIN_VALUE) {
-                    planned[x][z] = hash(x, z, 31) % 7 == 0 ? RAIL_GAP : RAIL;
+                    // Over the void the railing is the only protection, so it stays whole there.
+                    boolean overVoid = shape.variant() == LavaArenaVariant.VOID && shape.distanceToRim(x, z) < 0;
+                    planned[x][z] = !overVoid && hash(x, z, 31) % 7 == 0 ? RAIL_GAP : RAIL;
                     base[x][z] = (short) height;
                 }
             }

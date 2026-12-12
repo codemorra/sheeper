@@ -162,6 +162,12 @@ public final class LavaSheeperConfig {
                     "Changes apply to portals activated afterwards. Existing arenas keep their layout.")
             .define("arena.layouts.islandEnabled", true);
 
+    public static final ForgeConfigSpec.BooleanValue VOID_LAYOUT_ENABLED = BUILDER
+            .comment("Whether new lava arenas may use the void layout: a plateau above the void with a crumbling edge,",
+                    "where players who fall over the edge die. Changes apply to portals activated afterwards.",
+                    "Existing arenas keep their layout.")
+            .define("arena.layouts.voidEnabled", true);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private LavaSheeperConfig() {
@@ -181,6 +187,9 @@ public final class LavaSheeperConfig {
         }
         if (ISLAND_LAYOUT_ENABLED.get()) {
             layouts.add(LavaArenaVariant.ISLAND);
+        }
+        if (VOID_LAYOUT_ENABLED.get()) {
+            layouts.add(LavaArenaVariant.VOID);
         }
         return layouts;
     }

@@ -9,7 +9,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
 
@@ -99,6 +98,14 @@ public final class ArenaPlacement {
         return true;
     }
 
+    /**
+     * Returns whether Sheeper mobs may stand above a horizontal position: anywhere except beyond the cliff edge of a
+     * layout above the void, so they never fall or follow players onto the rock arch.
+     */
+    public boolean holdsMobs(double x, double z) {
+        return template.holdsMobs(Mth.floor(x) - origin.getX(), Mth.floor(z) - origin.getZ());
+    }
+
     int chunkCount() {
         int rows = SectionPos.blockToSectionCoord(bounds.maxZ()) - SectionPos.blockToSectionCoord(origin.getZ()) + 1;
         return chunkColumns() * rows;
@@ -128,7 +135,7 @@ public final class ArenaPlacement {
         var marker = BlockPos.betweenClosedStream(minX, markerY, minZ, maxX, markerY, maxZ)
                 .filter(pos -> template.containsColumn(pos.getX() - origin.getX(), pos.getZ() - origin.getZ()))
                 .map(BlockPos::immutable).findFirst().orElse(null);
-        if (marker == null || level.getBlockState(marker).is(Blocks.BEDROCK)) {
+        if (marker == null || level.getBlockState(marker) == template.chunkMarker()) {
             return 0;
         }
 
@@ -159,7 +166,7 @@ public final class ArenaPlacement {
                 template.biomeAt(QuartPos.toBlock(x) + 2 - origin.getX(), QuartPos.toBlock(y) + 2 - origin.getY(),
                         QuartPos.toBlock(z) + 2 - origin.getZ())));
         // Write it last so an interrupted placement can retry this chunk.
-        if (!ArenaProtection.setInfrastructureBlock(level, marker, Blocks.BEDROCK.defaultBlockState(), flags)) {
+        if (!ArenaProtection.setInfrastructureBlock(level, marker, template.chunkMarker(), flags)) {
             throw new IllegalStateException("Could not mark arena chunk " + chunk);
         }
         return written + 1;

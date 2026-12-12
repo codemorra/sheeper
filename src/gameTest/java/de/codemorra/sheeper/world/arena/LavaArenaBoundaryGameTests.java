@@ -14,6 +14,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
 /** Checks the invisible planes of lava arenas against real movement in a built arena (D61). */
@@ -31,6 +32,8 @@ public final class LavaArenaBoundaryGameTests {
                 LavaArenaBoundaryGameTests::stops));
         tests.add(new SheeperGameTests.Scenario("lava_island_side_bound_stops_players",
                 LavaArenaBoundaryGameTests::sideBound));
+        tests.add(new SheeperGameTests.Scenario("lava_void_edge_holds_mobs_and_lets_players_fall",
+                LavaArenaBoundaryGameTests::voidEdge));
     }
 
     private static void stops(GameTestContext context) {
@@ -145,6 +148,116 @@ public final class LavaArenaBoundaryGameTests {
         context.expect(player.position().distanceToSqr(inside) < 1.0E-6,
                 "The server must return a player who crossed the side bound");
         context.pass();
+    }
+
+    private static void voidEdge(GameTestContext context) {
+        ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
+        ArenaSlots slots = ArenaSlots.get(level);
+        var reservation = slots.reserveLava(level, context.pos(5, 1, 5), LavaArenaVariant.VOID,
+                ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 63, "").orElseThrow();
+        context.expect(reservation.template().equals(LavaArenaVariant.VOID.templateId()),
+                "The reservation must store the void layout, not " + reservation.template());
+        context.awaitCondition(1, BUILD_DEADLINE, "the plateau to be built",
+                () -> slots.state(reservation).orElseThrow() == ArenaSlots.State.READY,
+                () -> "state " + slots.state(reservation), () -> {
+            BlockPos arrival = ArenaSlotGameTests.arrival(reservation);
+            ArenaPlacement placement = ArenaProtection.placementAt(level, arrival);
+            LavaArenaBoundary boundary = placement.boundary();
+            context.expect(boundary.voidEdge() && !boundary.hasSideBound(),
+                    "The plateau must border the void without a side bound");
+            BlockPos origin = placement.origin();
+            BlockPos center = origin.offset(new LavaArenaTemplate(LavaArenaVariant.VOID, reservation.targetArea(),
+                    reservation.terrain(), reservation.seed()).center());
+            // Across the plateau, away from the floating rock, out to the cliff edge.
+            Vec3 middle = new Vec3(center.getX() + 0.5, 0, center.getZ() + 0.5);
+            Vec3 away = middle.subtract(arrival.getX() + 0.5, 0, arrival.getZ() + 0.5).normalize();
+            double cliff = 0;
+            while (cliff < ArenaShape.MAX_HALF_SPAN && placement.holdsMobs(middle.x + away.x * cliff,
+                    middle.z + away.z * cliff)) {
+                cliff += 0.25;
+            }
+            double air = cliff;
+            while (air < ArenaShape.MAX_HALF_SPAN && (!placement.contains(column(middle, away, air, origin.getY() + 5))
+                    || !emptyColumn(level, column(middle, away, air, origin.getY()), boundary.ceiling()))) {
+                air += 0.25;
+            }
+            context.expect(air < ArenaShape.MAX_HALF_SPAN, "The plateau must end in open void beyond its edge");
+            BlockPos open = column(middle, away, air, origin.getY() + 5);
+            Vec3 overVoid = new Vec3(open.getX() + 0.5, open.getY(), open.getZ() + 0.5);
+            var player = context.player(8, 1, 8);
+            double high = boundary.ceiling() - player.getBbHeight() - 0.5;
+            Vec3 inside = middle.add(away.scale(cliff - 2)).add(0, high, 0);
+            player.teleportTo(level, inside.x, inside.y, inside.z, 0, 0);
+            context.awaitCondition(context.tick() + 1, context.tick() + 20,
+                    "the void boundary to reach the player's client",
+                    () -> receivedBoundary(player, boundary), () -> player.payloadPackets.size() + " payloads",
+                    () -> holdsMobsAndLetsPlayersFall(context, level, placement, reservation, player, inside, away,
+                            overVoid));
+        });
+    }
+
+    private static void holdsMobsAndLetsPlayersFall(GameTestContext context, ServerLevel level,
+            ArenaPlacement placement, ArenaSlots.Reservation reservation, TestPlayer player, Vec3 inside, Vec3 away,
+            Vec3 overVoid) {
+        var lava = ModEntities.LAVA_SHEEPER.get().create(level);
+        lava.setPos(inside);
+        lava.move(MoverType.SELF, away.scale(4));
+        double held = lava.position().subtract(inside).horizontalDistance();
+        context.expect(placement.holdsMobs(lava.getX(), lava.getZ()) && held < 2.5,
+                "Sheeper mobs must stop at the cliff edge, moved " + held);
+
+        player.standAt(inside);
+        player.move(MoverType.SELF, away.scale(4));
+        double moved = player.position().subtract(inside).horizontalDistance();
+        context.expect(moved > 3.9, "Players must walk over the cliff edge freely, moved " + moved);
+
+        player.standAt(overVoid);
+        player.move(MoverType.SELF, new Vec3(0, -10, 0));
+        context.near(player.getY(), overVoid.y - 10, "Players must fall below the plateau into the void");
+        LavaArenaConfinement.enforce(player);
+        context.near(player.getY(), overVoid.y - 10, "The server must not return a player falling into the void");
+
+        // The darkness keeps surrounding a player who fell, but ends well away from the arena.
+        BlockPos origin = placement.origin();
+        player.teleportTo(level, overVoid.x + away.x * 30, origin.getY() - 40, overVoid.z + away.z * 30, 0, 0);
+        var below = LavaArenaBoundaryPacket.capture(player).boundary();
+        context.expect(placement.boundary().equals(below), "Players below and beside the plateau must keep its void");
+        player.teleportTo(level, reservation.max().getX() + ArenaSlots.VOID_SURROUNDINGS + 8, origin.getY(),
+                reservation.min().getZ(), 0, 0);
+        context.expect(LavaArenaBoundaryPacket.capture(player).boundary() == null,
+                "The void's darkness must end away from the arena");
+
+        // Placed chunks are marked invisibly: nothing hides bedrock below a plateau above the void.
+        int markers = 0;
+        for (int x = reservation.min().getX(); x <= reservation.max().getX(); x++) {
+            for (int z = reservation.min().getZ(); z <= reservation.max().getZ(); z++) {
+                for (int y = origin.getY() - 1; y <= origin.getY(); y++) {
+                    var state = level.getBlockState(new BlockPos(x, y, z));
+                    context.expect(!state.is(Blocks.BEDROCK), "Bedrock below the plateau at " + x + "," + y + "," + z);
+                    markers += state.is(Blocks.STRUCTURE_VOID) ? 1 : 0;
+                }
+            }
+        }
+        context.expect(markers > 0, "The placed chunks must be marked");
+        context.pass();
+    }
+
+    private static BlockPos column(Vec3 middle, Vec3 away, double distance, int y) {
+        return new BlockPos(middle.x + away.x * distance, y, middle.z + away.z * distance);
+    }
+
+    /** Returns whether a column and its neighbours hold nothing from the origin up to the ceiling. */
+    private static boolean emptyColumn(ServerLevel level, BlockPos bottom, int top) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                for (BlockPos pos = bottom.offset(dx, 0, dz); pos.getY() <= top; pos = pos.above()) {
+                    if (!level.getBlockState(pos).isAir()) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     /** Decodes the mod channel packets the player received and looks for this arena's planes. */

@@ -115,7 +115,20 @@ final class LavaArenaTemplate implements ArenaTemplate {
         ArenaEdge edge = layout.shape().edge();
         double center = layout.shape().center() + 0.5;
         return LavaArenaBoundary.of(origin, size,
-                edge == null ? null : edge.moved(origin.getX() + center, origin.getZ() + center));
+                edge == null ? null : edge.moved(origin.getX() + center, origin.getZ() + center),
+                layout.shape().variant() == LavaArenaVariant.VOID);
+    }
+
+    /** Above the void, an invisible block without collision marks placed chunks: nothing hides one there. */
+    @Override
+    public BlockState chunkMarker() {
+        return variant == LavaArenaVariant.VOID ? Blocks.STRUCTURE_VOID.defaultBlockState()
+                : ArenaTemplate.super.chunkMarker();
+    }
+
+    @Override
+    public boolean holdsMobs(int x, int z) {
+        return layout.holdsMobs(x, z);
     }
 
     @Override
@@ -123,7 +136,14 @@ final class LavaArenaTemplate implements ArenaTemplate {
         if (!containsColumn(x, z)) {
             return Blocks.AIR.defaultBlockState();
         }
-        if (y == 0) {
+        if (layout.isVoidColumn(x, z)) {
+            // A river that reaches the cliff pours over it into the void.
+            return y <= layout.notchLevel(x, z) ? FALLING_LAVA : Blocks.AIR.defaultBlockState();
+        }
+        if (y < layout.bottomAt(x, z)) {
+            return Blocks.AIR.defaultBlockState();
+        }
+        if (y == 0 && variant != LavaArenaVariant.VOID) {
             return Blocks.BEDROCK.defaultBlockState();
         }
         LavaArenaEntrance entrance = layout.entrance();

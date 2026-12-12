@@ -9,7 +9,8 @@ uniform vec4 ArenaFogTint;
 uniform float FogDensity;
 // 0: vertical cylinder from FogCylinder and FogHeights; 1: axis-aligned box from FogBoxMin to FogBoxMax;
 // 2: everything outside a smooth closed curve around FogCylinder.xy above FogHeights.x, fading out upwards from
-// FogFade.x to FogFade.y. The curve's radius is r(t) = a0 + sum(ak cos kt + bk sin kt) for k = 1..4 with
+// FogFade.x to FogFade.y; FogLimits adds fog that thickens below FogLimits.x over FogLimits.y blocks and above
+// FogLimits.z over FogLimits.w blocks, everywhere, unless its ramp is 0. The curve's radius is r(t) = a0 + sum(ak cos kt + bk sin kt) for k = 1..4 with
 // FogPolarA = (a0, a1, b1, a2), FogPolarB = (b2, a3, b3, a4), FogPolarC.x = b4; FogPolarC.yz bound the radius.
 uniform float FogVolumeShape;
 uniform vec4 FogPolarA;
@@ -17,6 +18,7 @@ uniform vec4 FogPolarB;
 uniform vec3 FogPolarC;
 uniform vec2 FogFade;
 uniform float FogRamp;
+uniform vec4 FogLimits;
 uniform vec3 FogBoxMin;
 uniform vec3 FogBoxMax;
 // 0: even fog; 1: drifting wisps of uneven density.
@@ -33,6 +35,8 @@ const int WISP_SAMPLES = 8;
 const int EDGE_SAMPLES = 48;
 // How far the edge is sampled beyond its outermost radius; the fog is opaque well before.
 const float EDGE_REACH = 48.0;
+// How far rays are sampled when fog also closes in above and below.
+const float LIMIT_REACH = 256.0;
 
 float hash(vec3 p) {
     p = fract(p * 0.3183099 + 0.1);
@@ -109,12 +113,18 @@ void main() {
             high = min(high, max(vertical.x, vertical.y));
         }
         vec2 origin = RayOrigin.xz - FogCylinder.xy;
-        // Inside the innermost radius there is no fog; beyond the outermost one the fog is opaque soon.
-        if (length(origin) < FogPolarC.y) {
-            low = max(low, circleExit(origin, ray.xz, FogPolarC.y));
+        bool limited = FogLimits.y > 0.0 || FogLimits.w > 0.0;
+        if (limited) {
+            // Fog above and below reaches over the interior too.
+            high = min(high, LIMIT_REACH);
+        } else {
+            // Inside the innermost radius there is no fog; beyond the outermost one the fog is opaque soon.
+            if (length(origin) < FogPolarC.y) {
+                low = max(low, circleExit(origin, ray.xz, FogPolarC.y));
+            }
+            float outer = circleExit(origin, ray.xz, FogPolarC.z);
+            high = min(high, max(outer, 0.0) + EDGE_REACH);
         }
-        float outer = circleExit(origin, ray.xz, FogPolarC.z);
-        high = min(high, max(outer, 0.0) + EDGE_REACH);
         if (high <= low) discard;
         float stepLength = (high - low) / float(EDGE_SAMPLES);
         // A per-pixel offset turns the sampling's banding into fine noise.
@@ -126,9 +136,14 @@ void main() {
             vec2 offset = position.xz - FogCylinder.xy;
             // The fog thickens from nothing at the edge, so its start is not seen as a wall.
             float beyond = length(offset) - edgeRadius(offset);
-            if (beyond > 0.0) {
-                optical += stepLength * smoothstep(0.0, FogRamp, beyond) * edgeFade(position.y);
+            float fog = beyond > 0.0 ? smoothstep(0.0, FogRamp, beyond) * edgeFade(position.y) : 0.0;
+            if (FogLimits.y > 0.0) {
+                fog = max(fog, smoothstep(0.0, FogLimits.y, FogLimits.x - position.y));
             }
+            if (FogLimits.w > 0.0) {
+                fog = max(fog, smoothstep(0.0, FogLimits.w, position.y - FogLimits.z));
+            }
+            optical += stepLength * fog;
         }
         if (optical <= 0.0) discard;
         float opacity = 1.0 - exp(-optical * FogDensity);

@@ -63,6 +63,12 @@ public final class ArenaFogRenderer {
     private static final double EDGE_FADE_ABOVE_CEILING = 40.0D;
     /** Reddish grey haze of a lava sea; fixed, because it hides where the world ends. */
     private static final float[] LAVA_EDGE_TINT = { 0.50F, 0.27F, 0.21F };
+    /** Pitch black darkness around a plateau above the void: beyond its edge, above and below. */
+    private static final float[] VOID_EDGE_TINT = { 0.0F, 0.0F, 0.0F };
+    /** The void's fog closes in overhead from this far above the arena's ceiling. */
+    private static final double VOID_FOG_ABOVE_CEILING = 8.0D;
+    /** Keeps the void's fog at full strength at every height beyond the edge. */
+    private static final double UNFADED = 100000.0D;
     private static final double NOISE_WRAP = 4096.0D;
 
     private static ShaderInstance shader;
@@ -266,10 +272,12 @@ public final class ArenaFogRenderer {
         }
         ArenaEdge edge = boundary.edge();
         Vec3 camera = frame.camera();
+        boolean dark = boundary.voidEdge();
+        float[] tint = dark ? VOID_EDGE_TINT : LAVA_EDGE_TINT;
         shader.getUniform("FogVolumeShape").set(2.0F);
         shader.getUniform("FogSwirl").set(0.0F);
         shader.getUniform("FogDensity").set(EDGE_DENSITY);
-        shader.getUniform("ArenaFogTint").set(LAVA_EDGE_TINT[0], LAVA_EDGE_TINT[1], LAVA_EDGE_TINT[2], 1.0F);
+        shader.getUniform("ArenaFogTint").set(tint[0], tint[1], tint[2], 1.0F);
         shader.getUniform("FogCylinder").set((float) (edge.centerX() - camera.x), (float) (edge.centerZ() - camera.z),
                 0.0F);
         double[] radius = edge.coefficients();
@@ -278,8 +286,16 @@ public final class ArenaFogRenderer {
         shader.getUniform("FogPolarC").set((float) radius[8], (float) edge.minRadius(), (float) edge.maxRadius());
         shader.getUniform("FogHeights").set((float) (boundary.bottom() - 1 - camera.y), 0.0F);
         shader.getUniform("FogRamp").set((float) ArenaEdge.FOG_RAMP);
-        shader.getUniform("FogFade").set((float) (boundary.ceiling() - EDGE_FADE_BELOW_CEILING - camera.y),
-                (float) (boundary.ceiling() + EDGE_FADE_ABOVE_CEILING - camera.y));
+        if (dark) {
+            // Darkness all around: unfaded beyond the edge, closing in overhead and below the plateau.
+            shader.getUniform("FogFade").set((float) UNFADED, (float) (UNFADED + 1));
+            shader.getUniform("FogLimits").set((float) (boundary.originY() - camera.y), (float) ArenaEdge.FOG_RAMP,
+                    (float) (boundary.ceiling() + VOID_FOG_ABOVE_CEILING - camera.y), (float) ArenaEdge.FOG_RAMP);
+        } else {
+            shader.getUniform("FogFade").set((float) (boundary.ceiling() - EDGE_FADE_BELOW_CEILING - camera.y),
+                    (float) (boundary.ceiling() + EDGE_FADE_ABOVE_CEILING - camera.y));
+            shader.getUniform("FogLimits").set(0.0F, 0.0F, 0.0F, 0.0F);
+        }
         drawScreenQuad();
     }
 

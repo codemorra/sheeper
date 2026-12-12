@@ -11,23 +11,24 @@ import de.codemorra.sheeper.util.ResourceLocations;
 import org.junit.jupiter.api.Test;
 
 class LavaArenaVariantTest {
-    private static final List<LavaArenaVariant> BOTH = List.of(LavaArenaVariant.MOUNTAINS, LavaArenaVariant.ISLAND);
+    private static final List<LavaArenaVariant> ALL = List.of(LavaArenaVariant.values());
 
     @Test
     void theSeedChoosesTheSameLayoutEveryTimeAndUsesEveryEnabledLayout() {
         Set<LavaArenaVariant> chosen = EnumSet.noneOf(LavaArenaVariant.class);
         for (long seed = -32; seed < 32; seed++) {
-            LavaArenaVariant variant = LavaArenaVariant.forSeed(seed, BOTH);
-            assertEquals(variant, LavaArenaVariant.forSeed(seed, BOTH), "seed " + seed);
+            LavaArenaVariant variant = LavaArenaVariant.forSeed(seed, ALL);
+            assertEquals(variant, LavaArenaVariant.forSeed(seed, ALL), "seed " + seed);
             chosen.add(variant);
         }
-        assertEquals(EnumSet.copyOf(BOTH), chosen);
+        assertEquals(EnumSet.copyOf(ALL), chosen);
     }
 
     @Test
     void onlyEnabledLayoutsAreChosenAndNoneFallsBackToTheMountains() {
         for (long seed : new long[] { 0, 7, Long.MIN_VALUE, Long.MAX_VALUE }) {
             assertEquals(LavaArenaVariant.ISLAND, LavaArenaVariant.forSeed(seed, List.of(LavaArenaVariant.ISLAND)));
+            assertEquals(LavaArenaVariant.VOID, LavaArenaVariant.forSeed(seed, List.of(LavaArenaVariant.VOID)));
             assertEquals(LavaArenaVariant.MOUNTAINS, LavaArenaVariant.forSeed(seed, List.of(LavaArenaVariant.MOUNTAINS)));
             assertEquals(LavaArenaVariant.MOUNTAINS, LavaArenaVariant.forSeed(seed, List.of()));
         }
