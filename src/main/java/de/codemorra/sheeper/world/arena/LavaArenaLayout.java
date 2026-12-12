@@ -41,6 +41,16 @@ final class LavaArenaLayout {
     private static final double EXIT_SPACING = 8;
     /** Blocks by which the island's waterline reaches out or back along the shore. */
     private static final double SHORE_JAG = 2.5;
+    /**
+     * Width of the zone inside the rim in which the layouts may differ: the mountains' foot, the island's shore and the
+     * void's crumbling edge, and the lava, rocks and decor beside them. Beyond it every layout of a seed is the same.
+     */
+    static final int RIM_ZONE = 8;
+    /**
+     * How far rocks and decor of the interior's core, which start beyond {@link #RIM_ZONE}, may reach towards the rim;
+     * those of the rim zone stay outside it, so neither changes the other.
+     */
+    static final int CORE_EDGE = 4;
     /** Depth of the island's lava sea below its surface. */
     static final int SEA_DEPTH = 3;
     /** Longest point hanging below the void plateau's underside, which lies this far above the origin between them. */
@@ -49,6 +59,12 @@ final class LavaArenaLayout {
     private static final double UNDERSIDE_EDGE_BLOCKS = 24;
     /** Solid layers the void plateau's underside keeps below the ground and the bed of its lava. */
     static final int UNDERSIDE_COVER = 3;
+    /** Noise value above which the void's crumbling ring breaks away from its outer edge. */
+    private static final double RING_BITE_FROM = 0.6;
+    /** Blocks by which the rock arch grows thicker per column inwards from its railing. */
+    private static final double ARCH_ROUNDING = 2.2;
+    /** Blocks the ledge beside the rock arch's railing hangs down at most below its top. */
+    private static final int LEDGE_MAX_DEPTH = 4;
     /** Open sea between two groups of islands around the fog edge, along the edge: least and added random span. */
     private static final double SEA_GAP_MIN = 8;
     private static final double SEA_GAP_SPAN = 30;
@@ -131,6 +147,8 @@ final class LavaArenaLayout {
             }
         }
         float[][] clearance = distanceToNearest(entranceColumns, true);
+        // The mountains' foot plans the interior in every layout, so its lava comes out the same in each.
+        float[][] mountainFoot = new float[width][width];
         footWidth = new float[width][width];
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
@@ -139,7 +157,8 @@ final class LavaArenaLayout {
                 double spread = Math.min(1, Math.max(0, (noise(6, x / 18.0, z / 18.0) - 0.25) / 0.5));
                 double varied = MIN_FOOT_WIDTH + (FOOT_WIDTH - MIN_FOOT_WIDTH) * spread;
                 double away = Math.min(1, Math.max(0, (clearance[x][z] - FULL_FOOT_NEAR_ENTRANCE) / 10.0));
-                footWidth[x][z] = (float) lerp(FOOT_WIDTH, varied, away);
+                mountainFoot[x][z] = (float) lerp(FOOT_WIDTH, varied, away);
+                footWidth[x][z] = mountainFoot[x][z];
                 if (isVoid()) {
                     // Above the void the walkable ground ends with the crumbling ring.
                     footWidth[x][z] = ArenaShape.CRUMBLE_WIDTH;
@@ -160,7 +179,10 @@ final class LavaArenaLayout {
                 crater[x][z] = lake[x][z];
             }
         }
-        forms = new LavaArenaForms(shape, crater, clearance, footWidth, entrance, terrain, seed, shape.area() - lavaColumns);
+        // Lava forms are planned within the mountains' outline in every layout; each layout then shapes its rim zone.
+        ArenaShape mountains = isMountains() ? shape : new ArenaShape(LavaArenaVariant.MOUNTAINS, area, seed);
+        forms = new LavaArenaForms(mountains, crater, clearance, mountainFoot, entrance, terrain, seed,
+                shape.area() - lavaColumns);
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 if (forms.isLava(x, z)) {
@@ -275,6 +297,10 @@ final class LavaArenaLayout {
         return shape;
     }
 
+    private boolean isMountains() {
+        return shape.variant() == LavaArenaVariant.MOUNTAINS;
+    }
+
     private boolean isIsland() {
         return shape.variant() == LavaArenaVariant.ISLAND;
     }
@@ -291,16 +317,28 @@ final class LavaArenaLayout {
     private void shapeVoid() {
         double rockFront = shape.bulgeFront();
         double rim = shape.entranceRim();
+        // The arch thins towards its sides, so its railing does not stand on a straight drop below.
+        boolean[][] open = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                byte kind = entrance.kind(x, z);
+                open[x][z] = !shape.contains(x, z) || shape.distanceToRim(x, z) < 0
+                        && (kind == LavaArenaEntrance.OPEN || kind == LavaArenaEntrance.APRON) && !isRockColumn(x, z);
+            }
+        }
+        float[][] archSide = distanceToNearest(open, true);
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 if (!shape.contains(x, z) || shape.distanceToRim(x, z) >= 0) {
                     continue;
                 }
+                if (lake[x][z] && !forms.isNotch(x, z)) {
+                    // Lava planned into the mountains' foot has no mountain here; only rivers pour on over the edge.
+                    lake[x][z] = false;
+                }
                 byte kind = entrance.kind(x, z);
                 double depth = mountainDepth(x, z);
-                if (kind == LavaArenaEntrance.CAVE || kind == LavaArenaEntrance.CAVE_ROCK
-                        || kind == LavaArenaEntrance.TERRACE || kind == LavaArenaEntrance.OPEN && shape.isInBulge(x, z)
-                        && shape.bulgeReach(x, z) <= 1 - 0.2 * noise(15, x / 5.0, z / 5.0)) {
+                if (isRockColumn(x, z)) {
                     // Plainly jagged, tapering to a point below.
                     floatingRock[x][z] = true;
                     double q = Math.min(1, shape.bulgeReach(x, z));
@@ -309,25 +347,85 @@ final class LavaArenaLayout {
                     bottom[x][z] = (short) Math.max(1, Math.min(LavaArenaEntrance.CAVE_FLOOR - 3,
                             Math.round(underside)));
                 } else if (kind != LavaArenaEntrance.OPEN && kind != LavaArenaEntrance.APRON) {
-                    // The arch is thick where it leaves the plateau and the rock, and thin over the middle of the void.
+                    // The arch is thick where it leaves the plateau and the rock, and thin over the middle of the void;
+                    // across, its underside rounds up towards the railings.
                     double along = Math.min(1, Math.max(0, (shape.axial(x, z) - rim) / (rockFront - rim)));
                     double thickness = 2 + 7 * (1 - Math.sin(Math.PI * along)) + (noise(18, x / 3.0, z / 3.0) - 0.5) * 2;
+                    double across = 1 + ARCH_ROUNDING * (archSide[x][z] - 1) + 1.5 * noise(25, x / 2.0, z / 2.0);
+                    thickness = Math.min(thickness, across);
                     bottom[x][z] = (short) Math.max(1, entrance.surface(x, z) - Math.round(thickness));
                 } else if (forms.isNotch(x, z)) {
                     voidColumn[x][z] = true;
-                } else if (depth <= 1 + 2 * noise(20, x / 6.0, z / 6.0)) {
-                    // The crumbling ring; it keeps whole next to lava and the entrance, so neither spills nor breaks.
-                    boolean gap = noise(19, x / 2.5, z / 2.5) > 0.72 - 0.12 * depth / ArenaShape.CRUMBLE_WIDTH;
-                    if (gap && !nearLava(x, z, 2) && !isProtectedEntrance(x, z)) {
-                        voidColumn[x][z] = true;
-                    } else {
-                        bottom[x][z] = (short) Math.max(1, FLOOR - 3 - (int) (noise(14, x / 4.0, z / 4.0) * 8));
-                    }
+                } else if (depth <= ringReach(x, z)) {
+                    bottom[x][z] = (short) Math.max(1, FLOOR - 3 - (int) (noise(14, x / 4.0, z / 4.0) * 8));
                 } else {
                     voidColumn[x][z] = true;
                 }
             }
         }
+        dropLooseRing();
+    }
+
+    /**
+     * Returns how far the crumbling ring reaches beyond the rim at a column. It wanders between one and three blocks,
+     * and breaks away in bites from its outer edge, some down to the rim; it keeps its full width next to lava and
+     * keeps whole at the entrance, so neither spills nor breaks.
+     */
+    private double ringReach(int x, int z) {
+        double reach = 1 + 2 * noise(20, x / 6.0, z / 6.0);
+        if (nearLava(x, z, 2)) {
+            return ArenaShape.CRUMBLE_WIDTH;
+        }
+        if (isProtectedEntrance(x, z)) {
+            return reach;
+        }
+        double bite = Math.max(0, (noise(19, x / 2.5, z / 2.5) - RING_BITE_FROM) / (1 - RING_BITE_FROM));
+        return reach - bite * (reach + 1);
+    }
+
+    /**
+     * Turns ring columns into void whose neighbor furthest in is void, from the rim outwards, so no block of the ring
+     * stands behind a hole.
+     */
+    private void dropLooseRing() {
+        List<int[]> ring = new ArrayList<>();
+        for (int x = 1; x < width - 1; x++) {
+            for (int z = 1; z < width - 1; z++) {
+                if (shape.contains(x, z) && shape.distanceToRim(x, z) < 0 && !voidColumn[x][z]
+                        && !floatingRock[x][z] && entrance.kind(x, z) == LavaArenaEntrance.OPEN) {
+                    ring.add(new int[] { x, z });
+                }
+            }
+        }
+        ring.sort((a, b) -> Float.compare(shape.distanceToRim(b[0], b[1]), shape.distanceToRim(a[0], a[1])));
+        for (int[] column : ring) {
+            int x = column[0];
+            int z = column[1];
+            // The neighbor furthest in, so a hole always opens up to the void beyond it.
+            int[] in = innermostNeighbor(x, z);
+            if (voidColumn[in[0]][in[1]] || !shape.contains(in[0], in[1])) {
+                voidColumn[x][z] = true;
+            }
+        }
+    }
+
+    /** Returns the side neighbor of a column that lies furthest inside the rim. */
+    int[] innermostNeighbor(int x, int z) {
+        int[] best = { x + 1, z };
+        for (int[] step : new int[][] { { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
+            if (shape.distanceToRim(x + step[0], z + step[1]) > shape.distanceToRim(best[0], best[1])) {
+                best = new int[] { x + step[0], z + step[1] };
+            }
+        }
+        return best;
+    }
+
+    /** Returns whether a column belongs to the floating rock: the cave, its terrace, or the rock's ragged outline. */
+    private boolean isRockColumn(int x, int z) {
+        byte kind = entrance.kind(x, z);
+        return kind == LavaArenaEntrance.CAVE || kind == LavaArenaEntrance.CAVE_ROCK
+                || kind == LavaArenaEntrance.TERRACE || kind == LavaArenaEntrance.OPEN && shape.isInBulge(x, z)
+                && shape.bulgeReach(x, z) <= 1 - 0.2 * noise(15, x / 5.0, z / 5.0);
     }
 
     /** Returns whether lava or a river's notch lies within a distance, so the ground there must stay whole. */
@@ -366,10 +464,17 @@ final class LavaArenaLayout {
                         }
                     }
                 }
-                if (ledge != Integer.MAX_VALUE && ledge >= under) {
+                if (ledge == Integer.MAX_VALUE) {
+                    continue;
+                }
+                // A short ragged ledge rather than a slab down to the arch's underside: its top sometimes drops by a
+                // block, and it hangs down one to four blocks.
+                int top = ledge - (noise(24, x / 2.0, z / 2.0) > 0.65 ? 1 : 0);
+                int low = Math.max(under, top - (int) (noise(23, x / 2.5, z / 2.5) * LEDGE_MAX_DEPTH));
+                if (top >= low) {
                     voidColumn[x][z] = false;
-                    ground[x][z] = (short) ledge;
-                    bottom[x][z] = (short) under;
+                    ground[x][z] = (short) top;
+                    bottom[x][z] = (short) low;
                 }
             }
         }
@@ -671,7 +776,7 @@ final class LavaArenaLayout {
 
     /**
      * Sets each puddle to the lowest floor beside it, so the puddle lies in the floor rather than in a hollow and at
-     * least one neighbor is flush with its lava.
+     * least one neighbor is flush with its lava. A puddle that reaches the interior's core only counts the floor there.
      */
     private void levelPuddles() {
         boolean[][] reached = new boolean[width][width];
@@ -685,6 +790,7 @@ final class LavaArenaLayout {
                 queue.add(new int[] { x, z });
                 reached[x][z] = true;
                 int surface = Integer.MAX_VALUE;
+                int coreSurface = Integer.MAX_VALUE;
                 while (!queue.isEmpty()) {
                     int[] at = queue.removeFirst();
                     cells.add(at);
@@ -697,12 +803,19 @@ final class LavaArenaLayout {
                                 queue.add(new int[] { nx, nz });
                             }
                         } else {
-                            surface = Math.min(surface, columnHeight(nx, nz, bankedFloor(nx, nz)));
+                            int beside = columnHeight(nx, nz, bankedFloor(nx, nz));
+                            surface = Math.min(surface, beside);
+                            if (shape.distanceToRim(nx, nz) >= RIM_ZONE) {
+                                coreSurface = Math.min(coreSurface, beside);
+                            }
                         }
                     }
                 }
+                // A puddle that reaches the interior's core takes its level there, which every layout shares; lower
+                // floor beside it in the rim zone rises to its lava.
+                int level = coreSurface != Integer.MAX_VALUE ? coreSurface : surface;
                 for (int[] cell : cells) {
-                    puddleLevel[cell[0]][cell[1]] = (short) surface;
+                    puddleLevel[cell[0]][cell[1]] = (short) level;
                 }
             }
         }

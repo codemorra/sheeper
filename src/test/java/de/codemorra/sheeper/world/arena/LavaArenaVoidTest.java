@@ -3,6 +3,7 @@ package de.codemorra.sheeper.world.arena;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -135,6 +136,42 @@ class LavaArenaVoidTest {
             assertEquals(0, lowest, "Points must hang down to the origin: " + sample.description());
             assertTrue(highest - lowest >= 5, "The underside must not be flat: " + sample.description());
         }
+    }
+
+    @Test
+    void noBlockOfTheCrumblingEdgeStandsBehindAHole() {
+        for (Sample sample : SAMPLES) {
+            LavaArenaLayout layout = sample.layout();
+            ArenaShape shape = layout.shape();
+            for (int x = 2; x < layout.width() - 2; x++) {
+                for (int z = 2; z < layout.width() - 2; z++) {
+                    float rim = shape.distanceToRim(x, z);
+                    if (rim >= 0 || rim < -ArenaShape.CRUMBLE_WIDTH - 2 || shape.isInBulge(x, z)
+                            || !shape.contains(x, z) || layout.isVoidColumn(x, z)) {
+                        continue;
+                    }
+                    int[] in = layout.innermostNeighbor(x, z);
+                    // The ledge under the rock arch's railing hangs beside the arch, not on the plateau.
+                    if (layout.isVoidColumn(in[0], in[1]) && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN
+                            && !besideRailing(layout, x, z)) {
+                        fail("A block of the edge stands behind a hole at " + x + "," + z + ": "
+                                + sample.description());
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean besideRailing(LavaArenaLayout layout, int x, int z) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                byte kind = layout.entranceAt(x + dx, z + dz);
+                if (kind == LavaArenaEntrance.RAIL || kind == LavaArenaEntrance.RAIL_GAP) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     @Test

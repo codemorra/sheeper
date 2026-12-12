@@ -106,9 +106,8 @@ final class LavaArenaEntrance {
         airLeft = new int[back - mouth + 1];
         airRight = new int[back - mouth + 1];
         shapeCave(random);
-        int drawn = random.nextInt(3) - 1;
-        // Straight across the void, so the rock arch stays short.
-        side = shape.variant() == LavaArenaVariant.VOID ? 0 : drawn;
+        // The same in every layout of a seed, so the interior around the stairway's foot comes out the same.
+        side = random.nextInt(3) - 1;
         markCave();
         markTerrace();
         markStairway(random);
@@ -374,7 +373,7 @@ final class LavaArenaEntrance {
         apron(cursor, random);
     }
 
-    /** Returns whether the apron and a margin of one column around it would lie on the floor or the foot slope. */
+    /** Returns whether the apron and a margin of one column around it would lie on the floor. */
     private boolean apronFits(Cursor cursor) {
         int step = cursor.sideways() ? STEPS[cursor.direction][1] : STEPS[cursor.direction][0];
         for (int row = 0; row <= APRON_ROWS + APRON_EXTRA_ROWS; row++) {
@@ -383,9 +382,9 @@ final class LavaArenaEntrance {
                     lane++) {
                 int x = shape.columnX(cursor.sideways() ? lane : along, cursor.sideways() ? along : lane);
                 int z = shape.columnZ(cursor.sideways() ? lane : along, cursor.sideways() ? along : lane);
-                // Above the void the apron needs the plateau itself, not its crumbling edge.
-                double least = shape.variant() == LavaArenaVariant.VOID ? 1 : -LavaArenaLayout.FOOT_WIDTH + 1;
-                if (!shape.contains(x, z) || shape.distanceToRim(x, z) < least) {
+                // On the floor itself in every layout: above the void the crumbling edge could not hold it, and the
+                // stairway's foot stays the same in each layout of a seed.
+                if (!shape.contains(x, z) || shape.distanceToRim(x, z) < 1) {
                     return false;
                 }
             }
