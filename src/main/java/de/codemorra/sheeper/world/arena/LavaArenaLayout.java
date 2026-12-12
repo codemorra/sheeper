@@ -440,7 +440,7 @@ final class LavaArenaLayout {
     }
 
     /** Returns the side neighbor of a column that lies furthest inside the rim. */
-    int[] innermostNeighbor(int x, int z) {
+    private int[] innermostNeighbor(int x, int z) {
         int[] best = { x + 1, z };
         for (int[] step : new int[][] { { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
             if (shape.distanceToRim(x + step[0], z + step[1]) > shape.distanceToRim(best[0], best[1])) {
