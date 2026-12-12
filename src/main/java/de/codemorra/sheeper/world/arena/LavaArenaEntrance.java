@@ -106,8 +106,9 @@ final class LavaArenaEntrance {
         airLeft = new int[back - mouth + 1];
         airRight = new int[back - mouth + 1];
         shapeCave(random);
-        // The same in every layout of a seed, so the interior around the stairway's foot comes out the same.
-        side = random.nextInt(3) - 1;
+        int drawn = random.nextInt(3) - 1;
+        // Straight across the void, so the rock arch stays short.
+        side = shape.variant() == LavaArenaVariant.VOID ? 0 : drawn;
         markCave();
         markTerrace();
         markStairway(random);
@@ -396,8 +397,7 @@ final class LavaArenaEntrance {
                     lane++) {
                 int x = shape.columnX(cursor.sideways() ? lane : along, cursor.sideways() ? along : lane);
                 int z = shape.columnZ(cursor.sideways() ? lane : along, cursor.sideways() ? along : lane);
-                // On the floor itself in every layout: above the void the crumbling edge could not hold it, and the
-                // stairway's foot stays the same in each layout of a seed.
+                // On the floor itself: above the void the crumbling edge could not hold it.
                 if (!shape.contains(x, z) || shape.distanceToRim(x, z) < 1) {
                     return false;
                 }

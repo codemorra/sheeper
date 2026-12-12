@@ -54,6 +54,39 @@ class LavaArenaFormsTest {
     }
 
     @Test
+    void riversRunOnlyAlongAMountainWallAndOtherFormsTakeTheirShare() {
+        LavaTerrain riversOnly = new LavaTerrain(20, 30, false, true, false);
+        LavaTerrain withLakes = new LavaTerrain(20, 15, true, true, false);
+        int caveRivers = 0;
+        for (long seed : new long[] { 0, 7, 42 }) {
+            for (LavaArenaVariant variant : new LavaArenaVariant[] { LavaArenaVariant.ISLAND, LavaArenaVariant.VOID }) {
+                String description = variant + ", seed " + seed;
+                LavaArenaLayout bare = new LavaArenaLayout(variant, 10000, riversOnly, seed);
+                assertEquals(0, bare.furtherLavaColumns(), "Only the crater lake without a wall: " + description);
+                assertTrue(bare.lavaShortfall() > 0, "The missing river share is reported: " + description);
+                LavaArenaLayout lakes = new LavaArenaLayout(variant, 10000, withLakes, seed);
+                forEachColumn(lakes, (x, z) -> assertFalse(lakes.forms().isBridge(x, z) || lakes.forms().isNotch(x, z),
+                        "A river without a wall at " + x + "," + z + ": " + description));
+                double share = 100.0 * lakes.furtherLavaColumns() / (lakes.shape().area() - lakes.lavaColumns());
+                assertTrue(Math.abs(share - 15) <= LavaArenaLimits.LAVA_PERCENT_TOLERANCE,
+                        "The lakes take the river share, got " + share + ": " + description);
+            }
+            LavaArenaLayout cave = new LavaArenaLayout(LavaArenaVariant.CAVE, 10000, riversOnly, seed);
+            int[] notches = { 0 };
+            forEachColumn(cave, (x, z) -> {
+                if (cave.forms().isNotch(x, z)) {
+                    notches[0]++;
+                    // A river's end flows into the wall, never out into a bay's sea.
+                    assertTrue(cave.shape().caveWallDepth(x, z) >= 0,
+                            "A river ends in a bay at " + x + "," + z + ", seed " + seed);
+                }
+            });
+            caveRivers += notches[0];
+        }
+        assertTrue(caveRivers > 0, "No cave sample holds a river ending in its wall");
+    }
+
+    @Test
     void noLavaSpillsOverItsShore() {
         for (Sample sample : SAMPLES) {
             LavaArenaLayout layout = sample.layout();

@@ -43,16 +43,6 @@ final class LavaArenaLayout {
     private static final double EXIT_SPACING = 8;
     /** Blocks by which the island's waterline reaches out or back along the shore. */
     private static final double SHORE_JAG = 2.5;
-    /**
-     * Width of the zone inside the rim in which the layouts may differ: the mountains' foot, the island's shore and the
-     * void's crumbling edge, and the lava, rocks and decor beside them. Beyond it every layout of a seed is the same.
-     */
-    static final int RIM_ZONE = 8;
-    /**
-     * How far rocks and decor of the interior's core, which start beyond {@link #RIM_ZONE}, may reach towards the rim;
-     * those of the rim zone stay outside it, so neither changes the other.
-     */
-    static final int CORE_EDGE = 4;
     /** Depth of the island's lava sea below its surface. */
     static final int SEA_DEPTH = 3;
     /** Longest point hanging below the void plateau's underside, which lies this far above the origin between them. */
@@ -142,7 +132,9 @@ final class LavaArenaLayout {
     private int lavaColumns;
     private int furtherLavaColumns;
 
-    LavaArenaLayout(LavaArenaVariant variant, int area, LavaTerrain terrain, long seed) {
+    /** @param arenaSeed the arena's seed, from which each layout draws its own arena */
+    LavaArenaLayout(LavaArenaVariant variant, int area, LavaTerrain terrain, long arenaSeed) {
+        long seed = variant.generationSeed(arenaSeed);
         this.seed = seed;
         shape = new ArenaShape(variant, area, seed);
         width = shape.width();
@@ -167,8 +159,6 @@ final class LavaArenaLayout {
             }
         }
         float[][] clearance = distanceToNearest(entranceColumns, true);
-        // The mountains' foot plans the interior in every layout, so its lava comes out the same in each.
-        float[][] mountainFoot = new float[width][width];
         footWidth = new float[width][width];
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
@@ -177,8 +167,7 @@ final class LavaArenaLayout {
                 double spread = Math.min(1, Math.max(0, (noise(6, x / 18.0, z / 18.0) - 0.25) / 0.5));
                 double varied = MIN_FOOT_WIDTH + (FOOT_WIDTH - MIN_FOOT_WIDTH) * spread;
                 double away = Math.min(1, Math.max(0, (clearance[x][z] - FULL_FOOT_NEAR_ENTRANCE) / 10.0));
-                mountainFoot[x][z] = (float) lerp(FOOT_WIDTH, varied, away);
-                footWidth[x][z] = mountainFoot[x][z];
+                footWidth[x][z] = (float) lerp(FOOT_WIDTH, varied, away);
                 if (isVoid()) {
                     // Above the void the walkable ground ends with the crumbling ring.
                     footWidth[x][z] = ArenaShape.CRUMBLE_WIDTH;
@@ -199,9 +188,7 @@ final class LavaArenaLayout {
                 crater[x][z] = lake[x][z];
             }
         }
-        // Lava forms are planned within the mountains' outline in every layout; each layout then shapes its rim zone.
-        ArenaShape mountains = isMountains() ? shape : new ArenaShape(LavaArenaVariant.MOUNTAINS, area, seed);
-        forms = new LavaArenaForms(mountains, crater, clearance, mountainFoot, entrance, terrain, seed,
+        forms = new LavaArenaForms(shape, crater, clearance, footWidth, entrance, terrain, seed,
                 shape.area() - lavaColumns);
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
@@ -346,10 +333,6 @@ final class LavaArenaLayout {
         return shape;
     }
 
-    private boolean isMountains() {
-        return shape.variant() == LavaArenaVariant.MOUNTAINS;
-    }
-
     private boolean isIsland() {
         return shape.variant() == LavaArenaVariant.ISLAND;
     }
@@ -365,7 +348,7 @@ final class LavaArenaLayout {
     /**
      * Plans the columns beyond the rim above the void: a crumbling ring of up to {@link ArenaShape#CRUMBLE_WIDTH}
      * blocks with gaps and broken undersides, the floating rock with the portal cave, and the rock arch that carries
-     * the stairway to it. Everything else there stays empty, and rivers that reach the rim pour over it.
+     * the stairway to it. Everything else there stays empty.
      */
     private void shapeVoid() {
         double rockFront = shape.bulgeFront();
@@ -385,10 +368,6 @@ final class LavaArenaLayout {
                 if (!shape.contains(x, z) || shape.distanceToRim(x, z) >= 0) {
                     continue;
                 }
-                if (lake[x][z] && !forms.isNotch(x, z)) {
-                    // Lava planned into the mountains' foot has no mountain here; only rivers pour on over the edge.
-                    lake[x][z] = false;
-                }
                 byte kind = entrance.kind(x, z);
                 double depth = mountainDepth(x, z);
                 if (isRockColumn(x, z)) {
@@ -407,8 +386,6 @@ final class LavaArenaLayout {
                     double across = 1 + ARCH_ROUNDING * (archSide[x][z] - 1) + 1.5 * noise(25, x / 2.0, z / 2.0);
                     thickness = Math.min(thickness, across);
                     bottom[x][z] = (short) Math.max(1, entrance.surface(x, z) - Math.round(thickness));
-                } else if (forms.isNotch(x, z)) {
-                    voidColumn[x][z] = true;
                 } else if (depth <= ringReach(x, z)) {
                     bottom[x][z] = (short) Math.max(1, FLOOR - 3 - (int) (noise(14, x / 4.0, z / 4.0) * 8));
                 } else {
@@ -502,7 +479,7 @@ final class LavaArenaLayout {
     private void finishVoid() {
         for (int x = 1; x < width - 1; x++) {
             for (int z = 1; z < width - 1; z++) {
-                if (!voidColumn[x][z] || forms.isNotch(x, z)) {
+                if (!voidColumn[x][z]) {
                     continue;
                 }
                 int ledge = Integer.MAX_VALUE;
@@ -558,7 +535,7 @@ final class LavaArenaLayout {
         return (int) Math.max(0, Math.min(cap, Math.round(Math.min(raise, cap) - points)));
     }
 
-    /** Returns whether a column above the void holds no blocks; a river's notch there holds its lavafall. */
+    /** Returns whether a column above the void holds no blocks. */
     boolean isVoidColumn(int x, int z) {
         return voidColumn[x][z];
     }
@@ -834,7 +811,7 @@ final class LavaArenaLayout {
 
     /**
      * Sets each puddle to the lowest floor beside it, so the puddle lies in the floor rather than in a hollow and at
-     * least one neighbor is flush with its lava. A puddle that reaches the interior's core only counts the floor there.
+     * least one neighbor is flush with its lava.
      */
     private void levelPuddles() {
         boolean[][] reached = new boolean[width][width];
@@ -848,7 +825,6 @@ final class LavaArenaLayout {
                 queue.add(new int[] { x, z });
                 reached[x][z] = true;
                 int surface = Integer.MAX_VALUE;
-                int coreSurface = Integer.MAX_VALUE;
                 while (!queue.isEmpty()) {
                     int[] at = queue.removeFirst();
                     cells.add(at);
@@ -861,19 +837,12 @@ final class LavaArenaLayout {
                                 queue.add(new int[] { nx, nz });
                             }
                         } else {
-                            int beside = columnHeight(nx, nz, bankedFloor(nx, nz));
-                            surface = Math.min(surface, beside);
-                            if (shape.distanceToRim(nx, nz) >= RIM_ZONE) {
-                                coreSurface = Math.min(coreSurface, beside);
-                            }
+                            surface = Math.min(surface, columnHeight(nx, nz, bankedFloor(nx, nz)));
                         }
                     }
                 }
-                // A puddle that reaches the interior's core takes its level there, which every layout shares; lower
-                // floor beside it in the rim zone rises to its lava.
-                int level = coreSurface != Integer.MAX_VALUE ? coreSurface : surface;
                 for (int[] cell : cells) {
-                    puddleLevel[cell[0]][cell[1]] = (short) level;
+                    puddleLevel[cell[0]][cell[1]] = (short) surface;
                 }
             }
         }
