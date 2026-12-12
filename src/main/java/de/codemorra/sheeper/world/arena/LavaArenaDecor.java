@@ -14,8 +14,7 @@ import java.util.function.BooleanSupplier;
  * <li>Floor: geysers sunken into the floor like the dips, placed first; cracks, crust at lava edges, scree fans at
  * the wall foot and dirt patches only change the top block; scattered single bottom slabs form shallow dips in place of the top block and bumps on it; dead
  * bushes, mushrooms and stalagmites stand on it.</li>
- * <li>Mountains: rock strata, glowing magma cracks in unwalkable wall parts (never a top face) and glow lichen in wall
- * niches.</li>
+ * <li>Mountains: rock strata and glowing magma cracks in unwalkable wall parts (never a top face).</li>
  * <li>Portal cave: glow lichen, hanging roots, mushrooms and patches of tuff and calcite on the inner walls and floor.</li>
  * <li>Way into the arena: occasional torches on the railing.</li>
  * </ul>
@@ -79,8 +78,6 @@ final class LavaArenaDecor {
     private static final int STRATUM_SPACING = 5;
     /** Glowing cracks stay this many blocks above the basin floor. */
     private static final int CRACK_MIN_HEIGHT = 4;
-    /** One in this many air blocks in a wall niche carries glow lichen. */
-    private static final int WALL_LICHEN_ODDS = 30;
 
     private final LavaArenaLayout layout;
     private final int width;
@@ -238,29 +235,6 @@ final class LavaArenaDecor {
             return TUFF;
         }
         return layout.noise(54, u, v) + rough > 0.86 ? CALCITE : NO_STONE;
-    }
-
-    /**
-     * Returns whether glow lichen grows in an air block of a wall niche outside the cave, away from lava and the
-     * floor's own decoration.
-     */
-    boolean isWallLichen(int x, int y, int z) {
-        if (layout.hash(x ^ (y << 20), z, 43) % WALL_LICHEN_ODDS != 0 || !layout.shape().contains(x, z)
-                || !isRock(x, z) && !layout.isWalkableZone(x, z) || layout.isLava(x, z)
-                || layout.falls().isFall(x, z) || layout.forms().isNotch(x, z)
-                || layout.entranceAt(x, z) != LavaArenaEntrance.OPEN || layout.rocks().isBase(x, z)
-                || y < layout.groundAt(x, z) + 2 || lavaDistance[x][z] < 4) {
-            return false;
-        }
-        return isWallSolid(x + 1, y, z) || isWallSolid(x - 1, y, z) || isWallSolid(x, y, z + 1)
-                || isWallSolid(x, y, z - 1);
-    }
-
-    /** Returns whether a block outside the cave is solid ground or rock that wall lichen may grow on. */
-    boolean isWallSolid(int x, int y, int z) {
-        return x >= 0 && z >= 0 && x < width && z < width && layout.shape().contains(x, z) && !layout.isLava(x, z)
-                && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN && !layout.falls().isFall(x, z)
-                && !layout.forms().isNotch(x, z) && y <= layout.groundAt(x, z);
     }
 
     /** Returns whether hanging roots grow from the cave's roof into an air block. */
