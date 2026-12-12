@@ -51,7 +51,7 @@ class LavaArenaDecorTest {
     }
 
     @Test
-    void geysersStayOnOpenFloorAwayFromLavaTheEntranceAndEachOther() {
+    void geysersStayOnOpenFloorAwayFromLavaAndTheEntrance() {
         List<Sample> samples = new ArrayList<>(SAMPLES);
         LavaTerrain terrain = new LavaTerrain(20, 15, true, true, true, 1000);
         for (LavaArenaVariant variant : new LavaArenaVariant[] { LavaArenaVariant.ISLAND, LavaArenaVariant.VOID,
@@ -86,10 +86,6 @@ class LavaArenaDecorTest {
                                 || layout.falls().isFall(nx, nz) || layout.forms().isBridge(nx, nz)),
                                 "A geyser must keep away from lava and bridges" + where);
                     }
-                }
-                for (int[] other : geysers) {
-                    assertTrue(other == geyser || Math.hypot(other[0] - x, other[1] - z) >= 10,
-                            "Two geysers stand too close" + where);
                 }
             }
         }

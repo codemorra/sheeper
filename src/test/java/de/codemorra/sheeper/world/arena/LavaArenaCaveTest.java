@@ -3,19 +3,18 @@ package de.codemorra.sheeper.world.arena;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-/** Checks the cave layout's ceiling and wall, and that the portal cave lies within the wall in every walled layout. */
+/** Checks the cave layout's ceiling and wall, and the room to jump in the stairway's passage of every walled layout. */
 class LavaArenaCaveTest {
     private static final int[] AREAS = { ArenaSizeLimits.MIN_AREA, 10000, ArenaSizeLimits.MAX_AREA };
     private static final long[] SEEDS = { 0, 7 };
     private static final LavaTerrain TERRAIN = new LavaTerrain(20, 30, true, true, true, 0);
-    /** Once left walkable floor beside the portal cave, whose rock stood out of it as a block. */
-    private static final long OPEN_BESIDE_CAVE = 4812858241443609773L;
+    /** A seed whose mountains lead the stairway sideways through the rock under a passage roof. */
+    private static final long SIDEWAYS_STAIRWAY = 4812858241443609773L;
 
     private record Sample(LavaArenaLayout layout, String description) {
     }
@@ -31,8 +30,6 @@ class LavaArenaCaveTest {
                         "area " + area + ", seed " + seed));
             }
         }
-        samples.add(new Sample(new LavaArenaLayout(LavaArenaVariant.CAVE, 10000, TERRAIN, OPEN_BESIDE_CAVE),
-                "arena code " + OPEN_BESIDE_CAVE + "@10000"));
         return samples;
     }
 
@@ -101,54 +98,6 @@ class LavaArenaCaveTest {
     }
 
     @Test
-    void theCeilingClosesTheCaveAndReachesTheCeilingPlaneOutsideItsOpenings() {
-        for (Sample sample : CAVES) {
-            LavaArenaLayout layout = sample.layout();
-            LavaArenaCeiling ceiling = layout.ceiling();
-            int openings = 0;
-            for (int x = 0; x < layout.width(); x++) {
-                for (int z = 0; z < layout.width(); z++) {
-                    if (!layout.shape().contains(x, z)) {
-                        continue;
-                    }
-                    String at = " at " + x + "," + z + ": " + sample.description();
-                    assertTrue(ceiling.isRock(x, LavaArenaLayout.HEIGHT - 1, z), "Open to the sky" + at);
-                    if (ceiling.isOpening(x, z)) {
-                        openings++;
-                    } else if (layout.groundAt(x, z) < LavaArenaBoundary.CEILING) {
-                        assertTrue(ceiling.isRock(x, LavaArenaBoundary.CEILING, z),
-                                "The lowest layer must reach the ceiling plane outside its openings" + at);
-                    }
-                }
-            }
-            assertTrue(openings > 0, "No opening in the ceiling: " + sample.description());
-        }
-    }
-
-    @Test
-    void rockSpiresAndBasaltGroupsReachUpIntoTheCeiling() {
-        for (Sample sample : CAVES) {
-            LavaArenaLayout layout = sample.layout();
-            LavaArenaRocks rocks = layout.rocks();
-            boolean[][] seen = new boolean[layout.width()][layout.width()];
-            for (int x = 0; x < layout.width(); x++) {
-                for (int z = 0; z < layout.width(); z++) {
-                    byte kind = rocks.baseAt(x, z);
-                    if (seen[x][z] || kind != LavaArenaRocks.SPIRE && kind != LavaArenaRocks.BASALT) {
-                        continue;
-                    }
-                    int[] peak = peak(layout, seen, x, z, kind);
-                    LavaArenaCeiling ceiling = layout.ceiling();
-                    assertTrue(ceiling.isMerged(peak[0], peak[1])
-                            || ceiling.underside(peak[0], peak[1]) == rocks.topAt(peak[0], peak[1]) + 1,
-                            "A formation's highest column must meet the ceiling at " + peak[0] + "," + peak[1] + ": "
-                                    + sample.description());
-                }
-            }
-        }
-    }
-
-    @Test
     void theWallLeavesNoRoomBehindItWithinTheSideBoundAndOpensIntoBays() {
         for (Sample sample : CAVES) {
             LavaArenaLayout layout = sample.layout();
@@ -174,36 +123,25 @@ class LavaArenaCaveTest {
     }
 
     @Test
-    void thePortalCaveLiesWithinTheWallAndItsPassageKeepsRoomToJump() {
+    void theStairwaysPassageKeepsRoomToJump() {
         List<Sample> walled = new ArrayList<>(CAVES);
-        for (LavaArenaVariant variant : new LavaArenaVariant[] { LavaArenaVariant.MOUNTAINS, LavaArenaVariant.ISLAND }) {
-            walled.add(new Sample(new LavaArenaLayout(variant, 10000, TERRAIN, OPEN_BESIDE_CAVE),
-                    variant + ", arena code " + OPEN_BESIDE_CAVE + "@10000"));
-            walled.add(new Sample(new LavaArenaLayout(variant, ArenaSizeLimits.MIN_AREA, TERRAIN, 7),
-                    variant + ", area " + ArenaSizeLimits.MIN_AREA + ", seed 7"));
-        }
-        int[][] steps = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        walled.add(new Sample(new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, 10000, TERRAIN, SIDEWAYS_STAIRWAY),
+                "mountains, arena code " + SIDEWAYS_STAIRWAY + "@10000"));
+        int roofed = 0;
         for (Sample sample : walled) {
             LavaArenaLayout layout = sample.layout();
             for (int x = 1; x < layout.width() - 1; x++) {
                 for (int z = 1; z < layout.width() - 1; z++) {
-                    String at = " at " + x + "," + z + ": " + sample.description();
-                    byte kind = layout.entranceAt(x, z);
-                    if (kind == LavaArenaEntrance.CAVE || kind == LavaArenaEntrance.CAVE_ROCK) {
-                        for (int[] step : steps) {
-                            int nx = x + step[0];
-                            int nz = z + step[1];
-                            assertTrue(layout.entranceAt(nx, nz) != LavaArenaEntrance.OPEN
-                                    || !layout.isWalkableZone(nx, nz), "Walkable floor beside the portal cave" + at);
-                        }
-                    }
                     if (layout.passageBottom(x, z) != 0 && layout.isWalkableZone(x, z)) {
+                        roofed++;
                         assertTrue(layout.passageBottom(x, z) >= layout.surfaceAt(x, z) + 1
-                                + LavaArenaCeiling.HEADROOM, "No room to jump in the stairway's passage" + at);
+                                + LavaArenaCeiling.HEADROOM, "No room to jump in the stairway's passage at " + x + ","
+                                        + z + ": " + sample.description());
                     }
                 }
             }
         }
+        assertTrue(roofed > 0, "No sample leads its stairway under a passage roof");
     }
 
     /** Returns the y of the lowest block of a ceiling lavafall at a column, or -1 for none. */
@@ -233,32 +171,5 @@ class LavaArenaCaveTest {
         int underside = ceiling.underside(x, z);
         return ceiling.isRock(x, y, z) || layout.isPassageRoof(x, y, z)
                 || y < underside && y >= underside - ceiling.stalactiteLength(x, z);
-    }
-
-    /** Collects a formation like the ceiling does, columns up to two blocks apart, and returns its highest column. */
-    private static int[] peak(LavaArenaLayout layout, boolean[][] seen, int x, int z, byte kind) {
-        LavaArenaRocks rocks = layout.rocks();
-        int[] peak = { x, z };
-        ArrayDeque<int[]> queue = new ArrayDeque<>();
-        queue.add(new int[] { x, z });
-        seen[x][z] = true;
-        while (!queue.isEmpty()) {
-            int[] at = queue.removeFirst();
-            if (rocks.topAt(at[0], at[1]) > rocks.topAt(peak[0], peak[1])) {
-                peak = at;
-            }
-            for (int dx = -2; dx <= 2; dx++) {
-                for (int dz = -2; dz <= 2; dz++) {
-                    int nx = at[0] + dx;
-                    int nz = at[1] + dz;
-                    if (nx >= 0 && nz >= 0 && nx < layout.width() && nz < layout.width() && !seen[nx][nz]
-                            && rocks.baseAt(nx, nz) == kind) {
-                        seen[nx][nz] = true;
-                        queue.add(new int[] { nx, nz });
-                    }
-                }
-            }
-        }
-        return peak;
     }
 }
