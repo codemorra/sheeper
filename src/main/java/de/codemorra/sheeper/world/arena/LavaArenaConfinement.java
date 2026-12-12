@@ -12,6 +12,7 @@ import de.codemorra.sheeper.network.LavaArenaBoundaryPacket;
 import de.codemorra.sheeper.network.ModNetwork;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -23,8 +24,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * Keeps players and Sheeper mobs between the invisible floor and ceiling of their lava arena (D61), like the planes
- * of a water arena. Projectiles and all other entities pass freely. Clients predict the stop, but vanilla ignores
- * vertical deviations in reported player positions, so the server also returns a player who crossed a plane.
+ * of a water arena, and within the side bound of a layout without mountains. Projectiles and all other entities pass
+ * freely. Clients predict the stop, but vanilla ignores vertical deviations in reported player positions, so the
+ * server also returns a player who crossed a bound.
  */
 public final class LavaArenaConfinement {
     /** Covers the step-up attempt that collision resolution makes with the same shapes. */
@@ -61,7 +63,7 @@ public final class LavaArenaConfinement {
             LAST_INSIDE.remove(player);
             return;
         }
-        if (boundary.containsHeight(player.getBoundingBox())) {
+        if (boundary.containsHeight(player.getBoundingBox()) && boundary.containsSide(player.getBoundingBox())) {
             LAST_INSIDE.put(player, player.position());
             return;
         }
@@ -81,6 +83,12 @@ public final class LavaArenaConfinement {
         client = boundary;
     }
 
+    /** Returns the local player's current boundary on the client, or null outside every lava arena. */
+    @Nullable
+    public static LavaArenaBoundary clientBoundary() {
+        return client;
+    }
+
     /**
      * Returns whether a server-side body would fit inside the lava arena at the entity's position. Outside every
      * lava arena any target is allowed.
@@ -91,8 +99,8 @@ public final class LavaArenaConfinement {
     }
 
     /**
-     * {@code Entity.collide} hook: adds the floor and ceiling planes that the movement could reach to the collision
-     * shapes, on the client for the local player's prediction and on the server for authoritative movement.
+     * {@code Entity.collide} hook: adds the floor and ceiling planes and the side bound's walls that the movement could
+     * reach to the collision shapes, on the client for the local player's prediction and on the server for authoritative movement.
      *
      * @param collisions the entity collision shapes vanilla found for the movement
      * @param movement requested displacement before collision resolution
@@ -115,6 +123,16 @@ public final class LavaArenaConfinement {
         if (reach.minY < boundary.bottom()) {
             double surface = Math.min(boundary.bottom(), body.minY);
             result.add(Shapes.box(reach.minX - 1, surface - 1, reach.minZ - 1, reach.maxX + 1, surface, reach.maxZ + 1));
+        }
+        if (boundary.edge() != null && boundary.containsSide(body)) {
+            // Columns beyond the side bound become walls; a body already outside is left free to return.
+            for (int x = Mth.floor(reach.minX) - 1; x <= Mth.floor(reach.maxX) + 1; x++) {
+                for (int z = Mth.floor(reach.minZ) - 1; z <= Mth.floor(reach.maxZ) + 1; z++) {
+                    if (!boundary.withinSide(x, z)) {
+                        result.add(Shapes.box(x, boundary.bottom(), z, x + 1, boundary.ceiling(), z + 1));
+                    }
+                }
+            }
         }
         return result.size() == collisions.size() ? collisions : result;
     }

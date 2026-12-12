@@ -69,9 +69,9 @@ public final class ArenaSlotGameTests {
         BlockPos secondPortal = firstPortal.east(4);
 
         // Further lava with one form switched off, so reloading must keep every terrain setting.
-        var first = slots.reserveLava(level, firstPortal, ArenaSizeLimits.MIN_AREA,
+        var first = slots.reserveLava(level, firstPortal, LavaArenaVariant.MOUNTAINS, ArenaSizeLimits.MIN_AREA,
                 new LavaTerrain(20, 15, true, false, true), 31, "").orElseThrow();
-        var second = slots.reserveLava(level, secondPortal, 6500, LavaTerrain.craterOnly(20), -40, "").orElseThrow();
+        var second = slots.reserveLava(level, secondPortal, LavaArenaVariant.MOUNTAINS, 6500, LavaTerrain.craterOnly(20), -40, "").orElseThrow();
         context.expect(first.slotId() != second.slotId() && !first.id().equals(second.id())
                 && !first.footprint().intersects(second.footprint()),
                 "Concurrent reservations must have distinct slots, instances and footprints");
@@ -80,7 +80,7 @@ public final class ArenaSlotGameTests {
                 "Both measured footprints must be in the positive quadrant");
 
         context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 13000);
-        context.expect(slots.reserveLava(level, firstPortal, LavaSheeperConfig.LAVA_TARGET_AREA.get(), LavaTerrain.craterOnly(20), 99, "")
+        context.expect(slots.reserveLava(level, firstPortal, LavaArenaVariant.MOUNTAINS, LavaSheeperConfig.LAVA_TARGET_AREA.get(), LavaTerrain.craterOnly(20), 99, "")
                 .orElseThrow().equals(first), "A configuration change must preserve the portal's saved layout");
 
         // Reload while the first placement is incomplete but has already saved progress.
@@ -97,7 +97,7 @@ public final class ArenaSlotGameTests {
         // Model a metadata save ahead of the actual chunk writes.
         ArenaSlots resumed = SavedArenaSlots.reload(level,
                 checkpoint -> SavedArenaSlots.slot(checkpoint, first).putInt("Progress", placement.chunkCount() - 1));
-        context.expect(resumed.reserveLava(level, first.portal(), 20000, LavaTerrain.craterOnly(20), 67, "").orElseThrow().equals(first),
+        context.expect(resumed.reserveLava(level, first.portal(), LavaArenaVariant.MOUNTAINS, 20000, LavaTerrain.craterOnly(20), 67, "").orElseThrow().equals(first),
                 "Reloading must preserve the portal binding and all frozen inputs");
 
         context.awaitCondition(context.tick() + 1, BUILD_DEADLINE, "both placements to finish after reloading",
@@ -118,8 +118,8 @@ public final class ArenaSlotGameTests {
         ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         ArenaSlots slots = ArenaSlots.get(level);
         BlockPos portal = context.pos(5, 1, 5);
-        var reservation = slots.reserveLava(level, portal, ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 73, "").orElseThrow();
-        var neighbor = slots.reserveLava(level, portal.east(4), ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 17, "").orElseThrow();
+        var reservation = slots.reserveLava(level, portal, LavaArenaVariant.MOUNTAINS, ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 73, "").orElseThrow();
+        var neighbor = slots.reserveLava(level, portal.east(4), LavaArenaVariant.MOUNTAINS, ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 17, "").orElseThrow();
         BlockPos floor = arrival(reservation).below();
         BlockPos chest = reservation.max().offset(-4, -12, -4);
         BlockPos lava = chest.west();
@@ -207,7 +207,7 @@ public final class ArenaSlotGameTests {
                 "The released arena must contain no item drops or projectile");
         level.setChunkForced(fixtureChunk.x, fixtureChunk.z, false);
 
-        var reused = resumed.reserveLava(level, portal, 5000, LavaTerrain.craterOnly(20), 2, "").orElseThrow();
+        var reused = resumed.reserveLava(level, portal, LavaArenaVariant.MOUNTAINS, 5000, LavaTerrain.craterOnly(20), 2, "").orElseThrow();
         context.expect(reused.slotId() == reservation.slotId() && !reused.id().equals(reservation.id()),
                 "Reuse must preserve the slot and take a new instance");
         context.expect(reused.seed() == 2 && reused.targetArea() == 5000 && !resumed.requestCleanup(level, reservation),
@@ -227,8 +227,8 @@ public final class ArenaSlotGameTests {
                 "A scene that uses arenas must start with an empty arena registry");
         ArenaSlots slots = ArenaSlots.get(level);
         BlockPos portal = context.pos(5, 1, 5);
-        var first = slots.reserveLava(level, portal, ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 31, "").orElseThrow();
-        var second = slots.reserveLava(level, portal.east(4), ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 17, "").orElseThrow();
+        var first = slots.reserveLava(level, portal, LavaArenaVariant.MOUNTAINS, ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 31, "").orElseThrow();
+        var second = slots.reserveLava(level, portal.east(4), LavaArenaVariant.MOUNTAINS, ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 17, "").orElseThrow();
         context.expect(ArenaTestState.pending(level).isPresent(), "The reserved arenas must count as pending");
 
         ArenaTestState.releaseAll(level);
@@ -247,7 +247,7 @@ public final class ArenaSlotGameTests {
                     CompoundTag saved = empty.save(new CompoundTag());
                     context.expect(saved.getList("Slots", Tag.TAG_COMPOUND).isEmpty(),
                             "The reset must drop the freed slots");
-                    var again = empty.reserveLava(level, portal, ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 31, "").orElseThrow();
+                    var again = empty.reserveLava(level, portal, LavaArenaVariant.MOUNTAINS, ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 31, "").orElseThrow();
                     context.expect(again.slotId() == 0 && !again.id().equals(first.id()),
                             "A reset registry must hand out its first slot again");
                     context.pass();
@@ -259,8 +259,8 @@ public final class ArenaSlotGameTests {
         ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         ArenaSlots slots = ArenaSlots.get(level);
         BlockPos portal = context.pos(5, 1, 5);
-        var first = slots.reserveLava(level, portal, 2500, LavaTerrain.craterOnly(20), 39, "").orElseThrow();
-        var second = slots.reserveLava(level, portal.east(4), 2500, LavaTerrain.craterOnly(20), 88, "").orElseThrow();
+        var first = slots.reserveLava(level, portal, LavaArenaVariant.MOUNTAINS, 2500, LavaTerrain.craterOnly(20), 39, "").orElseThrow();
+        var second = slots.reserveLava(level, portal.east(4), LavaArenaVariant.MOUNTAINS, 2500, LavaTerrain.craterOnly(20), 88, "").orElseThrow();
         BlockPos arrival = arrival(first);
         BlockPos floor = arrival.below();
         // Above the crater lake, far from the protected entrance and the mountain range.
@@ -411,6 +411,7 @@ public final class ArenaSlotGameTests {
     }
 
     private static LavaArenaTemplate template(ArenaSlots.Reservation reservation) {
-        return new LavaArenaTemplate(LavaArenaVariant.MOUNTAINS, reservation.targetArea(), reservation.terrain(), reservation.seed());
+        return new LavaArenaTemplate(LavaArenaVariant.byTemplateId(reservation.template()).orElseThrow(),
+                reservation.targetArea(), reservation.terrain(), reservation.seed());
     }
 }

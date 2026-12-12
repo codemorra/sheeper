@@ -29,12 +29,14 @@ public final class LavaArenaBoundaryGameTests {
     public static void add(List<SheeperGameTests.Scenario> tests) {
         tests.add(new SheeperGameTests.Scenario("lava_arena_ceiling_stops_players_and_mobs",
                 LavaArenaBoundaryGameTests::stops));
+        tests.add(new SheeperGameTests.Scenario("lava_island_side_bound_stops_players",
+                LavaArenaBoundaryGameTests::sideBound));
     }
 
     private static void stops(GameTestContext context) {
         ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         ArenaSlots slots = ArenaSlots.get(level);
-        var reservation = slots.reserveLava(level, context.pos(5, 1, 5), ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 53, "")
+        var reservation = slots.reserveLava(level, context.pos(5, 1, 5), LavaArenaVariant.MOUNTAINS, ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 53, "")
                 .orElseThrow();
         context.awaitCondition(1, BUILD_DEADLINE, "the arena to be built",
                 () -> slots.state(reservation).orElseThrow() == ArenaSlots.State.READY,
@@ -87,6 +89,61 @@ public final class LavaArenaBoundaryGameTests {
         LavaArenaConfinement.enforce(player);
         context.expect(player.position().distanceToSqr(above) < 1.0E-6,
                 "A player who comes from above, for example after flying in creative mode, must stay free");
+        context.pass();
+    }
+
+    private static void sideBound(GameTestContext context) {
+        ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
+        ArenaSlots slots = ArenaSlots.get(level);
+        BlockPos portal = context.pos(5, 1, 5);
+        var reservation = slots.reserveLava(level, portal, LavaArenaVariant.ISLAND, ArenaSizeLimits.MIN_AREA,
+                LavaTerrain.craterOnly(20), 61, "").orElseThrow();
+        context.expect(reservation.template().equals(LavaArenaVariant.ISLAND.templateId()),
+                "The reservation must store the island layout, not " + reservation.template());
+        ArenaSlots resumed = SavedArenaSlots.reload(level, checkpoint -> {
+        });
+        context.expect(resumed.reserveLava(level, portal, LavaArenaVariant.MOUNTAINS, ArenaSizeLimits.MIN_AREA,
+                LavaTerrain.craterOnly(20), 62, "").orElseThrow().equals(reservation),
+                "Reloading must keep the portal's island layout");
+        context.awaitCondition(1, BUILD_DEADLINE, "the island to be built",
+                () -> resumed.state(reservation).orElseThrow() == ArenaSlots.State.READY,
+                () -> "state " + resumed.state(reservation), () -> {
+            BlockPos arrival = ArenaSlotGameTests.arrival(reservation);
+            LavaArenaBoundary boundary = ArenaProtection.placementAt(level, arrival).boundary();
+            ArenaEdge edge = boundary.edge();
+            context.expect(edge != null, "The island must have a side bound");
+            context.expect(boundary.withinSide(arrival.getX() + 0.5, arrival.getZ() + 0.5),
+                    "The arrival must lie within the side bound");
+            // Out over the open sea on the side away from the cave, two blocks short of the bound.
+            Vec3 away = new Vec3(edge.centerX() - arrival.getX() - 0.5, 0, edge.centerZ() - arrival.getZ() - 0.5)
+                    .normalize();
+            double reach = edge.radiusAt(Math.atan2(away.z, away.x)) + ArenaEdge.BOUND_BEYOND_FOG - 2;
+            var player = context.player(8, 1, 8);
+            Vec3 inside = new Vec3(edge.centerX() + away.x * reach,
+                    boundary.ceiling() - player.getBbHeight() - 3, edge.centerZ() + away.z * reach);
+            player.teleportTo(level, inside.x, inside.y, inside.z, 0, 0);
+            context.awaitCondition(context.tick() + 1, context.tick() + 20,
+                    "the boundary with its edge to reach the player's client",
+                    () -> receivedBoundary(player, boundary), () -> player.payloadPackets.size() + " payloads",
+                    () -> confinesSide(context, boundary, player, inside, away));
+        });
+    }
+
+    private static void confinesSide(GameTestContext context, LavaArenaBoundary boundary, TestPlayer player,
+            Vec3 inside, Vec3 away) {
+        player.standAt(inside);
+        player.move(MoverType.SELF, away.scale(4));
+        double moved = player.position().subtract(inside).horizontalDistance();
+        context.expect(boundary.containsSide(player.getBoundingBox()) && moved > 0.5 && moved < 3.5,
+                "Players must move freely up to the side bound and stop there, moved " + moved);
+
+        // A position reported beyond the bound is undone by the server.
+        player.standAt(inside);
+        LavaArenaConfinement.enforce(player);
+        player.setPos(inside.add(away.scale(4)));
+        LavaArenaConfinement.enforce(player);
+        context.expect(player.position().distanceToSqr(inside) < 1.0E-6,
+                "The server must return a player who crossed the side bound");
         context.pass();
     }
 

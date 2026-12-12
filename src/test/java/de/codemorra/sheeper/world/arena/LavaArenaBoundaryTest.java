@@ -22,7 +22,7 @@ class LavaArenaBoundaryTest {
     private static void forEachArena(Check check) {
         for (int area : AREAS) {
             for (long seed : SEEDS) {
-                check.run(new LavaArenaLayout(area, LavaTerrain.craterOnly(10), seed), "area " + area + ", seed " + seed);
+                check.run(new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, area, LavaTerrain.craterOnly(10), seed), "area " + area + ", seed " + seed);
             }
         }
     }
@@ -63,7 +63,7 @@ class LavaArenaBoundaryTest {
     @Test
     void thePlanesCoverTheFootprintAndLeaveRoomOnlyBetweenThem() {
         BlockPos origin = new BlockPos(2048, 64, -3072);
-        LavaArenaBoundary boundary = LavaArenaBoundary.of(origin, new Vec3i(201, LavaArenaTemplate.HEIGHT, 201));
+        LavaArenaBoundary boundary = LavaArenaBoundary.of(origin, new Vec3i(201, LavaArenaTemplate.HEIGHT, 201), null);
         assertEquals(origin.getY() + 1, boundary.bottom());
         assertEquals(origin.getY() + LavaArenaLayout.FLOOR + 24, boundary.ceiling());
         assertTrue(boundary.covers(2048, -3072) && boundary.covers(2248.9, -2871.1));

@@ -34,7 +34,7 @@ class LavaArenaLayoutTest {
         for (int area : AREAS) {
             for (int share : SHARES) {
                 for (long seed : SEEDS) {
-                    samples.add(new Sample(new LavaArenaLayout(area, LavaTerrain.craterOnly(share), seed),
+                    samples.add(new Sample(new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, area, LavaTerrain.craterOnly(share), seed),
                             "area " + area + ", lava " + share + " percent, seed " + seed));
                 }
             }
@@ -61,10 +61,10 @@ class LavaArenaLayoutTest {
 
     @Test
     void theSameInputsGiveTheSameLayoutAndOtherSeedsDiffer() {
-        LavaArenaLayout first = new LavaArenaLayout(5000, LavaTerrain.craterOnly(20), 99);
-        assertEquals(signature(first), signature(new LavaArenaLayout(5000, LavaTerrain.craterOnly(20), 99)));
-        assertNotEquals(signature(first), signature(new LavaArenaLayout(5000, LavaTerrain.craterOnly(20), 100)));
-        assertNotEquals(signature(first), signature(new LavaArenaLayout(5000, LavaTerrain.craterOnly(25), 99)));
+        LavaArenaLayout first = new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, 5000, LavaTerrain.craterOnly(20), 99);
+        assertEquals(signature(first), signature(new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, 5000, LavaTerrain.craterOnly(20), 99)));
+        assertNotEquals(signature(first), signature(new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, 5000, LavaTerrain.craterOnly(20), 100)));
+        assertNotEquals(signature(first), signature(new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, 5000, LavaTerrain.craterOnly(25), 99)));
     }
 
     @Test
@@ -467,7 +467,7 @@ class LavaArenaLayoutTest {
 
     @Test
     void theWallsAboveTheFootAreSteep() {
-        LavaArenaLayout layout = new LavaArenaLayout(10000, LavaTerrain.craterOnly(20), 3);
+        LavaArenaLayout layout = new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, 10000, LavaTerrain.craterOnly(20), 3);
         long climbable = 0;
         long wallColumns = 0;
         for (int x = 0; x < layout.width() - 1; x++) {

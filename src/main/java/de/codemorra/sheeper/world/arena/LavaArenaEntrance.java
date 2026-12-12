@@ -49,6 +49,11 @@ final class LavaArenaEntrance {
     private static final int MOUTH_DEPTH = 12;
     private static final int CHAMBER_LENGTH = 12;
     private static final int ROCK = 2;
+    private static final int MAX_TUNNEL_LENGTH = 6;
+    /** Farthest reach of the cave's rock beyond the rim along the entrance axis, rounding of the mouth included. */
+    static final int ROCK_REACH = MOUTH_DEPTH + 1 + MAX_TUNNEL_LENGTH + CHAMBER_LENGTH - 1 + ROCK;
+    /** Farthest reach of the cave's rock to either side of the entrance axis. */
+    static final int ROCK_HALF_WIDTH = 7 + ROCK;
     /** The rock above the cave reaches at least this height. */
     static final int ROOF_TOP = CAVE_FLOOR + CHAMBER_HEIGHT + 3;
     private static final int TERRACE_DEPTH = 3;
@@ -96,7 +101,7 @@ final class LavaArenaEntrance {
         ascent = new byte[width][width];
         SplittableRandom random = new SplittableRandom(seed ^ 0x51b6e3c1d2a4f987L);
         mouth = (int) Math.ceil(shape.entranceRim() + MOUTH_DEPTH);
-        tunnelLength = 3 + random.nextInt(4);
+        tunnelLength = 3 + random.nextInt(MAX_TUNNEL_LENGTH - 2);
         back = mouth + tunnelLength + CHAMBER_LENGTH - 1;
         airLeft = new int[back - mouth + 1];
         airRight = new int[back - mouth + 1];

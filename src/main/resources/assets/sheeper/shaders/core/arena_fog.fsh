@@ -7,8 +7,16 @@ uniform vec3 FogCylinder;
 uniform vec2 FogHeights;
 uniform vec4 ArenaFogTint;
 uniform float FogDensity;
-// 0: vertical cylinder from FogCylinder and FogHeights; 1: axis-aligned box from FogBoxMin to FogBoxMax.
+// 0: vertical cylinder from FogCylinder and FogHeights; 1: axis-aligned box from FogBoxMin to FogBoxMax;
+// 2: everything outside a smooth closed curve around FogCylinder.xy above FogHeights.x, fading out upwards from
+// FogFade.x to FogFade.y. The curve's radius is r(t) = a0 + sum(ak cos kt + bk sin kt) for k = 1..4 with
+// FogPolarA = (a0, a1, b1, a2), FogPolarB = (b2, a3, b3, a4), FogPolarC.x = b4; FogPolarC.yz bound the radius.
 uniform float FogVolumeShape;
+uniform vec4 FogPolarA;
+uniform vec4 FogPolarB;
+uniform vec3 FogPolarC;
+uniform vec2 FogFade;
+uniform float FogRamp;
 uniform vec3 FogBoxMin;
 uniform vec3 FogBoxMax;
 // 0: even fog; 1: drifting wisps of uneven density.
@@ -22,6 +30,9 @@ in vec2 texCoord;
 out vec4 fragColor;
 
 const int WISP_SAMPLES = 8;
+const int EDGE_SAMPLES = 48;
+// How far the edge is sampled beyond its outermost radius; the fog is opaque well before.
+const float EDGE_REACH = 48.0;
 
 float hash(vec3 p) {
     p = fract(p * 0.3183099 + 0.1);
@@ -47,6 +58,34 @@ float wisps(vec3 p) {
     return 0.2 + 1.6 * n;
 }
 
+float edgeRadius(vec2 p) {
+    float t = atan(p.y, p.x);
+    vec2 one = vec2(cos(t), sin(t));
+    // Multiple angles by rotation keep the trigonometry to one sine and cosine.
+    vec2 two = vec2(one.x * one.x - one.y * one.y, 2.0 * one.x * one.y);
+    vec2 three = vec2(two.x * one.x - two.y * one.y, two.x * one.y + two.y * one.x);
+    vec2 four = vec2(two.x * two.x - two.y * two.y, 2.0 * two.x * two.y);
+    return FogPolarA.x + FogPolarA.y * one.x + FogPolarA.z * one.y + FogPolarA.w * two.x + FogPolarB.x * two.y
+            + FogPolarB.y * three.x + FogPolarB.z * three.y + FogPolarB.w * four.x + FogPolarC.x * four.y;
+}
+
+// Distance along the ray where it leaves a circle around the origin of the given radius, or -1 if it stays inside.
+float circleExit(vec2 origin, vec2 direction, float radius) {
+    float a = dot(direction, direction);
+    if (a < 0.000001) return -1.0;
+    float b = dot(origin, direction);
+    float c = dot(origin, origin) - radius * radius;
+    float discriminant = b * b - a * c;
+    if (discriminant < 0.0) return -1.0;
+    return (-b + sqrt(discriminant)) / a;
+}
+
+// Thins out noticeably right from the start and runs out flat at the top, so neither end shows as an edge.
+float edgeFade(float y) {
+    float remaining = 1.0 - clamp((y - FogFade.x) / (FogFade.y - FogFade.x), 0.0, 1.0);
+    return remaining * remaining;
+}
+
 void main() {
     float depth = texture(SceneDepth, texCoord).r;
     vec4 point = InverseViewProjection * vec4(texCoord * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
@@ -58,7 +97,44 @@ void main() {
     float enter = 0.0;
     float exit = distance;
 
-    if (FogVolumeShape > 0.5) {
+    if (FogVolumeShape > 1.5) {
+        // Clip to the band between the floor and the top of the fade.
+        float low = 0.0;
+        float high = distance;
+        if (abs(ray.y) < 0.000001) {
+            if (RayOrigin.y < FogHeights.x || RayOrigin.y > FogFade.y) discard;
+        } else {
+            vec2 vertical = (vec2(FogHeights.x, FogFade.y) - RayOrigin.y) / ray.y;
+            low = max(low, min(vertical.x, vertical.y));
+            high = min(high, max(vertical.x, vertical.y));
+        }
+        vec2 origin = RayOrigin.xz - FogCylinder.xy;
+        // Inside the innermost radius there is no fog; beyond the outermost one the fog is opaque soon.
+        if (length(origin) < FogPolarC.y) {
+            low = max(low, circleExit(origin, ray.xz, FogPolarC.y));
+        }
+        float outer = circleExit(origin, ray.xz, FogPolarC.z);
+        high = min(high, max(outer, 0.0) + EDGE_REACH);
+        if (high <= low) discard;
+        float stepLength = (high - low) / float(EDGE_SAMPLES);
+        // A per-pixel offset turns the sampling's banding into fine noise.
+        float jitter = hash(vec3(texCoord * 4096.0, 7.0));
+        float optical = 0.0;
+        for (int i = 0; i < EDGE_SAMPLES; i++) {
+            float along = low + (float(i) + jitter) * stepLength;
+            vec3 position = RayOrigin + ray * along;
+            vec2 offset = position.xz - FogCylinder.xy;
+            // The fog thickens from nothing at the edge, so its start is not seen as a wall.
+            float beyond = length(offset) - edgeRadius(offset);
+            if (beyond > 0.0) {
+                optical += stepLength * smoothstep(0.0, FogRamp, beyond) * edgeFade(position.y);
+            }
+        }
+        if (optical <= 0.0) discard;
+        float opacity = 1.0 - exp(-optical * FogDensity);
+        fragColor = vec4(ArenaFogTint.rgb, opacity * ArenaFogTint.a);
+        return;
+    } else if (FogVolumeShape > 0.5) {
         // Slab intersection; near-zero components get a tiny signed value instead of dividing by zero.
         vec3 safe = mix(vec3(0.000001), vec3(-0.000001), lessThan(ray, vec3(0.0)));
         vec3 inverse = 1.0 / mix(ray, safe, lessThan(abs(ray), vec3(0.000001)));

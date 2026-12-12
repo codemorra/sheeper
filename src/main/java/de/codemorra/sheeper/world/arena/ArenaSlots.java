@@ -103,13 +103,14 @@ public final class ArenaSlots extends SavedData {
      * Reserves a clean cell or returns the current reservation for the same overworld portal.
      * The saved layout wins over later area, terrain or seed requests.
      *
+     * @param variant the layout of a new arena
      * @param area the target area of the interior in blocks squared
      * @param terrain the lava shares and forms of the layout
      * @param code the canonical arena code of the activating core, empty if it had none
      * @return the reservation, or empty when the world border leaves no room
      */
-    public Optional<Reservation> reserveLava(ServerLevel level, BlockPos overworldPortal, int area, LavaTerrain terrain,
-            long seed, String code) {
+    public Optional<Reservation> reserveLava(ServerLevel level, BlockPos overworldPortal, LavaArenaVariant variant,
+            int area, LavaTerrain terrain, long seed, String code) {
         requireReadable();
         Slot existing = portals.get(overworldPortal);
         if (existing != null) {
@@ -119,7 +120,7 @@ public final class ArenaSlots extends SavedData {
             throw new IllegalArgumentException("Invalid area for a new arena: " + area);
         }
 
-        LavaArenaTemplate template = new LavaArenaTemplate(LavaArenaVariant.MOUNTAINS, area, terrain, seed);
+        LavaArenaTemplate template = new LavaArenaTemplate(variant, area, terrain, seed);
         if (template.lavaShortfall() > 0) {
             SheeperMod.LOGGER.warn("The enabled lava forms could not hold {} lava columns of the requested further lava "
                     + "share of {} percent in the arena with seed {}; the arena keeps less lava.",

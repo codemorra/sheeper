@@ -26,13 +26,13 @@ final class LavaArenaSamples {
         for (int area : AREAS) {
             for (int lavaPercent : LAVA_PERCENTS) {
                 for (long seed : SEEDS) {
-                    samples.add(new Sample(new LavaArenaLayout(area, new LavaTerrain(20, lavaPercent, true, true, true),
+                    samples.add(new Sample(new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, area, new LavaTerrain(20, lavaPercent, true, true, true),
                             seed), lavaPercent, "area " + area + ", lava " + lavaPercent + " percent, seed " + seed));
                 }
             }
         }
         // Once left one of the three lava levels unused, which sank the whole floor to the bottom.
-        samples.add(new Sample(new LavaArenaLayout(10000, new LavaTerrain(5, 15, true, true, true),
+        samples.add(new Sample(new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, 10000, new LavaTerrain(5, 15, true, true, true),
                 8734936140201007995L), 15, "arena code 8734936140201007995@10000"));
         // Holds a ring river.
         samples.add(new Sample(ringLayout(), 30, "ring river"));
@@ -41,6 +41,6 @@ final class LavaArenaSamples {
 
     /** Returns a layout that holds a ring river. */
     static LavaArenaLayout ringLayout() {
-        return new LavaArenaLayout(8000, new LavaTerrain(10, 30, true, true, true), 5);
+        return new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, 8000, new LavaTerrain(10, 30, true, true, true), 5);
     }
 }
