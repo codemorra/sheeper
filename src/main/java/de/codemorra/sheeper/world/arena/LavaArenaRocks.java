@@ -14,7 +14,9 @@ import java.util.SplittableRandom;
  * lavafalls, with free ground between them, so the walkable ground stays one connected area; ground that a formation
  * would enclose becomes part of it. Likewise lava that a formation would cut off from every exit becomes rock, and
  * rock in lava takes no more interior lava than the further lava share allows. Every formation stays
- * below the boundary's ceiling.
+ * below the boundary's ceiling. In the cave pillars take the place of most spires and basalt groups: main pillars and
+ * thin pillars whose shaft reaches up to the ceiling, which hangs down around it as their head, and broken pillars, a
+ * stump below a counterpart hanging from the ceiling.
  */
 final class LavaArenaRocks {
     /** Formation kinds, which set the material of a column. */
@@ -26,6 +28,26 @@ final class LavaArenaRocks {
     static final byte FLOE = 4;
     /** Two to four loose rocks lying together on the floor. */
     static final byte HEAP = 5;
+    /** A main pillar's shaft, from its surface up to the ceiling. */
+    static final byte PILLAR = 6;
+    /** A thin pillar's shaft, one column up to the ceiling. */
+    static final byte THIN_PILLAR = 7;
+    /** A broken pillar's stump. */
+    static final byte STUMP = 8;
+    /** The flared foot around a pillar's shaft or stump. */
+    static final byte PILLAR_FOOT = 9;
+
+    /**
+     * A pillar of the cave, for the ceiling to shape its head or hanging counterpart.
+     *
+     * @param kind {@link #PILLAR}, {@link #THIN_PILLAR} or {@link #STUMP}
+     * @param shaft the shaft's radius; columns this close to the center belong to the shaft
+     * @param head how far the ceiling's flare reaches beyond the shaft
+     * @param headHeight how far the ceiling hangs down at the shaft's edge; for a stump, how far its counterpart hangs
+     *        down
+     */
+    record Pillar(byte kind, int x, int z, double shaft, double head, int headHeight) {
+    }
 
     /** The highest rock of a formation, below the boundary's ceiling plane. */
     static final int MAX_TOP = LavaArenaBoundary.CEILING - 3;
@@ -49,6 +71,8 @@ final class LavaArenaRocks {
     private static final int ATTEMPTS = 40;
     /** Lava pools from this many columns keep {@link LavaArenaLayout#MIN_EXITS} exits around a formation. */
     private static final int SPLIT_POOL = 4;
+    /** The outer ring of a pillar's foot stands this high, too high to step or jump onto. */
+    private static final int FOOT_MIN = 2;
 
     private final LavaArenaLayout layout;
     private final int width;
@@ -70,6 +94,9 @@ final class LavaArenaRocks {
     private boolean[][] reached;
     /** How many more interior lava columns may still become rock. */
     private int lavaBudget;
+    private final List<Pillar> pillars = new ArrayList<>();
+    /** The pillar that the formation being tried would add, or null. */
+    private Pillar trying;
 
     /**
      * @param layout the layout with its final ground and lavafalls
@@ -110,8 +137,16 @@ final class LavaArenaRocks {
 
         // Counts grow with the arena; the look is tuned in game.
         int area = layout.shape().area();
-        place(Math.max(3, area / 600), SPIRE);
-        place(Math.max(3, area / 1000), BASALT);
+        if (layout.shape().variant() == LavaArenaVariant.CAVE) {
+            place(Math.max(2, area / 1500), PILLAR);
+            place(Math.max(1, area / 1500), THIN_PILLAR);
+            place(Math.max(1, area / 2500), STUMP);
+            place(Math.max(1, area / 3000), SPIRE);
+            place(Math.max(1, area / 5000), BASALT);
+        } else {
+            place(Math.max(3, area / 600), SPIRE);
+            place(Math.max(3, area / 1000), BASALT);
+        }
         place(Math.max(8, area / 125), BLOCK);
         place(Math.max(3, area / 500), HEAP);
         place(Math.max(3, area / 400), FLOE);
@@ -137,6 +172,15 @@ final class LavaArenaRocks {
         return footing[x][z];
     }
 
+    /** Returns the pillars of the cave; empty in other layouts. */
+    List<Pillar> pillars() {
+        return pillars;
+    }
+
+    private static boolean isPillar(byte kind) {
+        return kind == PILLAR || kind == THIN_PILLAR || kind == STUMP;
+    }
+
     /** Places formations of a kind at random free spots. */
     private void place(int count, byte kind) {
         int placed = 0;
@@ -156,27 +200,37 @@ final class LavaArenaRocks {
             return false;
         }
         List<int[]> cells = new ArrayList<>();
+        trying = null;
         switch (kind) {
+            case PILLAR, THIN_PILLAR, STUMP -> pillar(kind, x, z, cells);
             case SPIRE -> spire(x, z, cells);
             case BASALT -> basaltGroup(x, z, cells);
             case FLOE -> cluster(x, z, 1 + random.nextInt(3), 0, cells);
             case HEAP -> cluster(x, z, 2 + random.nextInt(3), 1, cells);
             default -> cells.add(new int[] { x, z, surface(x, z) + 1 });
         }
+        // A pillar's foot may run out to narrower ground, but its shaft stands amid open ground.
+        if (trying != null && !inLava && openGround[x][z] < OPEN_GROUND + trying.shaft()) {
+            return false;
+        }
         List<int[]> kept = new ArrayList<>();
         for (int[] cell : cells) {
             if (fits(cell[0], cell[1], kind, inLava)) {
                 kept.add(cell);
+            } else if (isPillar(kind) && cell[3] == kind) {
+                // A pillar keeps its whole shaft, which the ceiling joins.
+                return false;
             }
         }
         if (inLava && kept.size() > lavaBudget) {
             return false;
         }
         for (int[] cell : kept) {
-            set(cell[0], cell[1], kind, cell[2]);
+            set(cell[0], cell[1], cell.length > 3 ? (byte) cell[3] : kind, cell[2]);
         }
         // Rock in lava takes no walkable ground, but it may cut lava off from its exits.
-        boolean fits = inLava ? keepsLavaExits(kept, kind) : keepsGroundConnected(kind, x, z);
+        byte filler = isPillar(kind) ? PILLAR_FOOT : kind;
+        boolean fits = inLava ? keepsLavaExits(kept, filler) : keepsGroundConnected(filler, x, z);
         if (!fits) {
             for (int[] cell : kept) {
                 base[cell[0]][cell[1]] = NONE;
@@ -185,6 +239,9 @@ final class LavaArenaRocks {
         }
         if (inLava) {
             lavaBudget -= kept.size();
+        }
+        if (trying != null) {
+            pillars.add(trying);
         }
         return true;
     }
@@ -291,7 +348,7 @@ final class LavaArenaRocks {
             float minRim = small ? 1 - layout.footWidth(x, z) : RIM_GAP;
             if (!layout.isWalkableZone(x, z) || layout.shape().distanceToRim(x, z) < minRim
                     || lavaDistance[x][z] < LAVA_GAP || craterDistance[x][z] < CRATER_GAP
-                    || !small && openGround[x][z] < OPEN_GROUND) {
+                    || !small && !isPillar(kind) && kind != PILLAR_FOOT && openGround[x][z] < OPEN_GROUND) {
                 return false;
             }
         }
@@ -307,6 +364,37 @@ final class LavaArenaRocks {
             }
         }
         return true;
+    }
+
+    /**
+     * A pillar: a main pillar's or a stump's round shaft with a rough outline, or a thin pillar's single column, inside
+     * a flared foot that falls off outwards but stays {@link #FOOT_MIN} high. Shafts of standing pillars reach
+     * {@link #MAX_TOP}, where the ceiling meets them. Cells: x, z, top, kind.
+     */
+    private void pillar(byte kind, int x, int z, List<int[]> cells) {
+        boolean thin = kind == THIN_PILLAR;
+        double shaft = thin ? 0.5 : 1.5 + 1.5 * random.nextDouble();
+        double foot = thin ? 1.5 : 1 + 1.5 * random.nextDouble();
+        int flare = thin ? 3 : 3 + random.nextInt(3);
+        int stump = 3 + random.nextInt(6);
+        int reach = (int) Math.ceil(shaft + foot);
+        for (int dx = -reach; dx <= reach; dx++) {
+            for (int dz = -reach; dz <= reach; dz++) {
+                // Thin pillars keep their single column; wider outlines are roughened.
+                double distance = Math.hypot(dx, dz) * (thin ? 1 : 0.9 + 0.2 * random.nextDouble());
+                int surface = surface(x + dx, z + dz);
+                if (distance <= shaft) {
+                    int cellTop = kind == STUMP ? surface + stump + random.nextInt(3) : MAX_TOP;
+                    cells.add(new int[] { x + dx, z + dz, Math.min(MAX_TOP, cellTop), kind });
+                } else if (distance <= shaft + foot) {
+                    double t = (distance - shaft) / foot;
+                    int height = FOOT_MIN + (int) Math.round((flare - FOOT_MIN) * (1 - t) * (1 - t));
+                    cells.add(new int[] { x + dx, z + dz, Math.min(MAX_TOP, surface + height), PILLAR_FOOT });
+                }
+            }
+        }
+        int hang = kind == STUMP ? 3 + random.nextInt(5) : flare + 1;
+        trying = new Pillar(kind, x, z, shaft, thin ? 1.5 : foot + 0.5 + random.nextDouble(), hang);
     }
 
     /** A tapering spire with a rough outline, 5 to 13 blocks above its surface. Cells: x, z, top. */

@@ -30,34 +30,63 @@ import net.minecraft.world.level.block.state.properties.WallSide;
 final class LavaArenaTemplate implements ArenaTemplate {
     static final int HEIGHT = LavaArenaLayout.HEIGHT;
 
-    /** Coarse dirt stands for soil, coarse dirt or podzol. */
-    private static final Block[] FLOOR_SURFACE = { Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.BASALT,
-            Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.SMOOTH_BASALT, Blocks.SMOOTH_BASALT,
-            Blocks.SMOOTH_BASALT, Blocks.SMOOTH_BASALT, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE,
-            Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.TUFF, Blocks.TUFF, Blocks.COARSE_DIRT };
+    /**
+     * The blocks that give a layout its look.
+     *
+     * @param floor the floor's top blocks; coarse dirt stands for soil, coarse dirt or podzol
+     * @param rock the mix of the mountains, walls, ceiling and formations
+     * @param slabs the bottom slabs of dips and bumps
+     * @param shaft the blocks of pillar shafts, one per column, so they show vertical streaks
+     * @param foot the blocks of pillar feet and heads
+     */
+    private record Palette(Block[] floor, Block[] rock, Block[] slabs, Block[] shaft, Block[] foot) {
+    }
+
+    private static final Palette MOUNTAINS = new Palette(
+            new Block[] { Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.BASALT,
+                    Blocks.BASALT, Blocks.BASALT, Blocks.SMOOTH_BASALT, Blocks.SMOOTH_BASALT, Blocks.SMOOTH_BASALT,
+                    Blocks.SMOOTH_BASALT, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE,
+                    Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.TUFF, Blocks.TUFF, Blocks.COARSE_DIRT },
+            new Block[] { Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE,
+                    Blocks.COBBLED_DEEPSLATE, Blocks.BASALT, Blocks.BLACKSTONE },
+            new Block[] { Blocks.BLACKSTONE_SLAB, Blocks.BLACKSTONE_SLAB, Blocks.POLISHED_BLACKSTONE_SLAB,
+                    Blocks.COBBLED_DEEPSLATE_SLAB },
+            new Block[] { Blocks.BASALT }, new Block[] { Blocks.BLACKSTONE });
+    /** Darker and stonier than the mountains: more deepslate and tuff, little soil, pillars of basalt. */
+    private static final Palette CAVE = new Palette(
+            new Block[] { Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.SMOOTH_BASALT,
+                    Blocks.SMOOTH_BASALT, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE,
+                    Blocks.BLACKSTONE, Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.TUFF, Blocks.TUFF,
+                    Blocks.TUFF, Blocks.COBBLED_DEEPSLATE, Blocks.COBBLED_DEEPSLATE, Blocks.COARSE_DIRT },
+            new Block[] { Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.BLACKSTONE, Blocks.BLACKSTONE,
+                    Blocks.COBBLED_DEEPSLATE, Blocks.TUFF, Blocks.BASALT },
+            new Block[] { Blocks.COBBLED_DEEPSLATE_SLAB, Blocks.COBBLED_DEEPSLATE_SLAB, Blocks.BLACKSTONE_SLAB,
+                    Blocks.DEEPSLATE_TILE_SLAB },
+            new Block[] { Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.POLISHED_BASALT, Blocks.POLISHED_BASALT,
+                    Blocks.SMOOTH_BASALT },
+            new Block[] { Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.DEEPSLATE, Blocks.DEEPSLATE,
+                    Blocks.COBBLED_DEEPSLATE, Blocks.BASALT });
     private static final Block[] RUBBLE = { Blocks.COBBLED_DEEPSLATE, Blocks.COBBLED_DEEPSLATE, Blocks.TUFF,
             Blocks.BLACKSTONE, Blocks.DEEPSLATE };
-    private static final Block[] ROCK = { Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE,
-            Blocks.COBBLED_DEEPSLATE, Blocks.BASALT, Blocks.BLACKSTONE };
     private static final Block[] SCREE = { Blocks.GRAVEL, Blocks.GRAVEL, Blocks.COBBLED_DEEPSLATE, Blocks.TUFF,
             Blocks.COBBLED_DEEPSLATE };
     private static final Block[] CRACK = { Blocks.CRACKED_DEEPSLATE_TILES, Blocks.CRACKED_DEEPSLATE_TILES,
             Blocks.DEEPSLATE };
     private static final Block[] CRUST = { Blocks.OBSIDIAN, Blocks.OBSIDIAN, Blocks.OBSIDIAN, Blocks.CRYING_OBSIDIAN,
             Blocks.BLACKSTONE, Blocks.BLACKSTONE };
-    private static final Block[] SLABS = { Blocks.BLACKSTONE_SLAB, Blocks.BLACKSTONE_SLAB, Blocks.POLISHED_BLACKSTONE_SLAB,
-            Blocks.COBBLED_DEEPSLATE_SLAB };
     private static final Block[] FLOE = { Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BASALT };
     /** Lava that falls down a lavafall; still lava where a lavafall springs or runs level. */
     private static final BlockState FALLING_LAVA = Blocks.LAVA.defaultBlockState().setValue(LiquidBlock.LEVEL, 8);
 
     private final LavaArenaVariant variant;
     private final LavaArenaLayout layout;
+    private final Palette palette;
     private final Vec3i size;
 
     LavaArenaTemplate(LavaArenaVariant variant, int area, LavaTerrain terrain, long seed) {
         this.variant = variant;
         layout = new LavaArenaLayout(variant, area, terrain, seed);
+        palette = variant == LavaArenaVariant.CAVE ? CAVE : MOUNTAINS;
         size = new Vec3i(layout.width(), HEIGHT, layout.width());
     }
 
@@ -190,7 +219,7 @@ final class LavaArenaTemplate implements ArenaTemplate {
         }
         if (falls.isFall(x, z) && y >= falls.roofBottom(x, z) && y <= falls.roofTop(x, z)) {
             // The rock above a lavafall's opening in the mountain.
-            return ROCK[(int) (layout.hash(x ^ (y << 20), z, 20) % ROCK.length)].defaultBlockState();
+            return pick(palette.rock(), layout.hash(x ^ (y << 20), z, 20)).defaultBlockState();
         }
         LavaArenaCeiling ceiling = layout.ceiling();
         if (ceiling != null) {
@@ -230,7 +259,7 @@ final class LavaArenaTemplate implements ArenaTemplate {
         }
         if (ceiling.isRock(x, y, z)) {
             if (ceiling.isFormationHang(x, y, z)) {
-                return formation(layout.rocks().baseAt(x, z), x, y, z).defaultBlockState();
+                return formation(ceiling.hangKindAt(x, z), x, y, z).defaultBlockState();
             }
             return ceiling.isVein(x, y, z) ? Blocks.MAGMA_BLOCK.defaultBlockState()
                     : mountainRock(x, y, z).defaultBlockState();
@@ -277,7 +306,7 @@ final class LavaArenaTemplate implements ArenaTemplate {
         int up = y - ground;
         return switch (decor.coverAt(x, z)) {
             // A bottom slab, the default state, raises the floor by half a block.
-            case LavaArenaDecor.BUMP -> up == 1 ? SLABS[(int) (layout.hash(x, z, 22) % SLABS.length)].defaultBlockState() : null;
+            case LavaArenaDecor.BUMP -> up == 1 ? pick(palette.slabs(), layout.hash(x, z, 22)).defaultBlockState() : null;
             case LavaArenaDecor.DEAD_BUSH -> up == 1 ? Blocks.DEAD_BUSH.defaultBlockState() : null;
             case LavaArenaDecor.MUSHROOM -> up == 1 ? Blocks.BROWN_MUSHROOM.defaultBlockState() : null;
             case LavaArenaDecor.STALAGMITE -> stalagmite(up, decor.stalagmiteHeight(x, z));
@@ -288,7 +317,7 @@ final class LavaArenaTemplate implements ArenaTemplate {
     /** Returns the mountains' rock at a block: one of its strata, otherwise the normal mix. */
     private Block mountainRock(int x, int y, int z) {
         Block stratum = stone(layout.decor().stratumAt(x, y, z));
-        return stratum != null ? stratum : ROCK[(int) (layout.hash(x ^ (y << 20), z, 20) % ROCK.length)];
+        return stratum != null ? stratum : pick(palette.rock(), layout.hash(x ^ (y << 20), z, 20));
     }
 
     private boolean touchesCaveAir(int x, int y, int z) {
@@ -339,7 +368,17 @@ final class LavaArenaTemplate implements ArenaTemplate {
         if (kind == LavaArenaRocks.HEAP) {
             return RUBBLE[(int) (roll % RUBBLE.length)];
         }
-        return ROCK[(int) (layout.hash(x ^ (y << 20), z, 21) % ROCK.length)];
+        if (kind == LavaArenaRocks.PILLAR || kind == LavaArenaRocks.THIN_PILLAR || kind == LavaArenaRocks.STUMP) {
+            return pick(palette.shaft(), layout.hash(x, z, 23));
+        }
+        if (kind == LavaArenaRocks.PILLAR_FOOT) {
+            return pick(palette.foot(), roll);
+        }
+        return pick(palette.rock(), roll);
+    }
+
+    private static Block pick(Block[] blocks, long roll) {
+        return blocks[(int) (roll % blocks.length)];
     }
 
     private Block solid(int x, int y, int z, int ground) {
@@ -364,7 +403,7 @@ final class LavaArenaTemplate implements ArenaTemplate {
                 return patch;
             }
             // The strata run on through the mountain above and beside the cave, but not along its own walls.
-            return touchesCaveAir(x, y, z) ? ROCK[(int) (roll % ROCK.length)] : mountainRock(x, y, z);
+            return touchesCaveAir(x, y, z) ? pick(palette.rock(), roll) : mountainRock(x, y, z);
         }
         if (entrance != LavaArenaEntrance.OPEN && entrance != LavaArenaEntrance.APRON) {
             // Terrace, landings, worn steps and the railing's base.
@@ -372,7 +411,7 @@ final class LavaArenaTemplate implements ArenaTemplate {
         }
         if (layout.falls().isFall(x, z)) {
             // The groove's bed, like the bed of the lava it flows into.
-            return y >= ground - 1 ? Blocks.BLACKSTONE : layout.mountainDepth(x, z) > 0 ? ROCK[(int) (roll % ROCK.length)]
+            return y >= ground - 1 ? Blocks.BLACKSTONE : layout.mountainDepth(x, z) > 0 ? pick(palette.rock(), roll)
                     : Blocks.DEEPSLATE;
         }
         LavaArenaRocks rocks = layout.rocks();
@@ -413,11 +452,11 @@ final class LavaArenaTemplate implements ArenaTemplate {
                 case LavaArenaDecor.SCREE -> SCREE[(int) (roll % SCREE.length)];
                 case LavaArenaDecor.CRUST -> CRUST[(int) (roll % CRUST.length)];
                 // A bottom slab, the default state, sinks the top face by half a block.
-                case LavaArenaDecor.DIP -> SLABS[(int) (roll % SLABS.length)];
+                case LavaArenaDecor.DIP -> pick(palette.slabs(), roll);
                 case LavaArenaDecor.GEYSER -> ModBlocks.GEYSER.get();
                 default -> {
-                    Block surface = FLOOR_SURFACE[(int) (roll % FLOOR_SURFACE.length)];
-                    yield surface == Blocks.COARSE_DIRT ? soil(roll / FLOOR_SURFACE.length) : surface;
+                    Block surface = pick(palette.floor(), roll);
+                    yield surface == Blocks.COARSE_DIRT ? soil(roll / palette.floor().length) : surface;
                 }
             };
         }
