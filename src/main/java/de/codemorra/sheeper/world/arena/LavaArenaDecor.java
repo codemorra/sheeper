@@ -419,7 +419,7 @@ final class LavaArenaDecor {
      */
     private void scatter() {
         LavaArenaEntrance cave = layout.entrance();
-        int y = LavaArenaEntrance.CAVE_FLOOR + 1;
+        int y = cave.caveFloor() + 1;
         for (int x = 1; x < width - 1; x++) {
             for (int z = 1; z < width - 1; z++) {
                 long roll = layout.hash(x, z, 41);

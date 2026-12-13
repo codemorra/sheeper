@@ -90,6 +90,7 @@ final class LavaArenaLayout {
     private final ArenaShape shape;
     private final int width;
     private final long seed;
+    private final BasinFeatures features;
     private final LavaArenaEntrance entrance;
     /** All lava with an open surface: the crater lake, side lakes, rivers and puddles. */
     private final boolean[][] lake;
@@ -139,8 +140,18 @@ final class LavaArenaLayout {
 
     /** @param arenaSeed the arena's seed, from which each layout draws its own arena */
     LavaArenaLayout(LavaArenaVariant variant, int area, LavaTerrain terrain, long arenaSeed) {
+        this(variant, area, terrain, arenaSeed, BasinFeatures.ALL);
+    }
+
+    /**
+     * @param arenaSeed the arena's seed, from which each layout draws its own arena
+     * @param features the parts of the basin to build; without the crater lake its columns stay level floor and the
+     *        terrain's crater share sets their size
+     */
+    LavaArenaLayout(LavaArenaVariant variant, int area, LavaTerrain terrain, long arenaSeed, BasinFeatures features) {
         long seed = variant.generationSeed(arenaSeed);
         this.seed = seed;
+        this.features = features;
         shape = new ArenaShape(variant, area, seed);
         width = shape.width();
         lake = new boolean[width][width];
@@ -154,7 +165,7 @@ final class LavaArenaLayout {
 
         SplittableRandom random = new SplittableRandom(seed ^ 0x3845adec1cfabe31L);
         double[] outline = lakeOutline(random);
-        entrance = new LavaArenaEntrance(shape, seed);
+        entrance = new LavaArenaEntrance(shape, seed, features.raisedCave());
         double heading = Math.atan2(shape.outZ(), shape.outX());
         double rim = shape.entranceRim();
         boolean[][] entranceColumns = new boolean[width][width];
@@ -195,6 +206,12 @@ final class LavaArenaLayout {
         }
         forms = new LavaArenaForms(shape, crater, clearance, footWidth, entrance, terrain, seed,
                 shape.area() - lavaColumns);
+        if (!features.craterLake()) {
+            // The other forms keep their distance from the crater's columns, which stay dry, level floor.
+            for (boolean[] column : lake) {
+                Arrays.fill(column, false);
+            }
+        }
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 if (forms.isLava(x, z)) {
@@ -290,7 +307,8 @@ final class LavaArenaLayout {
         // Rock in lava may lower the further lava share only down to the tolerance.
         int leastFurther = (int) Math.ceil(
                 (terrain.lavaPercent() - LavaArenaLimits.LAVA_PERCENT_TOLERANCE) / 100.0 * (shape.area() - lavaColumns));
-        rocks = new LavaArenaRocks(this, clearance, Math.max(0, furtherLavaColumns - leastFurther), seed);
+        rocks = new LavaArenaRocks(this, clearance, Math.max(0, furtherLavaColumns - leastFurther), seed,
+                features.rockFormations());
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 if (rocks.isBase(x, z)) {
@@ -805,7 +823,7 @@ final class LavaArenaLayout {
         if (falls != null && falls.isCrossing(x, z)) {
             return falls.roofTop(x, z);
         }
-        return entrance.kind(x, z) == LavaArenaEntrance.CAVE ? LavaArenaEntrance.CAVE_FLOOR : ground[x][z];
+        return entrance.kind(x, z) == LavaArenaEntrance.CAVE ? entrance.caveFloor() : ground[x][z];
     }
 
     /** Returns the entrance kind of a column, one of the kinds of {@link LavaArenaEntrance}. */
@@ -1212,7 +1230,7 @@ final class LavaArenaLayout {
             for (int z = 0; z < width; z++) {
                 byte kind = entrance.kind(x, z);
                 if (isVoid() && (kind == LavaArenaEntrance.CAVE || kind == LavaArenaEntrance.CAVE_ROCK)) {
-                    ground[x][z] = (short) Math.max(ground[x][z], LavaArenaEntrance.ROOF_TOP);
+                    ground[x][z] = (short) Math.max(ground[x][z], entrance.roofTop());
                 }
             }
         }
@@ -1260,7 +1278,7 @@ final class LavaArenaLayout {
      */
     private int caveRockHeight(int x, int z, float distance) {
         double fall = 1 + 0.8 * noise(86, x / 4.0, z / 4.0);
-        return (int) Math.round(LavaArenaEntrance.ROOF_TOP + 2 * noise(85, x / 5.0, z / 5.0)
+        return (int) Math.round(entrance.roofTop() + 2 * noise(85, x / 5.0, z / 5.0)
                 - Math.max(0, distance - CAVE_SHELL) * fall);
     }
 
@@ -1509,7 +1527,7 @@ final class LavaArenaLayout {
             }
         }
         // Only the crater lake has a broken rim wall; other lava blends into the floor.
-        int rim = distance < craterShore[x][z] ? 0
+        int rim = !features.craterLake() || distance < craterShore[x][z] ? 0
                 : (int) Math.floor(Math.max(0, Math.min(2.4, 2.9 - Math.abs(distance - 7) * 0.5)));
         boolean broken = noise(1, x / 14.0, z / 14.0) > 0.62;
         return Math.min(floor, bank) + (broken ? 0 : rim);

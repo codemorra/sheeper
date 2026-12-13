@@ -76,8 +76,15 @@ final class LavaArenaEntrance {
     /** Frame steps as axial, lateral pairs: towards the center, away from it, and both sideways directions. */
     private static final int[][] STEPS = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } };
 
+    /** Distance of a floor-level cave's mouth below the rim: just behind the foot slope. */
+    private static final int LOW_MOUTH_DEPTH = LavaArenaLayout.FOOT_WIDTH;
+    /** The torches beside a floor-level cave's mouth hang this high above the path. */
+    private static final int TORCH_HEIGHT = 2;
+
     private final ArenaShape shape;
     private final long seed;
+    private final boolean raised;
+    private final int caveFloor;
     private final int mouth;
     private final int tunnelLength;
     private final int back;
@@ -93,14 +100,24 @@ final class LavaArenaEntrance {
     private int minAxial = Integer.MAX_VALUE;
 
     LavaArenaEntrance(ArenaShape shape, long seed) {
+        this(shape, seed, true);
+    }
+
+    /**
+     * @param raised whether the cave lies raised in the mountain wall with a terrace and a stairway, rather than at
+     *        floor level behind a level path
+     */
+    LavaArenaEntrance(ArenaShape shape, long seed, boolean raised) {
         this.shape = shape;
         this.seed = seed;
+        this.raised = raised;
+        caveFloor = raised ? CAVE_FLOOR : STAIR_BOTTOM;
         int width = shape.width();
         kind = new byte[width][width];
         surface = new short[width][width];
         ascent = new byte[width][width];
         SplittableRandom random = new SplittableRandom(seed ^ 0x51b6e3c1d2a4f987L);
-        mouth = (int) Math.ceil(shape.entranceRim() + MOUTH_DEPTH);
+        mouth = (int) Math.ceil(shape.entranceRim() + (raised ? MOUTH_DEPTH : LOW_MOUTH_DEPTH));
         tunnelLength = 3 + random.nextInt(MAX_TUNNEL_LENGTH - 2);
         back = mouth + tunnelLength + CHAMBER_LENGTH - 1;
         airLeft = new int[back - mouth + 1];
@@ -110,9 +127,23 @@ final class LavaArenaEntrance {
         // Straight across the void, so the rock arch stays short.
         side = shape.variant() == LavaArenaVariant.VOID ? 0 : drawn;
         markCave();
-        markTerrace();
-        markStairway(random);
-        markRailing();
+        if (raised) {
+            markTerrace();
+            markStairway(random);
+            markRailing();
+        } else {
+            markPath(random);
+        }
+    }
+
+    /** Returns the top face of the cave floor. */
+    int caveFloor() {
+        return caveFloor;
+    }
+
+    /** Returns the height that the rock above the cave reaches at least. */
+    int roofTop() {
+        return caveFloor + CHAMBER_HEIGHT + 3;
     }
 
     byte kind(int x, int z) {
@@ -179,7 +210,7 @@ final class LavaArenaEntrance {
     }
 
     int arrivalY() {
-        return CAVE_FLOOR + 1;
+        return caveFloor + 1;
     }
 
     /** Returns the x step of the direction that leads from the portal out of the cave. */
@@ -199,7 +230,7 @@ final class LavaArenaEntrance {
 
     /** Returns whether the block lies in the cave's air, which includes the return portal. */
     boolean isCaveAir(int x, int y, int z) {
-        return kind[x][z] == CAVE && y > CAVE_FLOOR && y <= airTop(x, z);
+        return kind[x][z] == CAVE && y > caveFloor && y <= airTop(x, z);
     }
 
     /**
@@ -216,15 +247,27 @@ final class LavaArenaEntrance {
      */
     int fixtureAt(int x, int y, int z) {
         int lateral = shape.lateral(x, z);
-        if (kind[x][z] != CAVE || shape.axial(x, z) != back - ARRIVAL_SETBACK + 1 || lateral != -1 && lateral != 2) {
+        if (!raised || kind[x][z] != CAVE || shape.axial(x, z) != back - ARRIVAL_SETBACK + 1 || lateral != -1 && lateral != 2) {
             return NO_FIXTURE;
         }
-        int lantern = CAVE_FLOOR + LANTERN_HEIGHT;
+        int lantern = caveFloor + LANTERN_HEIGHT;
         int top = airTop(x, z);
         if (top < lantern || y < lantern || y > top) {
             return NO_FIXTURE;
         }
         return y == lantern ? LANTERN : CHAIN;
+    }
+
+    /**
+     * Returns whether a floor-level cave has a torch at a block: one on each side of its mouth, on the rock face beside
+     * the opening, facing the arena.
+     */
+    boolean isTorch(int x, int y, int z) {
+        if (raised || y != caveFloor + TORCH_HEIGHT || shape.axial(x, z) != mouth - 1) {
+            return false;
+        }
+        int lateral = shape.lateral(x, z);
+        return lateral == airLeft[0] - 1 || lateral == airRight[0] + 1;
     }
 
     /** Returns whether a cave column lies in the barrier's row or in a row next to it, which stay undecorated. */
@@ -240,7 +283,7 @@ final class LavaArenaEntrance {
         int edge = Math.min(lateral - airLeft[row], airRight[row] - lateral);
         long roll = hash(x, z, 30);
         if (row < tunnelLength) {
-            int top = CAVE_FLOOR + TUNNEL_HEIGHT + (edge > 0 && roll % 3 == 0 ? 1 : 0);
+            int top = caveFloor + TUNNEL_HEIGHT + (edge > 0 && roll % 3 == 0 ? 1 : 0);
             if (row == 0 && edge == 0) {
                 // A broken edge of the mouth.
                 top -= 1 + (int) (roll % 2);
@@ -251,13 +294,13 @@ final class LavaArenaEntrance {
         if (row == tunnelLength) {
             drop = Math.max(drop, 1);
         }
-        return CAVE_FLOOR + CHAMBER_HEIGHT - drop - (drop > 0 && roll % 3 == 0 ? 1 : 0);
+        return caveFloor + CHAMBER_HEIGHT - drop - (drop > 0 && roll % 3 == 0 ? 1 : 0);
     }
 
     /** Returns the part of the return portal at a block. */
     int portalAt(int x, int y, int z) {
         int lateral = shape.lateral(x, z);
-        int up = y - CAVE_FLOOR;
+        int up = y - caveFloor;
         if (shape.axial(x, z) != back || lateral < -1 || lateral > 2 || up < 0 || up > 4) {
             return NO_PORTAL;
         }
@@ -334,9 +377,9 @@ final class LavaArenaEntrance {
                 boolean air = !behind && lateral >= left && lateral <= right;
                 boolean rock = row >= tunnelLength - 1 || lateral >= left - reach && lateral <= right + reach;
                 if (air) {
-                    set(axial, lateral, CAVE, CAVE_FLOOR);
+                    set(axial, lateral, CAVE, caveFloor);
                 } else if (rock) {
-                    set(axial, lateral, CAVE_ROCK, CAVE_FLOOR);
+                    set(axial, lateral, CAVE_ROCK, caveFloor);
                 }
             }
         }
@@ -467,6 +510,30 @@ final class LavaArenaEntrance {
                 set(cursor.axial(lane), cursor.lateral(lane), columnKind, cursor.height);
             }
             cursor.advance();
+        }
+    }
+
+    /**
+     * Levels a natural path from the floor-level cave's mouth across the foot slope to the basin floor: as wide as
+     * the mouth and its torches, with wandering sides and a wandering far edge, so it merges with the floor.
+     */
+    private void markPath(SplittableRandom random) {
+        int first = mouth - 1;
+        int rows = mouth - (int) Math.floor(shape.entranceRim()) + APRON_ROWS;
+        int left = APRON_MIN_SPREAD + random.nextInt(APRON_MAX_SPREAD - APRON_MIN_SPREAD + 1);
+        int right = APRON_MIN_SPREAD + random.nextInt(APRON_MAX_SPREAD - APRON_MIN_SPREAD + 1);
+        int extra = random.nextInt(APRON_EXTRA_ROWS + 1);
+        for (int row = 0; row < rows + APRON_EXTRA_ROWS; row++) {
+            int axial = first - row;
+            boolean far = row >= rows;
+            for (int lateral = airLeft[0] - left; lateral <= airRight[0] + right; lateral++) {
+                if (!far || row < rows + extra) {
+                    set(axial, lateral, APRON, caveFloor);
+                }
+            }
+            left = Math.max(APRON_MIN_SPREAD, Math.min(APRON_MAX_SPREAD, left + random.nextInt(3) - 1));
+            right = Math.max(APRON_MIN_SPREAD, Math.min(APRON_MAX_SPREAD, right + random.nextInt(3) - 1));
+            extra = Math.max(0, Math.min(APRON_EXTRA_ROWS, extra + random.nextInt(3) - 1));
         }
     }
 

@@ -1,8 +1,17 @@
 package de.codemorra.sheeper.config;
 
+import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.world.arena.ArenaAreaSettings;
+import de.codemorra.sheeper.world.arena.ArenaSizeLimits;
+import de.codemorra.sheeper.world.arena.LightningArenaSettings;
 import net.minecraftforge.common.ForgeConfigSpec;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.fml.event.config.ModConfigEvent;
 
 /** World-specific lightning boss and arena settings. */
+@Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class LightningSheeperConfig {
     public static final String FILE_NAME = "sheeper/lightning.toml";
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
@@ -498,8 +507,62 @@ public final class LightningSheeperConfig {
                     "The spheres protect players until the ground charge ends.")
             .defineInRange("boss.attacks.lightningRod.shelterDissolveSeconds", 2.0, 0.5, 3.0);
 
+    public static final ForgeConfigSpec.IntValue TARGET_AREA = BUILDER
+            .comment("Approximate horizontal area within the lightning arena rim in blocks squared.",
+                    "Used while arena.randomAreaEnabled is false. An arena code with an area takes precedence.",
+                    "New arenas capture this area when their layout is selected.")
+            .defineInRange("arena.targetArea", 10000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
+
+    public static final ForgeConfigSpec.BooleanValue RANDOM_AREA_ENABLED = BUILDER
+            .comment("Whether each new lightning arena draws its area from arena.randomMinArea to arena.randomMaxArea",
+                    "instead of using arena.targetArea. The area is drawn from the arena seed, so the arena code",
+                    "reproduces it. An arena code with an area takes precedence.",
+                    "Changes apply to portals activated afterwards. Existing arenas keep their area.")
+            .define("arena.randomAreaEnabled", false);
+
+    public static final ForgeConfigSpec.IntValue RANDOM_MIN_AREA = BUILDER
+            .comment("Smallest randomly drawn lightning arena area in blocks squared, inclusive.",
+                    "Must not exceed arena.randomMaxArea; otherwise the range between both values is used and a warning is logged.",
+                    "Changes apply to portals activated afterwards.")
+            .defineInRange("arena.randomMinArea", 5000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
+
+    public static final ForgeConfigSpec.IntValue RANDOM_MAX_AREA = BUILDER
+            .comment("Largest randomly drawn lightning arena area in blocks squared, inclusive.",
+                    "Equal minimum and maximum always give that area. Changes apply to portals activated afterwards.")
+            .defineInRange("arena.randomMaxArea", 15000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
+
+    public static final ForgeConfigSpec.IntValue WATER_PERCENT = BUILDER
+            .comment("Share of a lightning arena's interior outside the central clearing that ponds and streams",
+                    "cover together, in percent. 0 disables them. New arenas capture this value when their layout is",
+                    "selected; the same arena code gives a different landscape if this value differs.")
+            .defineInRange("arena.terrain.waterPercent", 15, 0, LightningArenaSettings.MAX_WATER_PERCENT);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private LightningSheeperConfig() {
+    }
+
+    /** Returns the current area settings for new lightning arenas. */
+    public static ArenaAreaSettings areaSettings() {
+        return new ArenaAreaSettings(TARGET_AREA.get(), RANDOM_AREA_ENABLED.get(), RANDOM_MIN_AREA.get(),
+                RANDOM_MAX_AREA.get());
+    }
+
+    @SubscribeEvent
+    public static void onLoad(ModConfigEvent.Loading event) {
+        warnAboutInvertedAreaRange(event.getConfig());
+    }
+
+    @SubscribeEvent
+    public static void onReload(ModConfigEvent.Reloading event) {
+        warnAboutInvertedAreaRange(event.getConfig());
+    }
+
+    private static void warnAboutInvertedAreaRange(ModConfig config) {
+        if (config.getSpec() == SPEC && RANDOM_MIN_AREA.get() > RANDOM_MAX_AREA.get()) {
+            SheeperMod.LOGGER.warn("{}: arena.randomMinArea {} exceeds arena.randomMaxArea {}; "
+                    + "random lightning arena areas use the range between both values.", FILE_NAME,
+                    RANDOM_MIN_AREA.get(), RANDOM_MAX_AREA.get());
+        }
     }
 }

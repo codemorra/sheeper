@@ -5,6 +5,7 @@ import java.util.List;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
+import de.codemorra.sheeper.config.LightningSheeperConfig;
 import de.codemorra.sheeper.item.ElementalCoreItem;
 import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.registry.ModItems;
@@ -130,13 +131,16 @@ final class LavaPortalActivationGameTests {
         context.expect(reservation != null && reservation.element().equals(ArenaPortalBlock.Type.LAVA.element()),
                 "A Lava Core must reserve a lava arena: " + reservation);
 
-        ItemStack lightningCore = new ItemStack(ModItems.LIGHTNING_CORE.get());
-        var status = PortalActivation.activate(player, context.pos(9, 2, 3), Direction.NORTH, lightningCore);
-        context.expect(status == PortalActivation.Status.NO_ARENA, "A Lightning Core must report that its arena "
-                + "does not exist yet, not " + status);
-        context.expect(lightningCore.getCount() == 1 && isEmpty(context, lightning)
-                && slots(context).reservationForPortal(lightning.anchor()).isEmpty(),
-                "A refused Lightning Core must keep the core, the opening and the arena slots unchanged");
+        context.set(LightningSheeperConfig.TARGET_AREA, 2500);
+        use(player, new ItemStack(ModItems.LIGHTNING_CORE.get()), context.pos(9, 2, 3), Direction.NORTH);
+        context.expect(lightning.openingBlocks().stream().allMatch(pos -> context.level.getBlockState(pos)
+                        .is(ModBlocks.ARENA_PORTAL.get()) && context.level.getBlockState(pos)
+                        .getValue(ArenaPortalBlock.TYPE) == ArenaPortalBlock.Type.LIGHTNING),
+                "A Lightning Core must open a lightning portal surface");
+        var stormy = slots(context).reservationForPortal(lightning.anchor()).orElse(null);
+        context.expect(stormy != null && stormy.element().equals(ArenaPortalBlock.Type.LIGHTNING.element())
+                && stormy.targetArea() == 2500,
+                "A Lightning Core must reserve a lightning arena with the lightning area: " + stormy);
         context.pass();
     }
 

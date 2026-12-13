@@ -9,8 +9,6 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.GrowingPlantHeadBlock;
-import net.minecraft.world.level.block.LanternBlock;
-import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DripstoneThickness;
@@ -201,27 +199,6 @@ final class LavaArenaTemplate extends BasinArenaTemplate {
         return null;
     }
 
-    /** Returns the block in the cave's air: a lantern, a plant, roots, lichen or air. */
-    @Override
-    protected BlockState caveAir(int x, int y, int z) {
-        LavaArenaEntrance entrance = layout.entrance();
-        LavaArenaDecor decor = layout.decor();
-        int fixture = entrance.fixtureAt(x, y, z);
-        if (fixture == LavaArenaEntrance.LANTERN) {
-            return Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true);
-        }
-        if (fixture == LavaArenaEntrance.CHAIN) {
-            return Blocks.CHAIN.defaultBlockState();
-        }
-        if (y == LavaArenaEntrance.CAVE_FLOOR + 1 && decor.coverAt(x, z) == LavaArenaDecor.MUSHROOM) {
-            return Blocks.BROWN_MUSHROOM.defaultBlockState();
-        }
-        if (decor.isHangingRoots(x, y, z)) {
-            return Blocks.HANGING_ROOTS.defaultBlockState();
-        }
-        return decor.isLichen(x, y, z) ? lichen(x, y, z) : Blocks.AIR.defaultBlockState();
-    }
-
     /**
      * Returns the decoration above the ground of a column outside the cave: a plant, a stalagmite or a bump; or
      * null.
@@ -273,18 +250,6 @@ final class LavaArenaTemplate extends BasinArenaTemplate {
         }
         return Blocks.POINTED_DRIPSTONE.defaultBlockState().setValue(PointedDripstoneBlock.TIP_DIRECTION, Direction.UP)
                 .setValue(PointedDripstoneBlock.THICKNESS, up == height ? DripstoneThickness.TIP : DripstoneThickness.FRUSTUM);
-    }
-
-    /** Glow lichen on every face of a cave air block that touches the cave's rock, except the floor. */
-    private BlockState lichen(int x, int y, int z) {
-        LavaArenaDecor decor = layout.decor();
-        BlockState lichen = Blocks.GLOW_LICHEN.defaultBlockState();
-        for (Direction direction : new Direction[] { Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST,
-                Direction.EAST }) {
-            lichen = lichen.setValue(MultifaceBlock.getFaceProperty(direction), decor.isCaveRock(x + direction.getStepX(),
-                    y + direction.getStepY(), z + direction.getStepZ()));
-        }
-        return lichen;
     }
 
     private Block formation(byte kind, int x, int y, int z) {

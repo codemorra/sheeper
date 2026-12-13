@@ -91,7 +91,9 @@ public final class ArenaBarrierBlock extends BaseEntityBlock {
     /** The arena type whose colour a barrier's fog shows; {@code NONE} is a neutral light grey. */
     public enum Element implements StringRepresentable {
         NONE(0.86F, 0.86F, 0.84F),
-        LAVA(0.95F, 0.38F, 0.08F);
+        LAVA(0.95F, 0.38F, 0.08F),
+        // Violet like the lightning portal's storm (test value).
+        LIGHTNING(0.62F, 0.48F, 0.96F);
 
         private final float red;
         private final float green;
