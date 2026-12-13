@@ -5,6 +5,7 @@ import javax.annotation.Nullable;
 import de.codemorra.sheeper.world.arena.PortalActivation;
 import de.codemorra.sheeper.world.arena.PortalFrame;
 import net.minecraft.core.Direction;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 
@@ -26,18 +27,26 @@ final class TestPortals {
      * @return the activated frame; its {@link PortalFrame#anchor() anchor} identifies the portal
      */
     static PortalFrame activate(GameTestContext context, int x, int z, @Nullable String code) {
+        return activateWith(context, x, z, LavaPortalActivationGameTests.core(1, code));
+    }
+
+    /** Builds a frame along X at the given scene column and activates it with the given core. */
+    static PortalFrame activateWith(GameTestContext context, int x, int z, ItemStack core) {
         PortalFrame frame = LavaPortalActivationGameTests.frame(context, Direction.Axis.X, x, z);
-        activate(context, frame, code);
+        activateWith(context, frame, core);
         return frame;
     }
 
     /** Activates a frame that exists already, for example after an earlier portal on it was deactivated. */
     static void activate(GameTestContext context, PortalFrame frame, @Nullable String code) {
+        activateWith(context, frame, LavaPortalActivationGameTests.core(1, code));
+    }
+
+    private static void activateWith(GameTestContext context, PortalFrame frame, ItemStack core) {
         // A Creative player does not use up the core.
         TestPlayer activator = context.player(context.level, Vec3.atBottomCenterOf(frame.origin().south(4)));
         activator.setGameMode(GameType.CREATIVE);
-        var status = PortalActivation.activate(activator, frame.ringBlocks().get(1), Direction.NORTH,
-                LavaPortalActivationGameTests.core(1, code));
+        var status = PortalActivation.activate(activator, frame.ringBlocks().get(1), Direction.NORTH, core);
         context.expect(status == PortalActivation.Status.ACTIVATED, "The test portal must activate, got " + status);
     }
 

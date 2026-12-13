@@ -1,5 +1,6 @@
 package de.codemorra.sheeper.world.arena;
 
+import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -38,6 +39,17 @@ public record LightningArenaSettings(LightningArenaVariant variant, int waterPer
     @Override
     public LightningArenaTemplate template(int area, long seed) {
         return new LightningArenaTemplate(variant, area, waterPercent, seed);
+    }
+
+    @Override
+    public LightningArenaTemplate newTemplate(int area, long seed) {
+        LightningArenaTemplate template = template(area, seed);
+        if (template.waterShortfall() > 0) {
+            SheeperMod.LOGGER.warn("The forest valley could not hold {} water columns of the requested water share of "
+                    + "{} percent in the arena with seed {}; the arena keeps less water.",
+                    template.waterShortfall(), waterPercent, seed);
+        }
+        return template;
     }
 
     @Override

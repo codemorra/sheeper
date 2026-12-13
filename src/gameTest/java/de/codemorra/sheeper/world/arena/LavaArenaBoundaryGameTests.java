@@ -4,6 +4,7 @@ import java.util.List;
 
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.gametest.GameTestContext;
+import de.codemorra.sheeper.gametest.GameTestGroup;
 import de.codemorra.sheeper.gametest.SheeperGameTests;
 import de.codemorra.sheeper.gametest.TestPlayer;
 import de.codemorra.sheeper.network.ArenaBoundaryPacket;
@@ -17,7 +18,7 @@ import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
-/** Checks the invisible planes of lava arenas against real movement in a built arena (D61). */
+/** Checks the invisible planes of lava and lightning arenas against real movement in a built arena (D61). */
 public final class LavaArenaBoundaryGameTests {
     private static final int BUILD_DEADLINE = 200;
     /** Discriminator of {@link ArenaBoundaryPacket} in the mod's network channel. */
@@ -29,7 +30,10 @@ public final class LavaArenaBoundaryGameTests {
 
     public static void add(List<SheeperGameTests.Scenario> tests) {
         tests.add(new SheeperGameTests.Scenario("lava_arena_ceiling_stops_players_and_mobs",
-                LavaArenaBoundaryGameTests::stops));
+                context -> stops(context, new LavaArenaSettings(LavaArenaVariant.MOUNTAINS, LavaTerrain.craterOnly(20)))));
+        tests.add(new SheeperGameTests.Scenario("lightning_arena_ceiling_stops_players_and_mobs",
+                context -> stops(context, new LightningArenaSettings(LightningArenaVariant.FOREST, 15)))
+                .in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("lava_island_side_bound_stops_players",
                 LavaArenaBoundaryGameTests::sideBound));
         tests.add(new SheeperGameTests.Scenario("lava_void_edge_holds_mobs_and_lets_players_fall",
@@ -38,18 +42,16 @@ public final class LavaArenaBoundaryGameTests {
                 LavaArenaBoundaryGameTests::caveCeiling));
     }
 
-    private static void stops(GameTestContext context) {
+    private static void stops(GameTestContext context, ArenaSettings settings) {
         ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         ArenaSlots slots = ArenaSlots.get(level);
-        var reservation = slots.reserve(level, context.pos(5, 1, 5),
-                new LavaArenaSettings(LavaArenaVariant.MOUNTAINS, LavaTerrain.craterOnly(20)),
-                ArenaSizeLimits.MIN_AREA, 53, "")
+        var reservation = slots.reserve(level, context.pos(5, 1, 5), settings, ArenaSizeLimits.MIN_AREA, 53, "")
                 .orElseThrow();
         context.awaitCondition(1, BUILD_DEADLINE, "the arena to be built",
                 () -> slots.state(reservation).orElseThrow() == ArenaSlots.State.READY,
                 () -> "state " + slots.state(reservation), () -> {
             ArenaPlacement placement = ArenaProtection.placementAt(level, ArenaSlotGameTests.arrival(reservation));
-            // Above the crater lake, half a block below the ceiling with nothing around.
+            // Above the arena's center, half a block below the ceiling with nothing around.
             BlockPos lake = placement.origin().offset(reservation.settings().template(reservation.targetArea(),
                     reservation.seed()).center());
             var player = context.player(8, 1, 8);

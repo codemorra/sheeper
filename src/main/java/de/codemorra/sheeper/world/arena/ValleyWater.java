@@ -85,7 +85,7 @@ final class ValleyWater {
     /** A bridge is laid where the way on foot between its ends would be more than this many blocks longer. */
     private static final int MAX_DETOUR = 40;
     /** Cut-off ground of at least this many columns gets a bridge; smaller pockets are filled with water later. */
-    private static final int MIN_POCKET = 25;
+    static final int MIN_POCKET = 25;
     /** A bridge reaches at most this many columns from its middle to either bank. */
     private static final int MAX_BRIDGE_REACH = 12;
     /** How far a waterfall's way reaches over the foot from its river, and how far to each side it is blocked. */
@@ -143,6 +143,8 @@ final class ValleyWater {
     private double lakeX;
     private double lakeZ;
     private boolean hasLake;
+    /** Water columns of the requested share that found no room beyond the tolerance; 0 if the share was met. */
+    private int shortfall;
 
     /**
      * @param layout the layout, with its shape and entrance
@@ -196,6 +198,18 @@ final class ValleyWater {
         blockFalls();
         connect();
         spaceBridges();
+        int missing = target - count(water);
+        // The lava forms' tolerance, so both elements keep their shares alike.
+        shortfall = missing > Math.round(LavaArenaLimits.LAVA_PERCENT_TOLERANCE / 100.0 * free) ? missing : 0;
+    }
+
+    /**
+     * Returns how many water columns of the requested share found no room beyond the tolerance of
+     * {@link LavaArenaLimits#LAVA_PERCENT_TOLERANCE} percentage points; 0 if the share was met. Small arenas may hold
+     * less water than a large share asks for.
+     */
+    int shortfall() {
+        return shortfall;
     }
 
     /** Returns whether a column holds water: river or lake, also below a bridge. */
