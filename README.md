@@ -44,15 +44,25 @@ Build a ring of 14 Sheeper wool blocks in the Overworld, 4 blocks wide and 5 hig
 
 Name a Lava Core at an anvil to give it an arena code. The text is a seed, which can be a number or any word, optionally followed by `@` and the area in blocks², for example `Vulkan@12000`. The area must be 2,500–20,000 and can be switched off for the whole world with `arena.codeAreaEnabled` in `arenas.toml`. Without a code, the arena uses a random seed and `arena.targetArea` in `<world>/serverconfig/sheeper/lava.toml`, which defaults to 10,000 blocks². With `arena.randomAreaEnabled`, each new arena instead draws its area from `arena.randomMinArea` to `arena.randomMaxArea`; the arena code reproduces it.
 
-Each portal leads to its own lava arena in `sheeper:arenas`. Stay in the opening while the first visit builds the arena. Players using the same entrance share their arena and return to the same spot near its Overworld portal. Visitors arrive in a cave in the mountains, in front of a return portal that leads back. A veil of fog seals the cave: players pass slowly, mobs and projectiles stay out. Operators can return stuck players with `/sheeper arena return <targets>`. An existing portal keeps its reserved layout.
+Each portal leads to its own lava arena in `sheeper:arenas`. Stay in the opening while the first visit builds the arena. Players using the same entrance share their arena and return to the same spot near its Overworld portal. Visitors arrive in a portal cave, in front of a return portal that leads back, and a stairway leads down to the arena floor. A veil of fog seals the cave: players pass slowly, mobs and projectiles stay out. Operators can return stuck players with `/sheeper arena return <targets>`. An existing portal keeps its reserved layout.
 
-Each arena is a caldera shaped by its seed: a lava crater lake in the center, surrounded by mountains with lavafalls, rock formations, and scattered decoration. Every lava pool has places where its shore is flush with the surface, so players can climb out. In `lava.toml`:
+Each arena is shaped by its seed: a lava crater lake in the center, rock formations, and scattered decoration on the floor, framed by one of four layouts:
+
+- **Mountains**: a caldera enclosed by rim mountains with lavafalls; the portal cave lies in the range.
+- **Island**: a hilly island with an obsidian-crusted shore in a deep lava sea that fades into fog, with floes, sea stacks, and rock islands beyond an invisible bound; the portal cave lies in a stretch of mountains on one side that sinks into the sea.
+- **Void**: a plateau of dark rock above the void with a crumbling edge and leaning or broken spires, surrounded by floating debris out of reach. Players who fall over the edge die; Sheeper mobs stop at it. The portal cave lies in a floating rock, joined to the plateau by a rock arch.
+- **Cave**: a cave under a layered rock ceiling with openings, lavafalls, stalactites, and weeping vines; pillars join the floor to the ceiling. The wall opens in bays of lava sea that fade into fog.
+
+The layout is drawn from the seed among those enabled with `arena.layouts.mountainsEnabled`, `islandEnabled`, `voidEnabled`, and `caveEnabled` in `lava.toml` (all on by default; if none is, the mountains are used). The same seed gives a different arena in each layout, so an arena code reproduces its arena where the same layouts are enabled. Every lava pool has places where its shore is flush with the surface, so players can climb out. In `lava.toml`:
 
 - `arena.terrain.craterLakePercent`: share of the floor covered by the crater lake (default 5).
 - `arena.terrain.lavaPercent`: share of the remaining floor covered by side lakes, rivers with rock bridges, and puddles (default 15, `0` disables them).
-- `arena.terrain.lakesEnabled`, `riversEnabled`, `puddlesEnabled`: which of these forms may appear.
+- `arena.terrain.lakesEnabled`, `riversEnabled`, `puddlesEnabled`: which of these forms may appear. Rivers run along a mountain wall, so they appear only in the mountains and along the cave's wall; elsewhere the other forms take their share.
+- `arena.environment.geysers.areaPerGeyser`: floor area in blocks² per geyser (default 250, at least 100; fewer where the floor offers no room).
 
-New arenas capture these values; the same arena code gives a different landscape if they differ. Haze, reddish light, ash, and ambient sounds fill the arena; `arenas.lava.fog.densityMultiplier` and `arenas.lava.tint.strengthMultiplier` in `config/sheeper-client.toml` adjust them locally.
+New arenas capture these values; the same arena code gives a different landscape if they differ.
+
+Geysers are vents sunken into the floor of every lava arena. Each one steams lightly and erupts in an irregular rhythm: after a stronger hiss and steam, a fountain hurts every player above it once and launches them up; Fire Resistance halves the damage. Under `[arena.environment.geysers]` in `lava.toml`, `minIntervalSeconds` and `maxIntervalSeconds` set the rest between eruptions (default 32–80), `warningSeconds` the warning (1.5, `0` for none), `eruptionSeconds` the fountain (2), `damage` its damage in health points (4), and `launchHeightBlocks` how high it launches (4.5, `0` for no launch). These apply from each geyser's next phase. `enabled = false` places no geysers in new arenas and stops the eruptions of existing ones. Haze, reddish light, ash, and ambient sounds fill the arena, darker and duller in the cave, cooler with a hollow wind in the void; `arenas.lava.fog.densityMultiplier` and `arenas.lava.tint.strengthMultiplier` in `config/sheeper-client.toml` adjust them locally.
 
 A portal resists explosions, fire, pistons, and mobs even while nobody is inside, and its wool cannot be ignited. Its surface cannot be mined in Survival. Every frame block takes exactly 10 seconds to mine whatever the tool. Mining one deactivates the portal and gives up its arena: with shears the whole frame comes down and drops its wool; with anything else every block of the portal explodes as in the collapse, dropping nothing. In Creative mode, breaking any block of the portal only removes that block and the surface, like a Nether portal; the rest of the frame stays as plain Sheeper wool, and so it does when a command or another mod changes a portal block. None of this is possible while players are in the arena or after a victory until the portal has collapsed.
 
@@ -103,7 +113,7 @@ Water and Lightning both build a local arena. An opening wave pushes players out
 | --- | --- |
 | `<world>/serverconfig/sheeper/general.toml` | Regular Sheeper, spawning, breeding, wool, carpets, and mutton |
 | `<world>/serverconfig/sheeper/arenas.toml` | Rules shared by all arenas, such as whether arena codes may set the area |
-| `<world>/serverconfig/sheeper/lava.toml` | Lava arena target area, lava forms, boss size, and boss health |
+| `<world>/serverconfig/sheeper/lava.toml` | Lava Sheeper, lava arena area, layouts, lava forms, and geysers |
 | `<world>/serverconfig/sheeper/water.toml`, `<world>/serverconfig/sheeper/lightning.toml` | Boss settings, arena rules, attacks, and their enable switches |
 | `config/sheeper-client.toml` | Local fog, visuals, particles, and sound volumes |
 
