@@ -62,10 +62,10 @@ public final class ArenaFogRenderer {
     private static final double EDGE_FADE_BELOW_CEILING = 24.0D;
     /** The edge's fog has faded out completely this high above the arena's ceiling (test value). */
     private static final double EDGE_FADE_ABOVE_CEILING = 40.0D;
-    /** Reddish grey haze of a lava sea; fixed, because it hides where the world ends. */
-    private static final float[] LAVA_EDGE_TINT = { 0.50F, 0.27F, 0.21F };
+    /** Dark red haze of a lava sea; fixed, because it hides where the world ends (test value). */
+    private static final float[] LAVA_EDGE_TINT = { 0.46F, 0.19F, 0.13F };
     /** The lava sea's haze under the cave layout's rock ceiling, darker like the cave (test value). */
-    private static final float[] ROOFED_EDGE_TINT = { 0.25F, 0.135F, 0.105F };
+    private static final float[] ROOFED_EDGE_TINT = { 0.24F, 0.085F, 0.055F };
     /** Pitch black darkness around a plateau above the void: beyond its edge, above and below. */
     private static final float[] VOID_EDGE_TINT = { 0.0F, 0.0F, 0.0F };
     /** The void's fog closes in overhead from this far above the arena's ceiling. */

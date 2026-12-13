@@ -17,8 +17,10 @@ import net.minecraft.world.level.chunk.LevelChunk;
 public final class ArenaBiomes {
     public static final ResourceKey<Biome> LAVA = key("lava_arena");
     public static final ResourceKey<Biome> LAVA_CAVE = key("lava_arena_cave");
-    /** Above the island's lava sea: the lava arena's look, with drifting smoke. */
-    public static final ResourceKey<Biome> LAVA_SEA = key("lava_arena_sea");
+    /** The cave layout under its rock ceiling: grey ash and a duller rumble. */
+    public static final ResourceKey<Biome> LAVA_ROOFED = key("lava_arena_roofed");
+    /** The void layout's plateau: hardly any ash and the hollow wind of a soul sand valley. */
+    public static final ResourceKey<Biome> LAVA_VOID = key("lava_arena_void");
 
     private ArenaBiomes() {
     }
