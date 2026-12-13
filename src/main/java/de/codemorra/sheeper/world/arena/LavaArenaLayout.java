@@ -1328,6 +1328,55 @@ final class LavaArenaLayout {
                 }
             }
         }
+        dropLooseRoofs();
+    }
+
+    /**
+     * Drops every piece of the passage's roof that does not touch the mountain: a group of roofed columns stays only if
+     * one of them borders rock of the mountain or the cave that reaches up to its roof's lowest block. Otherwise the
+     * piece would float above the way, for instance where the stairway has already descended below its neighbors.
+     */
+    private void dropLooseRoofs() {
+        boolean[][] seen = new boolean[width][width];
+        int[][] steps = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (passageBottom[x][z] == 0 || seen[x][z]) {
+                    continue;
+                }
+                List<int[]> piece = new ArrayList<>();
+                ArrayDeque<int[]> open = new ArrayDeque<>();
+                open.add(new int[] { x, z });
+                seen[x][z] = true;
+                boolean anchored = false;
+                while (!open.isEmpty()) {
+                    int[] column = open.poll();
+                    piece.add(column);
+                    for (int[] step : steps) {
+                        int nx = column[0] + step[0];
+                        int nz = column[1] + step[1];
+                        if (nx < 0 || nz < 0 || nx >= width || nz >= width) {
+                            continue;
+                        }
+                        if (passageBottom[nx][nz] != 0) {
+                            if (!seen[nx][nz]) {
+                                seen[nx][nz] = true;
+                                open.add(new int[] { nx, nz });
+                            }
+                        } else if (isMountainRock(entrance.kind(nx, nz))
+                                && ground[nx][nz] >= passageBottom[column[0]][column[1]]) {
+                            anchored = true;
+                        }
+                    }
+                }
+                if (!anchored) {
+                    for (int[] column : piece) {
+                        passageBottom[column[0]][column[1]] = 0;
+                        passageTop[column[0]][column[1]] = 0;
+                    }
+                }
+            }
+        }
     }
 
     /** Returns whether a column of this entrance kind is rock of the mountain or the cave up to its ground. */
