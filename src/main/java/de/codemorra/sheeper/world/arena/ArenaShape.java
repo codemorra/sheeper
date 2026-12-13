@@ -35,6 +35,9 @@ final class ArenaShape {
     private static final double RANGE_TAPER_ANGLE = Math.toRadians(20);
     /** Extra distance of the fog edge where the island's mountains stand, so their wall stays clear of the fog. */
     private static final int RANGE_FOG_GAP = 10;
+    /** An arm of the island's mountains bends back by up to this many blocks at this distance along it (test values). */
+    private static final double ARM_BEND = 8;
+    private static final double ARM_BEND_REACH = 40;
     /** Least lava sea between the island's shore and the start of the fog edge (test value). */
     static final int FOG_GAP = 10;
     /** The void layout's floating rock: depth of its center beyond the rim and its radius. */
@@ -73,6 +76,11 @@ final class ArenaShape {
      * and the wall's outward normal there, as {x, z, normal x, normal z}. Beyond, the wall runs on straight.
      */
     private final double[][] rangeEnds = new double[2][];
+    /**
+     * Per arm, how its wall bends away from a straight line: depth added per squared block along the arm; positive bends
+     * it forward towards the island, negative back.
+     */
+    private final double[] armBend = new double[2];
     /** The cave's bays: their direction from the center and half their width at the rim; empty in other layouts. */
     private final double[][] bays;
 
@@ -115,6 +123,13 @@ final class ArenaShape {
             double length = Math.hypot(tx, tz);
             // The rim runs counterclockwise, so its outward normal points to the right of the tangent.
             rangeEnds[side] = new double[] { px, pz, tz / length, -tx / length };
+        }
+        // Drawn from a stream of their own, so the other random choices stay as they were.
+        SplittableRandom bends = new SplittableRandom(seed ^ 0x4f1bbcdcbfa53e0aL);
+        for (int side = 0; side < 2; side++) {
+            // Back by up to ARM_BEND blocks at ARM_BEND_REACH along the arm, forward by up to half of it, so the arm
+            // stays clear of the island's shore.
+            armBend[side] = (bends.nextDouble() * 1.5 - 1) * ARM_BEND / (ARM_BEND_REACH * ARM_BEND_REACH);
         }
 
         bays = variant == LavaArenaVariant.CAVE ? planBays(seed) : new double[0][];
@@ -371,8 +386,9 @@ final class ArenaShape {
     /**
      * Returns how far a column lies behind the wall of the island's mountains on the portal side, in blocks; negative
      * in front of it. Around the entrance axis the wall follows the rim. Where it leaves the rim, it runs on straight
-     * as an arm into the sea, beyond the side bound into the fog, so no one gets behind the mountains; the arm never
-     * reaches into the interior. Columns that no part of the wall faces get negative infinity.
+     * as an arm into the sea, bending gently back or forward, beyond the side bound into the fog, so no one gets behind
+     * the mountains; the arm never reaches into the interior. Columns that no part of the wall faces get negative
+     * infinity.
      */
     double rangeDepth(int x, int z) {
         double dx = x - center;
@@ -386,8 +402,10 @@ final class ArenaShape {
         if (Math.abs(off) > RANGE_HALF_ANGLE + Math.PI / 2) {
             return Double.NEGATIVE_INFINITY;
         }
-        double[] end = rangeEnds[off > 0 ? 0 : 1];
-        double lineDepth = (dx - end[0]) * end[2] + (dz - end[1]) * end[3];
+        int side = off > 0 ? 0 : 1;
+        double[] end = rangeEnds[side];
+        double along = (dx - end[0]) * end[3] - (dz - end[1]) * end[2];
+        double lineDepth = (dx - end[0]) * end[2] + (dz - end[1]) * end[3] + armBend[side] * along * along;
         return Math.min(lineDepth, rimDepth);
     }
 
