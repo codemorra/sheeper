@@ -11,7 +11,7 @@ import java.util.SplittableRandom;
  * inside a mountain range, the {@link LavaArenaEntrance} with the portal cave and the stairway down to the floor, the
  * {@link LavaArenaFalls}, the {@link LavaArenaRocks}, the {@link LavaArenaDecor} and, in the cave, the
  * {@link LavaArenaCeiling}. It holds only heights and masks, in coordinates relative to the arena's minimum corner, so that its invariants can be tested without
- * Minecraft. {@link LavaArenaTemplate} turns it into blocks.
+ * Minecraft. {@link BasinArenaTemplate} turns it into blocks, with the materials of its element.
  */
 final class LavaArenaLayout {
     /** Height of the basin floor; the stepped floor lies up to two blocks above it. */
@@ -343,7 +343,7 @@ final class LavaArenaLayout {
         return shape.variant() == LavaArenaVariant.ISLAND;
     }
 
-    private boolean isVoid() {
+    boolean isVoid() {
         return shape.variant() == LavaArenaVariant.VOID;
     }
 

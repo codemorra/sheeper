@@ -3,34 +3,23 @@ package de.codemorra.sheeper.world.arena;
 import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.registry.ModBlocks;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.GrowingPlantHeadBlock;
 import net.minecraft.world.level.block.LanternBlock;
-import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.PointedDripstoneBlock;
-import net.minecraft.world.level.block.StairBlock;
-import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DripstoneThickness;
-import net.minecraft.world.level.block.state.properties.EnumProperty;
-import net.minecraft.world.level.block.state.properties.WallSide;
 
 /**
- * Places the blocks of a {@link LavaArenaLayout}: a volcanic caldera with a crater lake in its mountain range, a
- * portal cave with the return portal, a railed stairway from the cave's terrace down to the floor, lavafalls, rock
- * formations and decoration, and in the cave layout its rock ceiling.
+ * The materials of the lava arena's {@link BasinArenaTemplate}: a volcanic caldera with a crater lake in its mountain
+ * range, lavafalls, rock formations and decoration, and in the cave layout its rock ceiling.
  */
-final class LavaArenaTemplate implements ArenaTemplate {
-    static final int HEIGHT = LavaArenaLayout.HEIGHT;
-
+final class LavaArenaTemplate extends BasinArenaTemplate {
     /**
      * The blocks that give a layout its look.
      *
@@ -97,24 +86,18 @@ final class LavaArenaTemplate implements ArenaTemplate {
     private static final Block[] CRUST = { Blocks.OBSIDIAN, Blocks.OBSIDIAN, Blocks.OBSIDIAN, Blocks.CRYING_OBSIDIAN,
             Blocks.BLACKSTONE, Blocks.BLACKSTONE };
     private static final Block[] FLOE = { Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BASALT };
-    /** Lava that falls down a lavafall; still lava where a lavafall springs or runs level. */
-    private static final BlockState FALLING_LAVA = Blocks.LAVA.defaultBlockState().setValue(LiquidBlock.LEVEL, 8);
-
     private final LavaArenaVariant variant;
-    private final LavaArenaLayout layout;
     private final Palette palette;
-    private final Vec3i size;
 
     LavaArenaTemplate(LavaArenaVariant variant, int area, LavaTerrain terrain, long seed) {
+        super(variant.templateId(), new LavaArenaLayout(variant, area, terrain, seed));
         this.variant = variant;
-        layout = new LavaArenaLayout(variant, area, terrain, seed);
         palette = switch (variant) {
             case CAVE -> CAVE;
             case ISLAND -> ISLAND;
             case VOID -> VOID;
             default -> MOUNTAINS;
         };
-        size = new Vec3i(layout.width(), HEIGHT, layout.width());
     }
 
     /** Returns how many further lava columns the enabled forms could not hold; 0 if the share was met. */
@@ -123,155 +106,38 @@ final class LavaArenaTemplate implements ArenaTemplate {
     }
 
     @Override
-    public ResourceLocation id() {
-        return variant.templateId();
+    protected BlockState fluid() {
+        return Blocks.LAVA.defaultBlockState();
     }
 
     @Override
-    public Vec3i size() {
-        return size;
+    protected ArenaPortalBlock.Type portalType() {
+        return ArenaPortalBlock.Type.LAVA;
     }
 
     @Override
-    public BlockPos arrival() {
-        return new BlockPos(layout.arrivalX(), layout.arrivalY(), layout.arrivalZ());
+    protected ArenaBarrierBlock.Element barrierElement() {
+        return ArenaBarrierBlock.Element.LAVA;
     }
 
     @Override
-    public Direction arrivalFacing() {
-        return Direction.fromNormal(layout.exitX(), 0, layout.exitZ());
+    protected Block portalFrame() {
+        return Blocks.POLISHED_BASALT;
     }
 
     @Override
-    public boolean protectsEntrance(int x, int y, int z) {
-        return layout.isProtectedEntrance(x, z);
-    }
-
-    /** Returns the relative position of the crater's center, which the placement aligns with its grid cell. */
-    @Override
-    public BlockPos center() {
-        return new BlockPos(layout.shape().center(), LavaArenaLayout.FLOOR, layout.shape().center());
+    protected Block stairs() {
+        return Blocks.POLISHED_BLACKSTONE_STAIRS;
     }
 
     @Override
-    public int area() {
-        return layout.shape().area();
-    }
-
-    /** The arena's columns and those of the void layout's floating debris around it. */
-    @Override
-    public boolean containsColumn(int x, int z) {
-        return layout.shape().contains(x, z) || layout.debris() != null && x >= 0 && z >= 0 && x < layout.width()
-                && z < layout.width() && layout.debris().isColumn(x, z);
+    protected Block railingWall() {
+        return Blocks.POLISHED_BLACKSTONE_WALL;
     }
 
     @Override
-    public boolean isInsideShell(int x, int z) {
-        return layout.shape().isInsideShell(x, z);
-    }
-
-    @Override
-    public ArenaBoundary boundary(BlockPos origin) {
-        ArenaEdge edge = layout.shape().edge();
-        double center = layout.shape().center() + 0.5;
-        return ArenaBoundary.of(origin, size,
-                edge == null ? null : edge.moved(origin.getX() + center, origin.getZ() + center),
-                layout.shape().variant() == LavaArenaVariant.VOID, layout.ceiling() != null);
-    }
-
-    /** Above the void, an invisible block without collision marks placed chunks: nothing hides one there. */
-    @Override
-    public BlockState chunkMarker() {
-        return variant == LavaArenaVariant.VOID ? Blocks.STRUCTURE_VOID.defaultBlockState()
-                : ArenaTemplate.super.chunkMarker();
-    }
-
-    @Override
-    public boolean holdsMobs(int x, int z) {
-        return layout.holdsMobs(x, z);
-    }
-
-    @Override
-    public BlockState blockAt(int x, int y, int z) {
-        if (!containsColumn(x, z)) {
-            return Blocks.AIR.defaultBlockState();
-        }
-        LavaArenaDebris debris = layout.debris();
-        if (debris != null && debris.isColumn(x, z)) {
-            if (debris.isRock(x, y, z)) {
-                return mountainRock(x, y, z).defaultBlockState();
-            }
-            if (!layout.shape().contains(x, z)) {
-                return Blocks.AIR.defaultBlockState();
-            }
-        }
-        if (layout.isVoidColumn(x, z) || y < layout.bottomAt(x, z)) {
-            return Blocks.AIR.defaultBlockState();
-        }
-        if (y == 0 && variant != LavaArenaVariant.VOID) {
-            return Blocks.BEDROCK.defaultBlockState();
-        }
-        LavaArenaEntrance entrance = layout.entrance();
-        int portal = entrance.portalAt(x, y, z);
-        if (portal == LavaArenaEntrance.PORTAL_FRAME) {
-            return Blocks.POLISHED_BASALT.defaultBlockState();
-        }
-        if (portal == LavaArenaEntrance.PORTAL_OPENING) {
-            return ModBlocks.ARENA_PORTAL.get().defaultBlockState().setValue(ArenaPortalBlock.AXIS,
-                    entrance.portalAlongX() ? Direction.Axis.X : Direction.Axis.Z);
-        }
-        if (entrance.isBarrier(x, y, z)) {
-            return ModBlocks.ARENA_BARRIER.get().defaultBlockState().setValue(ArenaBarrierBlock.ELEMENT,
-                    ArenaBarrierBlock.Element.LAVA);
-        }
-        if (entrance.isCaveAir(x, y, z)) {
-            return caveAir(x, y, z);
-        }
-        int ground = layout.groundAt(x, z);
-        if (y == ground && entrance.isStair(x, z)) {
-            return Blocks.POLISHED_BLACKSTONE_STAIRS.defaultBlockState().setValue(StairBlock.FACING,
-                    Direction.fromNormal(entrance.ascentX(x, z), 0, entrance.ascentZ(x, z)));
-        }
-        if (y == ground + 1 && entrance.kind(x, z) == LavaArenaEntrance.RAIL) {
-            return railing(x, y, z);
-        }
-        if (y == ground + 2 && entrance.kind(x, z) == LavaArenaEntrance.RAIL && layout.decor().isRailTorch(x, z)) {
-            return Blocks.TORCH.defaultBlockState();
-        }
-        if (y == layout.notchLevel(x, z)) {
-            // A river's end flowing into the mountain below the rock.
-            return Blocks.LAVA.defaultBlockState();
-        }
-        if (y <= ground) {
-            return solid(x, y, z, ground).defaultBlockState();
-        }
-        if (layout.isPassageRoof(x, y, z)) {
-            return mountainRock(x, y, z).defaultBlockState();
-        }
-        BlockState decoration = decoration(x, y, z, ground);
-        if (decoration != null) {
-            return decoration;
-        }
-        LavaArenaFalls falls = layout.falls();
-        if (falls.isFall(x, z) && y <= falls.top(x, z)) {
-            // Finished flow shapes: the arena's protection keeps the lava from spreading or drying up.
-            return falls.top(x, z) == falls.bottom(x, z) ? Blocks.LAVA.defaultBlockState() : FALLING_LAVA;
-        }
-        if (falls.isFall(x, z) && y >= falls.roofBottom(x, z) && y <= falls.roofTop(x, z)) {
-            // The rock above a lavafall's opening in the mountain.
-            return pick(palette.rock(), layout.hash(x ^ (y << 20), z, 20)).defaultBlockState();
-        }
-        LavaArenaCeiling ceiling = layout.ceiling();
-        if (ceiling != null) {
-            BlockState cave = ceilingBlock(ceiling, x, y, z);
-            if (cave != null) {
-                return cave;
-            }
-        }
-        if (y <= layout.lavaTopAt(x, z)) {
-            return Blocks.LAVA.defaultBlockState();
-        }
-        return Blocks.AIR.defaultBlockState();
+    protected Block fallRoof(int x, int y, int z) {
+        return pick(palette.rock(), layout.hash(x ^ (y << 20), z, 20));
     }
 
     /**
@@ -297,9 +163,10 @@ final class LavaArenaTemplate implements ArenaTemplate {
      * Returns the block of the cave layout's ceiling above a column's ground: the lava of a lavafall or pool between
      * its layers, its rock with magma veins, the rock of a formation reaching up into it, or a stalactite; or null.
      */
-    private BlockState ceilingBlock(LavaArenaCeiling ceiling, int x, int y, int z) {
+    @Override
+    protected BlockState ceilingBlock(LavaArenaCeiling ceiling, int x, int y, int z) {
         if (ceiling.isFall(x, y, z)) {
-            return FALLING_LAVA;
+            return fallingFluid();
         }
         if (ceiling.isPool(x, y, z)) {
             return Blocks.LAVA.defaultBlockState();
@@ -335,7 +202,8 @@ final class LavaArenaTemplate implements ArenaTemplate {
     }
 
     /** Returns the block in the cave's air: a lantern, a plant, roots, lichen or air. */
-    private BlockState caveAir(int x, int y, int z) {
+    @Override
+    protected BlockState caveAir(int x, int y, int z) {
         LavaArenaEntrance entrance = layout.entrance();
         LavaArenaDecor decor = layout.decor();
         int fixture = entrance.fixtureAt(x, y, z);
@@ -358,7 +226,8 @@ final class LavaArenaTemplate implements ArenaTemplate {
      * Returns the decoration above the ground of a column outside the cave: a plant, a stalagmite or a bump; or
      * null.
      */
-    private BlockState decoration(int x, int y, int z, int ground) {
+    @Override
+    protected BlockState decoration(int x, int y, int z, int ground) {
         LavaArenaDecor decor = layout.decor();
         if (layout.entranceAt(x, z) == LavaArenaEntrance.CAVE) {
             return null;
@@ -375,7 +244,8 @@ final class LavaArenaTemplate implements ArenaTemplate {
     }
 
     /** Returns the mountains' rock at a block: one of its strata, otherwise the normal mix. */
-    private Block mountainRock(int x, int y, int z) {
+    @Override
+    protected Block mountainRock(int x, int y, int z) {
         Block stratum = stone(layout.decor().stratumAt(x, y, z));
         return stratum != null ? stratum : pick(palette.rock(), layout.hash(x ^ (y << 20), z, 20));
     }
@@ -437,11 +307,8 @@ final class LavaArenaTemplate implements ArenaTemplate {
         return pick(palette.rock(), roll);
     }
 
-    private static Block pick(Block[] blocks, long roll) {
-        return blocks[(int) (roll % blocks.length)];
-    }
-
-    private Block solid(int x, int y, int z, int ground) {
+    @Override
+    protected Block solid(int x, int y, int z, int ground) {
         long roll = layout.hash(x ^ (y << 20), z, 20);
         if (layout.isLava(x, z)) {
             return y >= ground - 1 ? Blocks.BLACKSTONE : deepRock(x, y, z);
@@ -545,39 +412,5 @@ final class LavaArenaTemplate implements ArenaTemplate {
     /** Returns coarse dirt or podzol, each for half of the rolls. */
     private static Block soil(long roll) {
         return roll % 2 == 0 ? Blocks.PODZOL : Blocks.COARSE_DIRT;
-    }
-
-    /** Returns a railing wall that joins the neighboring railing and the solid blocks beside it. */
-    private BlockState railing(int x, int y, int z) {
-        BlockState wall = Blocks.POLISHED_BLACKSTONE_WALL.defaultBlockState();
-        boolean north = joins(x, y, z - 1);
-        boolean south = joins(x, y, z + 1);
-        boolean west = joins(x - 1, y, z);
-        boolean east = joins(x + 1, y, z);
-        wall = side(wall, WallBlock.NORTH_WALL, north);
-        wall = side(wall, WallBlock.SOUTH_WALL, south);
-        wall = side(wall, WallBlock.WEST_WALL, west);
-        wall = side(wall, WallBlock.EAST_WALL, east);
-        // Like a placed wall: only a straight piece between two opposite sides has no post, unless a torch stands on it.
-        boolean straight = north && south && !west && !east || west && east && !north && !south;
-        return wall.setValue(WallBlock.UP, !straight || layout.decor().isRailTorch(x, z));
-    }
-
-    private static BlockState side(BlockState wall, EnumProperty<WallSide> property, boolean joined) {
-        return wall.setValue(property, joined ? WallSide.LOW : WallSide.NONE);
-    }
-
-    /** Returns whether a railing wall joins the block at a position: another railing wall or a full solid block. */
-    private boolean joins(int x, int y, int z) {
-        if (!containsColumn(x, z)) {
-            return false;
-        }
-        LavaArenaEntrance entrance = layout.entrance();
-        int ground = layout.groundAt(x, z);
-        if (entrance.kind(x, z) == LavaArenaEntrance.RAIL && y == ground + 1) {
-            return true;
-        }
-        return y <= ground && !(y == ground && entrance.isStair(x, z)) && !entrance.isCaveAir(x, y, z)
-                && entrance.portalAt(x, y, z) == LavaArenaEntrance.NO_PORTAL;
     }
 }
