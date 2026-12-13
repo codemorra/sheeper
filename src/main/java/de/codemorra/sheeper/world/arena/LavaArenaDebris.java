@@ -5,8 +5,8 @@ import java.util.SplittableRandom;
 /**
  * The floating debris of the void layout in its data stage: rocks with a flat, jagged top that taper to a point below,
  * like the plateau's underside. Around the plateau they float at least {@link #EDGE_GAP} blocks off its edge and never
- * below its height, so no fall over the edge lands on one, up into the black fog; above the arena a few small ones
- * float above the boundary's ceiling. All of them are out of reach. Each column holds at most one rock.
+ * below its height, so no fall over the edge lands on one, up into the black fog; above the arena small ones float
+ * above the boundary's ceiling. All of them are out of reach. Each column holds at most one rock.
  */
 final class LavaArenaDebris {
     /** Least distance of a rock around the plateau from its edge, the rock arch and the portal rock. */
@@ -23,7 +23,7 @@ final class LavaArenaDebris {
     private static final int ABOVE_SPAN = 12;
     /** One rock around the plateau per this many blocks of its edge; one above it per this much area (test values). */
     private static final int EDGE_PER_ROCK = 12;
-    private static final int AREA_PER_ROCK_ABOVE = 2500;
+    private static final int AREA_PER_ROCK_ABOVE = 1500;
     /** Free columns kept between two rocks. */
     private static final int GAP = 2;
     private static final int ATTEMPTS = 30;
@@ -52,7 +52,7 @@ final class LavaArenaDebris {
         plateauDistance = LavaArenaLayout.distanceToNearest(solid, true);
         int area = shape.area();
         int around = Math.max(6, (int) (2 * Math.PI * Math.sqrt(area / Math.PI)) / EDGE_PER_ROCK);
-        int above = Math.max(2, area / AREA_PER_ROCK_ABOVE);
+        int above = Math.max(3, area / AREA_PER_ROCK_ABOVE);
         place(around, false);
         place(above, true);
     }
