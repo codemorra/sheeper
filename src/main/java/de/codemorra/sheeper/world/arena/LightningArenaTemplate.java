@@ -104,6 +104,11 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
         forest = new ValleyForest(layout, this::isForestFloor, this::isClearing, variant.generationSeed(seed));
     }
 
+    /** Returns how many requested water columns found no room; 0 if the water share was met. */
+    int waterShortfall() {
+        return layout.valleyWater().shortfall();
+    }
+
     /** Returns whether a column's top block is soil that a spruce grows on, without a floor stone. */
     private boolean isForestFloor(int x, int z) {
         int ground = layout.groundAt(x, z);

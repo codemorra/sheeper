@@ -7,8 +7,10 @@ import java.util.List;
 
 import de.codemorra.sheeper.block.SheeperWoolBlock;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
+import de.codemorra.sheeper.config.LightningSheeperConfig;
 import de.codemorra.sheeper.event.SheeperArenaEvents;
 import de.codemorra.sheeper.registry.ModBlocks;
+import de.codemorra.sheeper.registry.ModItems;
 import de.codemorra.sheeper.world.arena.ArenaPlacement;
 import de.codemorra.sheeper.world.arena.ArenaProtection;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
@@ -26,6 +28,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.level.GameRules;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
@@ -52,6 +56,12 @@ final class LavaPortalGameTests {
                 LavaPortalGameTests::deathReturn));
         tests.add(new SheeperGameTests.Scenario("lava_arena_return_portal_leads_back_without_bouncing", 250,
                 context -> returnPortal(context, null)));
+        tests.add(new SheeperGameTests.Scenario("lightning_arena_return_portal_leads_back_without_bouncing", 250,
+                context -> {
+                    context.set(LightningSheeperConfig.TARGET_AREA, 2500);
+                    returnPortal(context, "lightning_forest", new ItemStack(ModItems.LIGHTNING_CORE.get()),
+                            Blocks.MOSSY_COBBLESTONE);
+                }).in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("lava_island_return_portal_leads_back_without_bouncing", 250,
                 context -> {
                     // The only enabled layout, so the portal's seed must choose the island.
@@ -270,7 +280,15 @@ final class LavaPortalGameTests {
      */
     private static void returnPortal(GameTestContext context, String layout) {
         context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
-        PortalFrame frame = TestPortals.activate(context, 11, 12, null);
+        returnPortal(context, layout, LavaPortalActivationGameTests.core(1, null), Blocks.POLISHED_BASALT);
+    }
+
+    /**
+     * Travels through a portal opened with the core, checks the return portal in its element's frame behind the
+     * arrival and returns through it without bouncing.
+     */
+    private static void returnPortal(GameTestContext context, String layout, ItemStack core, Block frameBlock) {
+        PortalFrame frame = TestPortals.activateWith(context, 11, 12, core);
         BlockPos entry = frame.anchor();
         TestPlayer player = context.player(context.level, TestPortals.opening(frame));
         touch(player, player.position());
@@ -293,8 +311,8 @@ final class LavaPortalGameTests {
                     portal = pos;
                 }
             }
-            context.expect(portal != null && arenas.getBlockState(portal.below()).is(Blocks.POLISHED_BASALT),
-                    "A return portal in a polished basalt frame must stand behind the arrival");
+            context.expect(portal != null && arenas.getBlockState(portal.below()).is(frameBlock),
+                    "A return portal in a frame of " + frameBlock + " must stand behind the arrival");
             context.expect(player.isOnPortalCooldown(), "The arrival must start the portal lock");
             Vec3 inPortal = Vec3.atBottomCenterOf(portal);
             Vec3 outside = Vec3.atBottomCenterOf(placement.arrival());
