@@ -64,8 +64,10 @@ final class ValleyForest {
     /**
      * @param layout the finished layout
      * @param floor whether a column's top block is soil that a tree grows on, as the element's materials decide
+     * @param isClearing whether a column belongs to the clearing
      */
-    ValleyForest(LavaArenaLayout layout, BiPredicate<Integer, Integer> floor, long seed) {
+    ValleyForest(LavaArenaLayout layout, BiPredicate<Integer, Integer> floor, BiPredicate<Integer, Integer> isClearing,
+            long seed) {
         this.layout = layout;
         width = layout.width();
         trunkTop = new short[width][width];
@@ -77,7 +79,7 @@ final class ValleyForest {
         boolean[][] bridge = new boolean[width][width];
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
-                clearing[x][z] = layout.isCraterLake(x, z);
+                clearing[x][z] = isClearing.test(x, z);
                 entrance[x][z] = layout.entranceAt(x, z) != LavaArenaEntrance.OPEN;
                 bridge[x][z] = water.isDeck(x, z);
             }

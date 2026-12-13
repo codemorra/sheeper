@@ -17,10 +17,11 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * The materials of the lightning arena's forest layout on the shared {@link BasinArenaTemplate}: an alpine valley in
- * the lava mountains' basin. The crater lake's place lies level as a grassy clearing; {@link ValleyWater} lays rivers
+ * the lava mountains' basin. The crater lake's place lies level, with a grassy clearing around a stone circle; {@link ValleyWater} lays rivers
  * with wooden bridges and a lake flush with the floor, fed by waterfalls; the mountains rise steeply, stone with grass
- * on low gentle slopes and snow that covers the higher steps and whitens the peaks; small stones lie scattered on the
- * valley floor and the portal cave opens at floor level.
+ * on low gentle slopes and snow that covers the higher steps and whitens the peaks; a ring of monoliths stands on the
+ * clearing ({@link ValleyStoneCircle}), small stones lie scattered on the valley floor and the portal cave opens at
+ * floor level.
  */
 final class LightningArenaTemplate extends BasinArenaTemplate {
     /** Share of the interior that the clearing covers, in percent (test value). */
@@ -43,6 +44,7 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
     private static final int PLANT_PER_MILLE = 120;
 
     private final ValleyForest forest;
+    private final ValleyStoneCircle circle;
 
     private static final Block[] ROCK = { Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.STONE,
             Blocks.ANDESITE, Blocks.ANDESITE, Blocks.COBBLESTONE };
@@ -55,6 +57,8 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
     private static final Block[] BED = { Blocks.GRAVEL, Blocks.GRAVEL, Blocks.CLAY, Blocks.DIRT };
     private static final Block[] STONE = { Blocks.MOSSY_COBBLESTONE, Blocks.MOSSY_COBBLESTONE, Blocks.COBBLESTONE,
             Blocks.STONE, Blocks.ANDESITE };
+    private static final Block[] MONOLITH = { Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.ANDESITE,
+            Blocks.ANDESITE, Blocks.COBBLESTONE, Blocks.MOSSY_COBBLESTONE };
     private static final Block[] MOSSY = { Blocks.MOSSY_COBBLESTONE, Blocks.MOSSY_COBBLESTONE, Blocks.MOSS_BLOCK,
             Blocks.STONE, Blocks.COBBLESTONE };
 
@@ -66,7 +70,10 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
         super(variant.templateId(), new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, area,
                 new LavaTerrain(CLEARING_PERCENT, waterPercent, true, true, false, 0), variant.generationSeed(seed),
                 BasinFeatures.VALLEY));
-        forest = new ValleyForest(layout, this::isForestFloor, variant.generationSeed(seed));
+        circle = new ValleyStoneCircle(layout, (x, z) -> layout.isCraterLake(x, z)
+                && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN && !layout.valleyWater().isDeck(x, z),
+                variant.generationSeed(seed));
+        forest = new ValleyForest(layout, this::isForestFloor, this::isClearing, variant.generationSeed(seed));
     }
 
     /** Returns whether a column's top block is soil that a spruce grows on, without a floor stone. */
@@ -77,9 +84,12 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
         return soil && (layout.mountainDepth(x, z) > 0 || isClearing(x, z) || stoneHeight(x, z) == 0);
     }
 
-    /** Returns whether a column belongs to the clearing, the level floor in the crater lake's place. */
+    /**
+     * Returns whether a column belongs to the clearing around the stone circle, on the level floor in the crater lake's
+     * place.
+     */
     boolean isClearing(int x, int z) {
-        return layout.isCraterLake(x, z);
+        return circle.isClearing(x, z);
     }
 
     @Override
@@ -187,7 +197,10 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
         return y == ground ? pick(FLOOR, roll) : soil(y, ground);
     }
 
-    /** Bridges with their railings and torches, the spruces, small stones on the valley floor outside the clearing, grass and ferns on the grass. */
+    /**
+     * Bridges with their railings and torches, the spruces, the stone circle on the clearing, small stones on the valley
+     * floor outside the clearing, grass and ferns on the grass.
+     */
     @Override
     protected BlockState decoration(int x, int y, int z, int ground) {
         ValleyWater water = layout.valleyWater();
@@ -210,6 +223,9 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
         }
         if (forest.isLeaves(x, y, z)) {
             return Blocks.SPRUCE_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
+        }
+        if (y - ground <= circle.heightAt(x, z)) {
+            return pick(MONOLITH, layout.hash(x ^ (y << 20), z, 25)).defaultBlockState();
         }
         if (y == ValleyWater.DECK + 1 && water.isRail(x, z)) {
             return Blocks.SPRUCE_FENCE.defaultBlockState()
