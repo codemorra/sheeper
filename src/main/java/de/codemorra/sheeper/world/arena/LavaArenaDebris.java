@@ -1,0 +1,155 @@
+package de.codemorra.sheeper.world.arena;
+
+import java.util.SplittableRandom;
+
+/**
+ * The floating debris of the void layout in its data stage: rocks with a flat, jagged top that taper to a point below,
+ * like the plateau's underside. Around the plateau they float at least {@link #EDGE_GAP} blocks off its edge and never
+ * below its height, so no fall over the edge lands on one, up into the black fog; above the arena a few small ones
+ * float above the boundary's ceiling. All of them are out of reach. Each column holds at most one rock.
+ */
+final class LavaArenaDebris {
+    /** Least distance of a rock around the plateau from its edge, the rock arch and the portal rock. */
+    static final int EDGE_GAP = 6;
+    /** How far beyond the plateau's edge rocks float at most; the footprint grows by this ring. */
+    static final int REACH = 24;
+    /** Rocks around the plateau keep their lowest block this high above the floor plane, their top at least this. */
+    private static final int AROUND_BOTTOM = 2;
+    private static final int AROUND_TOP = 5;
+    /** Rocks around the plateau float up to this high above the ceiling plane, into the fog. */
+    private static final int AROUND_HIGHEST = 20;
+    /** Rocks above the arena float with their lowest block at least this high above the ceiling plane. */
+    private static final int ABOVE_GAP = 2;
+    private static final int ABOVE_SPAN = 12;
+    /** One rock around the plateau per this many blocks of its edge; one above it per this much area (test values). */
+    private static final int EDGE_PER_ROCK = 12;
+    private static final int AREA_PER_ROCK_ABOVE = 2500;
+    /** Free columns kept between two rocks. */
+    private static final int GAP = 2;
+    private static final int ATTEMPTS = 30;
+
+    private final LavaArenaLayout layout;
+    private final int width;
+    private final SplittableRandom random;
+    private final float[][] plateauDistance;
+    /** Per column, the y of the rock's lowest and highest block; top 0 for none. */
+    private final short[][] bottom;
+    private final short[][] top;
+
+    LavaArenaDebris(LavaArenaLayout layout, long seed) {
+        this.layout = layout;
+        width = layout.width();
+        random = new SplittableRandom(seed ^ 0x5851f42d4c957f2dL);
+        bottom = new short[width][width];
+        top = new short[width][width];
+        ArenaShape shape = layout.shape();
+        boolean[][] solid = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                solid[x][z] = shape.contains(x, z) && !layout.isVoidColumn(x, z);
+            }
+        }
+        plateauDistance = LavaArenaLayout.distanceToNearest(solid, true);
+        int area = shape.area();
+        int around = Math.max(6, (int) (2 * Math.PI * Math.sqrt(area / Math.PI)) / EDGE_PER_ROCK);
+        int above = Math.max(2, area / AREA_PER_ROCK_ABOVE);
+        place(around, false);
+        place(above, true);
+    }
+
+    private void place(int count, boolean aboveArena) {
+        int placed = 0;
+        for (int attempt = 0; attempt < count * ATTEMPTS && placed < count; attempt++) {
+            placed += rock(aboveArena) ? 1 : 0;
+        }
+    }
+
+    /** Places one rock at a random spot; returns whether it fits. */
+    private boolean rock(boolean aboveArena) {
+        int cx = 1 + random.nextInt(width - 2);
+        int cz = 1 + random.nextInt(width - 2);
+        double radius = aboveArena ? 1 + random.nextDouble() * 1.5 : 1 + random.nextDouble() * 3;
+        int reach = (int) Math.ceil(radius * 1.3);
+        int depth = (int) Math.round(radius * (1.2 + random.nextDouble()));
+        int surface;
+        if (aboveArena) {
+            surface = LavaArenaBoundary.CEILING + ABOVE_GAP + depth + random.nextInt(ABOVE_SPAN);
+        } else {
+            int lowest = LavaArenaLayout.FLOOR + Math.max(AROUND_TOP, AROUND_BOTTOM + depth);
+            surface = lowest + random.nextInt(LavaArenaBoundary.CEILING + AROUND_HIGHEST - lowest + 1);
+        }
+        double phase = random.nextDouble() * 2 * Math.PI;
+        short[][] cellBottom = new short[2 * reach + 1][2 * reach + 1];
+        short[][] cellTop = new short[2 * reach + 1][2 * reach + 1];
+        boolean any = false;
+        for (int dx = -reach; dx <= reach; dx++) {
+            for (int dz = -reach; dz <= reach; dz++) {
+                double outline = radius * (1 + 0.25 * Math.cos(2 * Math.atan2(dz, dx) + phase));
+                double q = Math.hypot(dx, dz) / outline;
+                if (q > 1) {
+                    continue;
+                }
+                int x = cx + dx;
+                int z = cz + dz;
+                if (!fits(x, z, aboveArena)) {
+                    return false;
+                }
+                int cellUp = surface + (int) (layout.hash(x, z, 97) % 2);
+                int cellDown = surface - (int) Math.round(depth * Math.pow(1 - q, 0.8));
+                if (aboveArena && layout.groundAt(x, z) + 2 >= cellDown) {
+                    return false;
+                }
+                cellTop[dx + reach][dz + reach] = (short) cellUp;
+                cellBottom[dx + reach][dz + reach] = (short) cellDown;
+                any = true;
+            }
+        }
+        if (!any) {
+            return false;
+        }
+        for (int dx = -reach; dx <= reach; dx++) {
+            for (int dz = -reach; dz <= reach; dz++) {
+                if (cellTop[dx + reach][dz + reach] != 0) {
+                    top[cx + dx][cz + dz] = cellTop[dx + reach][dz + reach];
+                    bottom[cx + dx][cz + dz] = cellBottom[dx + reach][dz + reach];
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Returns whether a rock may take a column: above the plateau away from the portal rock, or in the void around it
+     * between {@link #EDGE_GAP} and {@link #REACH} blocks off its edge; free of other rocks by {@link #GAP}.
+     */
+    private boolean fits(int x, int z, boolean aboveArena) {
+        if (x < 1 || z < 1 || x >= width - 1 || z >= width - 1) {
+            return false;
+        }
+        ArenaShape shape = layout.shape();
+        if (aboveArena ? !shape.contains(x, z) || layout.isVoidColumn(x, z) || shape.isInBulge(x, z)
+                : plateauDistance[x][z] < EDGE_GAP || plateauDistance[x][z] > REACH) {
+            return false;
+        }
+        for (int dx = -GAP; dx <= GAP; dx++) {
+            for (int dz = -GAP; dz <= GAP; dz++) {
+                int nx = x + dx;
+                int nz = z + dz;
+                if (nx >= 0 && nz >= 0 && nx < width && nz < width && top[nx][nz] != 0) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Returns whether a column holds a rock. */
+    boolean isColumn(int x, int z) {
+        return top[x][z] != 0;
+    }
+
+    /** Returns whether a block belongs to a rock. */
+    boolean isRock(int x, int y, int z) {
+        return top[x][z] != 0 && y >= bottom[x][z] && y <= top[x][z];
+    }
+}
