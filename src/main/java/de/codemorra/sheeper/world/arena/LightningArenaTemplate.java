@@ -8,6 +8,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.properties.Half;
@@ -41,6 +42,8 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
     /** Share of grass floor columns that carry grass or a fern, in thousandths (test value). */
     private static final int PLANT_PER_MILLE = 120;
 
+    private final ValleyForest forest;
+
     private static final Block[] ROCK = { Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.STONE,
             Blocks.ANDESITE, Blocks.ANDESITE, Blocks.COBBLESTONE };
     private static final Block[] FLOOR = { Blocks.GRASS_BLOCK, Blocks.GRASS_BLOCK, Blocks.GRASS_BLOCK,
@@ -63,6 +66,15 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
         super(variant.templateId(), new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, area,
                 new LavaTerrain(CLEARING_PERCENT, waterPercent, true, true, false, 0), variant.generationSeed(seed),
                 BasinFeatures.VALLEY));
+        forest = new ValleyForest(layout, this::isForestFloor, variant.generationSeed(seed));
+    }
+
+    /** Returns whether a column's top block is soil that a spruce grows on, without a floor stone. */
+    private boolean isForestFloor(int x, int z) {
+        int ground = layout.groundAt(x, z);
+        Block top = solid(x, ground, z, ground);
+        boolean soil = top == Blocks.GRASS_BLOCK || top == Blocks.PODZOL || top == Blocks.COARSE_DIRT;
+        return soil && (layout.mountainDepth(x, z) > 0 || isClearing(x, z) || stoneHeight(x, z) == 0);
     }
 
     /** Returns whether a column belongs to the clearing, the level floor in the crater lake's place. */
@@ -175,7 +187,7 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
         return y == ground ? pick(FLOOR, roll) : soil(y, ground);
     }
 
-    /** Railings on the bridges, small stones on the valley floor outside the clearing, grass and ferns on the grass. */
+    /** Bridges with their railings and torches, the spruces, small stones on the valley floor outside the clearing, grass and ferns on the grass. */
     @Override
     protected BlockState decoration(int x, int y, int z, int ground) {
         ValleyWater water = layout.valleyWater();
@@ -192,6 +204,12 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
         }
         if (y == ValleyWater.DECK + 2 && water.isDeck(x, z) && water.hasTorch(x, z) && water.isRail(x, z)) {
             return Blocks.TORCH.defaultBlockState();
+        }
+        if (forest.isTrunk(x, z) && y <= forest.trunkTop(x, z)) {
+            return Blocks.SPRUCE_LOG.defaultBlockState();
+        }
+        if (forest.isLeaves(x, y, z)) {
+            return Blocks.SPRUCE_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
         }
         if (y == ValleyWater.DECK + 1 && water.isRail(x, z)) {
             return Blocks.SPRUCE_FENCE.defaultBlockState()
