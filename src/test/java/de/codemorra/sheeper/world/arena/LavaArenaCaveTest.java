@@ -15,6 +15,8 @@ class LavaArenaCaveTest {
     private static final LavaTerrain TERRAIN = new LavaTerrain(20, 30, true, true, true, 0);
     /** A seed whose mountains lead the stairway sideways through the rock under a passage roof. */
     private static final long SIDEWAYS_STAIRWAY = 4812858241443609773L;
+    /** Once left a piece of the passage roof floating above the island's sideways stairway, where it had descended. */
+    private static final long LOOSE_PASSAGE_ROOF = 6821679636155788814L;
 
     private record Sample(LavaArenaLayout layout, String description) {
     }
@@ -122,13 +124,61 @@ class LavaArenaCaveTest {
         }
     }
 
-    @Test
-    void theStairwaysPassageKeepsRoomToJump() {
+    /** The caves and further walled layouts whose stairway runs sideways under a passage roof. */
+    private static final List<Sample> WALLED = buildWalled();
+
+    private static List<Sample> buildWalled() {
         List<Sample> walled = new ArrayList<>(CAVES);
         walled.add(new Sample(new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, 10000, TERRAIN, SIDEWAYS_STAIRWAY),
                 "mountains, arena code " + SIDEWAYS_STAIRWAY + "@10000"));
+        walled.add(new Sample(new LavaArenaLayout(LavaArenaVariant.ISLAND, 10000,
+                new LavaTerrain(5, 15, true, true, true, 250), LOOSE_PASSAGE_ROOF),
+                "island, arena code " + LOOSE_PASSAGE_ROOF + "@10000"));
+        return walled;
+    }
+
+    @Test
+    void theStairwaysPassageRoofHangsFromTheMountain() {
+        int[][] steps = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        for (Sample sample : WALLED) {
+            LavaArenaLayout layout = sample.layout();
+            int width = layout.width();
+            boolean[][] seen = new boolean[width][width];
+            for (int x = 0; x < width; x++) {
+                for (int z = 0; z < width; z++) {
+                    if (layout.passageBottom(x, z) == 0 || seen[x][z]) {
+                        continue;
+                    }
+                    // Walks the piece of roof this column belongs to, looking for rock beside it up to its roof.
+                    List<int[]> open = new ArrayList<>(List.of(new int[] { x, z }));
+                    seen[x][z] = true;
+                    boolean anchored = false;
+                    while (!open.isEmpty()) {
+                        int[] column = open.remove(open.size() - 1);
+                        for (int[] step : steps) {
+                            int nx = column[0] + step[0];
+                            int nz = column[1] + step[1];
+                            if (layout.passageBottom(nx, nz) != 0) {
+                                if (!seen[nx][nz]) {
+                                    seen[nx][nz] = true;
+                                    open.add(new int[] { nx, nz });
+                                }
+                            } else if (layout.groundAt(nx, nz) >= layout.passageBottom(column[0], column[1])) {
+                                anchored = true;
+                            }
+                        }
+                    }
+                    assertTrue(anchored, "A piece of the passage roof floats free of the mountain at " + x + "," + z
+                            + ": " + sample.description());
+                }
+            }
+        }
+    }
+
+    @Test
+    void theStairwaysPassageKeepsRoomToJump() {
         int roofed = 0;
-        for (Sample sample : walled) {
+        for (Sample sample : WALLED) {
             LavaArenaLayout layout = sample.layout();
             for (int x = 1; x < layout.width() - 1; x++) {
                 for (int z = 1; z < layout.width() - 1; z++) {
