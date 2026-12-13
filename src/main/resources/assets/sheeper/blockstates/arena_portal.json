@@ -1,6 +1,8 @@
 {
   "variants": {
-    "axis=x": { "model": "sheeper:block/arena_portal" },
-    "axis=z": { "model": "sheeper:block/arena_portal", "y": 90 }
+    "axis=x,type=lava": { "model": "sheeper:block/arena_portal_lava" },
+    "axis=z,type=lava": { "model": "sheeper:block/arena_portal_lava", "y": 90 },
+    "axis=x,type=lightning": { "model": "sheeper:block/arena_portal_lightning" },
+    "axis=z,type=lightning": { "model": "sheeper:block/arena_portal_lightning", "y": 90 }
   }
 }

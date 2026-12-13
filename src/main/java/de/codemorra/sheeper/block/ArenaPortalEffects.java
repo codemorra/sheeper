@@ -1,5 +1,6 @@
 package de.codemorra.sheeper.block;
 
+import de.codemorra.sheeper.registry.ModSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -18,15 +19,26 @@ final class ArenaPortalEffects {
     private static final int SMOKE_ODDS = 40;
     private static final int SPLASH_ODDS = 30;
     private static final int BUBBLE_SOUND_ODDS = 120;
+    private static final int SPARK_ODDS = 3;
+    private static final int FLASH_ODDS = 400;
+    private static final int CRACKLE_ODDS = 90;
 
     private ArenaPortalEffects() {
     }
 
-    /** Spawns the lava effects; later elements get their own once the block distinguishes them. */
+    /** Spawns the effects of the portal's element. */
     static void animate(BlockState state, Level level, BlockPos pos, RandomSource random) {
         boolean alongX = state.getValue(ArenaPortalBlock.AXIS) == Direction.Axis.X;
         double x = pos.getX() + (alongX ? random.nextDouble() : 0.5D);
         double z = pos.getZ() + (alongX ? 0.5D : random.nextDouble());
+        switch (state.getValue(ArenaPortalBlock.TYPE)) {
+            case LAVA -> animateLava(state, level, pos, random, x, z);
+            case LIGHTNING -> animateLightning(level, pos, random, x, z);
+        }
+    }
+
+    private static void animateLava(BlockState state, Level level, BlockPos pos, RandomSource random, double x,
+            double z) {
         boolean topEdge = !level.getBlockState(pos.above()).is(state.getBlock());
         if (topEdge && random.nextInt(DRIP_ODDS) == 0) {
             level.addParticle(ParticleTypes.DRIPPING_LAVA, x, pos.getY() + 0.95D, z, 0.0D, 0.0D, 0.0D);
@@ -43,6 +55,22 @@ final class ArenaPortalEffects {
         if (random.nextInt(BUBBLE_SOUND_ODDS) == 0) {
             level.playLocalSound(x, pos.getY() + 0.5D, z, SoundEvents.LAVA_AMBIENT, SoundSource.BLOCKS,
                     0.3F + random.nextFloat() * 0.2F, 0.8F + random.nextFloat() * 0.3F, false);
+        }
+    }
+
+    /** Sparks jumping off the storm surface, a rare bright flash and a quiet electric crackle. */
+    private static void animateLightning(Level level, BlockPos pos, RandomSource random, double x, double z) {
+        double y = pos.getY() + random.nextDouble();
+        if (random.nextInt(SPARK_ODDS) == 0) {
+            level.addParticle(ParticleTypes.ELECTRIC_SPARK, x, y, z, (random.nextDouble() - 0.5D) * 0.3D,
+                    (random.nextDouble() - 0.5D) * 0.3D, (random.nextDouble() - 0.5D) * 0.3D);
+        }
+        if (random.nextInt(FLASH_ODDS) == 0) {
+            level.addParticle(ParticleTypes.FLASH, x, y, z, 0.0D, 0.0D, 0.0D);
+        }
+        if (random.nextInt(CRACKLE_ODDS) == 0) {
+            level.playLocalSound(x, y, z, ModSounds.LIGHTNING_FAN_CRACKLE.get(), SoundSource.BLOCKS,
+                    0.15F + random.nextFloat() * 0.1F, 1.2F + random.nextFloat() * 0.4F, false);
         }
     }
 }
