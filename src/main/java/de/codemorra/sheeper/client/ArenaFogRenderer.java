@@ -54,7 +54,8 @@ public final class ArenaFogRenderer {
     private static final double BARRIER_TIME_WRAP = 24000.0D * 20.0D;
     /**
      * Full fog per block beyond an arena's edge. The fog rises smoothly from nothing at the edge to this density
-     * {@link ArenaEdge#FOG_RAMP} blocks further out, which on that way already hides about 99 % of the view.
+     * {@link ArenaEdge#FOG_RAMP} blocks further out, which on that way already hides about 99 % of the view; up to
+     * {@link ArenaEdge#SEA_BEYOND_FOG}, where the terrain ends, it closes up completely.
      */
     private static final float EDGE_DENSITY = (float) (Math.log(100) / (ArenaEdge.FOG_RAMP / 2));
     /** The edge's fog starts to fade this far below the arena's ceiling: at the basin floor (test value). */
@@ -288,6 +289,8 @@ public final class ArenaFogRenderer {
         shader.getUniform("FogPolarC").set((float) radius[8], (float) edge.minRadius(), (float) edge.maxRadius());
         shader.getUniform("FogHeights").set((float) (boundary.bottom() - 1 - camera.y), 0.0F);
         shader.getUniform("FogRamp").set((float) ArenaEdge.FOG_RAMP);
+        // Up to where the terrain ends the fog closes up completely.
+        shader.getUniform("FogEnd").set((float) ArenaEdge.SEA_BEYOND_FOG);
         if (dark) {
             // Darkness all around: unfaded beyond the edge, closing in overhead and below the plateau.
             shader.getUniform("FogFade").set((float) UNFADED, (float) (UNFADED + 1));
