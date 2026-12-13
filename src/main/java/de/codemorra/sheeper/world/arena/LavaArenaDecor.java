@@ -63,7 +63,7 @@ final class LavaArenaDecor {
     /** Geysers keep this far from lava, so a launched player does not land in it right away. */
     private static final int GEYSER_LAVA_GAP = 3;
     /** Least distance between two geysers. */
-    private static final int GEYSER_SPACING = 10;
+    private static final int GEYSER_SPACING = 5;
     /** One in this many open floor columns carries a dead bush on its own patch of dirt. */
     private static final int SINGLE_BUSH_ODDS = 90;
     /** One in this many open floor columns away from lava and the entrance sinks into a dip or rises into a bump. */

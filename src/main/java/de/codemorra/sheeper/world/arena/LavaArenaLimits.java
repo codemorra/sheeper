@@ -10,7 +10,7 @@ public final class LavaArenaLimits {
     /** Allowed deviation of the further lava's actual share from the requested one, in percentage points. */
     public static final int LAVA_PERCENT_TOLERANCE = 3;
     /** Densest and sparsest geyser spacing, in blocks squared of interior area per geyser. */
-    public static final int MIN_AREA_PER_GEYSER = 250;
+    public static final int MIN_AREA_PER_GEYSER = 100;
     public static final int MAX_AREA_PER_GEYSER = 10000;
 
     private LavaArenaLimits() {
