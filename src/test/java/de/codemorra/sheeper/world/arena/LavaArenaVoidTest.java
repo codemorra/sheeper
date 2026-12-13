@@ -64,7 +64,7 @@ class LavaArenaVoidTest {
                     String at = " at " + x + "," + z + ": " + sample.description();
                     // Above the plateau out of reach above the ceiling; beside it apart from the edge and never
                     // below its height, so nobody falling or knocked over the edge lands on a rock.
-                    int lowestAllowed = solid[x][z] ? LavaArenaBoundary.CEILING + 1 : LavaArenaLayout.FLOOR + 2;
+                    int lowestAllowed = solid[x][z] ? ArenaBoundary.CEILING + 1 : LavaArenaLayout.FLOOR + 2;
                     if (!solid[x][z]) {
                         assertTrue(plateau[x][z] >= LavaArenaDebris.EDGE_GAP, "Debris too close to the edge" + at);
                     }

@@ -3,7 +3,7 @@ package de.codemorra.sheeper.event;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.world.arena.ArenaProtection;
 import de.codemorra.sheeper.world.arena.ArenaPortals;
-import de.codemorra.sheeper.world.arena.LavaArenaConfinement;
+import de.codemorra.sheeper.world.arena.ArenaConfinement;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -163,7 +163,7 @@ public final class ArenaProtectionEvents {
         if (!(player.getLevel() instanceof ServerLevel level) || !isArenaLevel(level)) {
             return false;
         }
-        return !LavaArenaConfinement.allows(level, player,
+        return !ArenaConfinement.allows(level, player,
                 player.getBoundingBox().move(target.subtract(player.position())));
     }
 

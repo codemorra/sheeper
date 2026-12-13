@@ -65,9 +65,9 @@ public final class ModNetwork {
         CHANNEL.messageBuilder(LightningSoundPacket.class, 10, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(LightningSoundPacket::encode).decoder(LightningSoundPacket::decode)
                 .consumerMainThread(LightningSoundPacket::handle).add();
-        CHANNEL.messageBuilder(LavaArenaBoundaryPacket.class, 11, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(LavaArenaBoundaryPacket::encode).decoder(LavaArenaBoundaryPacket::decode)
-                .consumerMainThread(LavaArenaBoundaryPacket::handle).add();
+        CHANNEL.messageBuilder(ArenaBoundaryPacket.class, 11, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(ArenaBoundaryPacket::encode).decoder(ArenaBoundaryPacket::decode)
+                .consumerMainThread(ArenaBoundaryPacket::handle).add();
     }
 
     /**
@@ -148,7 +148,7 @@ public final class ModNetwork {
     }
 
     /** Sends the lava arena boundary that encloses this player, or that none does. */
-    public static void sendLavaArenaBoundary(ServerPlayer observer, LavaArenaBoundaryPacket packet) {
+    public static void sendArenaBoundary(ServerPlayer observer, ArenaBoundaryPacket packet) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> observer), packet);
     }
 

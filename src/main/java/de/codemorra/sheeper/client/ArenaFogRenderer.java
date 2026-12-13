@@ -18,8 +18,8 @@ import com.mojang.math.Vector4f;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.config.SheeperClientConfig;
 import de.codemorra.sheeper.world.arena.ArenaEdge;
-import de.codemorra.sheeper.world.arena.LavaArenaBoundary;
-import de.codemorra.sheeper.world.arena.LavaArenaConfinement;
+import de.codemorra.sheeper.world.arena.ArenaBoundary;
+import de.codemorra.sheeper.world.arena.ArenaConfinement;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -269,7 +269,7 @@ public final class ArenaFogRenderer {
 
     /** Draws the fog beyond the edge of the lava arena the player is in, if its layout has one. */
     private static void drawEdge(FogFrame frame) {
-        LavaArenaBoundary boundary = edgeBoundary(frame.level());
+        ArenaBoundary boundary = edgeBoundary(frame.level());
         if (boundary == null) {
             return;
         }
@@ -305,8 +305,8 @@ public final class ArenaFogRenderer {
     }
 
     @Nullable
-    private static LavaArenaBoundary edgeBoundary(ClientLevel level) {
-        LavaArenaBoundary boundary = LavaArenaConfinement.clientBoundary();
+    private static ArenaBoundary edgeBoundary(ClientLevel level) {
+        ArenaBoundary boundary = ArenaConfinement.clientBoundary();
         return boundary != null && boundary.edge() != null && SheeperArenas.DIMENSION.equals(level.dimension())
                 ? boundary : null;
     }

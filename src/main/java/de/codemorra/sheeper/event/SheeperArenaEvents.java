@@ -2,8 +2,8 @@ package de.codemorra.sheeper.event;
 
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
-import de.codemorra.sheeper.world.arena.LavaArenaConfinement;
-import de.codemorra.sheeper.world.arena.LavaArenaPortal;
+import de.codemorra.sheeper.world.arena.ArenaConfinement;
+import de.codemorra.sheeper.world.arena.ArenaTravel;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -38,7 +38,7 @@ public final class SheeperArenaEvents {
             if (SheeperArenas.DIMENSION.equals(level.dimension())) {
                 ArenaSlots.get(level).tick(level);
             } else if (Level.OVERWORLD.equals(level.dimension())) {
-                LavaArenaPortal.tick(level);
+                ArenaTravel.tick(level);
             }
         }
     }
@@ -47,8 +47,8 @@ public final class SheeperArenaEvents {
     @SubscribeEvent
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase == TickEvent.Phase.END && event.player instanceof ServerPlayer player) {
-            LavaArenaConfinement.enforce(player);
-            LavaArenaConfinement.synchronize(player);
+            ArenaConfinement.enforce(player);
+            ArenaConfinement.synchronize(player);
         }
     }
 
@@ -72,7 +72,7 @@ public final class SheeperArenaEvents {
     @SubscribeEvent
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            LavaArenaPortal.onLogin(player);
+            ArenaTravel.onLogin(player);
         }
     }
 
@@ -80,14 +80,14 @@ public final class SheeperArenaEvents {
     public static void onClone(PlayerEvent.Clone event) {
         if (event.isWasDeath() && event.getOriginal() instanceof ServerPlayer original
                 && event.getEntity() instanceof ServerPlayer replacement) {
-            LavaArenaPortal.copyVisitOnDeath(original, replacement);
+            ArenaTravel.copyVisitOnDeath(original, replacement);
         }
     }
 
     @SubscribeEvent
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            LavaArenaPortal.onRespawn(player);
+            ArenaTravel.onRespawn(player);
         }
     }
 }

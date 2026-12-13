@@ -3,7 +3,7 @@ package de.codemorra.sheeper.event;
 import java.util.Collection;
 
 import de.codemorra.sheeper.SheeperMod;
-import de.codemorra.sheeper.world.arena.LavaArenaPortal;
+import de.codemorra.sheeper.world.arena.ArenaTravel;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -41,7 +41,7 @@ public final class ArenaReturnCommand {
     private static int returnPlayers(CommandSourceStack source, Collection<ServerPlayer> targets) {
         int returned = 0;
         for (ServerPlayer target : targets) {
-            if (LavaArenaPortal.leave(target)) {
+            if (ArenaTravel.leave(target)) {
                 returned++;
             }
         }

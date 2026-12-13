@@ -28,14 +28,15 @@ public final class LavaArenaBiomeGameTests {
     private static void biomes(GameTestContext context) {
         ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         ArenaSlots slots = ArenaSlots.get(level);
-        var reservation = slots.reserveLava(level, context.pos(5, 1, 5), LavaArenaVariant.MOUNTAINS, ArenaSizeLimits.MIN_AREA,
-                LavaTerrain.craterOnly(20), 61, "").orElseThrow();
+        var reservation = slots.reserve(level, context.pos(5, 1, 5),
+                new LavaArenaSettings(LavaArenaVariant.MOUNTAINS, LavaTerrain.craterOnly(20)),
+                ArenaSizeLimits.MIN_AREA, 61, "").orElseThrow();
         context.awaitCondition(1, BUILD_DEADLINE, "the arena to be built",
                 () -> slots.state(reservation).orElseThrow() == ArenaSlots.State.READY,
                 () -> "state " + slots.state(reservation), () -> {
             BlockPos cave = ArenaSlotGameTests.arrival(reservation);
-            BlockPos lake = reservation.origin().offset(new LavaArenaTemplate(LavaArenaVariant.MOUNTAINS, reservation.targetArea(),
-                    reservation.terrain(), reservation.seed()).center()).above(4);
+            BlockPos lake = reservation.origin().offset(reservation.settings().template(reservation.targetArea(),
+                    reservation.seed()).center()).above(4);
             expectBiome(context, level, cave, ArenaBiomes.LAVA_CAVE, ArenaAtmosphere.LAVA_CAVE,
                     "The portal cave must carry the cave biome");
             expectBiome(context, level, lake, ArenaBiomes.LAVA, ArenaAtmosphere.LAVA,

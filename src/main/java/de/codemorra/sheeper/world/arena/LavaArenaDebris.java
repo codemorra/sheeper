@@ -73,10 +73,10 @@ final class LavaArenaDebris {
         int depth = (int) Math.round(radius * (1.2 + random.nextDouble()));
         int surface;
         if (aboveArena) {
-            surface = LavaArenaBoundary.CEILING + ABOVE_GAP + depth + random.nextInt(ABOVE_SPAN);
+            surface = ArenaBoundary.CEILING + ABOVE_GAP + depth + random.nextInt(ABOVE_SPAN);
         } else {
             int lowest = LavaArenaLayout.FLOOR + Math.max(AROUND_TOP, AROUND_BOTTOM + depth);
-            surface = lowest + random.nextInt(LavaArenaBoundary.CEILING + AROUND_HIGHEST - lowest + 1);
+            surface = lowest + random.nextInt(ArenaBoundary.CEILING + AROUND_HIGHEST - lowest + 1);
         }
         double phase = random.nextDouble() * 2 * Math.PI;
         short[][] cellBottom = new short[2 * reach + 1][2 * reach + 1];

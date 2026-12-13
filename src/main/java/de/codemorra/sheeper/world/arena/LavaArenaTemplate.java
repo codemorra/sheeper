@@ -148,11 +148,13 @@ final class LavaArenaTemplate implements ArenaTemplate {
     }
 
     /** Returns the relative position of the crater's center, which the placement aligns with its grid cell. */
-    BlockPos center() {
+    @Override
+    public BlockPos center() {
         return new BlockPos(layout.shape().center(), LavaArenaLayout.FLOOR, layout.shape().center());
     }
 
-    int area() {
+    @Override
+    public int area() {
         return layout.shape().area();
     }
 
@@ -169,10 +171,10 @@ final class LavaArenaTemplate implements ArenaTemplate {
     }
 
     @Override
-    public LavaArenaBoundary boundary(BlockPos origin) {
+    public ArenaBoundary boundary(BlockPos origin) {
         ArenaEdge edge = layout.shape().edge();
         double center = layout.shape().center() + 0.5;
-        return LavaArenaBoundary.of(origin, size,
+        return ArenaBoundary.of(origin, size,
                 edge == null ? null : edge.moved(origin.getX() + center, origin.getZ() + center),
                 layout.shape().variant() == LavaArenaVariant.VOID, layout.ceiling() != null);
     }

@@ -103,9 +103,9 @@ public final class PortalActivation {
         try {
             // An existing reservation without a portal is a leftover that must clear first.
             reservation = slots.reservationForPortal(frame.anchor()).isPresent() ? null
-                    : slots.reserveLava(arenas, frame.anchor(),
-                            LavaArenaVariant.forSeed(seed, LavaSheeperConfig.enabledLayouts()), area,
-                            LavaSheeperConfig.terrain(), seed,
+                    : slots.reserve(arenas, frame.anchor(),
+                            new LavaArenaSettings(LavaArenaVariant.forSeed(seed, LavaSheeperConfig.enabledLayouts()),
+                                    LavaSheeperConfig.terrain()), area, seed,
                             code != null ? code.canonical() : "")
                             .orElse(null);
         } catch (IllegalStateException failure) {
@@ -186,7 +186,7 @@ public final class PortalActivation {
         for (BlockPos pos : frame.openingBlocks()) {
             blocks.put(pos, surface);
         }
-        return new ArenaPortals.Structure(frame.anchor(), ArenaSlots.LAVA, blocks);
+        return new ArenaPortals.Structure(frame.anchor(), LavaArenaSettings.ELEMENT, blocks);
     }
 
     private static void placeOpening(ServerLevel level, ArenaPortals.Structure portal, PortalFrame frame) {

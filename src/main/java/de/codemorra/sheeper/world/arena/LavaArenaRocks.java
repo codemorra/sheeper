@@ -51,7 +51,7 @@ final class LavaArenaRocks {
     }
 
     /** The highest rock of a formation, below the boundary's ceiling plane. */
-    static final int MAX_TOP = LavaArenaBoundary.CEILING - 3;
+    static final int MAX_TOP = ArenaBoundary.CEILING - 3;
     /** Free ground kept between formations; single blocks may lie closer. */
     private static final int GAP = 3;
     private static final int BLOCK_GAP = 2;

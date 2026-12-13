@@ -164,7 +164,7 @@ class LavaArenaIslandTest {
                     }
                     // A body standing on the ground there would reach through the ceiling plane.
                     assertTrue(Math.max(layout.groundAt(x, z), layout.lavaTopAt(x, z))
-                            >= LavaArenaBoundary.CEILING - 1, "Room to stand behind the mountains at " + x + "," + z
+                            >= ArenaBoundary.CEILING - 1, "Room to stand behind the mountains at " + x + "," + z
                                     + ": " + description);
                 }
             }
