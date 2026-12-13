@@ -16,7 +16,8 @@ import java.util.SplittableRandom;
  * rock in lava takes no more interior lava than the further lava share allows. Every formation stays
  * below the boundary's ceiling. In the cave pillars take the place of most spires and basalt groups: main pillars and
  * thin pillars whose shaft reaches up to the ceiling, which hangs down around it as their head, and broken pillars, a
- * stump below a counterpart hanging from the ceiling.
+ * stump below a counterpart hanging from the ceiling. On the island crust floes lie in the sea in front of the shore,
+ * and sea stacks rise from it further out, before the side bound.
  */
 final class LavaArenaRocks {
     /** Formation kinds, which set the material of a column. */
@@ -71,6 +72,11 @@ final class LavaArenaRocks {
     private static final int ATTEMPTS = 40;
     /** Lava pools from this many columns keep {@link LavaArenaLayout#MIN_EXITS} exits around a formation. */
     private static final int SPLIT_POOL = 4;
+    /** Sea floes lie this far from the island's shore at most; sea stacks at least this far, up to the side bound. */
+    private static final int SEA_FLOE_REACH = 6;
+    private static final int SEA_STACK_GAP = 3;
+    /** Sea stacks rise at least this high above the lava, too high to climb from a floe. */
+    private static final int SEA_STACK_MIN = 5;
     /** The outer ring of a pillar's foot stands this high, too high to step or jump onto. */
     private static final int FOOT_MIN = 2;
 
@@ -147,6 +153,9 @@ final class LavaArenaRocks {
             place(Math.max(3, area / 600), SPIRE);
             place(Math.max(3, area / 1000), BASALT);
         }
+        if (layout.shape().variant() == LavaArenaVariant.ISLAND) {
+            placeInSea();
+        }
         place(Math.max(8, area / 125), BLOCK);
         place(Math.max(3, area / 500), HEAP);
         place(Math.max(3, area / 400), FLOE);
@@ -170,6 +179,77 @@ final class LavaArenaRocks {
     /** Returns the y of the ground or lake bed a formation column stands on. */
     int footingAt(int x, int z) {
         return footing[x][z];
+    }
+
+    /**
+     * Places the island's crust floes in the sea in front of its shore and its sea stacks further out, before the side
+     * bound. The sea has no exits to keep and no further lava share to count.
+     */
+    private void placeInSea() {
+        boolean[][] land = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                land[x][z] = layout.shape().contains(x, z) && !(layout.isSea(x, z) && layout.isLava(x, z));
+            }
+        }
+        float[][] landDistance = LavaArenaLayout.distanceToNearest(land, true);
+        ArenaEdge edge = layout.shape().edge();
+        int center = layout.shape().center();
+        // Counts follow the shore's length, which grows with the root of the area (test values).
+        int shore = (int) Math.sqrt(layout.shape().area());
+        int floes = Math.max(4, shore / 4);
+        int stacks = Math.max(2, shore / 12);
+        for (int attempt = 0; attempt < floes * ATTEMPTS && floes > 0; attempt++) {
+            int x = 1 + random.nextInt(width - 2);
+            int z = 1 + random.nextInt(width - 2);
+            if (landDistance[x][z] > SEA_FLOE_REACH || !freeSea(x, z, BLOCK_GAP, landDistance, edge, center)) {
+                continue;
+            }
+            List<int[]> cells = new ArrayList<>();
+            cluster(x, z, 1 + random.nextInt(4), 0, cells);
+            if (cells.stream().allMatch(cell -> freeSea(cell[0], cell[1], 0, landDistance, edge, center))) {
+                cells.forEach(cell -> set(cell[0], cell[1], FLOE, cell[2]));
+                floes--;
+            }
+        }
+        for (int attempt = 0; attempt < stacks * ATTEMPTS && stacks > 0; attempt++) {
+            int x = 1 + random.nextInt(width - 2);
+            int z = 1 + random.nextInt(width - 2);
+            if (!freeSea(x, z, GAP, landDistance, edge, center)) {
+                continue;
+            }
+            List<int[]> cells = new ArrayList<>();
+            spire(x, z, cells);
+            int lava = layout.lavaTopAt(x, z);
+            boolean fits = cells.stream().allMatch(cell -> freeSea(cell[0], cell[1], 0, landDistance, edge, center)
+                    && landDistance[cell[0]][cell[1]] >= SEA_STACK_GAP && cell[2] >= lava + SEA_STACK_MIN - 3);
+            if (fits && cells.stream().anyMatch(cell -> cell[2] >= lava + SEA_STACK_MIN)) {
+                // Even a stack's outer columns stand too high to step onto from the lava or a floe.
+                cells.forEach(cell -> set(cell[0], cell[1], SPIRE, Math.max(cell[2], lava + 2)));
+                stacks--;
+            }
+        }
+    }
+
+    /**
+     * Returns whether a sea column within the side bound is free for a rock, with free sea of a gap to other rocks.
+     */
+    private boolean freeSea(int x, int z, int gap, float[][] landDistance, ArenaEdge edge, int center) {
+        if (x < 1 || z < 1 || x >= width - 1 || z >= width - 1 || !layout.isSea(x, z) || !layout.isLava(x, z)
+                || landDistance[x][z] < 1 || !edge.withinBound(x - center, z - center)) {
+            return false;
+        }
+        for (int dx = -gap; dx <= gap; dx++) {
+            for (int dz = -gap; dz <= gap; dz++) {
+                int nx = x + dx;
+                int nz = z + dz;
+                if (nx >= 0 && nz >= 0 && nx < width && nz < width && Math.hypot(dx, dz) <= gap
+                        && base[nx][nz] != NONE) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /** Returns the pillars of the cave; empty in other layouts. */

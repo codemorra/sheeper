@@ -82,6 +82,8 @@ final class LavaArenaDecor {
     private final LavaArenaLayout layout;
     /** Whether the layout is the cave, whose floor grows more stalagmites and mushrooms. */
     private final boolean caveLayout;
+    /** For each column, the distance to the island's lava sea; far everywhere in other layouts. */
+    private final float[][] seaDistance;
     private final int width;
     private final long seed;
     /** The stream of the current attempt; each attempt has its own, so no outcome shifts the attempts after it. */
@@ -124,6 +126,13 @@ final class LavaArenaDecor {
             }
         }
         entranceDistance = LavaArenaLayout.distanceToNearest(entrance, true);
+        boolean[][] sea = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                sea[x][z] = layout.isSea(x, z) && layout.isLava(x, z);
+            }
+        }
+        seaDistance = LavaArenaLayout.distanceToNearest(sea, true);
         lavaDistance = LavaArenaLayout.distanceToNearest(lava, true);
         bridgeDistance = LavaArenaLayout.distanceToNearest(bridge, true);
         craterDistance = LavaArenaLayout.distanceToNearest(crater, true);
@@ -497,6 +506,15 @@ final class LavaArenaDecor {
                 }
             }
         }
+    }
+
+    /**
+     * Returns whether a column's top block is crust along the island's lava sea, which runs nearly unbroken there, also
+     * on the shore beyond the interior.
+     */
+    boolean isSeaCrust(int x, int z) {
+        return seaDistance[x][z] <= 1.5F && layout.isWalkableZone(x, z) && layout.isPlainFloor(x, z)
+                && layout.hash(x, z, 46) % 6 != 0;
     }
 
     /** Returns whether a column of the floor or foot slope may turn into scree. */

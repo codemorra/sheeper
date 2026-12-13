@@ -17,6 +17,8 @@ import net.minecraft.world.level.chunk.LevelChunk;
 public final class ArenaBiomes {
     public static final ResourceKey<Biome> LAVA = key("lava_arena");
     public static final ResourceKey<Biome> LAVA_CAVE = key("lava_arena_cave");
+    /** Above the island's lava sea: the lava arena's look, with drifting smoke. */
+    public static final ResourceKey<Biome> LAVA_SEA = key("lava_arena_sea");
 
     private ArenaBiomes() {
     }

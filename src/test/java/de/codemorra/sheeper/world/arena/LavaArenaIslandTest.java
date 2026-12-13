@@ -136,6 +136,11 @@ class LavaArenaIslandTest {
                         assertEquals(LavaArenaLayout.LAVA_LEVEL, layout.lavaTopAt(x, z), "Sea surface" + at);
                         assertTrue(layout.groundAt(x, z) <= LavaArenaLayout.LAVA_LEVEL - LavaArenaLayout.SEA_DEPTH,
                                 "The sea must be deep" + at);
+                    } else if (layout.rocks().isBase(x, z) && withinBound(layout, x, z, ArenaEdge.BOUND_BEYOND_FOG)) {
+                        // Floes and sea stacks before the bound: flush with the lava or too high to step onto.
+                        int top = layout.groundAt(x, z);
+                        assertTrue(top == LavaArenaLayout.LAVA_LEVEL || top >= LavaArenaLayout.LAVA_LEVEL + 2,
+                                "A rock in the sea must lie flush or stand too high to step onto" + at);
                     } else {
                         assertTrue(!withinBound(layout, x, z, ArenaEdge.BOUND_BEYOND_FOG + 1),
                                 "Land beyond the shore must stand behind the side bound" + at);
