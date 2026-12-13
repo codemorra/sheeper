@@ -45,6 +45,10 @@ public class ModItems {
     public static final RegistryObject<Item> LAVA_CORE = ITEMS.register("lava_core",
             () -> new ElementalCoreItem(new Item.Properties().fireResistant().tab(ModCreativeTabs.SHEEPER)));
 
+    /** Opens lightning arenas; only from the Creative tab and commands until the regular Lightning Sheeper drops it. */
+    public static final RegistryObject<Item> LIGHTNING_CORE = ITEMS.register("lightning_core",
+            () -> new ElementalCoreItem(new Item.Properties().tab(ModCreativeTabs.SHEEPER)));
+
     // Raw Sheeper Mutton item registration
     public static final RegistryObject<Item> RAW_SHEEPER_MUTTON = ITEMS.register("raw_sheeper_mutton",
             () -> new RawSheeperMuttonItem(new Item.Properties()
