@@ -566,8 +566,9 @@ final class LavaArenaLayout {
     /**
      * Raises islands from the sea around the fog edge, so the island's surroundings fade into the fog rather than
      * ending in an empty lava plain. Going round the edge, stretches of open sea alternate with groups: a single hill
-     * or mountain, a cluster of small rocks side by side, or a long rock front. Each island has an irregular outline
-     * and rises in steps from the lava. All stand behind the side bound, out of reach.
+     * or mountain of varied size, a large island, a cluster of small rocks side by side, a field of small pointed rocks
+     * or a long rock front. Each island has an irregular outline and a shore that starts at or just above the lava, with
+     * a height and steepness that vary. All stand behind the side bound, out of reach.
      */
     private void raiseSeaIslands() {
         ArenaEdge edge = shape.edge();
@@ -577,17 +578,21 @@ final class LavaArenaLayout {
         double along = 0;
         double perimeter = 2 * Math.PI * (edge.minRadius() + edge.maxRadius()) / 2;
         while (true) {
-            int kind = random.nextInt(10);
+            int kind = random.nextInt(12);
             double length;
-            if (kind < 4) {
+            if (kind < 3) {
                 length = raiseSeaCluster(edge, start, along, perimeter, random);
-            } else if (kind < 6) {
+            } else if (kind < 5) {
                 length = raiseSeaFront(edge, start, along, perimeter, random);
+            } else if (kind < 7) {
+                length = raiseSeaField(edge, start, along, perimeter, random);
             } else {
-                double size = 5 + random.nextDouble() * 4;
+                // A large island now and then, otherwise a hill or mountain of varied size.
+                double size = kind == 7 ? 10 + random.nextDouble() * 6 : 3 + random.nextDouble() * 7;
                 boolean mountain = random.nextInt(2) == 0;
-                int cliff = LAVA_LEVEL + 1 + random.nextInt(3);
-                int peak = mountain ? LavaArenaBoundary.CEILING - 6 + random.nextInt(20) : cliff + 4 + random.nextInt(8);
+                int cliff = random.nextInt(4);
+                int peak = mountain ? LavaArenaBoundary.CEILING - 6 + random.nextInt(20)
+                        : LAVA_LEVEL + cliff + 4 + random.nextInt(8 + (int) size);
                 raiseSeaIsland(edge, angleAt(start, along + size, perimeter), size, random.nextDouble() * 6, cliff, peak,
                         mountain, random);
                 length = 2 * size;
@@ -603,15 +608,15 @@ final class LavaArenaLayout {
         return start + along / perimeter * 2 * Math.PI;
     }
 
-    /** Raises two to four small rocks side by side; returns the arc length they take. */
+    /** Raises two to four small rocks side by side, some of them tiny; returns the arc length they take. */
     private double raiseSeaCluster(ArenaEdge edge, double start, double along, double perimeter,
             SplittableRandom random) {
         int count = 2 + random.nextInt(3);
         double used = 0;
         for (int i = 0; i < count; i++) {
-            double size = 2.5 + random.nextDouble() * 3;
-            int cliff = LAVA_LEVEL + 1 + random.nextInt(2);
-            int peak = cliff + 2 + random.nextInt(7);
+            double size = 1 + random.nextDouble() * 4.5;
+            int cliff = random.nextInt(3);
+            int peak = LAVA_LEVEL + cliff + 2 + random.nextInt(7);
             raiseSeaIsland(edge, angleAt(start, along + used + size, perimeter), size, random.nextDouble() * 9, cliff,
                     peak, false, random);
             used += 2 * size + random.nextDouble() * 3;
@@ -619,30 +624,46 @@ final class LavaArenaLayout {
         return used;
     }
 
+    /** Raises a field of five to twelve small pointed rocks scattered in the sea; returns the arc length it takes. */
+    private double raiseSeaField(ArenaEdge edge, double start, double along, double perimeter,
+            SplittableRandom random) {
+        double length = 12 + random.nextDouble() * 12;
+        int count = 5 + random.nextInt(8);
+        for (int i = 0; i < count; i++) {
+            double size = 1 + random.nextDouble() * 1.5;
+            int cliff = random.nextInt(2);
+            int peak = LAVA_LEVEL + 3 + random.nextInt(10);
+            raiseSeaIsland(edge, angleAt(start, along + random.nextDouble() * length, perimeter), size,
+                    random.nextDouble() * 10, cliff, peak, true, random);
+        }
+        return length;
+    }
+
     /** Raises a long rock front of overlapping crags with a broken crest; returns the arc length it takes. */
     private double raiseSeaFront(ArenaEdge edge, double start, double along, double perimeter,
             SplittableRandom random) {
         double length = 24 + random.nextDouble() * 22;
         double offset = 1 + random.nextDouble() * 4;
-        int cliff = LAVA_LEVEL + 1 + random.nextInt(4);
+        int cliff = 1 + random.nextInt(4);
         for (double at = 0; at < length; at += 3 + random.nextDouble() * 3) {
             // The front swings gently in and out and is highest in its middle.
             offset = Math.max(0, Math.min(8, offset + (random.nextDouble() - 0.5) * 3));
             double middle = Math.sin(Math.PI * at / length);
             double size = 4 + random.nextDouble() * 3;
-            int peak = (int) (cliff + 8 + middle * 22 + random.nextInt(8));
+            int peak = (int) (LAVA_LEVEL + cliff + 8 + middle * 22 + random.nextInt(8));
             raiseSeaIsland(edge, angleAt(start, along + at, perimeter), size, offset, cliff, peak, true, random);
         }
         return length;
     }
 
     /**
-     * Raises one island from the sea, with an irregular outline and a shore at or a few blocks above the lava.
+     * Raises one island from the sea, with an irregular outline. Its shore starts at the lava or above it by up to its
+     * cliff height, varying along the outline, and the island rises from there more or less steeply.
      *
      * @param angle   the direction of its center from the arena center
      * @param size    its mean radius in blocks
      * @param offset  how much further than just behind the side bound its near shore lies, in blocks
-     * @param cliff   the height of its shore
+     * @param cliff   the highest its shore rises above the lava, in blocks
      * @param peak    the height of its top
      * @param pointed whether it rises to a peak like a mountain rather than as a rounded hill
      */
@@ -654,6 +675,8 @@ final class LavaArenaLayout {
         double centerZ = shape.center() + distance * Math.sin(angle);
         double[] phases = { random.nextDouble() * 2 * Math.PI, random.nextDouble() * 2 * Math.PI,
                 random.nextDouble() * 2 * Math.PI };
+        // From gentle slopes out of the lava to steep sides.
+        double steepness = 1.5 + random.nextDouble() * 3;
         int reach = (int) Math.ceil(size * OUTLINE_REACH);
         for (int x = (int) centerX - reach; x <= (int) centerX + reach; x++) {
             for (int z = (int) centerZ - reach; z <= (int) centerZ + reach; z++) {
@@ -671,9 +694,11 @@ final class LavaArenaLayout {
                 if (q > 1) {
                     continue;
                 }
-                double rise = pointed ? Math.pow(1 - q, 1.6) : 1 - q * q;
+                double rise = pointed ? Math.pow(1 - q, 1.6) : 1 - Math.pow(q, steepness);
                 double relief = 1.5 * (noise(8, x / 6.0, z / 6.0) * 2 - 1);
-                int top = (int) Math.round(Math.max(cliff, lerp(cliff, peak, rise) + relief));
+                // The shore's height wanders along the outline, from flush with the lava up to the cliff height.
+                int shore = LAVA_LEVEL + (int) Math.round(cliff * noise(26, x / 4.0, z / 4.0));
+                int top = (int) Math.round(Math.max(shore, lerp(shore, peak, rise) + relief));
                 lake[x][z] = false;
                 lavaTop[x][z] = 0;
                 // Overlapping islands keep the higher ground.
