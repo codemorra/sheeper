@@ -23,14 +23,19 @@ public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, d
             new Vec3(1.0, 0.88, 0.76), 1, 1, AMBIENT_LIGHT);
     public static final ArenaAtmosphere LAVA_CAVE = new ArenaAtmosphere(new Vec3(1.0, 0.62, 0.45),
             new Vec3(1.0, 0.93, 0.86), 0.4, 1, AMBIENT_LIGHT);
-    /** Lit like the lava arena, but the haze and the sky behind it are the void's pitch black. */
-    public static final ArenaAtmosphere LAVA_VOID = new ArenaAtmosphere(LAVA.fogTint, LAVA.lightTint, 1, 0,
-            AMBIENT_LIGHT);
+    /**
+     * The haze and the sky behind it are the void's pitch black; the light is cooler and a little dimmer than the lava
+     * arena's, so the plateau hangs in the darkness (test values).
+     */
+    public static final ArenaAtmosphere LAVA_VOID = new ArenaAtmosphere(LAVA.fogTint, new Vec3(0.96, 0.9, 0.86), 1, 0,
+            0.24);
     /**
      * Under the cave layout's rock ceiling: less ambient light and a darker haze, so the lava, the lavafalls and the
-     * magma veins light the cave (test values).
+     * magma veins light the cave; a warmer, more orange light, as if it came from the lava, and a deeper red haze
+     * (test values).
      */
-    public static final ArenaAtmosphere LAVA_ROOFED = new ArenaAtmosphere(LAVA.fogTint, LAVA.lightTint, 1, 0.5, 0.2);
+    public static final ArenaAtmosphere LAVA_ROOFED = new ArenaAtmosphere(new Vec3(1.0, 0.5, 0.33),
+            new Vec3(1.0, 0.84, 0.66), 1, 0.5, 0.2);
 
     /**
      * Returns the atmosphere that belongs to a biome.
@@ -39,8 +44,14 @@ public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, d
      * @return the arena's atmosphere, or {@link #NEUTRAL} outside every arena
      */
     public static ArenaAtmosphere of(Holder<Biome> biome) {
-        if (biome.is(ArenaBiomes.LAVA) || biome.is(ArenaBiomes.LAVA_SEA)) {
+        if (biome.is(ArenaBiomes.LAVA)) {
             return LAVA;
+        }
+        if (biome.is(ArenaBiomes.LAVA_ROOFED)) {
+            return LAVA_ROOFED;
+        }
+        if (biome.is(ArenaBiomes.LAVA_VOID)) {
+            return LAVA_VOID;
         }
         return biome.is(ArenaBiomes.LAVA_CAVE) ? LAVA_CAVE : NEUTRAL;
     }

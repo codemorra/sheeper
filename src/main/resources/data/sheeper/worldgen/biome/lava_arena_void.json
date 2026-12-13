@@ -9,17 +9,17 @@
     "water_fog_color": 329011,
     "particle": {
       "options": {
-        "type": "minecraft:smoke"
+        "type": "minecraft:white_ash"
       },
-      "probability": 0.008
+      "probability": 0.006
     },
-    "ambient_sound": "minecraft:ambient.basalt_deltas.loop",
+    "ambient_sound": "minecraft:ambient.soul_sand_valley.loop",
     "additions_sound": {
-      "sound": "minecraft:ambient.basalt_deltas.additions",
+      "sound": "minecraft:ambient.soul_sand_valley.additions",
       "tick_chance": 0.0111
     },
     "mood_sound": {
-      "sound": "minecraft:ambient.basalt_deltas.mood",
+      "sound": "minecraft:ambient.soul_sand_valley.mood",
       "tick_delay": 6000,
       "block_search_extent": 8,
       "offset": 2.0

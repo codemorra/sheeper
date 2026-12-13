@@ -100,12 +100,6 @@ final class LavaArenaTemplate implements ArenaTemplate {
     /** Lava that falls down a lavafall; still lava where a lavafall springs or runs level. */
     private static final BlockState FALLING_LAVA = Blocks.LAVA.defaultBlockState().setValue(LiquidBlock.LEVEL, 8);
 
-    /**
-     * Smoke drifts just above the island's lava sea. Biomes are sampled once per 4 blocks of height, so a band of four
-     * heights from the surface up always holds exactly one sample.
-     */
-    private static final int SEA_HAZE_HEIGHT = 3;
-
     private final LavaArenaVariant variant;
     private final LavaArenaLayout layout;
     private final Palette palette;
@@ -279,8 +273,8 @@ final class LavaArenaTemplate implements ArenaTemplate {
     }
 
     /**
-     * The portal cave and its surrounding rock have their own, quieter biome; smoke drifts over the island's lava sea;
-     * everything else is the arena's.
+     * The portal cave and its surrounding rock have their own, quieter biome; the cave and the void layout have their
+     * own biome, every other layout the arena's.
      */
     @Override
     public ResourceKey<Biome> biomeAt(int x, int y, int z) {
@@ -290,11 +284,11 @@ final class LavaArenaTemplate implements ArenaTemplate {
                 return ArenaBiomes.LAVA_CAVE;
             }
         }
-        if (variant == LavaArenaVariant.ISLAND && containsColumn(x, z) && layout.isSea(x, z)
-                && y >= LavaArenaLayout.LAVA_LEVEL && y <= LavaArenaLayout.LAVA_LEVEL + SEA_HAZE_HEIGHT) {
-            return ArenaBiomes.LAVA_SEA;
-        }
-        return ArenaBiomes.LAVA;
+        return switch (variant) {
+            case CAVE -> ArenaBiomes.LAVA_ROOFED;
+            case VOID -> ArenaBiomes.LAVA_VOID;
+            default -> ArenaBiomes.LAVA;
+        };
     }
 
     /**
