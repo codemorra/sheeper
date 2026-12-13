@@ -53,6 +53,17 @@ final class LavaArenaTemplate implements ArenaTemplate {
             new Block[] { Blocks.BLACKSTONE_SLAB, Blocks.BLACKSTONE_SLAB, Blocks.POLISHED_BLACKSTONE_SLAB,
                     Blocks.COBBLED_DEEPSLATE_SLAB },
             new Block[] { Blocks.BASALT }, new Block[] { Blocks.BLACKSTONE });
+    /** Volcanic rock: mostly basalt and blackstone, hardly any soil or tuff. */
+    private static final Palette ISLAND = new Palette(
+            new Block[] { Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.BASALT,
+                    Blocks.SMOOTH_BASALT, Blocks.SMOOTH_BASALT, Blocks.SMOOTH_BASALT, Blocks.SMOOTH_BASALT,
+                    Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE,
+                    Blocks.POLISHED_BLACKSTONE, Blocks.TUFF, Blocks.COARSE_DIRT },
+            new Block[] { Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.BLACKSTONE, Blocks.BLACKSTONE,
+                    Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.COBBLED_DEEPSLATE },
+            new Block[] { Blocks.BLACKSTONE_SLAB, Blocks.BLACKSTONE_SLAB, Blocks.POLISHED_BLACKSTONE_SLAB,
+                    Blocks.POLISHED_BLACKSTONE_SLAB },
+            new Block[] { Blocks.BASALT }, new Block[] { Blocks.BLACKSTONE });
     /** Darker and stonier than the mountains: more deepslate and tuff, little soil, pillars of basalt. */
     private static final Palette CAVE = new Palette(
             new Block[] { Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.BASALT, Blocks.SMOOTH_BASALT,
@@ -79,6 +90,12 @@ final class LavaArenaTemplate implements ArenaTemplate {
     /** Lava that falls down a lavafall; still lava where a lavafall springs or runs level. */
     private static final BlockState FALLING_LAVA = Blocks.LAVA.defaultBlockState().setValue(LiquidBlock.LEVEL, 8);
 
+    /**
+     * Smoke drifts just above the island's lava sea. Biomes are sampled once per 4 blocks of height, so a band of four
+     * heights from the surface up always holds exactly one sample.
+     */
+    private static final int SEA_HAZE_HEIGHT = 3;
+
     private final LavaArenaVariant variant;
     private final LavaArenaLayout layout;
     private final Palette palette;
@@ -87,7 +104,11 @@ final class LavaArenaTemplate implements ArenaTemplate {
     LavaArenaTemplate(LavaArenaVariant variant, int area, LavaTerrain terrain, long seed) {
         this.variant = variant;
         layout = new LavaArenaLayout(variant, area, terrain, seed);
-        palette = variant == LavaArenaVariant.CAVE ? CAVE : MOUNTAINS;
+        palette = switch (variant) {
+            case CAVE -> CAVE;
+            case ISLAND -> ISLAND;
+            default -> MOUNTAINS;
+        };
         size = new Vec3i(layout.width(), HEIGHT, layout.width());
     }
 
@@ -235,7 +256,10 @@ final class LavaArenaTemplate implements ArenaTemplate {
         return Blocks.AIR.defaultBlockState();
     }
 
-    /** The portal cave and its surrounding rock have their own, quieter biome; everything else is the arena's. */
+    /**
+     * The portal cave and its surrounding rock have their own, quieter biome; smoke drifts over the island's lava sea;
+     * everything else is the arena's.
+     */
     @Override
     public ResourceKey<Biome> biomeAt(int x, int y, int z) {
         if (containsColumn(x, z) && y >= LavaArenaEntrance.CAVE_FLOOR - 1 && y <= LavaArenaEntrance.ROOF_TOP) {
@@ -243,6 +267,10 @@ final class LavaArenaTemplate implements ArenaTemplate {
             if (kind == LavaArenaEntrance.CAVE || kind == LavaArenaEntrance.CAVE_ROCK) {
                 return ArenaBiomes.LAVA_CAVE;
             }
+        }
+        if (variant == LavaArenaVariant.ISLAND && containsColumn(x, z) && layout.isSea(x, z)
+                && y >= LavaArenaLayout.LAVA_LEVEL && y <= LavaArenaLayout.LAVA_LEVEL + SEA_HAZE_HEIGHT) {
+            return ArenaBiomes.LAVA_SEA;
         }
         return ArenaBiomes.LAVA;
     }
@@ -448,6 +476,14 @@ final class LavaArenaTemplate implements ArenaTemplate {
             if (y == ground && decor.floorAt(x, z) == LavaArenaDecor.SCREE) {
                 return SCREE[(int) (roll % SCREE.length)];
             }
+            if (variant == LavaArenaVariant.ISLAND && !layout.shape().isInBulge(x, z)
+                    && layout.shape().rangeDepth(x, z) < 0) {
+                // The island's shore sinking to the sea is floor, not a mountain's foot.
+                if (y == ground) {
+                    return decor.isSeaCrust(x, z) ? CRUST[(int) (roll % CRUST.length)] : floorSurface(roll);
+                }
+                return y >= ground - 2 ? Blocks.BLACKSTONE : Blocks.DEEPSLATE;
+            }
             if (depth < layout.footWidth(x, z) && y >= ground - 2) {
                 return RUBBLE[(int) (roll % RUBBLE.length)];
             }
@@ -460,6 +496,9 @@ final class LavaArenaTemplate implements ArenaTemplate {
             if (layout.isObsidian(x, z)) {
                 return Blocks.OBSIDIAN;
             }
+            if (decor.isSeaCrust(x, z)) {
+                return CRUST[(int) (roll % CRUST.length)];
+            }
             return switch (decor.floorAt(x, z)) {
                 case LavaArenaDecor.DIRT -> soil(roll);
                 case LavaArenaDecor.CRACK -> CRACK[(int) (roll % CRACK.length)];
@@ -468,13 +507,16 @@ final class LavaArenaTemplate implements ArenaTemplate {
                 // A bottom slab, the default state, sinks the top face by half a block.
                 case LavaArenaDecor.DIP -> pick(palette.slabs(), roll);
                 case LavaArenaDecor.GEYSER -> ModBlocks.GEYSER.get();
-                default -> {
-                    Block surface = pick(palette.floor(), roll);
-                    yield surface == Blocks.COARSE_DIRT ? soil(roll / palette.floor().length) : surface;
-                }
+                default -> floorSurface(roll);
             };
         }
         return y >= ground - 2 ? Blocks.BLACKSTONE : Blocks.DEEPSLATE;
+    }
+
+    /** Returns a top block of the plain floor from the palette, soil standing for coarse dirt or podzol. */
+    private Block floorSurface(long roll) {
+        Block surface = pick(palette.floor(), roll);
+        return surface == Blocks.COARSE_DIRT ? soil(roll / palette.floor().length) : surface;
     }
 
     /** Returns coarse dirt or podzol, each for half of the rolls. */

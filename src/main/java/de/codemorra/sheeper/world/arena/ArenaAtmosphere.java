@@ -39,7 +39,7 @@ public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, d
      * @return the arena's atmosphere, or {@link #NEUTRAL} outside every arena
      */
     public static ArenaAtmosphere of(Holder<Biome> biome) {
-        if (biome.is(ArenaBiomes.LAVA)) {
+        if (biome.is(ArenaBiomes.LAVA) || biome.is(ArenaBiomes.LAVA_SEA)) {
             return LAVA;
         }
         return biome.is(ArenaBiomes.LAVA_CAVE) ? LAVA_CAVE : NEUTRAL;
