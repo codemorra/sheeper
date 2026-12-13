@@ -13,6 +13,7 @@ import de.codemorra.sheeper.world.arena.ArenaPlacement;
 import de.codemorra.sheeper.world.arena.ArenaProtection;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.LavaArenaPortal;
+import de.codemorra.sheeper.world.arena.LavaArenaVariant;
 import de.codemorra.sheeper.world.arena.PortalFrame;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.commands.CommandSourceStack;
@@ -54,25 +55,19 @@ final class LavaPortalGameTests {
         tests.add(new SheeperGameTests.Scenario("lava_island_return_portal_leads_back_without_bouncing", 250,
                 context -> {
                     // The only enabled layout, so the portal's seed must choose the island.
-                    context.set(LavaSheeperConfig.MOUNTAINS_LAYOUT_ENABLED, false);
-                    context.set(LavaSheeperConfig.VOID_LAYOUT_ENABLED, false);
-                    context.set(LavaSheeperConfig.CAVE_LAYOUT_ENABLED, false);
+                    context.onlyLayout(LavaArenaVariant.ISLAND);
                     returnPortal(context, "lava_island");
                 }));
         tests.add(new SheeperGameTests.Scenario("lava_void_return_portal_leads_back_without_bouncing", 250,
                 context -> {
                     // The only enabled layout, so the portal's seed must choose the void.
-                    context.set(LavaSheeperConfig.MOUNTAINS_LAYOUT_ENABLED, false);
-                    context.set(LavaSheeperConfig.ISLAND_LAYOUT_ENABLED, false);
-                    context.set(LavaSheeperConfig.CAVE_LAYOUT_ENABLED, false);
+                    context.onlyLayout(LavaArenaVariant.VOID);
                     returnPortal(context, "lava_void");
                 }));
         tests.add(new SheeperGameTests.Scenario("lava_cave_return_portal_leads_back_without_bouncing", 250,
                 context -> {
                     // The only enabled layout, so the portal's seed must choose the cave.
-                    context.set(LavaSheeperConfig.MOUNTAINS_LAYOUT_ENABLED, false);
-                    context.set(LavaSheeperConfig.ISLAND_LAYOUT_ENABLED, false);
-                    context.set(LavaSheeperConfig.VOID_LAYOUT_ENABLED, false);
+                    context.onlyLayout(LavaArenaVariant.CAVE);
                     returnPortal(context, "lava_cave");
                 }));
         tests.add(new SheeperGameTests.Scenario("lava_arena_return_portal_leads_to_its_own_entrance", 310,

@@ -21,6 +21,7 @@ import de.codemorra.sheeper.event.ArenaPortalCollapsedEvent;
 import de.codemorra.sheeper.world.WaterArenaData;
 import de.codemorra.sheeper.registry.ModEntities;
 import de.codemorra.sheeper.world.arena.ArenaTestState;
+import de.codemorra.sheeper.world.arena.LavaArenaVariant;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -113,6 +114,9 @@ public final class GameTestContext implements AutoCloseable {
         set(SheeperConfig.NATURAL_SPAWN_CHANCE_PERCENT, 0.0);
         // Disable local storm weather in shared test scenes.
         set(LightningSheeperConfig.LIGHTNING_STORM_ENABLED, false);
+        // Portals choose the smallest, quickest to clean up layout, so a scene's arenas are released in time for the
+        // next one and the layout never depends on a random seed; scenes about another layout choose it.
+        onlyLayout(LavaArenaVariant.MOUNTAINS);
         rule(GameRules.RULE_MOBGRIEFING, false);
         rule(GameRules.RULE_DOMOBLOOT, true);
         rule(GameRules.RULE_DOBLOCKDROPS, true);
@@ -192,6 +196,14 @@ public final class GameTestContext implements AutoCloseable {
 
     public <T> void set(ForgeConfigSpec.ConfigValue<T> value, T replacement) {
         value.set(replacement);
+    }
+
+    /** Enables only one lava arena layout, so every new lava portal of the scene chooses it. */
+    public void onlyLayout(LavaArenaVariant layout) {
+        set(LavaSheeperConfig.MOUNTAINS_LAYOUT_ENABLED, layout == LavaArenaVariant.MOUNTAINS);
+        set(LavaSheeperConfig.ISLAND_LAYOUT_ENABLED, layout == LavaArenaVariant.ISLAND);
+        set(LavaSheeperConfig.VOID_LAYOUT_ENABLED, layout == LavaArenaVariant.VOID);
+        set(LavaSheeperConfig.CAVE_LAYOUT_ENABLED, layout == LavaArenaVariant.CAVE);
     }
 
     public void rule(GameRules.Key<GameRules.BooleanValue> key, boolean value) {
