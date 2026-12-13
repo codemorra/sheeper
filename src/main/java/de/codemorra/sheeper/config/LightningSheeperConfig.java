@@ -532,7 +532,7 @@ public final class LightningSheeperConfig {
             .defineInRange("arena.randomMaxArea", 15000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
 
     public static final ForgeConfigSpec.IntValue WATER_PERCENT = BUILDER
-            .comment("Share of a lightning arena's interior outside the central clearing that ponds and streams",
+            .comment("Share of a lightning arena's interior outside the central clearing that rivers and the lake",
                     "cover together, in percent. 0 disables them. New arenas capture this value when their layout is",
                     "selected; the same arena code gives a different landscape if this value differs.")
             .defineInRange("arena.terrain.waterPercent", 15, 0, LightningArenaSettings.MAX_WATER_PERCENT);

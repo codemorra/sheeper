@@ -7,12 +7,16 @@ package de.codemorra.sheeper.world.arena;
  *        crater's columns stay level floor, which the element may use as a clearing
  * @param rockFormations whether rock formations such as spires, basalt groups and floes stand in the basin
  * @param raisedCave whether the portal cave lies raised in the mountain wall with a terrace, a railed stairway and
- *        hanging lanterns; without it the cave opens at floor level behind a level path, with a torch on each side
- *        of its mouth
+ *        hanging lanterns; without it the cave opens at floor level in a rock hill a little out in the valley, behind
+ *        a short level path, with a torch on each side of its mouth
+ * @param valleyWater whether {@link ValleyWater} lays rivers and a lake flush with the floor, covering the terrain's
+ *        further share, instead of the lava forms
+ * @param steepFoot whether the mountains' foot is narrower and rises one block per column instead of gently
  */
-record BasinFeatures(boolean craterLake, boolean rockFormations, boolean raisedCave) {
+record BasinFeatures(boolean craterLake, boolean rockFormations, boolean raisedCave, boolean valleyWater,
+        boolean steepFoot) {
     /** Everything: the lava arena. */
-    static final BasinFeatures ALL = new BasinFeatures(true, true, true);
+    static final BasinFeatures ALL = new BasinFeatures(true, true, true, false, false);
     /** A calm valley: the lightning arena's forest. */
-    static final BasinFeatures VALLEY = new BasinFeatures(false, false, false);
+    static final BasinFeatures VALLEY = new BasinFeatures(false, false, false, true, true);
 }

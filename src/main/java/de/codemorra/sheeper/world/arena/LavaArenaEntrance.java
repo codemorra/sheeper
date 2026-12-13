@@ -76,8 +76,11 @@ final class LavaArenaEntrance {
     /** Frame steps as axial, lateral pairs: towards the center, away from it, and both sideways directions. */
     private static final int[][] STEPS = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } };
 
-    /** Distance of a floor-level cave's mouth below the rim: just behind the foot slope. */
-    private static final int LOW_MOUTH_DEPTH = LavaArenaLayout.FOOT_WIDTH;
+    /**
+     * Distance of a floor-level cave's mouth below the rim: negative, so the mouth lies a little out in the valley, in
+     * the rock that the layout raises around the cave, rather than at the end of a cut into the mountain.
+     */
+    private static final int LOW_MOUTH_DEPTH = -3;
     /** The torches beside a floor-level cave's mouth hang this high above the path. */
     private static final int TORCH_HEIGHT = 2;
 
@@ -139,6 +142,11 @@ final class LavaArenaEntrance {
     /** Returns the top face of the cave floor. */
     int caveFloor() {
         return caveFloor;
+    }
+
+    /** Returns the axial position of the cave's first row of air. */
+    int mouth() {
+        return mouth;
     }
 
     /** Returns the height that the rock above the cave reaches at least. */
@@ -519,7 +527,7 @@ final class LavaArenaEntrance {
      */
     private void markPath(SplittableRandom random) {
         int first = mouth - 1;
-        int rows = mouth - (int) Math.floor(shape.entranceRim()) + APRON_ROWS;
+        int rows = Math.max(APRON_ROWS, mouth - (int) Math.floor(shape.entranceRim()) + APRON_ROWS);
         int left = APRON_MIN_SPREAD + random.nextInt(APRON_MAX_SPREAD - APRON_MIN_SPREAD + 1);
         int right = APRON_MIN_SPREAD + random.nextInt(APRON_MAX_SPREAD - APRON_MIN_SPREAD + 1);
         int extra = random.nextInt(APRON_EXTRA_ROWS + 1);
