@@ -35,6 +35,8 @@ final class LavaPortalActivationGameTests {
                 LavaPortalActivationGameTests::rejectsInvalidFrames));
         tests.add(new SheeperGameTests.Scenario("lava_portal_rejects_code_area_when_disabled",
                 LavaPortalActivationGameTests::rejectsCodeAreaWhenDisabled));
+        tests.add(new SheeperGameTests.Scenario("portal_activation_follows_the_core_element",
+                LavaPortalActivationGameTests::followsCoreElement));
     }
 
     /** Right-clicks through the real interaction path. */
@@ -110,6 +112,31 @@ final class LavaPortalActivationGameTests {
         var configured = slots(context).reservationForPortal(crossing.anchor()).orElse(null);
         context.expect(configured != null && configured.targetArea() == 2500,
                 "A core without code must use the configured area: " + configured);
+        context.pass();
+    }
+
+    private static void followsCoreElement(GameTestContext context) {
+        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        PortalFrame lava = frame(context, Direction.Axis.X, 3, 3);
+        PortalFrame lightning = frame(context, Direction.Axis.X, 9, 3);
+        TestPlayer player = context.player(6, 1, 10);
+
+        use(player, core(1, null), context.pos(3, 2, 3), Direction.NORTH);
+        context.expect(lava.openingBlocks().stream().allMatch(pos -> context.level.getBlockState(pos)
+                        .is(ModBlocks.ARENA_PORTAL.get())
+                        && context.level.getBlockState(pos).getValue(ArenaPortalBlock.TYPE) == ArenaPortalBlock.Type.LAVA),
+                "A Lava Core must open a lava portal surface");
+        var reservation = slots(context).reservationForPortal(lava.anchor()).orElse(null);
+        context.expect(reservation != null && reservation.element().equals(ArenaPortalBlock.Type.LAVA.element()),
+                "A Lava Core must reserve a lava arena: " + reservation);
+
+        ItemStack lightningCore = new ItemStack(ModItems.LIGHTNING_CORE.get());
+        var status = PortalActivation.activate(player, context.pos(9, 2, 3), Direction.NORTH, lightningCore);
+        context.expect(status == PortalActivation.Status.NO_ARENA, "A Lightning Core must report that its arena "
+                + "does not exist yet, not " + status);
+        context.expect(lightningCore.getCount() == 1 && isEmpty(context, lightning)
+                && slots(context).reservationForPortal(lightning.anchor()).isEmpty(),
+                "A refused Lightning Core must keep the core, the opening and the arena slots unchanged");
         context.pass();
     }
 
