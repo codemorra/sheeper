@@ -184,19 +184,19 @@ public final class LavaSheeperConfig {
             .comment("Interior area in blocks squared per geyser; smaller values give more geysers. Arenas place fewer",
                     "where the floor offers no room. New arenas capture this value when their layout is selected;",
                     "the same arena code gives a different landscape if this value differs.")
-            .defineInRange("arena.environment.geysers.areaPerGeyser", 1000, LavaArenaLimits.MIN_AREA_PER_GEYSER,
+            .defineInRange("arena.environment.geysers.areaPerGeyser", 250, LavaArenaLimits.MIN_AREA_PER_GEYSER,
                     LavaArenaLimits.MAX_AREA_PER_GEYSER);
 
     public static final ForgeConfigSpec.DoubleValue GEYSER_MIN_INTERVAL_SECONDS = BUILDER
             .comment("Shortest rest of a geyser between two eruptions, in seconds; each rest is drawn anew.",
                     "Must not exceed arena.environment.geysers.maxIntervalSeconds; otherwise the range between both",
                     "values is used and a warning is logged. Changes apply from each geyser's next rest.")
-            .defineInRange("arena.environment.geysers.minIntervalSeconds", 8.0D, 1.0D, 120.0D);
+            .defineInRange("arena.environment.geysers.minIntervalSeconds", 32.0D, 1.0D, 120.0D);
 
     public static final ForgeConfigSpec.DoubleValue GEYSER_MAX_INTERVAL_SECONDS = BUILDER
             .comment("Longest rest of a geyser between two eruptions, in seconds. Equal minimum and maximum give a",
                     "steady rhythm. Changes apply from each geyser's next rest.")
-            .defineInRange("arena.environment.geysers.maxIntervalSeconds", 20.0D, 1.0D, 120.0D);
+            .defineInRange("arena.environment.geysers.maxIntervalSeconds", 80.0D, 1.0D, 120.0D);
 
     public static final ForgeConfigSpec.DoubleValue GEYSER_WARNING_SECONDS = BUILDER
             .comment("How long a geyser steams more strongly before it erupts, in seconds. 0 gives no warning.",

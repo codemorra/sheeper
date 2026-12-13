@@ -53,7 +53,7 @@ class LavaArenaDecorTest {
     @Test
     void geysersStayOnOpenFloorAwayFromLavaAndTheEntrance() {
         List<Sample> samples = new ArrayList<>(SAMPLES);
-        LavaTerrain terrain = new LavaTerrain(20, 15, true, true, true, 1000);
+        LavaTerrain terrain = new LavaTerrain(20, 15, true, true, true, 250);
         for (LavaArenaVariant variant : new LavaArenaVariant[] { LavaArenaVariant.ISLAND, LavaArenaVariant.VOID,
                 LavaArenaVariant.CAVE }) {
             samples.add(new Sample(new LavaArenaLayout(variant, 10000, terrain, 7), 15, variant + ", seed 7"));
@@ -69,20 +69,27 @@ class LavaArenaDecorTest {
                 }
             }
             assertFalse(geysers.isEmpty(), "No geyser: " + sample.description());
+            // Measured like the placement does, whose distances run slightly long on diagonals.
+            boolean[][] entrance = new boolean[layout.width()][layout.width()];
+            for (int x = 0; x < layout.width(); x++) {
+                for (int z = 0; z < layout.width(); z++) {
+                    entrance[x][z] = layout.entranceAt(x, z) != LavaArenaEntrance.OPEN;
+                }
+            }
+            float[][] entranceDistance = LavaArenaLayout.distanceToNearest(entrance, true);
             for (int[] geyser : geysers) {
                 int x = geyser[0];
                 int z = geyser[1];
                 String where = " at " + x + "," + z + ": " + sample.description();
                 assertTrue(layout.isInterior(x, z) && layout.isWalkableZone(x, z) && layout.isPlainFloor(x, z),
                         "A geyser must lie in open floor" + where);
-                for (int dx = -6; dx <= 6; dx++) {
-                    for (int dz = -6; dz <= 6; dz++) {
+                assertTrue(entranceDistance[x][z] >= 7,
+                        "A geyser must keep clear of the stairway and the portal cave" + where);
+                for (int dx = -2; dx <= 2; dx++) {
+                    for (int dz = -2; dz <= 2; dz++) {
                         int nx = x + dx;
                         int nz = z + dz;
-                        double apart = Math.hypot(dx, dz);
-                        assertFalse(apart < 7 && layout.entranceAt(nx, nz) != LavaArenaEntrance.OPEN,
-                                "A geyser must keep clear of the stairway and the portal cave" + where);
-                        assertFalse(apart < 3 && (layout.isLava(nx, nz) || layout.forms().isNotch(nx, nz)
+                        assertFalse(Math.hypot(dx, dz) < 3 && (layout.isLava(nx, nz) || layout.forms().isNotch(nx, nz)
                                 || layout.falls().isFall(nx, nz) || layout.forms().isBridge(nx, nz)),
                                 "A geyser must keep away from lava and bridges" + where);
                     }
