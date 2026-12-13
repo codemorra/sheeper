@@ -15,7 +15,8 @@ import java.util.SplittableRandom;
  * rivers, as finished flow shapes that the arena's protection keeps from spreading. Columns whose ground reaches
  * the ceiling, such as the wall, are solid up to the template's top, so nothing hides above them; towards them the
  * ceiling comes down in uneven steps. Rock spires and basalt groups reach up into the ceiling: above each one the
- * ceiling hangs down in its mirror image until its highest column meets it.
+ * ceiling hangs down in its mirror image until its highest column meets it. Around each pillar's shaft the ceiling
+ * flares down as its head; above a broken pillar's stump a counterpart hangs down, apart from it.
  */
 final class LavaArenaCeiling {
     /** Blocks by which the lowest layer's underside hangs down at most below the ceiling plane. */
@@ -59,6 +60,8 @@ final class LavaArenaCeiling {
     /** One stalactite on about every this many columns. */
     private static final int STALACTITE_SPACING = 30;
     private static final int MAX_STALACTITE = 3;
+    /** Least air between a broken pillar's stump and its hanging counterpart. */
+    private static final int STUMP_GAP = 3;
 
     private final LavaArenaLayout layout;
     private final int width;
@@ -80,6 +83,8 @@ final class LavaArenaCeiling {
     private final short[][] fallBottom;
     private final short[][] fallTop;
     private final byte[][] stalactite;
+    /** The formation kind whose rock the lowest layer hangs down as at a column. */
+    private final byte[][] hangKind;
 
     LavaArenaCeiling(LavaArenaLayout layout, long seed) {
         this.layout = layout;
@@ -96,6 +101,7 @@ final class LavaArenaCeiling {
         fallBottom = new short[width][width];
         fallTop = new short[width][width];
         stalactite = new byte[width][width];
+        hangKind = new byte[width][width];
         ArenaShape shape = layout.shape();
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
@@ -152,6 +158,7 @@ final class LavaArenaCeiling {
             }
         }
         reachDownToFormations();
+        reachDownToPillars();
         placeStalactites();
     }
 
@@ -472,6 +479,55 @@ final class LavaArenaCeiling {
                     double rise = peak > foot ? (double) (rocks.topAt(cx, cz) - foot) / (peak - foot) : 1;
                     int hanging = (int) Math.round(under[0][cx][cz] + (peak + 1 - under[0][cx][cz]) * rise);
                     under[0][cx][cz] = (short) Math.max(rocks.topAt(cx, cz) + 1, Math.min(under[0][cx][cz], hanging));
+                    hangKind[cx][cz] = kind;
+                }
+            }
+        }
+    }
+
+    /**
+     * Lets the lowest layer meet every standing pillar's shaft and flare down around it as its head, falling off outwards
+     * like the pillar's foot; above a stump it hangs down as the broken-off counterpart, {@link #STUMP_GAP} above it.
+     * Everywhere the jump room over walkable ground is kept.
+     */
+    private void reachDownToPillars() {
+        LavaArenaRocks rocks = layout.rocks();
+        for (LavaArenaRocks.Pillar pillar : rocks.pillars()) {
+            int reach = (int) Math.ceil(pillar.shaft() + pillar.head());
+            boolean stump = pillar.kind() == LavaArenaRocks.STUMP;
+            for (int x = pillar.x() - reach; x <= pillar.x() + reach; x++) {
+                for (int z = pillar.z() - reach; z <= pillar.z() + reach; z++) {
+                    if (!inside(x, z) || merged[x][z] || open[0][x][z]) {
+                        continue;
+                    }
+                    double distance = Math.hypot(x - pillar.x(), z - pillar.z());
+                    boolean shaft = distance <= pillar.shaft() && rocks.baseAt(x, z) == pillar.kind();
+                    int bottom;
+                    byte kind;
+                    if (shaft && !stump) {
+                        bottom = rocks.topAt(x, z) + 1;
+                        kind = pillar.kind();
+                    } else if (shaft) {
+                        // A jagged break, like the stump's top.
+                        bottom = under[0][x][z] - pillar.headHeight() - (int) (layout.hash(x, z, 85) % 3);
+                        bottom = Math.max(bottom, rocks.topAt(x, z) + 1 + STUMP_GAP);
+                        kind = LavaArenaRocks.STUMP;
+                    } else if (distance <= pillar.shaft() + pillar.head()) {
+                        double t = (distance - pillar.shaft()) / pillar.head();
+                        int flare = (int) Math.round((stump ? 1 : pillar.headHeight()) * (1 - t) * (1 - t));
+                        bottom = under[0][x][z] - flare;
+                        if (rocks.isBase(x, z)) {
+                            bottom = Math.max(bottom, rocks.topAt(x, z) + 1 + (stump ? STUMP_GAP : 0));
+                        }
+                        kind = LavaArenaRocks.PILLAR_FOOT;
+                    } else {
+                        continue;
+                    }
+                    bottom = Math.max(bottom, lowest[x][z]);
+                    if (bottom < under[0][x][z]) {
+                        under[0][x][z] = (short) bottom;
+                        hangKind[x][z] = kind;
+                    }
                 }
             }
         }
@@ -559,6 +615,11 @@ final class LavaArenaCeiling {
     /** Returns whether a block belongs to the part of the lowest layer that hangs down to meet a formation. */
     boolean isFormationHang(int x, int y, int z) {
         return !merged[x][z] && y >= under[0][x][z] && y < plainUnder[x][z];
+    }
+
+    /** Returns the formation kind whose rock the lowest layer hangs down as at a column, for its material. */
+    byte hangKindAt(int x, int z) {
+        return hangKind[x][z];
     }
 
     /** Returns the length of the stalactite below a column's ceiling, 0 for none. */
