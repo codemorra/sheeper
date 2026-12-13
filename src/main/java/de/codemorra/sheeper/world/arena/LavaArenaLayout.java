@@ -1476,7 +1476,7 @@ final class LavaArenaLayout {
             if (range >= 0) {
                 // The island's mountains on the portal side, also where they reach into the sea as an arm, or the
                 // cave's wall, also where it turns along a bay.
-                return mountainHeight(x, z, floor, range);
+                return sinkIntoFog(x, z, mountainHeight(x, z, floor, range));
             }
             // The shore sinks evenly from the floor to the sea, flush with its surface. Small bumps keep it from lying
             // flat; they grow towards the sea, so the basin floor keeps its own gentle relief. The ground beside the
@@ -1485,7 +1485,29 @@ final class LavaArenaLayout {
             double bumps = (noise(10, x / 5.0, z / 5.0) - 0.5) * 2.6 * t;
             return (int) Math.round(lerp(floor, LAVA_LEVEL, t) + bumps);
         }
-        return mountainHeight(x, z, floor, depth);
+        return sinkIntoFog(x, z, mountainHeight(x, z, floor, depth));
+    }
+
+    /**
+     * Lets the island's mountains sink into the sea within the fog: beyond the side bound their height above the lava
+     * falls off smoothly, down to just above it where the terrain ends, so no cut-off peak shows through the thinner
+     * fog up high. The portal cave and its rock keep their height.
+     */
+    private int sinkIntoFog(int x, int z, int height) {
+        if (!isIsland() || entrance.kind(x, z) != LavaArenaEntrance.OPEN) {
+            return height;
+        }
+        ArenaEdge edge = shape.edge();
+        double dx = x - shape.center();
+        double dz = z - shape.center();
+        double start = ArenaEdge.BOUND_BEYOND_FOG + 1;
+        double beyond = Math.hypot(dx, dz) - edge.radiusAt(Math.atan2(dz, dx)) - start;
+        if (beyond <= 0) {
+            return height;
+        }
+        double t = Math.min(1, beyond / (ArenaEdge.SEA_BEYOND_FOG - start));
+        double keep = 1 - t * t * (3 - 2 * t);
+        return (int) Math.round(Math.max(LAVA_LEVEL + 1, LAVA_LEVEL + (height - LAVA_LEVEL) * keep));
     }
 
     /** The mountain over the rim: its climbable foot slope, then a wall up to an uneven crest. */
