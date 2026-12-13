@@ -12,12 +12,14 @@ uniform float FogDensity;
 // FogFade.x to FogFade.y; FogLimits adds fog that thickens below FogLimits.x over FogLimits.y blocks and above
 // FogLimits.z over FogLimits.w blocks, everywhere, unless its ramp is 0. The curve's radius is r(t) = a0 + sum(ak cos kt + bk sin kt) for k = 1..4 with
 // FogPolarA = (a0, a1, b1, a2), FogPolarB = (b2, a3, b3, a4), FogPolarC.x = b4; FogPolarC.yz bound the radius.
+// Between FogRamp and FogEnd beyond the curve the fog closes up completely, so the end of the terrain stays hidden.
 uniform float FogVolumeShape;
 uniform vec4 FogPolarA;
 uniform vec4 FogPolarB;
 uniform vec3 FogPolarC;
 uniform vec2 FogFade;
 uniform float FogRamp;
+uniform float FogEnd;
 uniform vec4 FogLimits;
 uniform vec3 FogBoxMin;
 uniform vec3 FogBoxMax;
@@ -35,6 +37,8 @@ const int WISP_SAMPLES = 8;
 const int EDGE_SAMPLES = 48;
 // How far the edge is sampled beyond its outermost radius; the fog is opaque well before.
 const float EDGE_REACH = 48.0;
+// Fog density beyond FogEnd relative to the full fog: opaque within a block.
+const float END_DENSITY = 20.0;
 // How far rays are sampled when fog also closes in above and below.
 const float LIMIT_REACH = 256.0;
 
@@ -136,7 +140,8 @@ void main() {
             vec2 offset = position.xz - FogCylinder.xy;
             // The fog thickens from nothing at the edge, so its start is not seen as a wall.
             float beyond = length(offset) - edgeRadius(offset);
-            float fog = beyond > 0.0 ? smoothstep(0.0, FogRamp, beyond) * edgeFade(position.y) : 0.0;
+            float fog = beyond > 0.0 ? (smoothstep(0.0, FogRamp, beyond)
+                    + smoothstep(FogRamp, FogEnd, beyond) * END_DENSITY) * edgeFade(position.y) : 0.0;
             if (FogLimits.y > 0.0) {
                 fog = max(fog, smoothstep(0.0, FogLimits.y, FogLimits.x - position.y));
             }

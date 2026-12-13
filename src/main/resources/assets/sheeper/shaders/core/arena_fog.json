@@ -193,6 +193,14 @@
       ]
     },
     {
+      "name": "FogEnd",
+      "type": "float",
+      "count": 1,
+      "values": [
+        2
+      ]
+    },
+    {
       "name": "FogFade",
       "type": "float",
       "count": 2,
