@@ -13,6 +13,7 @@ import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.block.SheeperWoolBlock;
 import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
+import de.codemorra.sheeper.config.LightningSheeperConfig;
 import de.codemorra.sheeper.item.ElementalCoreItem;
 import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
@@ -48,8 +49,6 @@ public final class PortalActivation {
         AMBIGUOUS_FRAME,
         INVALID_CODE,
         AREA_CODE_DISABLED,
-        /** The core's element has no arena yet. */
-        NO_ARENA,
         UNAVAILABLE
     }
 
@@ -110,14 +109,14 @@ public final class PortalActivation {
         ArenaSettings settings = switch (type) {
             case LAVA -> new LavaArenaSettings(LavaArenaVariant.forSeed(seed, LavaSheeperConfig.enabledLayouts()),
                     LavaSheeperConfig.terrain());
-            // The lightning arena follows in the next step of this branch.
-            case LIGHTNING -> null;
+            case LIGHTNING -> new LightningArenaSettings(LightningArenaVariant.FOREST,
+                    LightningSheeperConfig.WATER_PERCENT.get());
         };
-        if (settings == null) {
-            return Status.NO_ARENA;
-        }
-        int area = code != null && code.area().isPresent() ? code.area().getAsInt()
-                : LavaSheeperConfig.areaSettings().areaFor(seed);
+        ArenaAreaSettings areas = switch (type) {
+            case LAVA -> LavaSheeperConfig.areaSettings();
+            case LIGHTNING -> LightningSheeperConfig.areaSettings();
+        };
+        int area = code != null && code.area().isPresent() ? code.area().getAsInt() : areas.areaFor(seed);
         ArenaSlots.Reservation reservation;
         try {
             // An existing reservation without a portal is a leftover that must clear first.

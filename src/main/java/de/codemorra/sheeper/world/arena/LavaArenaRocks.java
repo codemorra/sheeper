@@ -116,6 +116,13 @@ final class LavaArenaRocks {
      *        tolerance
      */
     LavaArenaRocks(LavaArenaLayout layout, float[][] entranceDistance, int lavaBudget, long seed) {
+        this(layout, entranceDistance, lavaBudget, seed, true);
+    }
+
+    /**
+     * @param formations whether formations stand in the basin at all; without them every column stays free
+     */
+    LavaArenaRocks(LavaArenaLayout layout, float[][] entranceDistance, int lavaBudget, long seed, boolean formations) {
         this.layout = layout;
         this.entranceDistance = entranceDistance;
         this.lavaBudget = lavaBudget;
@@ -124,6 +131,14 @@ final class LavaArenaRocks {
         base = new byte[width][width];
         top = new short[width][width];
         footing = new short[width][width];
+        if (!formations) {
+            lavaDistance = null;
+            fallDistance = null;
+            bridgeDistance = null;
+            craterDistance = null;
+            openGround = null;
+            return;
+        }
         boolean[][] lava = new boolean[width][width];
         boolean[][] fall = new boolean[width][width];
         boolean[][] bridge = new boolean[width][width];

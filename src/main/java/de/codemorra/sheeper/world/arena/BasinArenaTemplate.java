@@ -9,9 +9,12 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.WallBlock;
+import net.minecraft.world.level.block.WallTorchBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.WallSide;
@@ -66,8 +69,37 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
     /** Returns a block at or below the ground of a column outside the portal's fixtures and the cave's air. */
     protected abstract Block solid(int x, int y, int z, int ground);
 
-    /** Returns the block in the portal cave's air: a fixture, a plant or air. */
-    protected abstract BlockState caveAir(int x, int y, int z);
+    /** Returns the block in the portal cave's air: a lantern, a chain, a plant, roots, lichen or air. */
+    protected BlockState caveAir(int x, int y, int z) {
+        LavaArenaEntrance entrance = layout.entrance();
+        LavaArenaDecor decor = layout.decor();
+        int fixture = entrance.fixtureAt(x, y, z);
+        if (fixture == LavaArenaEntrance.LANTERN) {
+            return Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true);
+        }
+        if (fixture == LavaArenaEntrance.CHAIN) {
+            return Blocks.CHAIN.defaultBlockState();
+        }
+        if (y == entrance.caveFloor() + 1 && decor.coverAt(x, z) == LavaArenaDecor.MUSHROOM) {
+            return Blocks.BROWN_MUSHROOM.defaultBlockState();
+        }
+        if (decor.isHangingRoots(x, y, z)) {
+            return Blocks.HANGING_ROOTS.defaultBlockState();
+        }
+        return decor.isLichen(x, y, z) ? lichen(x, y, z) : Blocks.AIR.defaultBlockState();
+    }
+
+    /** Glow lichen on every face of a cave air block that touches the cave's rock, except the floor. */
+    private BlockState lichen(int x, int y, int z) {
+        LavaArenaDecor decor = layout.decor();
+        BlockState lichen = Blocks.GLOW_LICHEN.defaultBlockState();
+        for (Direction direction : new Direction[] { Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST,
+                Direction.EAST }) {
+            lichen = lichen.setValue(MultifaceBlock.getFaceProperty(direction), decor.isCaveRock(x + direction.getStepX(),
+                    y + direction.getStepY(), z + direction.getStepZ()));
+        }
+        return lichen;
+    }
 
     /** Returns the decoration above the ground of a column outside the cave, or null. */
     protected abstract BlockState decoration(int x, int y, int z, int ground);
@@ -188,6 +220,10 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
             return caveAir(x, y, z);
         }
         int ground = layout.groundAt(x, z);
+        if (y > ground && entrance.isTorch(x, y, z)) {
+            return Blocks.WALL_TORCH.defaultBlockState().setValue(WallTorchBlock.FACING,
+                    Direction.fromNormal(entrance.exitX(), 0, entrance.exitZ()));
+        }
         if (y == ground && entrance.isStair(x, z)) {
             return stairs().defaultBlockState().setValue(StairBlock.FACING,
                     Direction.fromNormal(entrance.ascentX(x, z), 0, entrance.ascentZ(x, z)));
