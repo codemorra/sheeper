@@ -16,7 +16,10 @@ import java.util.SplittableRandom;
  * the ceiling, such as the wall, are solid up to the template's top, so nothing hides above them; towards them the
  * ceiling comes down in uneven steps. Rock spires and basalt groups reach up into the ceiling: above each one the
  * ceiling hangs down in its mirror image until its highest column meets it. Around each pillar's shaft the ceiling
- * flares down as its head; above a broken pillar's stump a counterpart hangs down, apart from it.
+ * flares down as its head; above a broken pillar's stump a counterpart hangs down, apart from it. Below the lowest
+ * layer hang single dripstone stalactites, more of them over lava, rock cones with a dripstone tip over lava, and
+ * patches of weeping vines, some hanging from a shroomlight; shroomlights also sit alone in the underside. Narrow
+ * ledges run along the wall here and there, too high above the walkable ground to be reached.
  */
 final class LavaArenaCeiling {
     /** Blocks by which the lowest layer's underside hangs down at most below the ceiling plane. */
@@ -60,6 +63,39 @@ final class LavaArenaCeiling {
     /** One stalactite on about every this many columns. */
     private static final int STALACTITE_SPACING = 30;
     private static final int MAX_STALACTITE = 3;
+    /** Over lava, one stalactite on about every this many columns. */
+    private static final int LAVA_STALACTITE_SPACING = 12;
+    /** Over lava, one rock cone on about every this many columns (test value). */
+    private static final int CONE_SPACING = 60;
+    private static final int CONE_MIN = 4;
+    private static final int CONE_SPAN = 6;
+    /** Length of a cone's dripstone tip. */
+    private static final int CONE_TIP = 2;
+    /** Air kept between anything hanging from the ceiling and the lava or rock below it. */
+    private static final int HANG_CLEARANCE = 3;
+    /** Vine patches cover the share of the ceiling where their noise exceeds this, one in this many columns there. */
+    private static final double VINE_PATCH = 0.72;
+    private static final int VINE_ODDS = 3;
+    /** Vines above walkable ground hang 1 to this many blocks; elsewhere up to the longer length. */
+    private static final int SHORT_VINE = 4;
+    private static final int LONG_VINE = 8;
+    /** One in this many vines hangs from a shroomlight; one in this many other underside columns holds one. */
+    private static final int VINE_LIGHT_ODDS = 5;
+    private static final int LONE_LIGHT_ODDS = 400;
+    /** Nothing hangs from the ceiling this close to the stairway and the portal cave. */
+    private static final int ENTRANCE_GAP = 4;
+    /** Ledges lie this high above the floor plane and their random extra (test values). */
+    private static final int LEDGE_BASE = 7;
+    private static final int LEDGE_SPAN = 6;
+    /**
+     * Ledges lie at least this high above every walkable ground within {@link #LEDGE_REACH} columns, so neither a jump
+     * nor a geyser's launch at its default height reaches them.
+     */
+    private static final int LEDGE_RISE = 6;
+    private static final int LEDGE_REACH = 4;
+    /** Ledges keep this far from the entrance and from lavafalls down the wall. */
+    private static final int LEDGE_ENTRANCE_GAP = 6;
+    private static final int LEDGE_FALL_GAP = 2;
     /** Least air between a broken pillar's stump and its hanging counterpart. */
     private static final int STUMP_GAP = 3;
 
@@ -85,6 +121,15 @@ final class LavaArenaCeiling {
     private final byte[][] stalactite;
     /** The formation kind whose rock the lowest layer hangs down as at a column. */
     private final byte[][] hangKind;
+    /** Per column, how many of its stalactite's top blocks are rock, for a cone. */
+    private final byte[][] cone;
+    /** Per column, the length of its weeping vine. */
+    private final byte[][] vine;
+    /** Columns whose underside block is a shroomlight. */
+    private final boolean[][] shroomlight;
+    /** Per column, the y of its ledge's top and its thickness; 0 for none. */
+    private final short[][] ledgeTop;
+    private final byte[][] ledgeThickness;
 
     LavaArenaCeiling(LavaArenaLayout layout, long seed) {
         this.layout = layout;
@@ -102,6 +147,11 @@ final class LavaArenaCeiling {
         fallTop = new short[width][width];
         stalactite = new byte[width][width];
         hangKind = new byte[width][width];
+        cone = new byte[width][width];
+        vine = new byte[width][width];
+        shroomlight = new boolean[width][width];
+        ledgeTop = new short[width][width];
+        ledgeThickness = new byte[width][width];
         ArenaShape shape = layout.shape();
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
@@ -159,7 +209,17 @@ final class LavaArenaCeiling {
         }
         reachDownToFormations();
         reachDownToPillars();
-        placeStalactites();
+        boolean[][] entrance = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                entrance[x][z] = layout.entranceAt(x, z) != LavaArenaEntrance.OPEN;
+            }
+        }
+        float[][] entranceDistance = LavaArenaLayout.distanceToNearest(entrance, true);
+        placeCones(entranceDistance);
+        placeStalactites(entranceDistance);
+        placeVines(entranceDistance);
+        placeLedges(entranceDistance);
     }
 
     /** Returns whether a column's ground or lavafall reaches up to the lowest layer's underside. */
@@ -533,13 +593,65 @@ final class LavaArenaCeiling {
         }
     }
 
-    /** Hangs single stalactites from the lowest layer where they keep the jump room. */
-    private void placeStalactites() {
+    /**
+     * Returns whether something may hang from the lowest layer's plain underside at a column: below the ceiling, away
+     * from the wall, openings, lavafalls, formations, the entrance and what already hangs there.
+     */
+    private boolean hangsFree(int x, int z, float[][] entranceDistance) {
+        return inside(x, z) && layout.shape().contains(x, z) && !merged[x][z] && !open[0][x][z] && fallTop[x][z] == 0
+                && under[0][x][z] == plainUnder[x][z] && stalactite[x][z] == 0 && vine[x][z] == 0
+                && entranceDistance[x][z] >= ENTRANCE_GAP;
+    }
+
+    /**
+     * Returns how far something may hang from the lowest layer at a column: keeping the jump room over walkable ground
+     * and {@link #HANG_CLEARANCE} above the lava or rock below.
+     */
+    private int hangRoom(int x, int z) {
+        int below = Math.max(layout.groundAt(x, z), layout.lavaTopAt(x, z)) + HANG_CLEARANCE;
+        return under[0][x][z] - Math.max(lowest[x][z], below);
+    }
+
+    /** Hangs rock cones with a dripstone tip over lava: 1 or 2 columns in radius, longest in the middle. */
+    private void placeCones(float[][] entranceDistance) {
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
-                if (!layout.shape().contains(x, z) || merged[x][z] || open[0][x][z] || fallTop[x][z] != 0
-                        || under[0][x][z] != plainUnder[x][z]
-                        || layout.hash(x, z, 80) % STALACTITE_SPACING != 0) {
+                if (!hangsFree(x, z, entranceDistance) || !layout.isLava(x, z)
+                        || layout.hash(x, z, 90) % CONE_SPACING != 0) {
+                    continue;
+                }
+                int radius = 1 + (int) (layout.hash(x, z, 91) % 2);
+                int length = Math.min(CONE_MIN + (int) (layout.hash(x, z, 92) % CONE_SPAN), hangRoom(x, z));
+                if (length < CONE_MIN) {
+                    continue;
+                }
+                for (int dx = -radius; dx <= radius; dx++) {
+                    for (int dz = -radius; dz <= radius; dz++) {
+                        int cx = x + dx;
+                        int cz = z + dz;
+                        double distance = Math.hypot(dx, dz);
+                        if (distance == 0 || distance > radius + 0.3 || !hangsFree(cx, cz, entranceDistance)) {
+                            continue;
+                        }
+                        int ring = Math.min(hangRoom(cx, cz), (int) Math.round(length * (1 - distance / (radius + 1))));
+                        if (ring > 0) {
+                            stalactite[cx][cz] = (byte) ring;
+                            cone[cx][cz] = (byte) ring;
+                        }
+                    }
+                }
+                stalactite[x][z] = (byte) length;
+                cone[x][z] = (byte) (length - CONE_TIP);
+            }
+        }
+    }
+
+    /** Hangs single dripstone stalactites from the lowest layer, more of them over lava, keeping the jump room. */
+    private void placeStalactites(float[][] entranceDistance) {
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                int spacing = layout.isLava(x, z) ? LAVA_STALACTITE_SPACING : STALACTITE_SPACING;
+                if (!hangsFree(x, z, entranceDistance) || layout.hash(x, z, 80) % spacing != 0) {
                     continue;
                 }
                 int length = Math.min(MAX_STALACTITE, under[0][x][z] - lowest[x][z]);
@@ -547,6 +659,94 @@ final class LavaArenaCeiling {
                 stalactite[x][z] = (byte) Math.max(0, length);
             }
         }
+    }
+
+    /**
+     * Hangs weeping vines in patches, short above walkable ground and longer elsewhere, some from a shroomlight, and
+     * sets single shroomlights into the underside.
+     */
+    private void placeVines(float[][] entranceDistance) {
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (!hangsFree(x, z, entranceDistance)) {
+                    continue;
+                }
+                if (layout.noise(90, x / 5.0, z / 5.0) > VINE_PATCH && layout.hash(x, z, 93) % VINE_ODDS == 0) {
+                    boolean overGround = lowest[x][z] > 0;
+                    int wanted = overGround ? 1 + (int) (layout.hash(x, z, 94) % SHORT_VINE)
+                            : 2 + (int) (layout.hash(x, z, 94) % (LONG_VINE - 1));
+                    int length = Math.min(wanted, hangRoom(x, z));
+                    if (length > 0) {
+                        vine[x][z] = (byte) length;
+                        shroomlight[x][z] = layout.hash(x, z, 95) % VINE_LIGHT_ODDS == 0;
+                    }
+                } else if (layout.hash(x, z, 96) % LONE_LIGHT_ODDS == 0) {
+                    shroomlight[x][z] = true;
+                }
+            }
+        }
+    }
+
+    /**
+     * Runs narrow ledges along the wall where a noise band allows: one block deep and two thick against the wall, here
+     * and there a second, thinner row in front. Each lies {@link #LEDGE_RISE} above all walkable ground within
+     * {@link #LEDGE_REACH} columns, with air above and below it.
+     */
+    private void placeLedges(float[][] entranceDistance) {
+        boolean[][] fall = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                fall[x][z] = layout.falls().isFall(x, z);
+            }
+        }
+        float[][] fallDistance = LavaArenaLayout.distanceToNearest(fall, true);
+        int[][] steps = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        for (int row = 1; row <= 2; row++) {
+            for (int x = 1; x < width - 1; x++) {
+                for (int z = 1; z < width - 1; z++) {
+                    if (!layout.shape().contains(x, z) || merged[x][z] || ledgeTop[x][z] != 0
+                            || stalactite[x][z] != 0 || vine[x][z] != 0
+                            || layout.noise(91, x / 8.0, z / 8.0) < 0.6 || row == 2 && layout.noise(92, x / 3.0,
+                                    z / 3.0) < 0.5
+                            || entranceDistance[x][z] < LEDGE_ENTRANCE_GAP || fallDistance[x][z] < LEDGE_FALL_GAP) {
+                        continue;
+                    }
+                    int y = LavaArenaLayout.FLOOR + LEDGE_BASE + (int) Math.round(layout.noise(93, x / 14.0, z / 14.0)
+                            * LEDGE_SPAN);
+                    boolean backed = false;
+                    for (int[] step : steps) {
+                        int nx = x + step[0];
+                        int nz = z + step[1];
+                        // The first row leans against the wall, the second against the first row at its height.
+                        if (row == 1) {
+                            backed |= merged[nx][nz] || layout.groundAt(nx, nz) > y;
+                        } else if (!backed && ledgeThickness[nx][nz] == 2) {
+                            backed = true;
+                            y = ledgeTop[nx][nz];
+                        }
+                    }
+                    int thickness = row == 1 ? 2 : 1;
+                    if (backed && y - thickness > layout.groundAt(x, z) + 1 && y + 2 < under[0][x][z]
+                            && y >= highestWalkable(x, z) + LEDGE_RISE) {
+                        ledgeTop[x][z] = (short) y;
+                        ledgeThickness[x][z] = (byte) thickness;
+                    }
+                }
+            }
+        }
+    }
+
+    /** Returns the highest walkable surface within {@link #LEDGE_REACH} columns, or 0 if there is none. */
+    private int highestWalkable(int x, int z) {
+        int highest = 0;
+        for (int dx = -LEDGE_REACH; dx <= LEDGE_REACH; dx++) {
+            for (int dz = -LEDGE_REACH; dz <= LEDGE_REACH; dz++) {
+                if (Math.hypot(dx, dz) <= LEDGE_REACH && layout.isWalkableZone(x + dx, z + dz)) {
+                    highest = Math.max(highest, layout.surfaceAt(x + dx, z + dz));
+                }
+            }
+        }
+        return highest;
     }
 
     private boolean inside(int x, int z) {
@@ -583,6 +783,9 @@ final class LavaArenaCeiling {
      * pools, or above ground that reaches the ceiling.
      */
     boolean isRock(int x, int y, int z) {
+        if (isLedge(x, y, z)) {
+            return true;
+        }
         if (merged[x][z]) {
             // The stairway's passage stays open below its roof.
             return layout.passageBottom(x, z) == 0 || y >= layout.passageBottom(x, z);
@@ -622,9 +825,29 @@ final class LavaArenaCeiling {
         return hangKind[x][z];
     }
 
-    /** Returns the length of the stalactite below a column's ceiling, 0 for none. */
+    /** Returns the length of the stalactite below a column's ceiling, cone rock and dripstone, 0 for none. */
     int stalactiteLength(int x, int z) {
         return stalactite[x][z];
+    }
+
+    /** Returns how many of the stalactite's top blocks at a column are a cone's rock. */
+    int coneLength(int x, int z) {
+        return cone[x][z];
+    }
+
+    /** Returns the length of the weeping vine below a column's ceiling, 0 for none. */
+    int vineLength(int x, int z) {
+        return vine[x][z];
+    }
+
+    /** Returns whether a block is a shroomlight in the lowest layer's underside. */
+    boolean isShroomlight(int x, int y, int z) {
+        return shroomlight[x][z] && y == under[0][x][z];
+    }
+
+    /** Returns whether a block belongs to a ledge on the wall. */
+    boolean isLedge(int x, int y, int z) {
+        return ledgeTop[x][z] != 0 && y <= ledgeTop[x][z] && y > ledgeTop[x][z] - ledgeThickness[x][z];
     }
 
     /**

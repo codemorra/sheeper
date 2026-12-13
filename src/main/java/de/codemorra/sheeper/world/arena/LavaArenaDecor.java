@@ -80,6 +80,8 @@ final class LavaArenaDecor {
     private static final int CRACK_MIN_HEIGHT = 4;
 
     private final LavaArenaLayout layout;
+    /** Whether the layout is the cave, whose floor grows more stalagmites and mushrooms. */
+    private final boolean caveLayout;
     private final int width;
     private final long seed;
     /** The stream of the current attempt; each attempt has its own, so no outcome shifts the attempts after it. */
@@ -101,6 +103,7 @@ final class LavaArenaDecor {
     /** @param areaPerGeyser interior area in blocks squared per geyser; 0 for no geysers */
     LavaArenaDecor(LavaArenaLayout layout, long seed, int areaPerGeyser) {
         this.layout = layout;
+        caveLayout = layout.shape().variant() == LavaArenaVariant.CAVE;
         width = layout.width();
         this.seed = seed;
         floor = new byte[width][width];
@@ -170,7 +173,8 @@ final class LavaArenaDecor {
                     () -> glowCrack(walls.get(random.nextInt(walls.size()))));
         }
         repeat(Math.max(1, area / 6000), 0x5be0cd19137e2179L, this::bushPatch);
-        repeat(Math.max(3, area / 800), 0x510e527fade682d1L, this::stalagmites);
+        // The cave grows twice the stalagmites and three times the mushrooms.
+        repeat(Math.max(3, area / (caveLayout ? 400 : 800)), 0x510e527fade682d1L, this::stalagmites);
         scatter();
     }
 
@@ -421,7 +425,7 @@ final class LavaArenaDecor {
                     if (roll % SINGLE_BUSH_ODDS == 0 && lavaDistance[x][z] >= LAVA_GAP) {
                         floor[x][z] = DIRT;
                         cover[x][z] = DEAD_BUSH;
-                    } else if (roll / SINGLE_BUSH_ODDS % MUSHROOM_ODDS == 0
+                    } else if (roll / SINGLE_BUSH_ODDS % (caveLayout ? MUSHROOM_ODDS / 3 : MUSHROOM_ODDS) == 0
                             && lavaDistance[x][z] >= MUSHROOM_LAVA_GAP) {
                         cover[x][z] = MUSHROOM;
                     } else if (layout.hash(x, z, 48) % UNEVEN_ODDS == 0 && lavaDistance[x][z] >= LAVA_GAP

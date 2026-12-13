@@ -11,6 +11,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.GrowingPlantHeadBlock;
 import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.MultifaceBlock;
@@ -261,15 +262,28 @@ final class LavaArenaTemplate implements ArenaTemplate {
             if (ceiling.isFormationHang(x, y, z)) {
                 return formation(ceiling.hangKindAt(x, z), x, y, z).defaultBlockState();
             }
+            if (ceiling.isShroomlight(x, y, z)) {
+                return Blocks.SHROOMLIGHT.defaultBlockState();
+            }
             return ceiling.isVein(x, y, z) ? Blocks.MAGMA_BLOCK.defaultBlockState()
                     : mountainRock(x, y, z).defaultBlockState();
         }
+        int underside = ceiling.underside(x, z);
         int length = ceiling.stalactiteLength(x, z);
-        int tip = ceiling.underside(x, z) - length;
-        if (length > 0 && y >= tip && y < ceiling.underside(x, z)) {
+        int tip = underside - length;
+        if (length > 0 && y >= tip && y < underside) {
+            if (y >= underside - ceiling.coneLength(x, z)) {
+                return pick(palette.foot(), layout.hash(x ^ (y << 20), z, 21)).defaultBlockState();
+            }
             return Blocks.POINTED_DRIPSTONE.defaultBlockState()
                     .setValue(PointedDripstoneBlock.TIP_DIRECTION, Direction.DOWN)
                     .setValue(PointedDripstoneBlock.THICKNESS, y == tip ? DripstoneThickness.TIP : DripstoneThickness.FRUSTUM);
+        }
+        int vine = ceiling.vineLength(x, z);
+        if (vine > 0 && y >= underside - vine && y < underside) {
+            // A grown-out tip, so random ticks do not lengthen the vine.
+            return y == underside - vine ? Blocks.WEEPING_VINES.defaultBlockState().setValue(GrowingPlantHeadBlock.AGE,
+                    GrowingPlantHeadBlock.MAX_AGE) : Blocks.WEEPING_VINES_PLANT.defaultBlockState();
         }
         return null;
     }
