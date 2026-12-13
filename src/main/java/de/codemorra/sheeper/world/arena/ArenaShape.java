@@ -145,8 +145,9 @@ final class ArenaShape {
             case MOUNTAINS -> (int) Math.ceil(maxRadius * scale) + MOUNTAIN_WIDTH + BULGE_MARGIN + 2;
             case ISLAND, CAVE -> (int) Math.ceil(Math.max(edge.maxRadius() + ArenaEdge.SEA_BEYOND_FOG,
                     entranceRim + bulgeDepth + bulgeRadius)) + 2;
+            // Around the plateau a ring of void holds its floating debris.
             case VOID -> (int) Math.ceil(Math.max(maxRadius * scale + CRUMBLE_WIDTH + 1,
-                    entranceRim + bulgeDepth + bulgeRadius)) + 2;
+                    entranceRim + bulgeDepth + bulgeRadius) + LavaArenaDebris.REACH) + 2;
         };
         if (center > MAX_HALF_SPAN) {
             throw new IllegalStateException("Arena outline exceeds its maximum footprint");

@@ -42,6 +42,42 @@ class LavaArenaVoidTest {
     }
 
     @Test
+    void floatingDebrisStaysOutOfReachAndCatchesNoFall() {
+        for (Sample sample : SAMPLES) {
+            LavaArenaLayout layout = sample.layout();
+            LavaArenaDebris debris = layout.debris();
+            int width = layout.width();
+            boolean[][] solid = new boolean[width][width];
+            for (int x = 0; x < width; x++) {
+                for (int z = 0; z < width; z++) {
+                    solid[x][z] = layout.shape().contains(x, z) && !layout.isVoidColumn(x, z);
+                }
+            }
+            float[][] plateau = LavaArenaLayout.distanceToNearest(solid, true);
+            int columns = 0;
+            for (int x = 0; x < width; x++) {
+                for (int z = 0; z < width; z++) {
+                    if (!debris.isColumn(x, z)) {
+                        continue;
+                    }
+                    columns++;
+                    String at = " at " + x + "," + z + ": " + sample.description();
+                    // Above the plateau out of reach above the ceiling; beside it apart from the edge and never
+                    // below its height, so nobody falling or knocked over the edge lands on a rock.
+                    int lowestAllowed = solid[x][z] ? LavaArenaBoundary.CEILING + 1 : LavaArenaLayout.FLOOR + 2;
+                    if (!solid[x][z]) {
+                        assertTrue(plateau[x][z] >= LavaArenaDebris.EDGE_GAP, "Debris too close to the edge" + at);
+                    }
+                    for (int y = 0; y < lowestAllowed; y++) {
+                        assertFalse(debris.isRock(x, y, z), "Debris too low at y " + y + at);
+                    }
+                }
+            }
+            assertTrue(columns > 0, "No floating debris: " + sample.description());
+        }
+    }
+
+    @Test
     void aWalkableWayLeadsFromTheFloatingRockOverTheArchOntoThePlateau() {
         for (Sample sample : SAMPLES) {
             LavaArenaLayout layout = sample.layout();

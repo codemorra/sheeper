@@ -151,9 +151,11 @@ final class LavaArenaTemplate implements ArenaTemplate {
         return layout.shape().area();
     }
 
+    /** The arena's columns and those of the void layout's floating debris around it. */
     @Override
     public boolean containsColumn(int x, int z) {
-        return layout.shape().contains(x, z);
+        return layout.shape().contains(x, z) || layout.debris() != null && x >= 0 && z >= 0 && x < layout.width()
+                && z < layout.width() && layout.debris().isColumn(x, z);
     }
 
     @Override
@@ -186,6 +188,15 @@ final class LavaArenaTemplate implements ArenaTemplate {
     public BlockState blockAt(int x, int y, int z) {
         if (!containsColumn(x, z)) {
             return Blocks.AIR.defaultBlockState();
+        }
+        LavaArenaDebris debris = layout.debris();
+        if (debris != null && debris.isColumn(x, z)) {
+            if (debris.isRock(x, y, z)) {
+                return mountainRock(x, y, z).defaultBlockState();
+            }
+            if (!layout.shape().contains(x, z)) {
+                return Blocks.AIR.defaultBlockState();
+            }
         }
         if (layout.isVoidColumn(x, z) || y < layout.bottomAt(x, z)) {
             return Blocks.AIR.defaultBlockState();

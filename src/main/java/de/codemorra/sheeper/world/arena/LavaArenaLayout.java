@@ -132,6 +132,8 @@ final class LavaArenaLayout {
     private final LavaArenaDecor decor;
     /** The cave's rock ceiling, built after the decor; null in other layouts. */
     private final LavaArenaCeiling ceiling;
+    /** The void layout's floating debris; null in other layouts. */
+    private final LavaArenaDebris debris;
     private int lavaColumns;
     private int furtherLavaColumns;
 
@@ -304,6 +306,7 @@ final class LavaArenaLayout {
         }
         decor = new LavaArenaDecor(this, seed, terrain.areaPerGeyser());
         ceiling = isCave() ? new LavaArenaCeiling(this, seed) : null;
+        debris = isVoid() ? new LavaArenaDebris(this, seed) : null;
     }
 
     /**
@@ -773,6 +776,11 @@ final class LavaArenaLayout {
     }
 
     /** Returns the cave's rock ceiling, or null for a layout under the open sky. */
+    /** Returns the void layout's floating debris, or null in other layouts. */
+    LavaArenaDebris debris() {
+        return debris;
+    }
+
     LavaArenaCeiling ceiling() {
         return ceiling;
     }
