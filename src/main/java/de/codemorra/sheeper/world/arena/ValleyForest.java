@@ -13,7 +13,7 @@ import java.util.function.BiPredicate;
  * The leaves of different trees never touch, so the forest can always be crossed, and the leaves keep
  * {@link #HEAD_ROOM} blocks free above the ground of every column they cover, so visitors walk under them. No tree
  * stands on the clearing, in the water, on or beside a bridge, around the portal cave or on its rock, on a waterfall's
- * way or on a floor stone.
+ * way or on a floor stone. A few fallen logs lie on the floor under the same rules, clear of trunks and each other.
  */
 final class ValleyForest {
     /** Side of the cells that hold at most one trunk each (test value). */
@@ -36,6 +36,13 @@ final class ValleyForest {
     private static final int ENTRANCE_GAP = 8;
     /** Trunks keep this many blocks from bridges and their steps. */
     private static final int BRIDGE_GAP = 3;
+    /** Side of the cells that hold at most one fallen log each, and the share of cells with one (test values). */
+    private static final int LOG_CELL = 20;
+    private static final int LOG_PERCENT = 35;
+    private static final int LOG_MIN_LENGTH = 3;
+    private static final int LOG_MAX_LENGTH = 5;
+    /** Fewest free blocks between a fallen log and a trunk or another log. */
+    static final int LOG_GAP = 2;
     /** Most trees whose leaves reach one column. */
     private static final int MAX_PER_COLUMN = 8;
 
@@ -57,6 +64,10 @@ final class ValleyForest {
     private final List<Tree> trees = new ArrayList<>();
     /** Per column, the y of the highest log of its trunk; 0 without one. */
     private final short[][] trunkTop;
+    /** Per column, the fallen log lying on it: 0 without one, {@link #ALONG_X} or {@link #ALONG_Z}. */
+    private final byte[][] log;
+    private static final byte ALONG_X = 1;
+    private static final byte ALONG_Z = 2;
     /** Per column, the trees whose leaves may reach it. */
     private final int[][][] reaching;
     private final byte[][] reachingCount;
@@ -71,6 +82,7 @@ final class ValleyForest {
         this.layout = layout;
         width = layout.width();
         trunkTop = new short[width][width];
+        log = new byte[width][width];
         reaching = new int[width][width][];
         reachingCount = new byte[width][width];
         ValleyWater water = layout.valleyWater();
@@ -103,6 +115,69 @@ final class ValleyForest {
                 }
             }
         }
+        // Logs draw from their own random, so they leave the trees as they are.
+        SplittableRandom logRandom = new SplittableRandom(seed ^ 0x1f4a7c3e5b92d860L);
+        for (int cellX = 0; cellX * LOG_CELL < width; cellX++) {
+            for (int cellZ = 0; cellZ * LOG_CELL < width; cellZ++) {
+                int x = cellX * LOG_CELL + logRandom.nextInt(LOG_CELL);
+                int z = cellZ * LOG_CELL + logRandom.nextInt(LOG_CELL);
+                boolean wanted = logRandom.nextInt(100) < LOG_PERCENT;
+                int length = LOG_MIN_LENGTH + logRandom.nextInt(LOG_MAX_LENGTH - LOG_MIN_LENGTH + 1);
+                boolean alongX = logRandom.nextBoolean();
+                if (wanted && fitsLog(x, z, length, alongX, floor, water, toClearing, toEntrance, toBridge)) {
+                    for (int i = 0; i < length; i++) {
+                        log[alongX ? x + i : x][alongX ? z : z + i] = alongX ? ALONG_X : ALONG_Z;
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns whether a fallen log fits: every column may hold a tree and lies at the same height, and the log keeps
+     * {@link #LOG_GAP} free blocks to every trunk and log.
+     */
+    private boolean fitsLog(int x, int z, int length, boolean alongX, BiPredicate<Integer, Integer> floor,
+            ValleyWater water, float[][] toClearing, float[][] toEntrance, float[][] toBridge) {
+        for (int i = 0; i < length; i++) {
+            int cx = alongX ? x + i : x;
+            int cz = alongX ? z : z + i;
+            if (cx >= width || cz >= width || layout.groundAt(cx, cz) != layout.groundAt(x, z)
+                    || !mayGrow(cx, cz, floor, water, toClearing, toEntrance, toBridge)) {
+                return false;
+            }
+            for (int dx = -LOG_GAP; dx <= LOG_GAP; dx++) {
+                for (int dz = -LOG_GAP; dz <= LOG_GAP; dz++) {
+                    int nx = cx + dx;
+                    int nz = cz + dz;
+                    if (nx >= 0 && nz >= 0 && nx < width && nz < width && (trunkTop[nx][nz] != 0 || log[nx][nz] != 0)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Returns whether a fallen log lies on a column. */
+    boolean isLog(int x, int z) {
+        return log[x][z] != 0;
+    }
+
+    /** Returns whether the fallen log on a column lies along the x axis; false along z or without one. */
+    boolean isLogAlongX(int x, int z) {
+        return log[x][z] == ALONG_X;
+    }
+
+    /** Returns the distance from a column to the nearest trunk whose leaves may reach it; -1 if no leaves reach it. */
+    double trunkDistance(int x, int z) {
+        double nearest = -1;
+        for (int i = 0; i < reachingCount[x][z]; i++) {
+            Tree tree = trees.get(reaching[x][z][i]);
+            double distance = Math.hypot(x - tree.x(), z - tree.z());
+            nearest = nearest < 0 ? distance : Math.min(nearest, distance);
+        }
+        return nearest;
     }
 
     /** Returns whether a trunk stands in a column. */
