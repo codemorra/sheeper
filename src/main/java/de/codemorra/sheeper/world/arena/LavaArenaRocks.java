@@ -82,6 +82,11 @@ final class LavaArenaRocks {
 
     private final LavaArenaLayout layout;
     private final int width;
+    /** Forms of a spire: upright, leaning with its peak off its foot, or broken off beside its fallen top. */
+    private static final int UPRIGHT = 0;
+    private static final int LEANING = 1;
+    private static final int BROKEN = 2;
+
     private final SplittableRandom random;
     private final float[][] entranceDistance;
     private final float[][] lavaDistance;
@@ -219,7 +224,7 @@ final class LavaArenaRocks {
                 continue;
             }
             List<int[]> cells = new ArrayList<>();
-            spire(x, z, cells);
+            spire(x, z, cells, false);
             int lava = layout.lavaTopAt(x, z);
             boolean fits = cells.stream().allMatch(cell -> freeSea(cell[0], cell[1], 0, landDistance, edge, center)
                     && landDistance[cell[0]][cell[1]] >= SEA_STACK_GAP && cell[2] >= lava + SEA_STACK_MIN - 3);
@@ -283,7 +288,8 @@ final class LavaArenaRocks {
         trying = null;
         switch (kind) {
             case PILLAR, THIN_PILLAR, STUMP -> pillar(kind, x, z, cells);
-            case SPIRE -> spire(x, z, cells);
+            // Above the void, spires on the floor lean or have broken off.
+            case SPIRE -> spire(x, z, cells, !inLava && layout.shape().variant() == LavaArenaVariant.VOID);
             case BASALT -> basaltGroup(x, z, cells);
             case FLOE -> cluster(x, z, 1 + random.nextInt(3), 0, cells);
             case HEAP -> cluster(x, z, 2 + random.nextInt(3), 1, cells);
@@ -477,11 +483,24 @@ final class LavaArenaRocks {
         trying = new Pillar(kind, x, z, shaft, thin ? 1.5 : foot + 0.5 + random.nextDouble(), hang);
     }
 
-    /** A tapering spire with a rough outline, 5 to 13 blocks above its surface. Cells: x, z, top. */
-    private void spire(int x, int z, List<int[]> cells) {
+    /**
+     * A tapering spire with a rough outline, 5 to 13 blocks above its surface. Cells: x, z, top, and the kind for the
+     * fragments of a broken one.
+     *
+     * @param varied whether the spire may lean or have broken off instead of standing upright
+     */
+    private void spire(int x, int z, List<int[]> cells, boolean varied) {
         double radius = 1 + 1.2 * random.nextDouble();
         int height = 5 + random.nextInt(9);
         int surface = surface(x, z);
+        int roll = varied ? random.nextInt(5) : 0;
+        int form = roll == 0 ? UPRIGHT : roll <= 2 ? LEANING : BROKEN;
+        if (form == LEANING) {
+            leaningSpire(x, z, radius, height + 2, surface, cells);
+            return;
+        }
+        int stump = form == BROKEN ? surface + Math.max(2, (int) Math.round(height * (0.3 + 0.2 * random.nextDouble())))
+                : MAX_TOP;
         for (int dx = -3; dx <= 3; dx++) {
             for (int dz = -3; dz <= 3; dz++) {
                 double distance = Math.hypot(dx, dz);
@@ -490,9 +509,74 @@ final class LavaArenaRocks {
                 }
                 double t = distance / (radius + 0.5);
                 int cellTop = surface + (int) Math.round(height * (1 - 0.7 * t * t)) + random.nextInt(2);
+                // A broken spire ends in a jagged break.
+                cellTop = Math.min(cellTop, stump + random.nextInt(3) - 1);
                 cellTop = Math.min(MAX_TOP, Math.max(cellTop, surface(x + dx, z + dz) + 2));
                 cells.add(new int[] { x + dx, z + dz, cellTop });
             }
+        }
+        if (form == BROKEN) {
+            fallenTop(x, z, radius, height - (stump - surface), cells);
+        }
+    }
+
+    /**
+     * A spire leaning over: a wedge stretched along its lean, highest at its front end and sloping down to its back,
+     * so the peak stands well off its foot.
+     */
+    private void leaningSpire(int x, int z, double radius, int height, int surface, List<int[]> cells) {
+        double angle = 2 * Math.PI * random.nextDouble();
+        double alongX = Math.cos(angle);
+        double alongZ = Math.sin(angle);
+        double length = 1.6 * radius + 1.5;
+        for (int dx = -5; dx <= 5; dx++) {
+            for (int dz = -5; dz <= 5; dz++) {
+                double along = dx * alongX + dz * alongZ;
+                double across = -dx * alongZ + dz * alongX;
+                double reach = Math.hypot(along / length, across / radius);
+                if (reach > 0.8 + 0.4 * random.nextDouble()) {
+                    continue;
+                }
+                // From 0 at the back end to 1 at the front end, where the peak stands.
+                double front = Math.min(1, Math.max(0, (along / length + 1) / 2));
+                double rise = 0.3 + 0.7 * front * front * (1 - 0.6 * Math.abs(across) / radius);
+                int cellTop = surface + (int) Math.round(height * rise) + random.nextInt(2);
+                cellTop = Math.min(MAX_TOP, Math.max(cellTop, surface(x + dx, z + dz) + 2));
+                cells.add(new int[] { x + dx, z + dz, cellTop });
+            }
+        }
+    }
+
+    /**
+     * The top broken off a spire, lying beside its stump: a fallen piece of the spire's rock pointing away from it,
+     * and loose fragments around its foot.
+     */
+    private void fallenTop(int x, int z, double radius, int lost, List<int[]> cells) {
+        double angle = 2 * Math.PI * random.nextDouble();
+        double alongX = Math.cos(angle);
+        double alongZ = Math.sin(angle);
+        int length = Math.max(3, Math.min(7, lost));
+        double start = radius + 1.5;
+        for (int step = 0; step < length; step++) {
+            double reach = start + step;
+            int fx = x + (int) Math.round(reach * alongX);
+            int fz = z + (int) Math.round(reach * alongZ);
+            // Thicker near the stump, tapering to its tip.
+            int top = surface(fx, fz) + (step < length / 2 ? 2 : 1);
+            cells.add(new int[] { fx, fz, top, SPIRE });
+            if (step < length / 2) {
+                int sx = fx + (int) Math.round(-alongZ);
+                int sz = fz + (int) Math.round(alongX);
+                cells.add(new int[] { sx, sz, surface(sx, sz) + 1, SPIRE });
+            }
+        }
+        int fragments = 3 + random.nextInt(4);
+        for (int i = 0; i < fragments; i++) {
+            double reach = radius + 1 + 2.5 * random.nextDouble();
+            double spread = angle + (random.nextDouble() - 0.5) * 2.4;
+            int fx = x + (int) Math.round(reach * Math.cos(spread));
+            int fz = z + (int) Math.round(reach * Math.sin(spread));
+            cells.add(new int[] { fx, fz, surface(fx, fz) + 1, HEAP });
         }
     }
 

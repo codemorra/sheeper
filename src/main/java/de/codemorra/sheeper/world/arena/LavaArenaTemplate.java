@@ -78,6 +78,16 @@ final class LavaArenaTemplate implements ArenaTemplate {
                     Blocks.SMOOTH_BASALT },
             new Block[] { Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.DEEPSLATE, Blocks.DEEPSLATE,
                     Blocks.COBBLED_DEEPSLATE, Blocks.BASALT });
+    /** Dark weathered rock adrift: mostly blackstone, then basalt and deepslate, hardly any tuff. */
+    private static final Palette VOID = new Palette(
+            new Block[] { Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE,
+                    Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BASALT,
+                    Blocks.BASALT, Blocks.BASALT, Blocks.SMOOTH_BASALT, Blocks.SMOOTH_BASALT, Blocks.POLISHED_BLACKSTONE,
+                    Blocks.COBBLED_DEEPSLATE, Blocks.COBBLED_DEEPSLATE, Blocks.DEEPSLATE, Blocks.TUFF, Blocks.COARSE_DIRT },
+            new Block[] { Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.BLACKSTONE, Blocks.DEEPSLATE,
+                    Blocks.DEEPSLATE, Blocks.COBBLED_DEEPSLATE, Blocks.BASALT },
+            new Block[] { Blocks.BLACKSTONE_SLAB, Blocks.BLACKSTONE_SLAB, Blocks.POLISHED_BLACKSTONE_SLAB },
+            new Block[] { Blocks.BASALT }, new Block[] { Blocks.BLACKSTONE });
     private static final Block[] RUBBLE = { Blocks.COBBLED_DEEPSLATE, Blocks.COBBLED_DEEPSLATE, Blocks.TUFF,
             Blocks.BLACKSTONE, Blocks.DEEPSLATE };
     private static final Block[] SCREE = { Blocks.GRAVEL, Blocks.GRAVEL, Blocks.COBBLED_DEEPSLATE, Blocks.TUFF,
@@ -107,6 +117,7 @@ final class LavaArenaTemplate implements ArenaTemplate {
         palette = switch (variant) {
             case CAVE -> CAVE;
             case ISLAND -> ISLAND;
+            case VOID -> VOID;
             default -> MOUNTAINS;
         };
         size = new Vec3i(layout.width(), HEIGHT, layout.width());
@@ -437,7 +448,7 @@ final class LavaArenaTemplate implements ArenaTemplate {
     private Block solid(int x, int y, int z, int ground) {
         long roll = layout.hash(x ^ (y << 20), z, 20);
         if (layout.isLava(x, z)) {
-            return y >= ground - 1 ? Blocks.BLACKSTONE : Blocks.DEEPSLATE;
+            return y >= ground - 1 ? Blocks.BLACKSTONE : deepRock(x, y, z);
         }
         byte entrance = layout.entranceAt(x, z);
         if (entrance == LavaArenaEntrance.CAVE && y <= LavaArenaEntrance.CAVE_FLOOR) {
@@ -521,7 +532,12 @@ final class LavaArenaTemplate implements ArenaTemplate {
                 default -> floorSurface(roll);
             };
         }
-        return y >= ground - 2 ? Blocks.BLACKSTONE : Blocks.DEEPSLATE;
+        return y >= ground - 2 ? Blocks.BLACKSTONE : deepRock(x, y, z);
+    }
+
+    /** Returns the rock deep below the floor; above the void it shows from below, so it takes the palette's rock. */
+    private Block deepRock(int x, int y, int z) {
+        return variant == LavaArenaVariant.VOID ? mountainRock(x, y, z) : Blocks.DEEPSLATE;
     }
 
     /** Returns a top block of the plain floor from the palette, soil standing for coarse dirt or podzol. */
