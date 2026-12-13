@@ -8,7 +8,7 @@ import net.minecraft.resources.ResourceLocation;
  * The inputs of a lightning arena: its layout and the water share captured with it.
  *
  * @param variant the layout
- * @param waterPercent share of the interior outside the clearing that ponds and streams cover, in percent; 0 disables
+ * @param waterPercent share of the interior outside the clearing that rivers and the lake cover, in percent; 0 disables
  *        them
  */
 public record LightningArenaSettings(LightningArenaVariant variant, int waterPercent) implements ArenaSettings {

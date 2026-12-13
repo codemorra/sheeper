@@ -2,25 +2,36 @@ package de.codemorra.sheeper.world.arena;
 
 import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * The materials of the lightning arena's forest layout on the shared {@link BasinArenaTemplate}: an alpine valley in
- * the lava mountains' basin. The crater lake's place lies level as a grassy clearing, the side lakes and rivers hold
- * water and the lavafalls become waterfalls; the mountains are stone with grass on low gentle slopes and snow on the
- * peaks, small stones lie scattered on the valley floor and the portal cave opens at floor level.
+ * the lava mountains' basin. The crater lake's place lies level as a grassy clearing; {@link ValleyWater} lays rivers
+ * with wooden bridges and a lake flush with the floor, fed by waterfalls; the mountains rise steeply, stone with grass
+ * on low gentle slopes and snow that covers the higher steps and whitens the peaks; small stones lie scattered on the
+ * valley floor and the portal cave opens at floor level.
  */
 final class LightningArenaTemplate extends BasinArenaTemplate {
     /** Share of the interior that the clearing covers, in percent (test value). */
     static final int CLEARING_PERCENT = 12;
     /** Lowest snow line, on the mountains' inner edge (test value). */
-    static final int SNOW_LINE = LavaArenaLayout.FLOOR + 28;
+    static final int SNOW_LINE = LavaArenaLayout.FLOOR + 24;
     /** How far the snow line rises towards the outer mountains, in blocks (test value). */
-    private static final int SNOW_LINE_RISE = 16;
+    private static final int SNOW_LINE_RISE = 10;
+    /** How far the snow line wanders up and down along the range, in blocks (test value). */
+    private static final int SNOW_LINE_WANDER = 6;
+    /** Mountain columns this far above the snow line are peaks, white all over (test value). */
+    private static final int PEAK_ABOVE_SNOW_LINE = 8;
     /** Gentle slopes carry grass only this far below the snow line, in blocks (test value). */
     private static final int GRASS_BELOW_SNOW = 4;
     /** Side of the floor cells that hold at most one small stone each, in blocks (test value). */
@@ -45,7 +56,7 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
             Blocks.STONE, Blocks.COBBLESTONE };
 
     /**
-     * @param waterPercent share of the interior outside the clearing for ponds and streams, in percent
+     * @param waterPercent share of the interior outside the clearing for rivers and the lake, in percent
      * @param seed the arena seed
      */
     LightningArenaTemplate(LightningArenaVariant variant, int area, int waterPercent, long seed) {
@@ -105,6 +116,16 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
         if (isClearing(x, z)) {
             return y == ground ? Blocks.GRASS_BLOCK : soil(y, ground);
         }
+        ValleyWater water = layout.valleyWater();
+        if (water.isDeck(x, z) && !layout.isLava(x, z)) {
+            // A bridge on a bank or on ground between two arms: the deck covers the ground or replaces its top.
+            if (y == ValleyWater.DECK) {
+                return Blocks.SPRUCE_PLANKS;
+            }
+            // Grass where a worn bridge leaves the bank open.
+            return y == ground && water.part(x, z) == ValleyWater.Part.NONE ? Blocks.GRASS_BLOCK
+                    : y == ground ? Blocks.DIRT : soil(y, ground);
+        }
         if (layout.isLava(x, z)) {
             return y >= ground - 1 ? pick(BED, roll) : Blocks.STONE;
         }
@@ -122,6 +143,13 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
             // Terrace, landings, worn steps and the railing's base.
             return y == ground ? Blocks.STONE_BRICKS : Blocks.STONE;
         }
+        if (layout.isCaveHill(x, z) && layout.mountainDepth(x, z) < layout.footWidth(x, z)) {
+            // The rock around the cave where it stands out into the valley or on the foot: grass only on level spots.
+            if (y >= ground - 1 && ground < snowLine(x, z, layout.mountainDepth(x, z)) && isGentle(x, z, ground)) {
+                return y == ground ? Blocks.GRASS_BLOCK : Blocks.DIRT;
+            }
+            return y >= ground - 1 ? pick(MOSSY, roll) : mountainRock(x, y, z);
+        }
         if (layout.falls().isFall(x, z)) {
             // The groove's bed below the waterfall.
             return y >= ground - 1 ? Blocks.MOSSY_COBBLESTONE : mountainRock(x, y, z);
@@ -133,7 +161,7 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
         float depth = layout.mountainDepth(x, z);
         if (depth > 0) {
             int snowLine = snowLine(x, z, depth);
-            if (y == ground && ground >= snowLine) {
+            if (ground >= snowLine && y >= snowBottom(x, z, ground, snowLine)) {
                 return Blocks.SNOW_BLOCK;
             }
             if (depth < layout.footWidth(x, z)) {
@@ -147,9 +175,31 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
         return y == ground ? pick(FLOOR, roll) : soil(y, ground);
     }
 
-    /** Small stones on the valley floor outside the clearing, grass and ferns on the grass. */
+    /** Railings on the bridges, small stones on the valley floor outside the clearing, grass and ferns on the grass. */
     @Override
     protected BlockState decoration(int x, int y, int z, int ground) {
+        ValleyWater water = layout.valleyWater();
+        if (y == ValleyWater.DECK && water.isDeck(x, z)) {
+            Direction facing = Direction.fromNormal(water.facingX(x, z), 0, water.facingZ(x, z));
+            return switch (water.part(x, z)) {
+                case NONE -> Blocks.AIR.defaultBlockState();
+                case POST -> Blocks.SPRUCE_PLANKS.defaultBlockState();
+                case STEP -> Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, facing);
+                case EDGE -> Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, facing)
+                        .setValue(StairBlock.HALF, Half.TOP);
+                case SLAB -> Blocks.SPRUCE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP);
+            };
+        }
+        if (y == ValleyWater.DECK + 2 && water.isDeck(x, z) && water.hasTorch(x, z) && water.isRail(x, z)) {
+            return Blocks.TORCH.defaultBlockState();
+        }
+        if (y == ValleyWater.DECK + 1 && water.isRail(x, z)) {
+            return Blocks.SPRUCE_FENCE.defaultBlockState()
+                    .setValue(FenceBlock.NORTH, water.isRail(x, z - 1))
+                    .setValue(FenceBlock.SOUTH, water.isRail(x, z + 1))
+                    .setValue(FenceBlock.WEST, water.isRail(x - 1, z))
+                    .setValue(FenceBlock.EAST, water.isRail(x + 1, z));
+        }
         if (y <= ground || y > ground + 2 || layout.entranceAt(x, z) != LavaArenaEntrance.OPEN
                 || layout.mountainDepth(x, z) > 0 || solid(x, ground, z, ground) != Blocks.GRASS_BLOCK) {
             return null;
@@ -197,11 +247,33 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
 
     /**
      * Returns the snow line at a mountain column: lowest on the inner edge, so the peaks facing the arena wear snow
-     * down to their middle heights, rising towards the outer mountains.
+     * down to their middle heights, rising towards the outer mountains. It wanders up and down along the range, so
+     * the snow does not end at one height.
      */
     private int snowLine(int x, int z, float depth) {
-        return SNOW_LINE + (int) Math.min(SNOW_LINE_RISE, depth * 0.4f)
+        double wander = (layout.noise(60, x / 12.0, z / 12.0) - 0.5) * 2 * SNOW_LINE_WANDER;
+        return SNOW_LINE + (int) Math.min(SNOW_LINE_RISE, depth * 0.4f) + (int) Math.round(wander)
                 + (int) Math.floorMod(layout.hash(x, z, 23), 3) - 1;
+    }
+
+    /**
+     * Returns the lowest snow block of a mountain column at or above the snow line: the snow reaches deeper the higher
+     * the column lies, so the faces of the upper steps are white too, and on the peaks it covers the whole face down to
+     * the lowest neighbor.
+     */
+    private int snowBottom(int x, int z, int ground, int snowLine) {
+        if (ground < snowLine + PEAK_ABOVE_SNOW_LINE) {
+            return ground - (ground - snowLine) / 2;
+        }
+        int lowest = ground;
+        for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
+            int nx = x + step[0];
+            int nz = z + step[1];
+            if (nx >= 0 && nz >= 0 && nx < layout.width() && nz < layout.width()) {
+                lowest = Math.min(lowest, layout.groundAt(nx, nz));
+            }
+        }
+        return Math.min(ground, lowest + 1);
     }
 
     /** Dirt below the top three blocks of soil, stone deeper down. */
