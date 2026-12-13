@@ -43,6 +43,9 @@ final class LavaArenaLayout {
     private static final double EXIT_SPACING = 8;
     /** Blocks by which the island's waterline reaches out or back along the shore. */
     private static final double SHORE_JAG = 2.5;
+    /** The island's floor rises in hills up to this many blocks where its noise exceeds the threshold (test values). */
+    private static final int ISLAND_HILL_HEIGHT = 3;
+    private static final double ISLAND_HILL_FROM = 0.4;
     /** Depth of the island's lava sea below its surface. */
     static final int SEA_DEPTH = 3;
     /** Longest point hanging below the void plateau's underside, which lies this far above the origin between them. */
@@ -1431,6 +1434,11 @@ final class LavaArenaLayout {
     /** The basin floor with its gentle relief, sloping down to the lava and rising to a broken crater rim. */
     private int bankedFloor(int x, int z) {
         int floor = FLOOR + (int) Math.floor(2 * noise(0, x / 32.0, z / 32.0));
+        if (isIsland()) {
+            // Low hills rise from the island's floor; the banks below keep them off the lava's edges.
+            double hill = Math.max(0, (noise(27, x / 22.0, z / 22.0) - ISLAND_HILL_FROM) / (1 - ISLAND_HILL_FROM));
+            floor = Math.min(FLOOR + ISLAND_HILL_HEIGHT, floor + (int) Math.round(ISLAND_HILL_HEIGHT * hill));
+        }
         double distance = shore[x][z];
         // The crater lake's shore is flush with its surface all around. Side lakes and rivers lie sunken one step below
         // their shore and are flush with it only at their exits, so visitors climb out at several places.

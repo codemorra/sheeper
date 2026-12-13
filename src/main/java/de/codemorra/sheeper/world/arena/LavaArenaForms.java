@@ -47,6 +47,12 @@ final class LavaArenaForms {
     private static final int MIN_PUDDLE = 4;
     /** Chance in percent that a side lake reaches the mountain edge and receives a lavafall. */
     private static final int MOUNTAIN_LAKE_CHANCE = 40;
+    /**
+     * On the island side lakes keep this far from the rim, beyond which the shore sinks to the sea; elsewhere floor
+     * lakes keep {@link #FLOOR_LAKE_RIM}.
+     */
+    private static final int ISLAND_LAKE_RIM = 6;
+    private static final int FLOOR_LAKE_RIM = 3;
     /** Distance from the rim within which a lake column counts as reaching the mountain edge. */
     static final double MOUNTAIN_EDGE = 1;
     /** Half width of a river's arm to the rim. */
@@ -333,8 +339,10 @@ final class LavaArenaForms {
         if (want < minLake / 2) {
             return 0;
         }
-        // A lake that cannot reach the mountain edge with a clear way for its lavafall lies on the floor instead.
-        int got = random.nextInt(100) < MOUNTAIN_LAKE_CHANCE ? placeLake(want, true) : 0;
+        // A lake that cannot reach the mountain edge with a clear way for its lavafall lies on the floor instead. The
+        // island's edge is its shore, where no lavafall comes down, so its lakes always lie on the floor.
+        boolean island = shape.variant() == LavaArenaVariant.ISLAND;
+        int got = !island && random.nextInt(100) < MOUNTAIN_LAKE_CHANCE ? placeLake(want, true) : 0;
         return got > 0 ? got : placeLake(want, false);
     }
 
@@ -351,7 +359,7 @@ final class LavaArenaForms {
         }
         int centerX = center[0];
         int centerZ = center[1];
-        int rimLimit = mountain ? 0 : 3;
+        int rimLimit = mountain ? 0 : shape.variant() == LavaArenaVariant.ISLAND ? ISLAND_LAKE_RIM : FLOOR_LAKE_RIM;
         double[] outline = LavaArenaLayout.lakeOutline(random);
         double low = 1;
         double high = 3 + 1.5 * Math.sqrt(want);
