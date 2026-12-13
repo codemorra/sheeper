@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import javax.annotation.Nullable;
 
+import de.codemorra.sheeper.block.ArenaPortalBlock;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
@@ -12,12 +13,23 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 
-/** An elemental core, which can carry the arena code that selects the layout of its arena. */
+/** An elemental core, which opens a portal to its element's arena and can carry the arena code of that arena. */
 public class ElementalCoreItem extends Item {
     private static final String ARENA_CODE_TAG = "ArenaCode";
 
-    public ElementalCoreItem(Properties properties) {
+    private final ArenaPortalBlock.Type portalType;
+
+    /**
+     * @param portalType the portal, and thereby the arena element, that this core opens
+     */
+    public ElementalCoreItem(ArenaPortalBlock.Type portalType, Properties properties) {
         super(properties);
+        this.portalType = portalType;
+    }
+
+    /** Returns the portal, and thereby the arena element, that this core opens. */
+    public ArenaPortalBlock.Type portalType() {
+        return portalType;
     }
 
     @Override

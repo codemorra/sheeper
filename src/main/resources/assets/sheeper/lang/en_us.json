@@ -30,6 +30,7 @@
   "portal.sheeper.activation.ambiguous_frame": "More than one frame fits here. Click a different block or side of the frame.",
   "portal.sheeper.activation.invalid_code": "The arena code on this core is invalid.",
   "portal.sheeper.activation.area_code_disabled": "This server does not allow setting the arena area with an arena code.",
+  "portal.sheeper.activation.no_arena": "This core's arena does not exist yet.",
   "portal.sheeper.activation.unavailable": "No arena is available right now.",
   "portal.sheeper.protection.locked": "The portal cannot be deactivated while players are inside or while it closes after a victory.",
   "portal.sheeper.travel.unavailable": "The Sheeper arena dimension is unavailable.",

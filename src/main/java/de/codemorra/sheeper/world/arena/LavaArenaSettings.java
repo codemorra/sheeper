@@ -1,7 +1,7 @@
 package de.codemorra.sheeper.world.arena;
 
 import de.codemorra.sheeper.SheeperMod;
-import de.codemorra.sheeper.util.ResourceLocations;
+import de.codemorra.sheeper.block.ArenaPortalBlock;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 
@@ -12,7 +12,7 @@ import net.minecraft.resources.ResourceLocation;
  * @param terrain the lava terrain settings
  */
 public record LavaArenaSettings(LavaArenaVariant variant, LavaTerrain terrain) implements ArenaSettings {
-    public static final ResourceLocation ELEMENT = ResourceLocations.create(SheeperMod.MODID, "lava");
+    public static final ResourceLocation ELEMENT = ArenaPortalBlock.Type.LAVA.element();
 
     @Override
     public ResourceLocation element() {

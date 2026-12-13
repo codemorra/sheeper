@@ -22,6 +22,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -29,11 +31,12 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
-/** Turns a frame of Sheeper wool into an active Lava portal when a player uses a Lava Core on it. */
+/** Turns a frame of Sheeper wool into an active arena portal when a player uses an elemental core on it. */
 public final class PortalActivation {
     private static final int PLACEMENT_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
     private static final int FLAMES_PER_OPENING_BLOCK = 4;
     private static final double FLAME_RISE_SPEED = 0.12D;
+    private static final int SPARKS_PER_OPENING_BLOCK = 6;
 
     /** The result of an activation attempt; every value except {@link #ACTIVATED} leaves the world and the core unchanged. */
     public enum Status {
@@ -45,6 +48,8 @@ public final class PortalActivation {
         AMBIGUOUS_FRAME,
         INVALID_CODE,
         AREA_CODE_DISABLED,
+        /** The core's element has no arena yet. */
+        NO_ARENA,
         UNAVAILABLE
     }
 
@@ -66,8 +71,13 @@ public final class PortalActivation {
      * @param face the clicked side, null if unknown
      * @param core the core stack in the player's hand
      * @return the outcome
+     * @throws IllegalArgumentException if the stack holds no elemental core
      */
     public static Status activate(ServerPlayer player, BlockPos clicked, @Nullable Direction face, ItemStack core) {
+        if (!(core.getItem() instanceof ElementalCoreItem coreItem)) {
+            throw new IllegalArgumentException("Not an elemental core: " + core);
+        }
+        ArenaPortalBlock.Type type = coreItem.portalType();
         ServerLevel level = player.getLevel();
         if (!Level.OVERWORLD.equals(level.dimension())) {
             return Status.NOT_OVERWORLD;
@@ -97,15 +107,22 @@ public final class PortalActivation {
         }
 
         long seed = code != null ? code.seed() : level.getRandom().nextLong();
+        ArenaSettings settings = switch (type) {
+            case LAVA -> new LavaArenaSettings(LavaArenaVariant.forSeed(seed, LavaSheeperConfig.enabledLayouts()),
+                    LavaSheeperConfig.terrain());
+            // The lightning arena follows in the next step of this branch.
+            case LIGHTNING -> null;
+        };
+        if (settings == null) {
+            return Status.NO_ARENA;
+        }
         int area = code != null && code.area().isPresent() ? code.area().getAsInt()
                 : LavaSheeperConfig.areaSettings().areaFor(seed);
         ArenaSlots.Reservation reservation;
         try {
             // An existing reservation without a portal is a leftover that must clear first.
             reservation = slots.reservationForPortal(frame.anchor()).isPresent() ? null
-                    : slots.reserve(arenas, frame.anchor(),
-                            new LavaArenaSettings(LavaArenaVariant.forSeed(seed, LavaSheeperConfig.enabledLayouts()),
-                                    LavaSheeperConfig.terrain()), area, seed,
+                    : slots.reserve(arenas, frame.anchor(), settings, area, seed,
                             code != null ? code.canonical() : "")
                             .orElse(null);
         } catch (IllegalStateException failure) {
@@ -116,7 +133,7 @@ public final class PortalActivation {
             return Status.UNAVAILABLE;
         }
 
-        ArenaPortals.Structure portal = structure(level, frame);
+        ArenaPortals.Structure portal = structure(level, frame, type);
         try {
             // Record membership first so a partially written portal can be retired after a crash.
             if (!catalog.add(portal)) {
@@ -137,7 +154,7 @@ public final class PortalActivation {
         if (!player.getAbilities().instabuild) {
             core.shrink(1);
         }
-        playEffect(level, frame);
+        playEffect(level, frame, type);
         return Status.ACTIVATED;
     }
 
@@ -177,16 +194,17 @@ public final class PortalActivation {
                 ? FrameState.VALID : FrameState.BLOCKED;
     }
 
-    private static ArenaPortals.Structure structure(ServerLevel level, PortalFrame frame) {
+    private static ArenaPortals.Structure structure(ServerLevel level, PortalFrame frame, ArenaPortalBlock.Type type) {
         Map<BlockPos, BlockState> blocks = new LinkedHashMap<>();
         for (BlockPos pos : frame.ringBlocks()) {
             blocks.put(pos, level.getBlockState(pos));
         }
-        BlockState surface = ModBlocks.ARENA_PORTAL.get().defaultBlockState().setValue(ArenaPortalBlock.AXIS, frame.axis());
+        BlockState surface = ModBlocks.ARENA_PORTAL.get().defaultBlockState().setValue(ArenaPortalBlock.AXIS, frame.axis())
+                .setValue(ArenaPortalBlock.TYPE, type);
         for (BlockPos pos : frame.openingBlocks()) {
             blocks.put(pos, surface);
         }
-        return new ArenaPortals.Structure(frame.anchor(), LavaArenaSettings.ELEMENT, blocks);
+        return new ArenaPortals.Structure(frame.anchor(), type.element(), blocks);
     }
 
     private static void placeOpening(ServerLevel level, ArenaPortals.Structure portal, PortalFrame frame) {
@@ -212,7 +230,16 @@ public final class PortalActivation {
         slots.savePortalChanges(arenas);
     }
 
-    private static void playEffect(ServerLevel level, PortalFrame frame) {
+    private static void playEffect(ServerLevel level, PortalFrame frame, ArenaPortalBlock.Type type) {
+        Vec3 center = Vec3.atCenterOf(frame.anchor()).add(frame.axis() == Direction.Axis.X ? 0.5D : 0.0D, 1.0D,
+                frame.axis() == Direction.Axis.Z ? 0.5D : 0.0D);
+        switch (type) {
+            case LAVA -> playLavaEffect(level, frame, center);
+            case LIGHTNING -> playLightningEffect(level, frame, center);
+        }
+    }
+
+    private static void playLavaEffect(ServerLevel level, PortalFrame frame, Vec3 center) {
         for (BlockPos pos : frame.openingBlocks()) {
             for (int flame = 0; flame < FLAMES_PER_OPENING_BLOCK; flame++) {
                 // With a count of 0 the offset is the particle's velocity, so the flames only rise.
@@ -223,10 +250,25 @@ public final class PortalActivation {
             level.sendParticles(ParticleTypes.LAVA, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, 2, 0.3D,
                     0.3D, 0.3D, 0.0D);
         }
-        Vec3 center = Vec3.atCenterOf(frame.anchor()).add(frame.axis() == Direction.Axis.X ? 0.5D : 0.0D, 1.0D,
-                frame.axis() == Direction.Axis.Z ? 0.5D : 0.0D);
         level.playSound(null, center.x, center.y, center.z, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 1.0F, 0.7F);
         level.playSound(null, center.x, center.y, center.z, SoundEvents.LAVA_POP, SoundSource.BLOCKS, 1.0F, 0.6F);
+    }
+
+    /**
+     * Strikes the top of the opening with a visual-only bolt: it neither burns, damages nor converts anything, and
+     * its thunder is played by the client like that of a real bolt.
+     */
+    private static void playLightningEffect(ServerLevel level, PortalFrame frame, Vec3 center) {
+        LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(level);
+        if (bolt != null) {
+            bolt.moveTo(center.x, center.y + 1.5D, center.z);
+            bolt.setVisualOnly(true);
+            level.addFreshEntity(bolt);
+        }
+        for (BlockPos pos : frame.openingBlocks()) {
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D,
+                    SPARKS_PER_OPENING_BLOCK, 0.35D, 0.45D, 0.35D, 0.4D);
+        }
     }
 
     /** The frame a click selects, or why none does. */
