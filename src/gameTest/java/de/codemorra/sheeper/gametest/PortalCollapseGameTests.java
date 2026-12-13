@@ -8,7 +8,7 @@ import java.util.stream.Stream;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.world.arena.ArenaEncounter;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
-import de.codemorra.sheeper.world.arena.LavaArenaPortal;
+import de.codemorra.sheeper.world.arena.ArenaTravel;
 import de.codemorra.sheeper.world.arena.PortalFrame;
 import de.codemorra.sheeper.world.arena.SavedArenaSlots;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
@@ -63,7 +63,7 @@ final class PortalCollapseGameTests {
         overworld.setBlockAndUpdate(neighbor, Blocks.GOLD_BLOCK.defaultBlockState());
 
         afterVictory(context, frame, encounter -> {
-            context.at(encounter.tick() + 20, () -> context.expect(LavaArenaPortal.leave(encounter.visitor()),
+            context.at(encounter.tick() + 20, () -> context.expect(ArenaTravel.leave(encounter.visitor()),
                     "The last visitor must be able to leave before the deadline"));
             context.at(encounter.tick() + 21, () -> {
                 var state = encounter.slots().encounter(encounter.reservation()).orElseThrow();

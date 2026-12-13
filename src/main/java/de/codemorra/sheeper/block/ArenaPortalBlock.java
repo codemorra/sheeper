@@ -1,6 +1,6 @@
 package de.codemorra.sheeper.block;
 
-import de.codemorra.sheeper.world.arena.LavaArenaPortal;
+import de.codemorra.sheeper.world.arena.ArenaTravel;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -74,7 +74,7 @@ public final class ArenaPortalBlock extends Block {
         server.tell(new TickTask(server.getTickCount(), () -> {
             if (player.isAlive() && !player.isOnPortalCooldown() && player.getLevel() == source
                     && source.getBlockState(portal).is(this) && touches(player, portal)) {
-                LavaArenaPortal.travel(player, portal);
+                ArenaTravel.travel(player, portal);
             }
         }));
     }

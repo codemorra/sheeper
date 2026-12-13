@@ -7,7 +7,7 @@ import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.event.SheeperArenaEvents;
 import de.codemorra.sheeper.world.arena.ArenaEncounter;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
-import de.codemorra.sheeper.world.arena.LavaArenaPortal;
+import de.codemorra.sheeper.world.arena.ArenaTravel;
 import de.codemorra.sheeper.world.arena.PortalFrame;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.core.BlockPos;
@@ -65,7 +65,7 @@ final class ArenaEncounterGameTests {
             context.expect(!slots.mayRegenerate(arenas, bossId), "An occupied arena must keep the boss in combat");
             CompoundTag visitorData = offline.saveWithoutId(new CompoundTag());
             context.disconnectPlayer(offline);
-            context.expect(!slots.mayRegenerate(arenas, bossId) && LavaArenaPortal.leave(fighter),
+            context.expect(!slots.mayRegenerate(arenas, bossId) && ArenaTravel.leave(fighter),
                     "One visitor still blocks regeneration and can flee");
             context.expect(slots.mayRegenerate(arenas, bossId), "An empty arena may let the boss regenerate");
             context.expect(slots.encounter(reservation).orElseThrow().phase() == ArenaEncounter.Phase.ACTIVE
@@ -137,7 +137,7 @@ final class ArenaEncounterGameTests {
                 context.expect(rejoined.getLevel() == overworld && rejoined.position().distanceToSqr(opening) <= 16,
                         "An offline visitor must return safely on login after victory: "
                                 + ArenaPortalStates.player("rejoined", rejoined));
-                context.expect(LavaArenaPortal.leave(fighter) && !overworld.destroyBlock(frame.ringBlocks().get(2), false)
+                context.expect(ArenaTravel.leave(fighter) && !overworld.destroyBlock(frame.ringBlocks().get(2), false)
                         && slots.state(reservation).orElseThrow() == ArenaSlots.State.READY,
                         "The won reservation and its portal must remain available for the closing transition: "
                                 + ArenaPortalStates.portal(overworld, portal));

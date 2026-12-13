@@ -8,7 +8,7 @@ import java.util.WeakHashMap;
 import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.SheeperMod;
-import de.codemorra.sheeper.network.LavaArenaBoundaryPacket;
+import de.codemorra.sheeper.network.ArenaBoundaryPacket;
 import de.codemorra.sheeper.network.ModNetwork;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -23,33 +23,33 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * Keeps players and Sheeper mobs between the invisible floor and ceiling of their lava arena (D61), like the planes
+ * Keeps players and Sheeper mobs between the invisible floor and ceiling of their arena (D61), like the planes
  * of a water arena, and within the side bound of the island. Above the void Sheeper mobs stop at the cliff edge, while
  * players may fall. Projectiles and all other entities pass freely. Clients predict the stop, but vanilla ignores vertical deviations in reported player positions, so the
  * server also returns a player who crossed a bound.
  */
-public final class LavaArenaConfinement {
+public final class ArenaConfinement {
     /** Covers the step-up attempt that collision resolution makes with the same shapes. */
     private static final double STEP_MARGIN = 2;
     /** Longer jumps come from commands or portals, which must not be undone. */
     private static final double MAX_CORRECTION_SQR = 64;
 
     @Nullable
-    private static volatile LavaArenaBoundary client;
+    private static volatile ArenaBoundary client;
     // Server thread only. A respawned or reconnected player is a new object and receives a fresh packet.
-    private static final Map<ServerPlayer, LavaArenaBoundaryPacket> SENT = new WeakHashMap<>();
+    private static final Map<ServerPlayer, ArenaBoundaryPacket> SENT = new WeakHashMap<>();
     // Server thread only: the last position of each confined player whose body was between the planes.
     private static final Map<ServerPlayer, Vec3> LAST_INSIDE = new WeakHashMap<>();
 
-    private LavaArenaConfinement() {
+    private ArenaConfinement() {
     }
 
     /** Sends the player's current boundary whenever it differs from the last one that player received. */
     public static void synchronize(ServerPlayer player) {
-        LavaArenaBoundaryPacket packet = LavaArenaBoundaryPacket.capture(player);
+        ArenaBoundaryPacket packet = ArenaBoundaryPacket.capture(player);
         if (!packet.equals(SENT.get(player))) {
             SENT.put(player, packet);
-            ModNetwork.sendLavaArenaBoundary(player, packet);
+            ModNetwork.sendArenaBoundary(player, packet);
         }
     }
 
@@ -58,7 +58,7 @@ public final class LavaArenaConfinement {
      * who arrives from above, for example after flying up in creative mode, stays free until going below the ceiling.
      */
     public static void enforce(ServerPlayer player) {
-        LavaArenaBoundary boundary = boundary(player);
+        ArenaBoundary boundary = boundary(player);
         if (boundary == null) {
             LAST_INSIDE.remove(player);
             return;
@@ -77,21 +77,21 @@ public final class LavaArenaConfinement {
     /**
      * Stores the local player's boundary for client-side prediction.
      *
-     * @param boundary the enclosing planes, or null outside every lava arena
+     * @param boundary the enclosing planes, or null outside every arena
      */
-    public static void receive(@Nullable LavaArenaBoundary boundary) {
+    public static void receive(@Nullable ArenaBoundary boundary) {
         client = boundary;
     }
 
-    /** Returns the local player's current boundary on the client, or null outside every lava arena. */
+    /** Returns the local player's current boundary on the client, or null outside every arena. */
     @Nullable
-    public static LavaArenaBoundary clientBoundary() {
+    public static ArenaBoundary clientBoundary() {
         return client;
     }
 
     /**
-     * Returns whether a server-side body would fit inside the lava arena at the entity's position. Outside every
-     * lava arena any target is allowed.
+     * Returns whether a server-side body would fit inside the arena at the entity's position. Outside every
+     * arena any target is allowed.
      */
     public static boolean allows(ServerLevel level, Entity entity, AABB body) {
         ArenaPlacement placement = ArenaProtection.placementAt(level, entity.blockPosition());
@@ -107,7 +107,7 @@ public final class LavaArenaConfinement {
      * @return the original shapes, or a copy that also contains the reachable planes
      */
     public static List<VoxelShape> collisions(List<VoxelShape> collisions, Entity entity, Vec3 movement) {
-        LavaArenaBoundary boundary = boundary(entity);
+        ArenaBoundary boundary = boundary(entity);
         AABB body = entity.getBoundingBox();
         // An entity above the ceiling, for example after flying up in creative mode, must not be trapped there.
         if (boundary == null || !boundary.covers(entity.getX(), entity.getZ()) || !boundary.containsHeight(body)) {
@@ -151,7 +151,7 @@ public final class LavaArenaConfinement {
     }
 
     @Nullable
-    private static LavaArenaBoundary boundary(Entity entity) {
+    private static ArenaBoundary boundary(Entity entity) {
         if (entity.level instanceof ServerLevel level) {
             if (!isConfined(entity)) {
                 return null;

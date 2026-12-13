@@ -597,7 +597,7 @@ final class LavaArenaLayout {
                 double size = kind == 7 ? 10 + random.nextDouble() * 6 : 3 + random.nextDouble() * 7;
                 boolean mountain = random.nextInt(2) == 0;
                 int cliff = random.nextInt(4);
-                int peak = mountain ? LavaArenaBoundary.CEILING - 6 + random.nextInt(20)
+                int peak = mountain ? ArenaBoundary.CEILING - 6 + random.nextInt(20)
                         : LAVA_LEVEL + cliff + 4 + random.nextInt(8 + (int) size);
                 raiseSeaIsland(edge, angleAt(start, along + size, perimeter), size, random.nextDouble() * 6, cliff, peak,
                         mountain, random);
@@ -1523,7 +1523,7 @@ final class LavaArenaLayout {
             }
             if (floatingRock[x][z]) {
                 // Above the ceiling plane everywhere, so nobody stands on the rock.
-                return LavaArenaBoundary.CEILING + 1 + (int) (noise(17, x / 6.0, z / 6.0) * 8);
+                return ArenaBoundary.CEILING + 1 + (int) (noise(17, x / 6.0, z / 6.0) * 8);
             }
             // The crumbling ring sinks by up to two blocks towards the void.
             return floor - (int) (noise(13, x / 3.0, z / 3.0) * 2.6 * Math.min(1, depth / ArenaShape.CRUMBLE_WIDTH));

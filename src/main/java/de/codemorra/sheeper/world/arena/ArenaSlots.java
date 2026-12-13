@@ -18,7 +18,6 @@ import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.event.ArenaPortalCollapsedEvent;
-import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -44,7 +43,6 @@ public final class ArenaSlots extends SavedData {
     // Caps the work of one tick by written blocks, because the mountain range makes chunks differ a lot in cost.
     private static final int BUILD_BLOCKS_PER_TICK = 16000;
     private static final int FORMAT = 1;
-    static final ResourceLocation LAVA = ResourceLocations.create(SheeperMod.MODID, "lava");
 
     private final Map<Long, Slot> slots = new LinkedHashMap<>();
     private final Map<BlockPos, Slot> portals = new LinkedHashMap<>();
@@ -67,12 +65,19 @@ public final class ArenaSlots extends SavedData {
 
     /**
      * Frozen inputs and measured footprint for one use of a slot. Portal positions are in the overworld.
-     * The {@code terrain} holds the lava shares and forms captured for the layout. The {@code code} is the arena
-     * code of the core that activated the portal, empty if it had none.
+     * The {@code settings} hold the element, the layout and the element's generation settings. The {@code code} is
+     * the arena code of the core that activated the portal, empty if it had none.
      */
-    public record Reservation(long slotId, UUID id, ResourceLocation element, ResourceLocation template,
-            BlockPos origin, BlockPos min, BlockPos max, BlockPos portal, long seed, int targetArea, LavaTerrain terrain,
-            int actualArea, String code) {
+    public record Reservation(long slotId, UUID id, ArenaSettings settings, BlockPos origin, BlockPos min,
+            BlockPos max, BlockPos portal, long seed, int targetArea, int actualArea, String code) {
+        public ResourceLocation element() {
+            return settings.element();
+        }
+
+        public ResourceLocation template() {
+            return settings.templateId();
+        }
+
         BoundingBox footprint() {
             return BoundingBox.fromCorners(min, max);
         }
@@ -106,16 +111,15 @@ public final class ArenaSlots extends SavedData {
 
     /**
      * Reserves a clean cell or returns the current reservation for the same overworld portal.
-     * The saved layout wins over later area, terrain or seed requests.
+     * The saved arena wins over later settings, area or seed requests.
      *
-     * @param variant the layout of a new arena
+     * @param settings the element, layout and generation settings of a new arena
      * @param area the target area of the interior in blocks squared
-     * @param terrain the lava shares and forms of the layout
      * @param code the canonical arena code of the activating core, empty if it had none
      * @return the reservation, or empty when the world border leaves no room
      */
-    public Optional<Reservation> reserveLava(ServerLevel level, BlockPos overworldPortal, LavaArenaVariant variant,
-            int area, LavaTerrain terrain, long seed, String code) {
+    public Optional<Reservation> reserve(ServerLevel level, BlockPos overworldPortal, ArenaSettings settings,
+            int area, long seed, String code) {
         requireReadable();
         Slot existing = portals.get(overworldPortal);
         if (existing != null) {
@@ -125,12 +129,7 @@ public final class ArenaSlots extends SavedData {
             throw new IllegalArgumentException("Invalid area for a new arena: " + area);
         }
 
-        LavaArenaTemplate template = new LavaArenaTemplate(variant, area, terrain, seed);
-        if (template.lavaShortfall() > 0) {
-            SheeperMod.LOGGER.warn("The enabled lava forms could not hold {} lava columns of the requested further lava "
-                    + "share of {} percent in the arena with seed {}; the arena keeps less lava.",
-                    template.lavaShortfall(), terrain.lavaPercent(), seed);
-        }
+        ArenaTemplate template = settings.newTemplate(area, seed);
         Slot slot = null;
         for (Slot candidate : slots.values()) {
             if (candidate.state == State.FREE && candidate.cell.fits(level.getWorldBorder())
@@ -152,10 +151,10 @@ public final class ArenaSlots extends SavedData {
 
         ArenaPlacement placement = place(template, slot.cell);
         BoundingBox footprint = placement.footprint();
-        Reservation reservation = new Reservation(slot.id, UUID.randomUUID(), LAVA, template.id(), placement.origin(),
+        Reservation reservation = new Reservation(slot.id, UUID.randomUUID(), settings, placement.origin(),
                 new BlockPos(footprint.minX(), footprint.minY(), footprint.minZ()),
                 new BlockPos(footprint.maxX(), footprint.maxY(), footprint.maxZ()),
-                overworldPortal.immutable(), seed, area, terrain, template.area(), code);
+                overworldPortal.immutable(), seed, area, template.area(), code);
         slot.reservation = reservation;
         slot.placement = placement;
         slot.state = State.BUILDING;
@@ -311,7 +310,7 @@ public final class ArenaSlots extends SavedData {
         }
         boolean everyoneReturned = true;
         for (ServerPlayer player : players) {
-            everyoneReturned &= LavaArenaPortal.returnToOverworld(player, reservation.portal());
+            everyoneReturned &= ArenaTravel.returnToOverworld(player, reservation.portal());
         }
         if (everyoneReturned) {
             startCollapse(level, overworld, slot);
@@ -542,7 +541,7 @@ public final class ArenaSlots extends SavedData {
                 ? Optional.of(slot) : Optional.empty();
     }
 
-    private static ArenaPlacement place(LavaArenaTemplate template, ArenaGrid.Cell cell) {
+    private static ArenaPlacement place(ArenaTemplate template, ArenaGrid.Cell cell) {
         BlockPos center = template.center();
         return new ArenaPlacement(template, new BlockPos(cell.x() - center.getX(), PLACEMENT_Y,
                 cell.z() - center.getZ()));
@@ -663,10 +662,7 @@ public final class ArenaSlots extends SavedData {
 
         ArenaPlacement placement() {
             if (placement == null) {
-                LavaArenaVariant variant = LavaArenaVariant.byTemplateId(reservation.template())
-                        .orElseThrow(() -> new IllegalArgumentException("Unknown arena template " + reservation.template()));
-                LavaArenaTemplate template = new LavaArenaTemplate(variant, reservation.targetArea(), reservation.terrain(),
-                        reservation.seed());
+                ArenaTemplate template = reservation.settings().template(reservation.targetArea(), reservation.seed());
                 ArenaPlacement restored = new ArenaPlacement(template, reservation.origin());
                 if (template.area() != reservation.actualArea()
                         || !restored.footprint().equals(reservation.footprint())) {
@@ -694,13 +690,7 @@ public final class ArenaSlots extends SavedData {
                 tag.putLong("Portal", reservation.portal().asLong());
                 tag.putLong("Seed", reservation.seed());
                 tag.putInt("TargetArea", reservation.targetArea());
-                LavaTerrain terrain = reservation.terrain();
-                tag.putInt("CraterLakePercent", terrain.craterLakePercent());
-                tag.putInt("LavaPercent", terrain.lavaPercent());
-                tag.putBoolean("Lakes", terrain.lakes());
-                tag.putBoolean("Rivers", terrain.rivers());
-                tag.putBoolean("Puddles", terrain.puddles());
-                tag.putInt("AreaPerGeyser", terrain.areaPerGeyser());
+                reservation.settings().save(tag);
                 tag.putInt("ActualArea", reservation.actualArea());
                 tag.putString("Code", reservation.code());
                 tag.putInt("Progress", progress);
@@ -720,17 +710,13 @@ public final class ArenaSlots extends SavedData {
                 throw new IllegalArgumentException("Invalid saved arena cell");
             }
             if (slot.state != State.FREE) {
-                slot.reservation = new Reservation(slot.id, tag.getUUID("Instance"),
-                        ResourceLocation.tryParse(tag.getString("Element")), ResourceLocation.tryParse(tag.getString("Template")),
+                ArenaSettings settings = ArenaSettings.load(ResourceLocation.tryParse(tag.getString("Element")),
+                        ResourceLocation.tryParse(tag.getString("Template")), tag);
+                slot.reservation = new Reservation(slot.id, tag.getUUID("Instance"), settings,
                         BlockPos.of(tag.getLong("Origin")), BlockPos.of(tag.getLong("Min")), BlockPos.of(tag.getLong("Max")),
                         BlockPos.of(tag.getLong("Portal")), tag.getLong("Seed"), tag.getInt("TargetArea"),
-                        new LavaTerrain(tag.getInt("CraterLakePercent"), tag.getInt("LavaPercent"), tag.getBoolean("Lakes"),
-                                tag.getBoolean("Rivers"), tag.getBoolean("Puddles"), tag.getInt("AreaPerGeyser")),
-                        tag.getInt("ActualArea"),
-                        tag.getString("Code"));
-                if (slot.reservation.element() == null || slot.reservation.template() == null
-                        || LavaArenaVariant.byTemplateId(slot.reservation.template()).isEmpty()
-                        || !slot.cell.contains(slot.reservation.footprint())) {
+                        tag.getInt("ActualArea"), tag.getString("Code"));
+                if (!slot.cell.contains(slot.reservation.footprint())) {
                     throw new IllegalArgumentException("Invalid saved arena reservation");
                 }
                 slot.progress = tag.getInt("Progress");

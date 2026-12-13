@@ -6,33 +6,33 @@ import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.world.arena.ArenaEdge;
 import de.codemorra.sheeper.world.arena.ArenaProtection;
-import de.codemorra.sheeper.world.arena.LavaArenaBoundary;
-import de.codemorra.sheeper.world.arena.LavaArenaConfinement;
+import de.codemorra.sheeper.world.arena.ArenaBoundary;
+import de.codemorra.sheeper.world.arena.ArenaConfinement;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.NetworkEvent;
 
 /**
- * Tells a player which lava arena bounds enclose them, so the client can predict collisions with them and draw the
+ * Tells a player which arena bounds enclose them, so the client can predict collisions with them and draw the
  * fog of the arena's edge.
  *
- * @param boundary the enclosing bounds, or null outside every lava arena
+ * @param boundary the enclosing bounds, or null outside every arena
  */
-public record LavaArenaBoundaryPacket(@Nullable LavaArenaBoundary boundary) {
+public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary) {
     /** Limits the footprint a client accepts; arena footprints are far smaller. */
     private static final int MAX_SPAN = 4096;
 
     /**
-     * Describes the lava arena at the player's position, or none outside every lava arena. An arena above the void
+     * Describes the arena at the player's position, or none outside every arena. An arena above the void
      * stays described well around it at any height, so its darkness keeps surrounding a player who fell or
      * jumped off.
      */
-    public static LavaArenaBoundaryPacket capture(ServerPlayer player) {
+    public static ArenaBoundaryPacket capture(ServerPlayer player) {
         var placement = ArenaProtection.placementAt(player.getLevel(), player.blockPosition());
         if (placement == null) {
             placement = ArenaProtection.voidPlacementAround(player.getLevel(), player.blockPosition());
         }
-        return new LavaArenaBoundaryPacket(placement == null ? null : placement.boundary());
+        return new ArenaBoundaryPacket(placement == null ? null : placement.boundary());
     }
 
     public void encode(FriendlyByteBuf buffer) {
@@ -59,9 +59,9 @@ public record LavaArenaBoundaryPacket(@Nullable LavaArenaBoundary boundary) {
     }
 
     /** Rejects bounds that would cover an implausible area or leave no room between the planes. */
-    public static LavaArenaBoundaryPacket decode(FriendlyByteBuf buffer) {
+    public static ArenaBoundaryPacket decode(FriendlyByteBuf buffer) {
         if (!buffer.readBoolean()) {
-            return new LavaArenaBoundaryPacket(null);
+            return new ArenaBoundaryPacket(null);
         }
         int minX = buffer.readInt();
         int minZ = buffer.readInt();
@@ -81,22 +81,22 @@ public record LavaArenaBoundaryPacket(@Nullable LavaArenaBoundary boundary) {
             // The edge rejects non-finite values and radii that are not positive.
             edge = new ArenaEdge(centerX, centerZ, coefficients);
             if (edge.maxRadius() > MAX_SPAN) {
-                throw new IllegalArgumentException("Invalid lava arena edge: " + edge);
+                throw new IllegalArgumentException("Invalid arena edge: " + edge);
             }
             voidEdge = buffer.readBoolean();
         }
         boolean roofed = buffer.readBoolean();
-        var boundary = new LavaArenaBoundary(minX, minZ, maxX, maxZ, bottom, ceiling, edge, voidEdge, roofed);
+        var boundary = new ArenaBoundary(minX, minZ, maxX, maxZ, bottom, ceiling, edge, voidEdge, roofed);
         long spanX = (long) boundary.maxX() - boundary.minX();
         long spanZ = (long) boundary.maxZ() - boundary.minZ();
         if (spanX < 0 || spanZ < 0 || spanX > MAX_SPAN || spanZ > MAX_SPAN || boundary.ceiling() <= boundary.bottom()) {
-            throw new IllegalArgumentException("Invalid lava arena boundary: " + boundary);
+            throw new IllegalArgumentException("Invalid arena boundary: " + boundary);
         }
-        return new LavaArenaBoundaryPacket(boundary);
+        return new ArenaBoundaryPacket(boundary);
     }
 
     public void handle(Supplier<NetworkEvent.Context> context) {
         context.get().setPacketHandled(true);
-        LavaArenaConfinement.receive(boundary);
+        ArenaConfinement.receive(boundary);
     }
 }

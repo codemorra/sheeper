@@ -109,11 +109,10 @@ public final class ArenaTestState {
     /** Rebuilds the reservation of a saved slot; the registry identifies it by slot and instance only. */
     private static ArenaSlots.Reservation reservation(CompoundTag slot) {
         return new ArenaSlots.Reservation(slot.getLong("Slot"), slot.getUUID("Instance"),
-                ResourceLocation.tryParse(slot.getString("Element")), ResourceLocation.tryParse(slot.getString("Template")),
+                ArenaSettings.load(ResourceLocation.tryParse(slot.getString("Element")),
+                        ResourceLocation.tryParse(slot.getString("Template")), slot),
                 BlockPos.of(slot.getLong("Origin")), BlockPos.of(slot.getLong("Min")), BlockPos.of(slot.getLong("Max")),
                 BlockPos.of(slot.getLong("Portal")), slot.getLong("Seed"), slot.getInt("TargetArea"),
-                new LavaTerrain(slot.getInt("CraterLakePercent"), slot.getInt("LavaPercent"), slot.getBoolean("Lakes"),
-                        slot.getBoolean("Rivers"), slot.getBoolean("Puddles"), slot.getInt("AreaPerGeyser")),
                 slot.getInt("ActualArea"), slot.getString("Code"));
     }
 }

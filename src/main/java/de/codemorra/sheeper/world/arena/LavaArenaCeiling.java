@@ -161,7 +161,7 @@ final class LavaArenaCeiling {
                 lowest[x][z] = (short) jumpRoomFloor(x, z);
                 double jag = 0.65 * layout.noise(70, x / 6.0, z / 6.0) + 0.35 * layout.noise(71, x / 2.5, z / 2.5);
                 int hang = (int) Math.round(MAX_HANG * Math.min(1, Math.max(0, (jag - 0.25) / 0.5)));
-                int bottom = Math.max(LavaArenaBoundary.CEILING - hang, lowest[x][z]);
+                int bottom = Math.max(ArenaBoundary.CEILING - hang, lowest[x][z]);
                 for (int layer = 0; layer < layers; layer++) {
                     under[layer][x][z] = (short) bottom;
                     if (layer == layers - 1) {
@@ -170,7 +170,7 @@ final class LavaArenaCeiling {
                     }
                     int thickness = LAYER_MIN + (int) (layout.noise(72 + layer, x / 11.0, z / 11.0) * LAYER_SPAN);
                     // The first layer's thickness counts from the ceiling plane, not from where its underside hangs.
-                    int layerTop = Math.max(bottom, layer == 0 ? LavaArenaBoundary.CEILING : bottom) + thickness;
+                    int layerTop = Math.max(bottom, layer == 0 ? ArenaBoundary.CEILING : bottom) + thickness;
                     top[layer][x][z] = (short) layerTop;
                     double cavityJag = 0.6 * layout.noise(75 + layer, x / 7.0, z / 7.0)
                             + 0.4 * layout.noise(77 + layer, x / 3.0, z / 3.0);

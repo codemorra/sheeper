@@ -6,7 +6,7 @@ import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.SheeperGameTests;
 import de.codemorra.sheeper.gametest.TestPlayer;
-import de.codemorra.sheeper.network.LavaArenaBoundaryPacket;
+import de.codemorra.sheeper.network.ArenaBoundaryPacket;
 import de.codemorra.sheeper.registry.ModEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
@@ -20,7 +20,7 @@ import net.minecraft.world.phys.Vec3;
 /** Checks the invisible planes of lava arenas against real movement in a built arena (D61). */
 public final class LavaArenaBoundaryGameTests {
     private static final int BUILD_DEADLINE = 200;
-    /** Discriminator of {@link LavaArenaBoundaryPacket} in the mod's network channel. */
+    /** Discriminator of {@link ArenaBoundaryPacket} in the mod's network channel. */
     private static final int BOUNDARY_PACKET = 11;
     private static final Vec3 UP = new Vec3(0, 2, 0);
 
@@ -41,15 +41,17 @@ public final class LavaArenaBoundaryGameTests {
     private static void stops(GameTestContext context) {
         ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         ArenaSlots slots = ArenaSlots.get(level);
-        var reservation = slots.reserveLava(level, context.pos(5, 1, 5), LavaArenaVariant.MOUNTAINS, ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 53, "")
+        var reservation = slots.reserve(level, context.pos(5, 1, 5),
+                new LavaArenaSettings(LavaArenaVariant.MOUNTAINS, LavaTerrain.craterOnly(20)),
+                ArenaSizeLimits.MIN_AREA, 53, "")
                 .orElseThrow();
         context.awaitCondition(1, BUILD_DEADLINE, "the arena to be built",
                 () -> slots.state(reservation).orElseThrow() == ArenaSlots.State.READY,
                 () -> "state " + slots.state(reservation), () -> {
             ArenaPlacement placement = ArenaProtection.placementAt(level, ArenaSlotGameTests.arrival(reservation));
             // Above the crater lake, half a block below the ceiling with nothing around.
-            BlockPos lake = placement.origin().offset(new LavaArenaTemplate(LavaArenaVariant.MOUNTAINS, reservation.targetArea(),
-                    reservation.terrain(), reservation.seed()).center());
+            BlockPos lake = placement.origin().offset(reservation.settings().template(reservation.targetArea(),
+                    reservation.seed()).center());
             var player = context.player(8, 1, 8);
             Vec3 below = new Vec3(lake.getX() + 0.5, placement.boundary().ceiling() - player.getBbHeight() - 0.5,
                     lake.getZ() + 0.5);
@@ -60,7 +62,7 @@ public final class LavaArenaBoundaryGameTests {
         });
     }
 
-    private static void confines(GameTestContext context, ServerLevel level, LavaArenaBoundary boundary,
+    private static void confines(GameTestContext context, ServerLevel level, ArenaBoundary boundary,
             TestPlayer player, Vec3 below) {
         player.standAt(below);
         player.move(MoverType.SELF, UP);
@@ -81,17 +83,17 @@ public final class LavaArenaBoundaryGameTests {
 
         // Vanilla ignores vertical deviations in client-reported positions, so the server must undo them itself.
         player.standAt(below);
-        LavaArenaConfinement.enforce(player);
+        ArenaConfinement.enforce(player);
         player.setPos(below.add(0, 1, 0));
-        LavaArenaConfinement.enforce(player);
+        ArenaConfinement.enforce(player);
         context.expect(player.position().distanceToSqr(below) < 1.0E-6,
                 "The server must return a player whose head crossed the ceiling");
         player.setPos(below.add(0, 20, 0));
-        LavaArenaConfinement.enforce(player);
+        ArenaConfinement.enforce(player);
         context.expect(player.getY() > below.y + 19, "Command teleports above the ceiling must stay");
         Vec3 above = below.add(0, 1, 0);
         player.setPos(above);
-        LavaArenaConfinement.enforce(player);
+        ArenaConfinement.enforce(player);
         context.expect(player.position().distanceToSqr(above) < 1.0E-6,
                 "A player who comes from above, for example after flying in creative mode, must stay free");
         context.pass();
@@ -101,20 +103,22 @@ public final class LavaArenaBoundaryGameTests {
         ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         ArenaSlots slots = ArenaSlots.get(level);
         BlockPos portal = context.pos(5, 1, 5);
-        var reservation = slots.reserveLava(level, portal, LavaArenaVariant.ISLAND, ArenaSizeLimits.MIN_AREA,
-                LavaTerrain.craterOnly(20), 61, "").orElseThrow();
+        var reservation = slots.reserve(level, portal,
+                new LavaArenaSettings(LavaArenaVariant.ISLAND, LavaTerrain.craterOnly(20)),
+                ArenaSizeLimits.MIN_AREA, 61, "").orElseThrow();
         context.expect(reservation.template().equals(LavaArenaVariant.ISLAND.templateId()),
                 "The reservation must store the island layout, not " + reservation.template());
         ArenaSlots resumed = SavedArenaSlots.reload(level, checkpoint -> {
         });
-        context.expect(resumed.reserveLava(level, portal, LavaArenaVariant.MOUNTAINS, ArenaSizeLimits.MIN_AREA,
-                LavaTerrain.craterOnly(20), 62, "").orElseThrow().equals(reservation),
+        context.expect(resumed.reserve(level, portal,
+                new LavaArenaSettings(LavaArenaVariant.MOUNTAINS, LavaTerrain.craterOnly(20)),
+                ArenaSizeLimits.MIN_AREA, 62, "").orElseThrow().equals(reservation),
                 "Reloading must keep the portal's island layout");
         context.awaitCondition(1, BUILD_DEADLINE, "the island to be built",
                 () -> resumed.state(reservation).orElseThrow() == ArenaSlots.State.READY,
                 () -> "state " + resumed.state(reservation), () -> {
             BlockPos arrival = ArenaSlotGameTests.arrival(reservation);
-            LavaArenaBoundary boundary = ArenaProtection.placementAt(level, arrival).boundary();
+            ArenaBoundary boundary = ArenaProtection.placementAt(level, arrival).boundary();
             ArenaEdge edge = boundary.edge();
             context.expect(edge != null, "The island must have a side bound");
             context.expect(boundary.withinSide(arrival.getX() + 0.5, arrival.getZ() + 0.5),
@@ -134,7 +138,7 @@ public final class LavaArenaBoundaryGameTests {
         });
     }
 
-    private static void confinesSide(GameTestContext context, LavaArenaBoundary boundary, TestPlayer player,
+    private static void confinesSide(GameTestContext context, ArenaBoundary boundary, TestPlayer player,
             Vec3 inside, Vec3 away) {
         player.standAt(inside);
         player.move(MoverType.SELF, away.scale(4));
@@ -144,9 +148,9 @@ public final class LavaArenaBoundaryGameTests {
 
         // A position reported beyond the bound is undone by the server.
         player.standAt(inside);
-        LavaArenaConfinement.enforce(player);
+        ArenaConfinement.enforce(player);
         player.setPos(inside.add(away.scale(4)));
-        LavaArenaConfinement.enforce(player);
+        ArenaConfinement.enforce(player);
         context.expect(player.position().distanceToSqr(inside) < 1.0E-6,
                 "The server must return a player who crossed the side bound");
         context.pass();
@@ -155,8 +159,9 @@ public final class LavaArenaBoundaryGameTests {
     private static void voidEdge(GameTestContext context) {
         ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         ArenaSlots slots = ArenaSlots.get(level);
-        var reservation = slots.reserveLava(level, context.pos(5, 1, 5), LavaArenaVariant.VOID,
-                ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 63, "").orElseThrow();
+        var reservation = slots.reserve(level, context.pos(5, 1, 5),
+                new LavaArenaSettings(LavaArenaVariant.VOID, LavaTerrain.craterOnly(20)), 
+                ArenaSizeLimits.MIN_AREA, 63, "").orElseThrow();
         context.expect(reservation.template().equals(LavaArenaVariant.VOID.templateId()),
                 "The reservation must store the void layout, not " + reservation.template());
         context.awaitCondition(1, BUILD_DEADLINE, "the plateau to be built",
@@ -164,12 +169,12 @@ public final class LavaArenaBoundaryGameTests {
                 () -> "state " + slots.state(reservation), () -> {
             BlockPos arrival = ArenaSlotGameTests.arrival(reservation);
             ArenaPlacement placement = ArenaProtection.placementAt(level, arrival);
-            LavaArenaBoundary boundary = placement.boundary();
+            ArenaBoundary boundary = placement.boundary();
             context.expect(boundary.voidEdge() && !boundary.hasSideBound(),
                     "The plateau must border the void without a side bound");
             BlockPos origin = placement.origin();
-            BlockPos center = origin.offset(new LavaArenaTemplate(LavaArenaVariant.VOID, reservation.targetArea(),
-                    reservation.terrain(), reservation.seed()).center());
+            BlockPos center = origin.offset(reservation.settings().template(reservation.targetArea(),
+                    reservation.seed()).center());
             // Across the plateau, away from the floating rock, out to the cliff edge.
             Vec3 middle = new Vec3(center.getX() + 0.5, 0, center.getZ() + 0.5);
             Vec3 away = middle.subtract(arrival.getX() + 0.5, 0, arrival.getZ() + 0.5).normalize();
@@ -221,17 +226,17 @@ public final class LavaArenaBoundaryGameTests {
         player.standAt(overVoid);
         player.move(MoverType.SELF, new Vec3(0, -10, 0));
         context.near(player.getY(), overVoid.y - 10, "Players must fall below the plateau into the void");
-        LavaArenaConfinement.enforce(player);
+        ArenaConfinement.enforce(player);
         context.near(player.getY(), overVoid.y - 10, "The server must not return a player falling into the void");
 
         // The darkness keeps surrounding a player who fell, but ends well away from the arena.
         BlockPos origin = placement.origin();
         player.teleportTo(level, overVoid.x + away.x * 30, origin.getY() - 40, overVoid.z + away.z * 30, 0, 0);
-        var below = LavaArenaBoundaryPacket.capture(player).boundary();
+        var below = ArenaBoundaryPacket.capture(player).boundary();
         context.expect(placement.boundary().equals(below), "Players below and beside the plateau must keep its void");
         player.teleportTo(level, reservation.max().getX() + ArenaSlots.VOID_SURROUNDINGS + 8, origin.getY(),
                 reservation.min().getZ(), 0, 0);
-        context.expect(LavaArenaBoundaryPacket.capture(player).boundary() == null,
+        context.expect(ArenaBoundaryPacket.capture(player).boundary() == null,
                 "The void's darkness must end away from the arena");
 
         // Placed chunks are marked invisibly: nothing hides bedrock below a plateau above the void.
@@ -252,26 +257,27 @@ public final class LavaArenaBoundaryGameTests {
     private static void caveCeiling(GameTestContext context) {
         ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         ArenaSlots slots = ArenaSlots.get(level);
-        var reservation = slots.reserveLava(level, context.pos(5, 1, 5), LavaArenaVariant.CAVE,
-                ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), 67, "").orElseThrow();
+        var reservation = slots.reserve(level, context.pos(5, 1, 5),
+                new LavaArenaSettings(LavaArenaVariant.CAVE, LavaTerrain.craterOnly(20)), 
+                ArenaSizeLimits.MIN_AREA, 67, "").orElseThrow();
         context.expect(reservation.template().equals(LavaArenaVariant.CAVE.templateId()),
                 "The reservation must store the cave layout, not " + reservation.template());
         context.awaitCondition(1, BUILD_DEADLINE, "the cave to be built",
                 () -> slots.state(reservation).orElseThrow() == ArenaSlots.State.READY,
                 () -> "state " + slots.state(reservation), () -> {
             ArenaPlacement placement = ArenaProtection.placementAt(level, ArenaSlotGameTests.arrival(reservation));
-            LavaArenaBoundary boundary = placement.boundary();
+            ArenaBoundary boundary = placement.boundary();
             context.expect(boundary.roofed() && boundary.hasSideBound(),
                     "The cave must be roofed and bounded at its bays");
             LavaArenaLayout layout = new LavaArenaLayout(LavaArenaVariant.CAVE, reservation.targetArea(),
-                    reservation.terrain(), reservation.seed());
+                    ((LavaArenaSettings) reservation.settings()).terrain(), reservation.seed());
             LavaArenaCeiling ceiling = layout.ceiling();
             // Walkable ground below an opening, and walkable ground below the closed lowest layer.
             int[] opening = null;
             int[] closed = null;
             for (int x = 0; x < layout.width(); x++) {
                 for (int z = 0; z < layout.width(); z++) {
-                    if (!layout.isWalkableZone(x, z) || layout.groundAt(x, z) >= LavaArenaBoundary.CEILING - 4) {
+                    if (!layout.isWalkableZone(x, z) || layout.groundAt(x, z) >= ArenaBoundary.CEILING - 4) {
                         continue;
                     }
                     if (ceiling.isOpening(x, z)) {
@@ -284,7 +290,7 @@ public final class LavaArenaBoundaryGameTests {
             context.expect(opening != null && closed != null, "The cave must have open and closed ceiling");
             BlockPos origin = placement.origin();
             int plane = boundary.ceiling();
-            context.expect(!level.getBlockState(origin.offset(closed[0], LavaArenaBoundary.CEILING, closed[1])).isAir(),
+            context.expect(!level.getBlockState(origin.offset(closed[0], ArenaBoundary.CEILING, closed[1])).isAir(),
                     "The lowest layer must reach the ceiling plane outside its openings");
             context.expect(level.getBlockState(new BlockPos(origin.getX() + opening[0], plane, origin.getZ() + opening[1]))
                     .isAir(), "An opening must leave the ceiling plane open");
@@ -320,12 +326,12 @@ public final class LavaArenaBoundaryGameTests {
     }
 
     /** Decodes the mod channel packets the player received and looks for this arena's planes. */
-    private static boolean receivedBoundary(TestPlayer player, LavaArenaBoundary boundary) {
+    private static boolean receivedBoundary(TestPlayer player, ArenaBoundary boundary) {
         for (var payload : player.payloadPackets) {
             FriendlyByteBuf data = new FriendlyByteBuf(payload.getData().copy());
             if (payload.getIdentifier().getNamespace().equals(SheeperMod.MODID)
                     && data.readUnsignedByte() == BOUNDARY_PACKET
-                    && boundary.equals(LavaArenaBoundaryPacket.decode(data).boundary())) {
+                    && boundary.equals(ArenaBoundaryPacket.decode(data).boundary())) {
                 return true;
             }
         }

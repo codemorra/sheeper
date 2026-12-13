@@ -17,7 +17,7 @@ public final class ArenaPlacement {
     private final ArenaTemplate template;
     private final BlockPos origin;
     private final BoundingBox bounds;
-    private final LavaArenaBoundary boundary;
+    private final ArenaBoundary boundary;
 
     ArenaPlacement(ArenaTemplate template, BlockPos origin) {
         this.template = template;
@@ -41,7 +41,7 @@ public final class ArenaPlacement {
     }
 
     /** Returns the invisible bounds that enclose players and Sheeper mobs in this arena. */
-    public LavaArenaBoundary boundary() {
+    public ArenaBoundary boundary() {
         return boundary;
     }
 

@@ -37,7 +37,7 @@ class LavaArenaBoundaryTest {
                     if (layout.shape().contains(x, z) && layout.mountainDepth(x, z) >= crestFrom
                             && !LavaArenaLayoutTest.isWayColumn(layout, x, z)) {
                         // No body fits above the crest, and its top face rises two blocks above the highest eye.
-                        assertTrue(layout.groundAt(x, z) + 1 >= LavaArenaBoundary.CEILING - EYE_BELOW_HEAD + 2,
+                        assertTrue(layout.groundAt(x, z) + 1 >= ArenaBoundary.CEILING - EYE_BELOW_HEAD + 2,
                                 "Crest too low for the ceiling at " + x + "," + z + ": " + description);
                     }
                 }
@@ -52,7 +52,7 @@ class LavaArenaBoundaryTest {
                 for (int z = 0; z < layout.width(); z++) {
                     if (layout.isWalkableZone(x, z)) {
                         // Feet on the top face, a 1.8 block body and a jump of about 1.25 blocks.
-                        assertTrue(layout.surfaceAt(x, z) + 1 + 1.8 + 1.25 <= LavaArenaBoundary.CEILING,
+                        assertTrue(layout.surfaceAt(x, z) + 1 + 1.8 + 1.25 <= ArenaBoundary.CEILING,
                                 "Walkable ground reaches the ceiling at " + x + "," + z + ": " + description);
                     }
                 }
@@ -63,7 +63,7 @@ class LavaArenaBoundaryTest {
     @Test
     void thePlanesCoverTheFootprintAndLeaveRoomOnlyBetweenThem() {
         BlockPos origin = new BlockPos(2048, 64, -3072);
-        LavaArenaBoundary boundary = LavaArenaBoundary.of(origin, new Vec3i(201, LavaArenaTemplate.HEIGHT, 201), null, false, false);
+        ArenaBoundary boundary = ArenaBoundary.of(origin, new Vec3i(201, LavaArenaTemplate.HEIGHT, 201), null, false, false);
         assertEquals(origin.getY() + 1, boundary.bottom());
         assertEquals(origin.getY() + LavaArenaLayout.FLOOR + 24, boundary.ceiling());
         assertTrue(boundary.covers(2048, -3072) && boundary.covers(2248.9, -2871.1));

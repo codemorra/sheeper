@@ -258,7 +258,7 @@ function initializeCoreMod() {
                   "(Ljava/util/List;" + entity + vector + ")Ljava/util/List;"));
               code.add(new Var(O.ALOAD, 0));
               code.add(new Var(O.ALOAD, 1));
-              code.add(invoke("de/codemorra/sheeper/world/arena/LavaArenaConfinement", "collisions",
+              code.add(invoke("de/codemorra/sheeper/world/arena/ArenaConfinement", "collisions",
                   "(Ljava/util/List;" + entity + vector + ")Ljava/util/List;"));
               m.instructions.insert(insn, code);
               count++;

@@ -7,7 +7,7 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.world.phys.AABB;
 
 /**
- * The invisible bounds that keep players and Sheeper mobs inside a placed lava arena (D61): a ceiling at a fixed
+ * The invisible bounds that keep players and Sheeper mobs inside a placed arena (D61): a ceiling at a fixed
  * height above the basin floor and a floor on the bedrock, over the arena's footprint square. A layout enclosed by
  * mountains needs no side bound, because every crest rises above the ceiling; the island adds one inside the fog of
  * its edge. Above the void the edge only carries the fog, and the floor is open, so whoever goes over the cliff falls.
@@ -23,7 +23,7 @@ import net.minecraft.world.phys.AABB;
  * @param voidEdge whether the edge borders the void: it then carries black fog all around but no side bound
  * @param roofed whether a rock ceiling covers the arena, as in the cave layout, which keeps it darker
  */
-public record LavaArenaBoundary(int minX, int minZ, int maxX, int maxZ, int bottom, int ceiling,
+public record ArenaBoundary(int minX, int minZ, int maxX, int maxZ, int bottom, int ceiling,
         @Nullable ArenaEdge edge, boolean voidEdge, boolean roofed) {
     /** Ceiling height above the origin. Every crest rises above it, so nobody can climb over or see out. */
     static final int CEILING = LavaArenaLayout.FLOOR + 24;
@@ -41,9 +41,9 @@ public record LavaArenaBoundary(int minX, int minZ, int maxX, int maxZ, int bott
      * @param voidEdge whether the edge borders the void, which leaves the floor open and sets no side bound
      * @param roofed whether a rock ceiling covers the arena
      */
-    static LavaArenaBoundary of(BlockPos origin, Vec3i size, @Nullable ArenaEdge edge, boolean voidEdge,
+    static ArenaBoundary of(BlockPos origin, Vec3i size, @Nullable ArenaEdge edge, boolean voidEdge,
             boolean roofed) {
-        return new LavaArenaBoundary(origin.getX(), origin.getZ(), origin.getX() + size.getX() - 1,
+        return new ArenaBoundary(origin.getX(), origin.getZ(), origin.getX() + size.getX() - 1,
                 origin.getZ() + size.getZ() - 1, voidEdge ? OPEN_BOTTOM : origin.getY() + BOTTOM,
                 origin.getY() + CEILING, edge, voidEdge, roofed);
     }

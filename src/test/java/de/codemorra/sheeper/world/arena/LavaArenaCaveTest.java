@@ -116,7 +116,7 @@ class LavaArenaCaveTest {
                     }
                     // A body standing on the ground there would reach through the ceiling plane or the rock.
                     assertTrue(layout.ceiling().isMerged(x, z)
-                            || Math.max(layout.groundAt(x, z), layout.lavaTopAt(x, z)) >= LavaArenaBoundary.CEILING - 1,
+                            || Math.max(layout.groundAt(x, z), layout.lavaTopAt(x, z)) >= ArenaBoundary.CEILING - 1,
                             "Room to stand behind the wall at " + x + "," + z + ": " + sample.description());
                 }
             }

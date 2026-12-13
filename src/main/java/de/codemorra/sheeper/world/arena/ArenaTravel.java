@@ -23,11 +23,11 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/** Binds the Lava portals to the shared arena lifecycle: entering, leaving and returning visitors. */
-public final class LavaArenaPortal {
+/** Binds the arena portals of every element to the shared arena lifecycle: entering, leaving and returning visitors. */
+public final class ArenaTravel {
     private static final String VISIT = SheeperMod.MODID + ":arena_visit";
 
-    private LavaArenaPortal() {
+    private ArenaTravel() {
     }
 
     /**
@@ -54,10 +54,13 @@ public final class LavaArenaPortal {
         ArenaSlots slots = ArenaSlots.get(arenas);
         ArenaPortals catalog = slots.portalStructures();
         ArenaPortals.Structure portal = catalog.at(contact);
-        if (portal == null || !portal.element().equals(ArenaSlots.LAVA) || !portal.isIntact(source)) {
+        if (portal == null || !portal.isIntact(source)) {
             return;
         }
         var reservation = slots.reservationForPortal(portal.anchor()).orElse(null);
+        if (reservation != null && !reservation.element().equals(portal.element())) {
+            return;
+        }
         if (reservation == null) {
             message(player, "unavailable");
         } else if (slots.state(reservation).orElseThrow() == ArenaSlots.State.BUILDING) {
@@ -222,7 +225,7 @@ public final class LavaArenaPortal {
     }
 
     private static void message(ServerPlayer player, String status) {
-        player.displayClientMessage(Component.translatable("portal.sheeper.lava." + status), true);
+        player.displayClientMessage(Component.translatable("portal.sheeper.travel." + status), true);
     }
 
     /**

@@ -17,6 +17,12 @@ interface ArenaTemplate {
     /** Returns the number of blocks on each axis. */
     Vec3i size();
 
+    /** Returns the relative position that the placement aligns with the center of its grid cell. */
+    BlockPos center();
+
+    /** Returns the measured interior area in blocks squared. */
+    int area();
+
     /** Returns the relative position of the arriving player's feet, in front of the return portal. */
     BlockPos arrival();
 
@@ -46,7 +52,7 @@ interface ArenaTemplate {
     }
 
     /** Returns the invisible planes that enclose players and Sheeper mobs once the template is placed at the origin. */
-    LavaArenaBoundary boundary(BlockPos origin);
+    ArenaBoundary boundary(BlockPos origin);
 
     /**
      * Returns whether Sheeper mobs may stand on a column, in template coordinates; true unless the template borders

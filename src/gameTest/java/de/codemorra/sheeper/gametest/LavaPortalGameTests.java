@@ -12,7 +12,7 @@ import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.world.arena.ArenaPlacement;
 import de.codemorra.sheeper.world.arena.ArenaProtection;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
-import de.codemorra.sheeper.world.arena.LavaArenaPortal;
+import de.codemorra.sheeper.world.arena.ArenaTravel;
 import de.codemorra.sheeper.world.arena.LavaArenaVariant;
 import de.codemorra.sheeper.world.arena.PortalFrame;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
@@ -135,12 +135,12 @@ final class LavaPortalGameTests {
                 contents && contents.getKey().equals("portal.sheeper.protection.locked")),
                 "Mining a frame block of an occupied portal must say why it is locked: " + breaker.messages);
 
-        context.expect(LavaArenaPortal.leave(first) && first.getLevel() == context.level,
+        context.expect(ArenaTravel.leave(first) && first.getLevel() == context.level,
                 "The first visitor must be able to leave through the command path");
         context.expect(!context.level.removeBlock(entryFrame.ringBlocks().get(2), false),
                 "One remaining visitor must still protect the whole portal: "
                         + ArenaPortalStates.portal(context.level, entry));
-        context.expect(LavaArenaPortal.leave(second) && second.getLevel() == context.level,
+        context.expect(ArenaTravel.leave(second) && second.getLevel() == context.level,
                 "The second visitor must be able to leave through the command path");
         context.expect(first.position().equals(second.position())
                 && first.position().distanceToSqr(Vec3.atBottomCenterOf(entry)) <= 16,
@@ -163,7 +163,7 @@ final class LavaPortalGameTests {
                                 "Re-entry must preserve the same instance and layout: "
                                         + ArenaPortalStates.player("first", first) + "; "
                                         + ArenaPortalStates.reservation(context.level, entry));
-                        context.expect(LavaArenaPortal.leave(first) && first.getLevel() == context.level,
+                        context.expect(ArenaTravel.leave(first) && first.getLevel() == context.level,
                                 "The manual exit must lead back to the Overworld again after the re-entry");
                         context.pass();
                     });
