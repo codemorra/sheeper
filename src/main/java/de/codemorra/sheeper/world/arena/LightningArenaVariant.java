@@ -16,7 +16,7 @@ import net.minecraft.resources.ResourceLocation;
 public enum LightningArenaVariant {
     /** An alpine valley enclosed by mountains, with a spruce forest around a clearing with a stone circle. */
     FOREST("lightning_forest"),
-    /** An island alone in the open sea that fades into fog, with the portal cave in a rock headland on its shore. */
+    /** An island alone in the open sea that fades into fog, with the portal cave in a rock standing in the sea at its edge. */
     ISLAND("lightning_island");
 
     // Keeps the lightning layouts apart from the lava layouts drawn from the same arena seed.

@@ -2,16 +2,23 @@ package de.codemorra.sheeper.world.arena;
 
 import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.block.state.properties.SlabType;
 
 /**
  * What the lightning arena's layouts share on the {@link BasinArenaTemplate}: water as their fluid, the lightning
- * portal and barrier, the mossy portal cave at floor level and the reported water shortfall.
+ * portal and barrier, the mossy portal cave at floor level, the wooden bridges of {@link ValleyWater} in the layout's
+ * wood and the reported water shortfall.
  */
 abstract class LightningBasinTemplate extends BasinArenaTemplate {
     /** Share of the interior that the clearing around the stone circle covers, in percent (test value). */
@@ -22,6 +29,63 @@ abstract class LightningBasinTemplate extends BasinArenaTemplate {
 
     LightningBasinTemplate(ResourceLocation id, LavaArenaLayout layout) {
         super(id, layout);
+    }
+
+    /** Returns the wood of the bridges: planks, stairs, slab and fence. */
+    protected abstract Block planks();
+
+    protected abstract Block woodStairs();
+
+    protected abstract Block woodSlab();
+
+    protected abstract Block fence();
+
+    /**
+     * Returns the block of a bridge column on a bank or on ground between two arms, at or below its ground, or null off
+     * such columns: the deck covers the ground or replaces its top, and grass shows where a worn bridge leaves the bank
+     * open.
+     */
+    protected Block bridgeGround(int x, int y, int z, int ground) {
+        ValleyWater water = layout.valleyWater();
+        if (!water.isDeck(x, z) || layout.isLava(x, z)) {
+            return null;
+        }
+        if (y == water.deck(x, z)) {
+            return planks();
+        }
+        return y == ground && water.part(x, z) == ValleyWater.Part.NONE ? Blocks.GRASS_BLOCK
+                : y == ground ? Blocks.DIRT : soil(y, ground);
+    }
+
+    /** Returns the block of a bridge above the ground: its deck, railing and torches, or null off the bridges. */
+    protected BlockState bridge(int x, int y, int z) {
+        ValleyWater water = layout.valleyWater();
+        if (!water.isDeck(x, z)) {
+            return null;
+        }
+        int deck = water.deck(x, z);
+        if (y == deck) {
+            Direction facing = Direction.fromNormal(water.facingX(x, z), 0, water.facingZ(x, z));
+            return switch (water.part(x, z)) {
+                case NONE -> Blocks.AIR.defaultBlockState();
+                case POST -> planks().defaultBlockState();
+                case STEP -> woodStairs().defaultBlockState().setValue(StairBlock.FACING, facing);
+                case EDGE -> woodStairs().defaultBlockState().setValue(StairBlock.FACING, facing)
+                        .setValue(StairBlock.HALF, Half.TOP);
+                case SLAB -> woodSlab().defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP);
+            };
+        }
+        if (y == deck + 2 && water.hasTorch(x, z) && water.isRail(x, z)) {
+            return Blocks.TORCH.defaultBlockState();
+        }
+        if (y == deck + 1 && water.isRail(x, z)) {
+            return fence().defaultBlockState()
+                    .setValue(FenceBlock.NORTH, water.isRail(x, z - 1))
+                    .setValue(FenceBlock.SOUTH, water.isRail(x, z + 1))
+                    .setValue(FenceBlock.WEST, water.isRail(x - 1, z))
+                    .setValue(FenceBlock.EAST, water.isRail(x + 1, z));
+        }
+        return null;
     }
 
     /** Returns how many requested water columns found no room; 0 if the water share was met. */

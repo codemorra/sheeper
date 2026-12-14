@@ -81,6 +81,8 @@ final class LavaArenaEntrance {
      * the rock that the layout raises around the cave, rather than at the end of a cut into the mountain.
      */
     private static final int LOW_MOUTH_DEPTH = -3;
+    /** Distance of a floor-level cave's mouth beyond the rim on an island, at the island's end (test value). */
+    private static final int ISLAND_MOUTH_DEPTH = 4;
     /** The torches beside a floor-level cave's mouth hang this high above the path. */
     private static final int TORCH_HEIGHT = 2;
 
@@ -141,9 +143,13 @@ final class LavaArenaEntrance {
         }
     }
 
-    /** Returns the axial position of a floor-level cave's mouth, known before the cave is built. */
+    /**
+     * Returns the axial position of a floor-level cave's mouth, known before the cave is built. On an island the mouth
+     * lies out beyond the rim, where the island ends at the portal rock standing in the sea.
+     */
     static int lowMouth(ArenaShape shape) {
-        return (int) Math.ceil(shape.entranceRim() + LOW_MOUTH_DEPTH);
+        int depth = shape.variant() == LavaArenaVariant.ISLAND ? ISLAND_MOUTH_DEPTH : LOW_MOUTH_DEPTH;
+        return (int) Math.ceil(shape.entranceRim() + depth);
     }
 
     /** Returns the top face of the cave floor. */
@@ -154,6 +160,11 @@ final class LavaArenaEntrance {
     /** Returns the axial position of the cave's first row of air. */
     int mouth() {
         return mouth;
+    }
+
+    /** Returns the axial position of the cave's back row, where the portal stands. */
+    int back() {
+        return back;
     }
 
     /** Returns the lowest lateral position of the air in the mouth's row. */

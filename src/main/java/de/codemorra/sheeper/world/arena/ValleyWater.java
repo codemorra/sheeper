@@ -26,6 +26,12 @@ import java.util.SplittableRandom;
  * and a fence runs from post to post. The bridges are old and worn: a stair, a slab, a stretch of fence or a torch
  * may be missing, each bridge differently, but the deck can always be crossed. The layout lays all water flush with
  * the floor; this class only decides where it lies.
+ *
+ * <p>On an island alone in the sea there are no mountains: rivers rise as springs or fork, and the lake lies inland.
+ * Each island draws whether its rivers stay inland or some flow into the sea: across a beach the river's last stretch
+ * lies at the sea's level, a little below the floor, and over a cliff it falls down to the sea in a notch close to the
+ * edge. Inside this class the sea counts as water of a level below the lowest, {@link #SEA_LEVEL}, so cut-off ground,
+ * bridges and the settling of levels treat it like the rest of the water; {@link #isWater} leaves it out.
  */
 final class ValleyWater {
     /** The block of a bridge column at its {@link #deck(int, int) deck}. */
@@ -57,6 +63,14 @@ final class ValleyWater {
     private static final int CLEARING_GAP = 5;
     /** Fewest water columns for which a lake may form. */
     private static final int MIN_LAKE = 300;
+    /** The level of an island's sea, below the floor's lowest: its surface lies at the layout's lava level. */
+    static final int SEA_LEVEL = -1;
+    /** A river that ends in no other water. */
+    private static final int NO_JOIN = Integer.MIN_VALUE;
+    /** Chance in percent that an island's rivers may flow into the sea rather than all staying inland (test value). */
+    private static final int SEA_RIVERS_CHANCE = 50;
+    /** An island's lake keeps this many blocks inside the rim, away from the beach (test value). */
+    private static final int ISLAND_LAKE_RIM = 4;
     /** Chance in percent that an arena with enough water has a lake. */
     private static final int LAKE_CHANCE = 65;
     /** Chance in percent that the lake lies against the mountains rather than freely in the valley. */
@@ -148,6 +162,12 @@ final class ValleyWater {
     private final List<int[]> bridgeMiddles = new ArrayList<>();
     private final List<Bridge> bridges = new ArrayList<>();
     private final List<double[]> fallAnchors = new ArrayList<>();
+    /** An island's sea, which the layout lays around it; null in a valley. */
+    private final boolean[][] sea;
+    /** The rocks on an island's coast, the portal rock among them, which stay dry; null in a valley. */
+    private final boolean[][] seaRock;
+    /** Whether some of an island's rivers flow into the sea. */
+    private boolean seaRivers;
     private final SplittableRandom random;
     private final double entranceHeading;
     private double riverRadius;
@@ -165,11 +185,15 @@ final class ValleyWater {
      * @param footWidth how far the foot slope reaches into the mountain at each column; lowered beside the lake, so
      *        the mountains rise straight from its water
      * @param waterPercent share of the interior outside the clearing that rivers and lake cover together, in percent
+     * @param sea an island's sea around it, or null in a valley
+     * @param seaRock the rocks on an island's coast, which stay dry, or null in a valley
      */
     ValleyWater(LavaArenaLayout layout, ValleyTerraces terraces, boolean[][] clearing, float[][] entranceDistance,
-            float[][] footWidth, int waterPercent, long seed) {
+            float[][] footWidth, int waterPercent, long seed, boolean[][] sea, boolean[][] seaRock) {
         this.layout = layout;
         this.terraces = terraces;
+        this.sea = sea;
+        this.seaRock = seaRock;
         shape = layout.shape();
         width = shape.width();
         this.footWidth = footWidth;
@@ -199,6 +223,16 @@ final class ValleyWater {
         ownerStep = new int[width][width];
         random = new SplittableRandom(seed ^ 0x5d2c8e4b17a3f961L);
         entranceHeading = Math.atan2(shape.outZ(), shape.outX());
+        if (sea != null) {
+            for (int x = 0; x < width; x++) {
+                for (int z = 0; z < width; z++) {
+                    if (sea[x][z]) {
+                        water[x][z] = true;
+                        level[x][z] = (byte) SEA_LEVEL;
+                    }
+                }
+            }
+        }
         int free = 0;
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
@@ -214,6 +248,7 @@ final class ValleyWater {
         // A small share gives a narrow stream; larger arenas get wider rivers.
         int riverWidth = target < 250 ? 2 : shape.area() < 8000 ? 3 : shape.area() < 14000 ? 4 : 5;
         riverRadius = riverWidth / 2.0;
+        seaRivers = sea != null && random.nextInt(100) < SEA_RIVERS_CHANCE;
         int lakeTarget = target >= MIN_LAKE && random.nextInt(100) < LAKE_CHANCE
                 ? (int) (target * (0.45 + 0.25 * random.nextDouble()))
                 : 0;
@@ -227,7 +262,7 @@ final class ValleyWater {
         settleLevels();
         spaceBridges();
         layDecks();
-        int missing = target - count(water);
+        int missing = target - countWater();
         // The lava forms' tolerance, so both elements keep their shares alike.
         shortfall = missing > Math.round(LavaArenaLimits.LAVA_PERCENT_TOLERANCE / 100.0 * free) ? missing : 0;
     }
@@ -241,9 +276,24 @@ final class ValleyWater {
         return shortfall;
     }
 
-    /** Returns whether a column holds water: river or lake, also below a bridge. */
+    /** Returns whether a column holds water: river or lake, also below a bridge; not an island's sea. */
     boolean isWater(int x, int z) {
-        return water[x][z];
+        return water[x][z] && !isSea(x, z);
+    }
+
+    private boolean isSea(int x, int z) {
+        return sea != null && sea[x][z];
+    }
+
+    /** Counts the water columns of rivers and the lake, without the sea. */
+    private int countWater() {
+        int count = 0;
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                count += isWater(x, z) ? 1 : 0;
+            }
+        }
+        return count;
     }
 
     /** Returns whether a column belongs to the lake. */
@@ -253,7 +303,7 @@ final class ValleyWater {
 
     /** Returns the y of a water column's surface: the floor of its level. */
     int surface(int x, int z) {
-        return ValleyTerraces.levelHeight(level[x][z]);
+        return terraces.levelHeight(level[x][z]);
     }
 
     /**
@@ -263,7 +313,7 @@ final class ValleyWater {
     int cascadeTop(int x, int z) {
         int top = surface(x, z);
         if (fall[x][z] > 0) {
-            top = Math.max(top, ValleyTerraces.levelHeight(fall[x][z] - 1));
+            top = Math.max(top, terraces.levelHeight(fall[x][z] - 1));
         }
         for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
             int nx = x + step[0];
@@ -324,7 +374,8 @@ final class ValleyWater {
     /** Returns whether water may lie at a column at all: in the open, away from the entrance and the clearing. */
     private boolean isOpen(int x, int z) {
         return shape.contains(x, z) && layout.entrance().kind(x, z) == LavaArenaEntrance.OPEN
-                && entranceDistance[x][z] >= ENTRANCE_GAP && clearingDistance[x][z] >= CLEARING_GAP;
+                && entranceDistance[x][z] >= ENTRANCE_GAP && clearingDistance[x][z] >= CLEARING_GAP
+                && (seaRock == null || !seaRock[x][z]);
     }
 
     /** Returns a random angle around the center that keeps away from the entrance axis. */
@@ -352,7 +403,8 @@ final class ValleyWater {
         double bestX = 0;
         double bestZ = 0;
         for (int attempt = 0; attempt < 8 && bestCount < target * 0.9; attempt++) {
-            boolean atRim = random.nextInt(100) < RIM_LAKE_CHANCE;
+            // An island's lake lies inland, away from its beaches.
+            boolean atRim = random.nextInt(100) < RIM_LAKE_CHANCE && sea == null;
             double angle = awayFromEntrance();
             double rimRadius = shape.rimRadius(angle);
             double estimate = Math.sqrt(target / Math.PI);
@@ -420,7 +472,8 @@ final class ValleyWater {
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 // The lake may cover the mountains' foot, but no further.
-                if (!isOpen(x, z) || shape.distanceToRim(x, z) <= -footWidth[x][z]) {
+                if (!isOpen(x, z) || shape.distanceToRim(x, z) <= -footWidth[x][z]
+                        || sea != null && shape.distanceToRim(x, z) < ISLAND_LAKE_RIM) {
                     continue;
                 }
                 double edge = scale * (0.7 + 0.6 * layout.noise(41, x / 9.0, z / 9.0));
@@ -524,7 +577,7 @@ final class ValleyWater {
             x = from[0];
             z = from[1];
             base = from[2] + (random.nextBoolean() ? 1 : -1) * (0.6 + 0.4 * random.nextDouble());
-        } else if (random.nextInt(100) < FALL_CHANCE) {
+        } else if (random.nextInt(100) < FALL_CHANCE && sea == null) {
             float[][] toWater = LavaArenaLayout.distanceToNearest(water, true);
             double angle = 0;
             double radius = 0;
@@ -554,7 +607,17 @@ final class ValleyWater {
             base = random.nextDouble() * 2 * Math.PI;
         }
         boolean toLake = hasLake && random.nextInt(100) < 40;
+        // On an island the river heads for the sea instead; the first river that may does.
         boolean toMountains = !toLake && random.nextInt(100) < 40;
+        boolean toSea = seaRivers && !toLake && !fork && (toMountains || rivers.isEmpty());
+        if (sea != null) {
+            toMountains = false;
+        }
+        boolean toEdge = toMountains || toSea;
+        // A river bound for the sea heads for a stretch of coast away from the portal cave, so it never cuts the cave
+        // off together with the sea where no bridge fits.
+        double seaAngle = toSea ? awayFromEntrance() : 0;
+        double seaRadius = shape.rimRadius(seaAngle) + 6;
         double amplitude = 0.3 + 0.9 * random.nextDouble();
         double wavelength = 25 + 35 * random.nextDouble();
         double phase = random.nextDouble() * 2 * Math.PI;
@@ -562,14 +625,19 @@ final class ValleyWater {
         int id = rivers.size() + 1;
         int count = 0;
         double length = 0;
-        // The level of the water the river ends in, -1 if it ends elsewhere.
-        int joinLevel = -1;
+        // The level of the water the river ends in.
+        int joinLevel = NO_JOIN;
         int steps = (int) (4 * width / STEP);
         for (int step = 0; step < steps && count < share; step++) {
             if (toLake) {
                 double wanted = Math.atan2(lakeZ - z, lakeX - x);
                 base += Math.max(-0.03, Math.min(0.03, wrap(wanted - base)));
-            } else if (length > LOOK_AHEAD && !(toMountains && length >= MIN_RIVER_LENGTH)
+            } else if (toSea && length >= MIN_RIVER_LENGTH) {
+                // Out towards its stretch of coast.
+                double wanted = Math.atan2(shape.center() + 0.5 + seaRadius * Math.sin(seaAngle) - z,
+                        shape.center() + 0.5 + seaRadius * Math.cos(seaAngle) - x);
+                base += Math.max(-0.05, Math.min(0.05, wrap(wanted - base)));
+            } else if (length > LOOK_AHEAD && !(toEdge && length >= MIN_RIVER_LENGTH)
                     && shape.distanceToRim((int) Math.floor(x), (int) Math.floor(z)) < RIM_KEEP) {
                 // Rivers run through the valley, not along its rim.
                 double wanted = Math.atan2(shape.center() + 0.5 - z, shape.center() + 0.5 - x);
@@ -577,7 +645,9 @@ final class ValleyWater {
             }
             double heading = base + amplitude * Math.sin(2 * Math.PI * length / wavelength + phase);
             boolean mayEnd = length >= MIN_RIVER_LENGTH;
-            if (!clearAhead(x, z, heading, id, step) && !(mayEnd && reachesMountains(x, z, heading))
+            // On an island only a river bound for the sea runs on into its shore.
+            boolean edgeAhead = mayEnd && (sea == null || toSea) && reachesMountains(x, z, heading);
+            if (!clearAhead(x, z, heading, id, step) && !edgeAhead
                     && !(mayEnd && joinsAhead(x, z, heading, id, step))) {
                 // Steer around the obstacle by the smallest free turn, preferring the side towards the center; end
                 // where no side is free.
@@ -605,7 +675,7 @@ final class ValleyWater {
             length += STEP;
             int cellX = (int) Math.floor(x);
             int cellZ = (int) Math.floor(z);
-            if (!shape.contains(cellX, cellZ) || shape.distanceToRim(cellX, cellZ) < 0) {
+            if (!shape.contains(cellX, cellZ) || shape.distanceToRim(cellX, cellZ) < 0 && !toSea) {
                 break;
             }
             // Within reach of other water the river flows into it.
@@ -616,7 +686,7 @@ final class ValleyWater {
             if (lake[cellX][cellZ] && mayEnd) {
                 break;
             }
-            count += stamp(x, z, id, step);
+            count += stamp(x, z, id, step, toSea);
             course.add(new double[] { x, z, heading });
             if (joined) {
                 break;
@@ -626,7 +696,12 @@ final class ValleyWater {
             return count;
         }
         int window = (int) Math.ceil(2 * (riverRadius + 2) / STEP);
-        int[] levels = levels(course, sourceLevel, fork || anchor != null, joinLevel, window);
+        double[] end = course.get(course.size() - 1);
+        boolean intoSea = joinLevel == SEA_LEVEL;
+        // Over a cliff the river keeps its level up to the edge and falls into the sea there.
+        boolean overCliff = intoSea && layout.coast().isCliff((int) Math.floor(end[0]), (int) Math.floor(end[1]));
+        int[] levels = levels(course, sourceLevel, fork || anchor != null || intoSea,
+                overCliff ? NO_JOIN : joinLevel, window);
         List<int[]> cells = new ArrayList<>();
         for (int cellX = 0; cellX < width; cellX++) {
             for (int cellZ = 0; cellZ < width; cellZ++) {
@@ -649,6 +724,9 @@ final class ValleyWater {
             int to = Math.min(d == drops.size() - 1 ? levels.length - 1 : drops.get(d + 1) - 1, i + window);
             straightenDrop(course.get(i), levels[i - 1], levels[i], from, to, cells);
         }
+        if (overCliff) {
+            fallIntoSea(cells);
+        }
         rivers.add(new River(course, levels));
         if (anchor != null && water[(int) anchor[0]][(int) anchor[1]]) {
             fallAnchors.add(anchor);
@@ -665,7 +743,7 @@ final class ValleyWater {
      *
      * @param sourceLevel the highest level the river may start at
      * @param fromStart whether the river flows from its first point, as from a waterfall or a fork
-     * @param joinLevel the level of the water the river ends in, -1 if none
+     * @param joinLevel the level of the water the river ends in, {@link #NO_JOIN} if none
      * @param window how many points before its end the river takes the level of the water it ends in
      */
     private int[] levels(List<double[]> course, int sourceLevel, boolean fromStart, int joinLevel, int window) {
@@ -691,7 +769,7 @@ final class ValleyWater {
             backwardSum += lowest;
         }
         int[] levels = fromStart || forwardSum >= backwardSum ? forward : backward;
-        if (joinLevel >= 0) {
+        if (joinLevel != NO_JOIN) {
             // Also where the floor lies lower: the banks then rise to hold the water.
             for (int i = Math.max(0, size - window); i < size; i++) {
                 levels[i] = joinLevel;
@@ -737,6 +815,41 @@ final class ValleyWater {
                 fall[x][z] = (byte) Math.max(fall[x][z], upper + 1);
             }
         }
+    }
+
+    /**
+     * Lets a river fall into the sea from each of its columns beside it: such a column lies at sea level and falls
+     * from the river's level, so the river's higher water never stands open to the sea.
+     *
+     * @param cells the river's columns
+     */
+    private void fallIntoSea(List<int[]> cells) {
+        List<int[]> edge = new ArrayList<>();
+        for (int[] cell : cells) {
+            int x = cell[0];
+            int z = cell[1];
+            if (level[x][z] > SEA_LEVEL && besideSea(x, z)) {
+                edge.add(cell);
+            }
+        }
+        for (int[] cell : edge) {
+            int x = cell[0];
+            int z = cell[1];
+            fall[x][z] = (byte) Math.max(fall[x][z], level[x][z] + 1);
+            level[x][z] = SEA_LEVEL;
+        }
+    }
+
+    /** Returns whether a column lies beside the sea. */
+    private boolean besideSea(int x, int z) {
+        for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
+            int nx = x + step[0];
+            int nz = z + step[1];
+            if (nx >= 0 && nz >= 0 && nx < width && nz < width && sea[nx][nz]) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Returns a spring in the valley, away from the mountains and other water, or null if none is found. */
@@ -794,15 +907,17 @@ final class ValleyWater {
      *
      * @return the new water columns
      */
-    private int stamp(double x, double z, int id, int step) {
+    /** @param toSea whether the river runs on over an island's shore into the sea */
+    private int stamp(double x, double z, int id, int step, boolean toSea) {
         double radius = Math.max(1, riverRadius * (0.85 + 0.3 * layout.noise(42, x / 12.0, z / 12.0)));
         int count = 0;
         for (int cellX = (int) Math.floor(x - radius); cellX <= (int) Math.floor(x + radius); cellX++) {
             for (int cellZ = (int) Math.floor(z - radius); cellZ <= (int) Math.floor(z + radius); cellZ++) {
                 double dx = cellX + 0.5 - x;
                 double dz = cellZ + 0.5 - z;
-                if (dx * dx + dz * dz <= radius * radius && isOpen(cellX, cellZ)
-                        && shape.distanceToRim(cellX, cellZ) >= 0 && !water[cellX][cellZ]) {
+                boolean inside = shape.distanceToRim(cellX, cellZ) >= 0 || toSea && isOpen(cellX, cellZ)
+                        && shape.distanceToRim(cellX, cellZ) > -footWidth[cellX][cellZ];
+                if (dx * dx + dz * dz <= radius * radius && isOpen(cellX, cellZ) && inside && !water[cellX][cellZ]) {
                     water[cellX][cellZ] = true;
                     owner[cellX][cellZ] = id;
                     ownerStep[cellX][cellZ] = step;
@@ -1127,8 +1242,10 @@ final class ValleyWater {
                     continue;
                 }
                 flood(cut, label, startX, startZ, ++next);
+                // In a valley the mountains' foot leads around the water; an island's shore does not, as rivers cross
+                // it to the sea.
                 boolean interior = true;
-                int[] beside = new int[ValleyTerraces.LEVELS];
+                int[] beside = new int[ValleyTerraces.LEVELS - SEA_LEVEL];
                 List<int[]> cells = new ArrayList<>();
                 for (int x = 0; x < width; x++) {
                     for (int z = 0; z < width; z++) {
@@ -1136,30 +1253,31 @@ final class ValleyWater {
                             continue;
                         }
                         cells.add(new int[] { x, z });
-                        interior &= shape.distanceToRim(x, z) >= 0;
+                        interior &= shape.distanceToRim(x, z) >= 0 || sea != null;
                         for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
                             int nx = x + step[0];
                             int nz = z + step[1];
                             if (nx >= 0 && nz >= 0 && nx < width && nz < width && water[nx][nz]) {
-                                beside[level[nx][nz]]++;
+                                beside[level[nx][nz] - SEA_LEVEL]++;
                             }
                         }
                     }
                 }
-                if (!interior) {
+                // Larger pieces were left without a bridge only where none fits; they stay land rather than vanish.
+                if (!interior || sea != null && cells.size() >= MIN_POCKET) {
                     continue;
                 }
                 // The level of most of the water around it, so the shortest stretch of its shore cascades; the lower
                 // one when two are equal.
-                int chosen = 0;
-                for (int at = 1; at < beside.length; at++) {
+                int chosen = sea == null ? -SEA_LEVEL : 0;
+                for (int at = chosen + 1; at < beside.length; at++) {
                     if (beside[at] > beside[chosen]) {
                         chosen = at;
                     }
                 }
                 for (int[] cell : cells) {
                     water[cell[0]][cell[1]] = true;
-                    level[cell[0]][cell[1]] = (byte) chosen;
+                    level[cell[0]][cell[1]] = (byte) (chosen + SEA_LEVEL);
                 }
             }
         }
@@ -1190,7 +1308,7 @@ final class ValleyWater {
         }
         while (!queue.isEmpty()) {
             int[] at = queue.removeFirst();
-            int top = ValleyTerraces.levelHeight(at[4]);
+            int top = terraces.levelHeight(at[4]);
             for (int side : new int[] { -1, 1 }) {
                 // Along the row, across the direction the water falls from.
                 int nx = at[0] + side * at[3];

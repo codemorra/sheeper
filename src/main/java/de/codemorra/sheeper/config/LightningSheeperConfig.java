@@ -537,8 +537,9 @@ public final class LightningSheeperConfig {
 
     public static final ForgeConfigSpec.IntValue WATER_PERCENT = BUILDER
             .comment("Share of a lightning arena's interior outside the central clearing that rivers and the lake",
-                    "cover together, in percent. 0 disables them. New arenas capture this value when their layout is",
-                    "selected; the same arena code gives a different landscape if this value differs.")
+                    "cover together, in percent; the sea around the island layout does not count. 0 disables them.",
+                    "New arenas capture this value when their layout is selected; the same arena code gives a",
+                    "different landscape if this value differs.")
             .defineInRange("arena.terrain.waterPercent", 15, 0, LightningArenaSettings.MAX_WATER_PERCENT);
 
     public static final ForgeConfigSpec.BooleanValue FOREST_LAYOUT_ENABLED = BUILDER
