@@ -70,6 +70,23 @@ Inside an arena, every player can run `/sheeper seed` to see its element, seed, 
 
 After a registered boss is defeated, the entrance closes and visitors have up to 90 seconds to return. The portal stays protected until its five-second collapse has finished and the arena is released. Each second a small, harmless warning blast pushes nearby players back. At the end every block of the portal explodes: each nearby player or mob is hurt and pushed once, as if the portal block closest to it had been mined without shears (`wool.unsafeMiningExplosionStrength`, `0` disables damage and push). The explosion breaks no other blocks and drops nothing.
 
+### Lightning arena
+
+A Lightning Core (`sheeper:lightning_core`) opens a lightning arena through the same wool portal as the Lava Core. For now the core is only available in the Sheeper tab of the Creative inventory and by command, for example `/give @s sheeper:lightning_core`. The portal turns into a dark violet storm surface, struck by a harmless bolt. Arena codes, the portal's protection and collapse, `/sheeper seed`, and `/sheeper arena return` work as for the lava arena; area and layout settings live under `[arena]` in `<world>/serverconfig/sheeper/lightning.toml` with the same meaning as in `lava.toml`.
+
+Each lightning arena is one of four layouts, drawn from the seed among those enabled with `arena.layouts.forestEnabled`, `islandEnabled`, `desertEnabled`, and `voidEnabled` (all on by default; if none is, the forest is used):
+
+- **Forest**: an alpine valley enclosed by mountains, with a spruce forest around a clearing with a stone circle.
+- **Island**: an island alone in the open sea that fades into fog, with the portal cave in a rock standing in the sea.
+- **Desert**: a sand desert with oases and sandstone pillars, surrounded by quicksand up to the fog, with the portal in a sandstone temple ruin in the quicksand.
+- **Void**: a devastated plateau above the void with obsidian pillars and dark trees; whoever falls over the edge dies.
+
+Rivers and lakes cover `arena.terrain.waterPercent` of the interior (default 15, `0` disables them); in the desert they form oases. New arenas capture these values like lava arenas.
+
+Quicksand has no collision: whoever steps in sinks to its bed and walks on it slowly. Near the shore the head stays free; further out it is submerged, and air runs out as when drowning. To get out, push against the side of the next shallower row or the shore while holding jump. Mobs avoid quicksand. Under `[arena.environment.quicksand]` in `lightning.toml`, `walkSpeedPercent` sets the walking speed on the bed (default 25), `sinkSpeedBlocksPerSecond` how fast entities sink (1.0), and `climbSpeedBlocksPerSecond` how fast they climb out (1.0).
+
+A lightning arena has a weather stage that only changes its look and sound. New arenas are sunny, and the stage is saved with the arena. Operators standing in a lightning arena can see its stage with `/sheeper arena weather` and set it with `/sheeper arena weather <sunny|darkened|rain|wind|storm>`; each change blends in over about ten seconds. Each stage adds to the ones before: `darkened` brings a cloud cover, darker light, and denser haze; `rain` adds rain; `wind` adds the sound of wind; `storm` adds harmless lightning with thunder outside the playable area (on the forest's peaks, in the desert's quicksand, and into the void). In the desert, a sandstorm haze replaces the rain; in the void, `darkened` and `rain` look sunny. Each layout has its own haze, from bluish in the forest and on the island to sandy in the desert and pitch black in the void, and a ground mist gathers in the forest's valley. `arenas.lightning.fog.hazeDensityMultiplier` and `arenas.lightning.tint.strengthMultiplier` in `config/sheeper-client.toml` adjust them locally.
+
 ### Shared arena rules
 
 Water and Lightning both build a local arena. An opening wave pushes players outward without dealing damage. The sides slow players crossing in either direction, and the arena recedes after defeat.
@@ -114,7 +131,8 @@ Water and Lightning both build a local arena. An opening wave pushes players out
 | `<world>/serverconfig/sheeper/general.toml` | Regular Sheeper, spawning, breeding, wool, carpets, and mutton |
 | `<world>/serverconfig/sheeper/arenas.toml` | Rules shared by all arenas, such as whether arena codes may set the area |
 | `<world>/serverconfig/sheeper/lava.toml` | Lava Sheeper, lava arena area, layouts, lava forms, and geysers |
-| `<world>/serverconfig/sheeper/water.toml`, `<world>/serverconfig/sheeper/lightning.toml` | Boss settings, arena rules, attacks, and their enable switches |
+| `<world>/serverconfig/sheeper/water.toml` | Water boss settings, arena rules, attacks, and their enable switches |
+| `<world>/serverconfig/sheeper/lightning.toml` | Lightning boss settings, attacks, and their enable switches; lightning arena area, layouts, water share, and quicksand |
 | `config/sheeper-client.toml` | Local fog, visuals, particles, and sound volumes |
 
 In multiplayer, the server controls gameplay settings and each client controls its presentation. Durations use seconds and damage uses health points.
