@@ -19,7 +19,7 @@ import net.minecraft.world.level.block.state.properties.SlabType;
 
 /**
  * What the lightning arena's layouts share on the {@link BasinArenaTemplate}: water as their fluid, the lightning
- * portal and barrier, the mossy portal cave at floor level, the wooden bridges of {@link ValleyWater} in the layout's
+ * portal and barrier, a built portal cave, the wooden bridges of {@link ValleyWater} in the layout's
  * wood, grass and flowers on the floor and the reported water shortfall.
  */
 abstract class LightningBasinTemplate extends BasinArenaTemplate {
@@ -156,18 +156,10 @@ abstract class LightningBasinTemplate extends BasinArenaTemplate {
     }
 
     /**
-     * Returns the block of the floor-level portal cave at or below its floor or in its rock where it touches the cave's
-     * air, or null elsewhere: mossy rock, as the cave of every lightning layout.
+     * Returns the block of the built portal cave at or below its floor or in its rock where it touches the cave's air,
+     * or null elsewhere, where the layout's own rock lies.
      */
-    protected Block caveRock(int x, int y, int z, long roll) {
-        byte entrance = layout.entranceAt(x, z);
-        int caveFloor = layout.entrance().caveFloor();
-        if (entrance == LavaArenaEntrance.CAVE && y <= caveFloor) {
-            return y >= caveFloor - 1 ? pick(MOSSY, roll) : Blocks.STONE;
-        }
-        boolean cave = entrance == LavaArenaEntrance.CAVE || entrance == LavaArenaEntrance.CAVE_ROCK;
-        return cave && touchesCaveAir(x, y, z) ? pick(MOSSY, roll) : null;
-    }
+    protected abstract Block caveRock(int x, int y, int z, long roll);
 
     /** Returns whether a column rises at most one block above or below its neighbors, so grass can hold. */
     protected boolean isGentle(int x, int z, int ground) {

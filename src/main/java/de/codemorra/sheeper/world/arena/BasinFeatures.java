@@ -21,16 +21,20 @@ package de.codemorra.sheeper.world.arena;
  *        shore by row from it, without rock formations. Its portal cave is a built ruin standing in the quicksand,
  *        with remnants of walls instead of further rocks on the edge. Only an open island uses it
  * @param builtCave whether the portal cave is built, as in a ruin: a straight corridor as wide as the portal and a
- *        rectangular hall with flat ceilings, rather than natural rock
+ *        rectangular hall with flat ceilings, rather than natural rock; a floor-level one then gets the raised
+ *        cave's lanterns, which the layout's template may show
  */
 record BasinFeatures(boolean craterLake, boolean rockFormations, boolean raisedCave, boolean valleyWater,
         boolean steepFoot, boolean islandRange, boolean quicksand, boolean builtCave) {
     /** Everything: the lava arena. */
     static final BasinFeatures ALL = new BasinFeatures(true, true, true, false, false, true, false, false);
-    /** A calm valley: the lightning arena's forest. */
-    static final BasinFeatures VALLEY = new BasinFeatures(false, false, false, true, true, true, false, false);
-    /** An island alone in the open sea, its floor on the valley's levels: the lightning arena's island. */
-    static final BasinFeatures OPEN_ISLAND = new BasinFeatures(false, false, false, true, false, false, false, false);
+    /** A calm valley with a built portal hall: the lightning arena's forest. */
+    static final BasinFeatures VALLEY = new BasinFeatures(false, false, false, true, true, true, false, true);
+    /**
+     * An island alone in the open sea, its floor on the valley's levels, with a built portal hall: the lightning
+     * arena's island.
+     */
+    static final BasinFeatures OPEN_ISLAND = new BasinFeatures(false, false, false, true, false, false, false, true);
     /** Land surrounded by quicksand up to the fog, its floor on the valley's levels: the lightning arena's desert. */
     static final BasinFeatures QUICKSAND = new BasinFeatures(false, false, false, true, false, false, true, true);
     /**

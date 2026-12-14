@@ -287,11 +287,11 @@ final class LavaArenaEntrance {
 
     /**
      * Returns the part of the two lanterns that hang on chains from the roof above the landing, in line with the
-     * portal's frame posts.
+     * portal's frame posts: in a raised cave and in a built one.
      */
     int fixtureAt(int x, int y, int z) {
         int lateral = shape.lateral(x, z);
-        if (!raised || kind[x][z] != CAVE || shape.axial(x, z) != back - ARRIVAL_SETBACK + 1 || lateral != -1 && lateral != 2) {
+        if (!raised && !built || kind[x][z] != CAVE || shape.axial(x, z) != back - ARRIVAL_SETBACK + 1 || lateral != -1 && lateral != 2) {
             return NO_FIXTURE;
         }
         int lantern = caveFloor + LANTERN_HEIGHT;

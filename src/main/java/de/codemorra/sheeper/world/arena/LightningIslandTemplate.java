@@ -17,13 +17,14 @@ import net.minecraft.world.level.block.state.BlockState;
  * gravel, stone and clay; before the cliffs mossy rock formations rise from it towards the surface.
  * {@link ValleyWater} lays a lake and rivers inland with oak bridges; on some islands rivers flow into the sea, over a
  * beach at the sea's level or down a cliff. The portal cave opens at floor level in a bare, mossy rock of stone and
- * andesite standing in the sea at the island's edge; up to two more such rocks stand elsewhere on the coast. Oaks and
+ * andesite standing in the sea at the island's edge, built inside as the forest's
+ * {@link LightningStoneHallTemplate hall} with stone pillars; up to two more such rocks stand elsewhere on the coast. Oaks and
  * birches grow on the grass ({@link ValleyForest}), a stone circle stands near the island's center
  * ({@link ValleyStoneCircle}), grass and flowers grow on the grass, single stones lie along the cliffs' edges; tufts of
  * grass reach into the beach's upper sand, driftwood and dead bushes lie on the sand; seagrass grows in patches in the
  * shallow sea and in the lake and rivers, kelp further out in the sea.
  */
-final class LightningIslandTemplate extends LightningBasinTemplate {
+final class LightningIslandTemplate extends LightningStoneHallTemplate {
     private static final Block[] ROCK = { Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.ANDESITE,
             Blocks.ANDESITE };
     /** The rock formations rising from the sea's bed before the cliffs. */
@@ -117,6 +118,17 @@ final class LightningIslandTemplate extends LightningBasinTemplate {
     @Override
     protected Block woodSlab() {
         return Blocks.OAK_SLAB;
+    }
+
+    /**
+     * Stone pillars rather than the forest's logs: polished andesite like the island's rock, with a foot and a head of
+     * chiseled stone bricks.
+     */
+    @Override
+    protected BlockState hallPillar(int x, int y, int z) {
+        LavaArenaEntrance entrance = layout.entrance();
+        boolean end = y == entrance.caveFloor() + 1 || !entrance.isCaveAir(x, y + 1, z);
+        return (end ? Blocks.CHISELED_STONE_BRICKS : Blocks.POLISHED_ANDESITE).defaultBlockState();
     }
 
     @Override

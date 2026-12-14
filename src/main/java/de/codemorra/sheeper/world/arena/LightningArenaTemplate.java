@@ -14,9 +14,10 @@ import net.minecraft.world.level.block.state.BlockState;
  * flush with the floor's levels, fed by waterfalls and cascading between levels; the mountains rise steeply, stone with grass
  * on low gentle slopes and snow that covers the higher steps and whitens the peaks; a ring of monoliths stands on the
  * clearing ({@link ValleyStoneCircle}), small stones lie scattered on the valley floor, one or two rock outcrops stand
- * where the forest leaves room ({@link ValleyOutcrops}) and the portal cave opens at floor level.
+ * where the forest leaves room ({@link ValleyOutcrops}) and the portal cave opens at floor level into a built
+ * {@link LightningStoneHallTemplate hall}.
  */
-final class LightningArenaTemplate extends LightningBasinTemplate {
+final class LightningArenaTemplate extends LightningStoneHallTemplate {
     /** Lowest snow line, on the mountains' inner edge (test value). */
     static final int SNOW_LINE = LavaArenaLayout.FLOOR + 34;
     /** How far the snow line rises towards the outer mountains, in blocks (test value). */
