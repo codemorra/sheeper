@@ -29,6 +29,7 @@ import de.codemorra.sheeper.entity.WaterEnvironmentGameTests;
 import de.codemorra.sheeper.entity.WaterLifecycleGameTests;
 import de.codemorra.sheeper.gametest.SheeperGameTests.Scenario;
 import de.codemorra.sheeper.world.arena.ArenaSeedGameTests;
+import de.codemorra.sheeper.world.arena.LightningArenaWeatherGameTests;
 import de.codemorra.sheeper.world.arena.ArenaSlotGameTests;
 import de.codemorra.sheeper.world.arena.LavaArenaBiomeGameTests;
 import de.codemorra.sheeper.world.arena.LavaArenaBoundaryGameTests;
@@ -82,6 +83,7 @@ public final class GameTestCatalog {
         register(scenarios, LavaArenaBoundaryGameTests::add, LAVA, ARENA);
         register(scenarios, LavaArenaBiomeGameTests::add, LAVA, ARENA);
         register(scenarios, ArenaSeedGameTests::add, LAVA, ARENA);
+        register(scenarios, LightningArenaWeatherGameTests::add, LIGHTNING, ARENA);
         register(scenarios, LavaPortalGameTests::add, LAVA, PORTAL);
         register(scenarios, LavaPortalActivationGameTests::add, LAVA, PORTAL);
         register(scenarios, ActivePortalGameTests::add, LAVA, PORTAL);
