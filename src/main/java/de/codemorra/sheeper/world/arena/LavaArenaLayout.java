@@ -874,7 +874,8 @@ final class LavaArenaLayout {
     /**
      * Keeps the ground around an island's lakes and rivers at the height of their surface for {@link #ISLAND_BANK_WIDTH}
      * columns before it steps down to a lower level or the beach's lower sand, so the water never stands at the edge of
-     * a step; not where lower lakes or rivers lie as close, where the water flows down to them.
+     * a step; not where lower lakes or rivers lie as close, where the water flows down to them, nor near the desert's
+     * quicksand, whose shore stays flush with it so visitors climb out of it.
      */
     private void keepBanksBeforeSteps() {
         for (int level = 0; level < ValleyTerraces.LEVELS; level++) {
@@ -886,7 +887,7 @@ final class LavaArenaLayout {
                 for (int z = 0; z < width; z++) {
                     boolean water = valleyWater.isWater(x, z);
                     atLevel[x][z] = water && valleyWater.surface(x, z) == surface;
-                    below[x][z] = water && valleyWater.surface(x, z) < surface;
+                    below[x][z] = water && valleyWater.surface(x, z) < surface || features.quicksand() && sea[x][z];
                     any |= atLevel[x][z];
                 }
             }

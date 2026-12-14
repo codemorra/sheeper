@@ -73,7 +73,7 @@ final class ValleyWater {
     private static final int ISLAND_LAKE_RIM = 4;
     /**
      * A lake's gaps to the clearing and an island's rim widen by up to this many blocks along its shore, so no gap
-     * draws a long straight edge (test value).
+     * draws a long straight edge; a lake without room for that and its rounding keeps the plain gaps (test value).
      */
     private static final double LAKE_GAP_WANDER = 3;
     /** Radius of the disk that rounds a lake's corners off and drops its strays and thin necks (test value). */
@@ -423,18 +423,13 @@ final class ValleyWater {
             double distance = atRim ? rimRadius - 0.35 * estimate : rimRadius * (0.5 + 0.15 * random.nextDouble());
             double centerX = shape.center() + 0.5 + distance * Math.cos(angle);
             double centerZ = shape.center() + 0.5 + distance * Math.sin(angle);
-            double low = 1;
-            double high = width;
-            for (int i = 0; i < 20; i++) {
-                double middle = (low + high) / 2;
-                if (count(lakeMask(centerX, centerZ, middle)) <= target) {
-                    low = middle;
-                } else {
-                    high = middle;
-                }
-            }
-            boolean[][] mask = largestComponent(rounded(lakeMask(centerX, centerZ, low)));
+            boolean[][] mask = largestComponent(rounded(sizedMask(centerX, centerZ, target, LAKE_GAP_WANDER)));
             int count = count(mask);
+            if (count < MIN_LAKE / 2) {
+                // Too little room for a rounded lake with ragged gaps, as in small arenas: a plain one rather than none.
+                mask = largestComponent(sizedMask(centerX, centerZ, target, 0));
+                count = count(mask);
+            }
             if (count > bestCount) {
                 best = mask;
                 bestCount = count;
@@ -478,16 +473,39 @@ final class ValleyWater {
         return bestCount;
     }
 
-    /** Returns the columns of a lake around a center with a ragged edge, growing with the scale. */
-    private boolean[][] lakeMask(double centerX, double centerZ, double scale) {
+    /**
+     * Returns the largest lake around a center whose columns stay within the target.
+     *
+     * @param wander how many blocks its gaps to the clearing and an island's rim widen by at most along its shore
+     */
+    private boolean[][] sizedMask(double centerX, double centerZ, int target, double wander) {
+        double low = 1;
+        double high = width;
+        for (int i = 0; i < 20; i++) {
+            double middle = (low + high) / 2;
+            if (count(lakeMask(centerX, centerZ, middle, wander)) <= target) {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        return lakeMask(centerX, centerZ, low, wander);
+    }
+
+    /**
+     * Returns the columns of a lake around a center with a ragged edge, growing with the scale.
+     *
+     * @param wander how many blocks its gaps to the clearing and an island's rim widen by at most along its shore
+     */
+    private boolean[][] lakeMask(double centerX, double centerZ, double scale, double wander) {
         boolean[][] mask = new boolean[width][width];
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 // The lake may cover the mountains' foot, but no further.
-                double wander = LAKE_GAP_WANDER * layout.noise(42, x / 6.0, z / 6.0);
+                double widen = wander * layout.noise(42, x / 6.0, z / 6.0);
                 if (!isOpen(x, z) || shape.distanceToRim(x, z) <= -footWidth[x][z]
-                        || clearingDistance[x][z] < CLEARING_GAP + wander
-                        || sea != null && shape.distanceToRim(x, z) < ISLAND_LAKE_RIM + wander) {
+                        || clearingDistance[x][z] < CLEARING_GAP + widen
+                        || sea != null && shape.distanceToRim(x, z) < ISLAND_LAKE_RIM + widen) {
                     continue;
                 }
                 double edge = scale * (0.7 + 0.6 * layout.noise(41, x / 9.0, z / 9.0));
@@ -1296,7 +1314,9 @@ final class ValleyWater {
         boolean[][] cut = new boolean[width][width];
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
-                cut[x][z] = isGround(x, z) && !reached[x][z] && !deck[x][z];
+                // The desert's rocks stay rock: its quicksand floods only the ground they cut off.
+                cut[x][z] = isGround(x, z) && !reached[x][z] && !deck[x][z]
+                        && !(layout.hasQuicksand() && seaRock != null && seaRock[x][z]);
             }
         }
         int[][] label = new int[width][width];
@@ -1343,6 +1363,10 @@ final class ValleyWater {
                 for (int[] cell : cells) {
                     water[cell[0]][cell[1]] = true;
                     level[cell[0]][cell[1]] = (byte) (chosen + SEA_LEVEL);
+                    // The desert's quicksand takes in a piece at its level rather than leave fresh water in it.
+                    if (chosen == 0 && layout.hasQuicksand()) {
+                        sea[cell[0]][cell[1]] = true;
+                    }
                 }
             }
         }
