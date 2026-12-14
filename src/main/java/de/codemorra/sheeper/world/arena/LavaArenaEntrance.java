@@ -1,6 +1,9 @@
 package de.codemorra.sheeper.world.arena;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.SplittableRandom;
+import java.util.function.IntBinaryOperator;
 
 /**
  * The entrance of a lava arena in the data stage: a portal cave in the bulge of the rim mountains, a terrace in front
@@ -107,10 +110,12 @@ final class LavaArenaEntrance {
     private final short[][] surface;
     /** Index into {@link #STEPS} of the direction in which a stair block ascends, plus one; 0 for a full block. */
     private final byte[][] ascent;
+    /** The y of the floor level at a column, on which a raised cave's stairway ends; null to end at its bottom. */
+    private final IntBinaryOperator stairFloor;
     private int minAxial = Integer.MAX_VALUE;
 
     LavaArenaEntrance(ArenaShape shape, long seed) {
-        this(shape, seed, true, 0, false);
+        this(shape, seed, true, 0, false, null);
     }
 
     /**
@@ -120,12 +125,17 @@ final class LavaArenaEntrance {
      *        level of the valley floor in front of its mouth; 0 for a raised cave
      * @param built whether the cave is built, as in a ruin: a straight corridor as wide as the portal and a
      *        rectangular hall, both with flat ceilings; otherwise natural rock with wandering walls
+     * @param stairFloor for a raised cave above a floor on levels, the y of the level's floor at a column: the stairway
+     *        then ends on the level where it reaches the floor rather than always at {@link #STAIR_BOTTOM}; null
+     *        otherwise
      */
-    LavaArenaEntrance(ArenaShape shape, long seed, boolean raised, int floorLift, boolean built) {
+    LavaArenaEntrance(ArenaShape shape, long seed, boolean raised, int floorLift, boolean built,
+            IntBinaryOperator stairFloor) {
         this.shape = shape;
         this.seed = seed;
         this.raised = raised;
         this.built = built;
+        this.stairFloor = stairFloor;
         caveFloor = raised ? CAVE_FLOOR : LavaArenaLayout.FLOOR + floorLift;
         int width = shape.width();
         kind = new byte[width][width];
@@ -470,9 +480,10 @@ final class LavaArenaEntrance {
             }
             cursor = new Cursor(0, mouth - 4, turn - 1, turn + 1, cursor.height);
         }
-        while (cursor.height > STAIR_BOTTOM) {
-            flight(cursor, Math.min(cursor.height - STAIR_BOTTOM, 2 + random.nextInt(3)), random);
-            if (cursor.height > STAIR_BOTTOM) {
+        int bottom = stairBottom(cursor);
+        while (cursor.height > bottom) {
+            flight(cursor, Math.min(cursor.height - bottom, 2 + random.nextInt(3)), random);
+            if (cursor.height > bottom) {
                 landing(cursor, 1 + random.nextInt(2), PATH);
             }
         }
@@ -483,6 +494,58 @@ final class LavaArenaEntrance {
             landing(cursor, 1, PATH);
         }
         apron(cursor, random);
+    }
+
+    /**
+     * Returns the height at which the stairway ends: {@link #STAIR_BOTTOM}, or above a floor on levels the floor of the
+     * level that most of its lanes meet over the first rows where they reach the floor, so the stairway does not run
+     * down to the lowest level only for the floor to climb again right after it.
+     */
+    private int stairBottom(Cursor cursor) {
+        if (stairFloor == null) {
+            return STAIR_BOTTOM;
+        }
+        int step = cursor.sideways() ? STEPS[cursor.direction][1] : STEPS[cursor.direction][0];
+        int center = Math.floorDiv(cursor.laneMin + cursor.laneMax, 2);
+        int first = -1;
+        for (int row = 0; row < shape.width() && first < 0; row++) {
+            int along = cursor.along + row * step;
+            int x = shape.columnX(cursor.sideways() ? center : along, cursor.sideways() ? along : center);
+            int z = shape.columnZ(cursor.sideways() ? center : along, cursor.sideways() ? along : center);
+            if (onFloor(x, z)) {
+                first = row;
+            }
+        }
+        if (first < 0) {
+            return STAIR_BOTTOM;
+        }
+        Map<Integer, Integer> counts = new HashMap<>();
+        for (int row = first; row < first + APRON_ROWS; row++) {
+            int along = cursor.along + row * step;
+            for (int lane = cursor.laneMin; lane <= cursor.laneMax; lane++) {
+                int x = shape.columnX(cursor.sideways() ? lane : along, cursor.sideways() ? along : lane);
+                int z = shape.columnZ(cursor.sideways() ? lane : along, cursor.sideways() ? along : lane);
+                if (onFloor(x, z)) {
+                    counts.merge(stairFloor.applyAsInt(x, z), 1, Integer::sum);
+                }
+            }
+        }
+        // The most common floor; of equally common ones the lower, so the stairway rather ends a step lower.
+        int bottom = STAIR_BOTTOM;
+        int most = 0;
+        for (Map.Entry<Integer, Integer> entry : counts.entrySet()) {
+            if (entry.getValue() > most || entry.getValue() == most && entry.getKey() < bottom) {
+                bottom = entry.getKey();
+                most = entry.getValue();
+            }
+        }
+        return bottom;
+    }
+
+    /** Returns whether a column lies on the floor inside the rim, where the crumbling edge no longer lies. */
+    private boolean onFloor(int x, int z) {
+        return x >= 0 && z >= 0 && x < shape.width() && z < shape.width() && shape.contains(x, z)
+                && shape.distanceToRim(x, z) >= 1;
     }
 
     /** Returns whether the apron and a margin of one column around it would lie on the floor. */

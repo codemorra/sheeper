@@ -207,6 +207,11 @@ final class ValleyTerraces {
         return base + step * level;
     }
 
+    /** Returns the y of the floor of the level that a column lies on, before {@link #shape} adds the slopes. */
+    int levelFloor(int x, int z) {
+        return levelHeight(level[x][z]);
+    }
+
     /** Returns the y of the highest floor level of any valley or island. */
     static int highestLevelHeight() {
         return LavaArenaLayout.FLOOR + STEP * (LEVELS - 1);

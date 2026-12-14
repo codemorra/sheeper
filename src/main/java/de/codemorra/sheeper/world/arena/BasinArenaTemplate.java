@@ -90,6 +90,16 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
     /** Returns the block in the portal cave's air: a fixture of its built hall or air. */
     protected abstract BlockState caveAir(int x, int y, int z);
 
+    /** Returns the standing torch outside the cave: soul fire above the void, as in its hall, otherwise fire. */
+    protected Block torch() {
+        return layout.isVoid() ? Blocks.SOUL_TORCH : Blocks.TORCH;
+    }
+
+    /** Returns the wall torch outside the cave: soul fire above the void, as in its hall, otherwise fire. */
+    protected Block wallTorch() {
+        return layout.isVoid() ? Blocks.SOUL_WALL_TORCH : Blocks.WALL_TORCH;
+    }
+
     /** Returns whether a block touches the portal cave's air on any side. */
     protected boolean touchesCaveAir(int x, int y, int z) {
         LavaArenaEntrance cave = layout.entrance();
@@ -297,7 +307,7 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
         }
         int ground = layout.groundAt(x, z);
         if (y > ground && entrance.isTorch(x, y, z)) {
-            return Blocks.WALL_TORCH.defaultBlockState().setValue(WallTorchBlock.FACING,
+            return wallTorch().defaultBlockState().setValue(WallTorchBlock.FACING,
                     Direction.fromNormal(entrance.exitX(), 0, entrance.exitZ()));
         }
         if (y == ground && entrance.isStair(x, z)) {
@@ -308,7 +318,7 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
             return railing(x, y, z);
         }
         if (y == ground + 2 && entrance.kind(x, z) == LavaArenaEntrance.RAIL && layout.decor().isRailTorch(x, z)) {
-            return Blocks.TORCH.defaultBlockState();
+            return torch().defaultBlockState();
         }
         if (y == layout.notchLevel(x, z)) {
             // A river's end flowing into the mountain below the rock.
