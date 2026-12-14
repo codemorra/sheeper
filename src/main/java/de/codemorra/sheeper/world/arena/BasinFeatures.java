@@ -18,7 +18,8 @@ package de.codemorra.sheeper.world.arena;
  *        standing in the sea at the island's edge. Only the island layout uses it
  * @param quicksand whether the sea around an open island is quicksand rather than water: the coast is a sand shore
  *        all around without cliffs, no river flows into it, and its bed lies one, two, then three blocks below the
- *        shore by row from it, without rock formations. Only an open island uses it
+ *        shore by row from it, without rock formations. Its portal cave is a built ruin standing in the quicksand,
+ *        with remnants of walls instead of further rocks on the edge. Only an open island uses it
  */
 record BasinFeatures(boolean craterLake, boolean rockFormations, boolean raisedCave, boolean valleyWater,
         boolean steepFoot, boolean islandRange, boolean quicksand) {

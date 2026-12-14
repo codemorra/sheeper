@@ -94,6 +94,23 @@ final class LavaArenaLayout {
     private static final int ROCK_LOBE_RADIUS_SPAN = 3;
     private static final int MAX_ROCK_STACKS = 2;
     private static final int ROCK_ONTO_LAND = 3;
+    /**
+     * The desert's portal ruin: its roof lies this many blocks above the hall's ceiling; along its outer walls the
+     * crown crumbles by up to this many blocks, but never to less than this many blocks above the cave floor
+     * (test values).
+     */
+    private static final int RUIN_ROOF = 2;
+    private static final int RUIN_CRUMBLE = 3;
+    private static final int RUIN_LOWEST_WALL = 2;
+    /**
+     * The ruin's remnants: walls one block thick around a rectangle of this many columns along the coast plus up to
+     * the span, rising one to this many blocks above the shore, broken where their noise lies below the value
+     * (test values).
+     */
+    private static final int REMNANT_LENGTH = 4;
+    private static final int REMNANT_LENGTH_SPAN = 5;
+    private static final int REMNANT_HEIGHT = 6;
+    private static final double REMNANT_BREAK = 0.25;
     /** Blocks by which the portal rock falls per column beyond the cave's shell, so it rises in steep walls. */
     private static final double PORTAL_ROCK_FALL = 2.5;
     /** Lateral columns on either side of the cave's axis beside which the island ends at the cave's mouth. */
@@ -273,7 +290,7 @@ final class LavaArenaLayout {
         // A valley's cave opens on the level of the floor in front of it.
         terraces = features.valleyWater() ? new ValleyTerraces(this) : null;
         entrance = new LavaArenaEntrance(shape, seed, features.raisedCave(),
-                terraces != null ? terraces.caveLift(shape) : 0);
+                terraces != null ? terraces.caveLift(shape) : 0, features.quicksand());
         double heading = Math.atan2(shape.outZ(), shape.outX());
         double rim = shape.entranceRim();
         boolean[][] entranceColumns = new boolean[width][width];
@@ -338,7 +355,11 @@ final class LavaArenaLayout {
         // An island's sea is known before its water, which may flow into it.
         boolean[][] openSea = null;
         if (isOpenIsland()) {
-            markPortalRock();
+            if (features.quicksand()) {
+                markPortalRuin(new SplittableRandom(seed ^ 0x1f83d9abfb41bd6bL));
+            } else {
+                markPortalRock();
+            }
             markSeaRocks(new SplittableRandom(seed ^ 0x2545f4914f6cdd1dL));
             openSea = new boolean[width][width];
             for (int x = 0; x < width; x++) {
@@ -677,6 +698,103 @@ final class LavaArenaLayout {
     }
 
     /**
+     * Marks the desert's portal ruin around its built cave and sets its heights: a rectangular building over the
+     * cave's columns and its rock, from the mouth's row to the back, whose wings beside the mouth reach one to
+     * {@link #ROCK_ONTO_LAND} rows onto the land; right in front of the mouth and its torches the way stays open. Its
+     * flat roof lies {@link #RUIN_ROOF} blocks above the hall's ceiling, and along its outer walls the crown
+     * crumbles, but never over the cave's air, which keeps a roof of two blocks.
+     */
+    private void markPortalRuin(SplittableRandom random) {
+        int mouth = entrance.mouth();
+        int ontoLand = 1 + random.nextInt(ROCK_ONTO_LAND);
+        // As wide as the rock around the hall, so the building is a rectangle.
+        int left = 1 - LavaArenaEntrance.ROCK_HALF_WIDTH;
+        int right = LavaArenaEntrance.ROCK_HALF_WIDTH;
+        int roof = entrance.caveFloor() + LavaArenaEntrance.CHAMBER_HEIGHT - 1 + RUIN_ROOF;
+        boolean[][] footprint = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                byte kind = entrance.kind(x, z);
+                int axial = shape.axial(x, z);
+                int lateral = shape.lateral(x, z);
+                boolean front = axial < mouth && lateral >= entrance.mouthLeft() - 1
+                        && lateral <= entrance.mouthRight() + 1;
+                footprint[x][z] = shape.contains(x, z) && (kind == LavaArenaEntrance.CAVE
+                        || kind == LavaArenaEntrance.CAVE_ROCK || kind == LavaArenaEntrance.OPEN && !front
+                        && axial >= mouth - ontoLand && axial <= entrance.back() + 2 && lateral >= left
+                        && lateral <= right);
+            }
+        }
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (!footprint[x][z]) {
+                    continue;
+                }
+                int top = roof;
+                if (!enclosed(footprint, x, z)) {
+                    top -= (int) Math.floor((RUIN_CRUMBLE + 1) * noise(85, x / 3.0, z / 3.0));
+                    top = Math.max(top, entrance.caveFloor() + RUIN_LOWEST_WALL);
+                }
+                if (entrance.kind(x, z) == LavaArenaEntrance.CAVE) {
+                    top = Math.max(top, entrance.airTop(x, z) + 2);
+                }
+                seaRock[x][z] = entrance.kind(x, z) == LavaArenaEntrance.OPEN;
+                seaRockTop[x][z] = (short) Math.max(LAVA_LEVEL + 2, top);
+            }
+        }
+    }
+
+    /** Returns whether all four neighbors of a column lie in a mask, so it is no outer column. */
+    private boolean enclosed(boolean[][] mask, int x, int z) {
+        return x > 0 && z > 0 && x < width - 1 && z < width - 1 && mask[x - 1][z] && mask[x + 1][z] && mask[x][z - 1]
+                && mask[x][z + 1];
+    }
+
+    /**
+     * Raises the walls of a ruin's remnant on the desert's edge: one block thick around a rectangle along the coast
+     * that reaches from some rows on the land out into the quicksand, open towards the land, jagged on top and broken
+     * in places.
+     *
+     * @param angle the remnant's direction from the center
+     * @param coast the distance of the coast from the center in that direction
+     * @param onto the rows by which the remnant reaches onto the land
+     */
+    private void raiseRemnant(SplittableRandom random, double angle, double coast, int onto) {
+        double half = (REMNANT_LENGTH + random.nextInt(REMNANT_LENGTH_SPAN + 1)) / 2.0;
+        double inner = coast - onto;
+        double outer = coast + 2;
+        double cos = Math.cos(angle);
+        double sin = Math.sin(angle);
+        double centerX = shape.center() + cos * coast;
+        double centerZ = shape.center() + sin * coast;
+        // The remnant's center lies on the line from the arena's center, so its position along the coast is 0.
+        int reach = (int) Math.ceil(half + onto + 3);
+        for (int x = (int) centerX - reach; x <= centerX + reach; x++) {
+            for (int z = (int) centerZ - reach; z <= centerZ + reach; z++) {
+                if (!shape.contains(x, z) || entrance.kind(x, z) != LavaArenaEntrance.OPEN) {
+                    continue;
+                }
+                double dx = x + 0.5 - shape.center();
+                double dz = z + 0.5 - shape.center();
+                double out = dx * cos + dz * sin;
+                double along = -dx * sin + dz * cos;
+                if (Math.abs(along) > half || out < inner || out > outer) {
+                    continue;
+                }
+                boolean wall = Math.abs(along) > half - 1 || out > outer - 1;
+                double height = noise(98, x / 3.0, z / 3.0);
+                if (!wall || height < REMNANT_BREAK) {
+                    continue;
+                }
+                int top = LAVA_LEVEL + 1 + (int) Math.ceil(REMNANT_HEIGHT * (height - REMNANT_BREAK)
+                        / (1 - REMNANT_BREAK));
+                seaRock[x][z] = true;
+                seaRockTop[x][z] = (short) Math.max(seaRockTop[x][z], Math.max(LAVA_LEVEL + 2, top));
+            }
+        }
+    }
+
+    /**
      * Raises up to {@link #MAX_SEA_ROCKS} further rocks without a cave on an island's coast, away from the portal rock
      * and from each other: round, steep-sided domes standing in the sea that reach one to {@link #ROCK_ONTO_LAND}
      * columns onto the land.
@@ -704,6 +822,10 @@ final class LavaArenaLayout {
             double centerX = shape.center() + Math.cos(angle) * out;
             double centerZ = shape.center() + Math.sin(angle) * out;
             taken.add(angle);
+            if (features.quicksand()) {
+                raiseRemnant(random, angle, rim + footWidth[rimX][rimZ], onto);
+                continue;
+            }
             for (int x = (int) (centerX - 2 * radius); x <= centerX + 2 * radius; x++) {
                 for (int z = (int) (centerZ - 2 * radius); z <= centerZ + 2 * radius; z++) {
                     if (!shape.contains(x, z) || entrance.kind(x, z) != LavaArenaEntrance.OPEN) {

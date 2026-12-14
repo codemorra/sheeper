@@ -70,6 +70,9 @@ final class LavaArenaEntrance {
     /** Columns by which the apron reaches beyond the stairway's lanes on each side, varying per row. */
     static final int APRON_MIN_SPREAD = 1;
     private static final int APRON_MAX_SPREAD = 3;
+    /** The air of a built cave's hall spans these lateral positions, twice the portal's width. */
+    static final int BUILT_HALL_LEFT = -3;
+    static final int BUILT_HALL_RIGHT = 4;
     /** Distance of the arrival from the portal at the back of the chamber. */
     private static final int ARRIVAL_SETBACK = 3;
 
@@ -89,6 +92,8 @@ final class LavaArenaEntrance {
     private final ArenaShape shape;
     private final long seed;
     private final boolean raised;
+    /** Whether the cave is a built hall with straight walls and flat ceilings rather than natural rock. */
+    private final boolean built;
     private final int caveFloor;
     private final int mouth;
     private final int tunnelLength;
@@ -105,7 +110,7 @@ final class LavaArenaEntrance {
     private int minAxial = Integer.MAX_VALUE;
 
     LavaArenaEntrance(ArenaShape shape, long seed) {
-        this(shape, seed, true, 0);
+        this(shape, seed, true, 0, false);
     }
 
     /**
@@ -113,11 +118,14 @@ final class LavaArenaEntrance {
      *        floor level, opening onto the valley floor
      * @param floorLift blocks by which a floor-level cave's floor lies above the lowest basin floor, flush with the
      *        level of the valley floor in front of its mouth; 0 for a raised cave
+     * @param built whether the cave is built, as in a ruin: a straight corridor as wide as the portal and a
+     *        rectangular hall, both with flat ceilings; otherwise natural rock with wandering walls
      */
-    LavaArenaEntrance(ArenaShape shape, long seed, boolean raised, int floorLift) {
+    LavaArenaEntrance(ArenaShape shape, long seed, boolean raised, int floorLift, boolean built) {
         this.shape = shape;
         this.seed = seed;
         this.raised = raised;
+        this.built = built;
         caveFloor = raised ? CAVE_FLOOR : LavaArenaLayout.FLOOR + floorLift;
         int width = shape.width();
         kind = new byte[width][width];
@@ -314,6 +322,9 @@ final class LavaArenaEntrance {
     /** Returns the highest air block of a cave column. */
     int airTop(int x, int z) {
         int row = shape.axial(x, z) - mouth;
+        if (built) {
+            return caveFloor + (row < tunnelLength ? TUNNEL_HEIGHT : CHAMBER_HEIGHT - 1);
+        }
         int lateral = shape.lateral(x, z);
         // Distance to the nearer side wall of the row; the ceiling curves down towards the walls.
         int edge = Math.min(lateral - airLeft[row], airRight[row] - lateral);
@@ -369,6 +380,13 @@ final class LavaArenaEntrance {
      * with a ragged mouth, and a chamber whose two walls wander independently, so they never mirror each other.
      */
     private void shapeCave(SplittableRandom random) {
+        if (built) {
+            for (int row = 0; row <= back - mouth; row++) {
+                airLeft[row] = row < tunnelLength ? -1 : BUILT_HALL_LEFT;
+                airRight[row] = row < tunnelLength ? 2 : BUILT_HALL_RIGHT;
+            }
+            return;
+        }
         for (int row = 0; row < tunnelLength; row++) {
             airLeft[row] = -1 - (random.nextInt(3) == 0 ? 1 : 0);
             airRight[row] = 2 + (random.nextInt(3) == 0 ? 1 : 0);
