@@ -202,7 +202,7 @@ final class LightningArenaTemplate extends LightningBasinTemplate {
     /**
      * Bridges with their railings and torches, the spruces and fallen logs, the stone circle on the clearing, small
      * stones on the valley floor outside the clearing, plants and flowers on the grass, mushrooms on the podzol under the
-     * spruces, lily pads on the lake.
+     * spruces, lily pads on the lake, seagrass in the lake and rivers.
      */
     @Override
     protected BlockState decoration(int x, int y, int z, int ground) {
@@ -230,10 +230,12 @@ final class LightningArenaTemplate extends LightningBasinTemplate {
         if (y > ground && y - ground <= outcrops.heightAt(x, z)) {
             return pick(OUTCROP, layout.hash(x ^ (y << 20), z, 32)).defaultBlockState();
         }
-        if (water.isLake(x, z)) {
+        if (water.isLake(x, z) && y == layout.lavaTopAt(x, z) + 1) {
             // No lily pad where water cascades into the lake.
-            return isLilyPad(x, z) && y == layout.lavaTopAt(x, z) + 1 && layout.cascadeTopAt(x, z) == y - 1
-                    ? Blocks.LILY_PAD.defaultBlockState() : null;
+            return isLilyPad(x, z) && layout.cascadeTopAt(x, z) == y - 1 ? Blocks.LILY_PAD.defaultBlockState() : null;
+        }
+        if (water.isWater(x, z)) {
+            return seagrass(x, y, z, ground);
         }
         if (y <= ground || y > ground + 2 || layout.entranceAt(x, z) != LavaArenaEntrance.OPEN
                 || layout.mountainDepth(x, z) > 0 || layout.isLava(x, z) || water.isDeck(x, z)) {
