@@ -9,7 +9,7 @@ import de.codemorra.sheeper.world.arena.ValleySamples.Sample;
 class ValleyTerracesTest {
     @Test
     void theStoneCircleAndItsMarginLieOnOneLevel() {
-        for (Sample sample : ValleySamples.ALL) {
+        for (Sample sample : ValleySamples.EVERY) {
             LavaArenaLayout layout = sample.layout();
             int width = layout.width();
             int margin = ValleyTerraces.PLATEAU_MARGIN;

@@ -16,7 +16,7 @@ class ValleyWaterTest {
 
     @Test
     void theWaterMeetsItsShareOrReportsTheShortfall() {
-        for (Sample sample : ValleySamples.ALL) {
+        for (Sample sample : ValleySamples.EVERY) {
             LavaArenaLayout layout = sample.layout();
             int free = 0;
             int water = 0;
@@ -38,7 +38,7 @@ class ValleyWaterTest {
 
     @Test
     void theCraterHollowStaysDry() {
-        for (Sample sample : ValleySamples.ALL) {
+        for (Sample sample : ValleySamples.EVERY) {
             LavaArenaLayout layout = sample.layout();
             for (int x = 0; x < layout.width(); x++) {
                 for (int z = 0; z < layout.width(); z++) {
@@ -51,7 +51,7 @@ class ValleyWaterTest {
 
     @Test
     void everyPieceOfValleyFloorWorthABridgeIsReachableWithoutSwimming() {
-        for (Sample sample : ValleySamples.ALL) {
+        for (Sample sample : ValleySamples.EVERY) {
             LavaArenaLayout layout = sample.layout();
             int width = layout.width();
             boolean[][] visited = new boolean[width][width];
@@ -115,12 +115,12 @@ class ValleyWaterTest {
     }
 
     /**
-     * Frozen water that falls down a level faces open air only towards the water it falls into, never beside dry
-     * ground lower than itself, where it would hang in the air.
+     * Frozen water that falls down a level faces open air only towards the water it falls into, a river's lower stretch,
+     * its lake or an island's sea, never beside dry ground lower than itself, where it would hang in the air.
      */
     @Test
     void fallingWaterHangsOverNoDryGround() {
-        for (Sample sample : ValleySamples.ALL) {
+        for (Sample sample : ValleySamples.EVERY) {
             LavaArenaLayout layout = sample.layout();
             ValleyWater water = layout.valleyWater();
             int width = layout.width();
@@ -133,7 +133,7 @@ class ValleyWaterTest {
                         for (int[] step : STEPS) {
                             int nx = x + step[0];
                             int nz = z + step[1];
-                            boolean backed = water.isWater(nx, nz) || layout.groundAt(nx, nz) >= y;
+                            boolean backed = water.isWater(nx, nz) || layout.isSea(nx, nz) || layout.groundAt(nx, nz) >= y;
                             assertTrue(backed, "Falling water at " + x + "," + y + "," + z + " open towards " + nx
                                     + "," + nz + ": " + sample.description());
                         }
@@ -145,7 +145,7 @@ class ValleyWaterTest {
 
     @Test
     void everyWaterSurfaceHasExitsFlushWithIt() {
-        for (Sample sample : ValleySamples.ALL) {
+        for (Sample sample : ValleySamples.EVERY) {
             LavaArenaLayout layout = sample.layout();
             int width = layout.width();
             boolean[][] seen = new boolean[width][width];
@@ -156,6 +156,7 @@ class ValleyWaterTest {
                     }
                     int level = layout.lavaTopAt(x, z);
                     Set<Long> exits = new HashSet<>();
+                    boolean joinsSea = false;
                     int size = 0;
                     ArrayDeque<int[]> queue = new ArrayDeque<>();
                     queue.add(new int[] { x, z });
@@ -169,6 +170,8 @@ class ValleyWaterTest {
                             if (nx < 0 || nz < 0 || nx >= width || nz >= width) {
                                 continue;
                             }
+                            // Water flush with an island's sea is left like the sea, over its beaches.
+                            joinsSea |= layout.isSea(nx, nz) && layout.lavaTopAt(nx, nz) == level;
                             if (layout.valleyWater().isWater(nx, nz) && layout.lavaTopAt(nx, nz) == level) {
                                 if (!seen[nx][nz]) {
                                     seen[nx][nz] = true;
@@ -180,7 +183,7 @@ class ValleyWaterTest {
                         }
                     }
                     int wanted = size >= 4 ? LavaArenaLayout.MIN_EXITS : 1;
-                    assertTrue(exits.size() >= wanted, exits.size() + " exits from the water at " + x + "," + z
+                    assertTrue(joinsSea || exits.size() >= wanted, exits.size() + " exits from the water at " + x + "," + z
                             + ": " + sample.description());
                 }
             }

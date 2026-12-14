@@ -10,7 +10,7 @@ import de.codemorra.sheeper.world.arena.ValleySamples.Sample;
 class ValleyForestTest {
     @Test
     void noTrunkOrLogBlocksTheWayTheWaterABridgeOrTheClearing() {
-        for (Sample sample : ValleySamples.ALL) {
+        for (Sample sample : ValleySamples.EVERY) {
             LavaArenaLayout layout = sample.layout();
             ValleyForest forest = sample.forest();
             for (int x = 0; x < layout.width(); x++) {
@@ -31,7 +31,7 @@ class ValleyForestTest {
 
     @Test
     void theLeavesLeaveHeadRoomAboveTheWalkableSurface() {
-        for (Sample sample : ValleySamples.ALL) {
+        for (Sample sample : ValleySamples.EVERY) {
             LavaArenaLayout layout = sample.layout();
             for (int x = 0; x < layout.width(); x++) {
                 for (int z = 0; z < layout.width(); z++) {

@@ -34,8 +34,15 @@ public final class LavaArenaBoundaryGameTests {
         tests.add(new SheeperGameTests.Scenario("lightning_arena_ceiling_stops_players_and_mobs",
                 context -> stops(context, new LightningArenaSettings(LightningArenaVariant.FOREST, 15)))
                 .in(GameTestGroup.LIGHTNING));
+        tests.add(new SheeperGameTests.Scenario("lightning_island_ceiling_stops_players_and_mobs",
+                context -> stops(context, new LightningArenaSettings(LightningArenaVariant.ISLAND, 15)))
+                .in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("lava_island_side_bound_stops_players",
-                LavaArenaBoundaryGameTests::sideBound));
+                context -> sideBound(context, new LavaArenaSettings(LavaArenaVariant.ISLAND, LavaTerrain.craterOnly(20)),
+                        new LavaArenaSettings(LavaArenaVariant.MOUNTAINS, LavaTerrain.craterOnly(20)))));
+        tests.add(new SheeperGameTests.Scenario("lightning_island_side_bound_stops_players",
+                context -> sideBound(context, new LightningArenaSettings(LightningArenaVariant.ISLAND, 15),
+                        new LightningArenaSettings(LightningArenaVariant.FOREST, 15))).in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("lava_void_edge_holds_mobs_and_lets_players_fall",
                 LavaArenaBoundaryGameTests::voidEdge));
         tests.add(new SheeperGameTests.Scenario("lava_cave_ceiling_holds_players_below_its_lowest_layer",
@@ -101,20 +108,21 @@ public final class LavaArenaBoundaryGameTests {
         context.pass();
     }
 
-    private static void sideBound(GameTestContext context) {
+    /**
+     * @param island the settings of an island layout
+     * @param other the settings of another layout of the same element, which a reloaded portal must not switch to
+     */
+    private static void sideBound(GameTestContext context, ArenaSettings island, ArenaSettings other) {
         ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         ArenaSlots slots = ArenaSlots.get(level);
         BlockPos portal = context.pos(5, 1, 5);
-        var reservation = slots.reserve(level, portal,
-                new LavaArenaSettings(LavaArenaVariant.ISLAND, LavaTerrain.craterOnly(20)),
-                ArenaSizeLimits.MIN_AREA, 61, "").orElseThrow();
-        context.expect(reservation.template().equals(LavaArenaVariant.ISLAND.templateId()),
+        var reservation = slots.reserve(level, portal, island, ArenaSizeLimits.MIN_AREA, 61, "").orElseThrow();
+        context.expect(reservation.template().equals(island.templateId()),
                 "The reservation must store the island layout, not " + reservation.template());
         ArenaSlots resumed = SavedArenaSlots.reload(level, checkpoint -> {
         });
-        context.expect(resumed.reserve(level, portal,
-                new LavaArenaSettings(LavaArenaVariant.MOUNTAINS, LavaTerrain.craterOnly(20)),
-                ArenaSizeLimits.MIN_AREA, 62, "").orElseThrow().equals(reservation),
+        context.expect(resumed.reserve(level, portal, other, ArenaSizeLimits.MIN_AREA, 62, "").orElseThrow()
+                .equals(reservation),
                 "Reloading must keep the portal's island layout");
         context.awaitCondition(1, BUILD_DEADLINE, "the island to be built",
                 () -> resumed.state(reservation).orElseThrow() == ArenaSlots.State.READY,
