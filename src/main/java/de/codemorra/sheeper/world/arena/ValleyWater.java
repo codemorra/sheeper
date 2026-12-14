@@ -101,6 +101,11 @@ final class ValleyWater {
     private static final double BRIDGE_SPACING = 45;
     /** A bridge is laid where the way on foot between its ends would be more than this many blocks longer. */
     private static final int MAX_DETOUR = 40;
+    /**
+     * On an island, whose land is small, a bridge is laid only where the way on foot would be this many blocks longer:
+     * around a very long lake or river, beside bridges to otherwise cut-off ground.
+     */
+    private static final int ISLAND_MAX_DETOUR = 120;
     /** Cut-off ground of at least this many columns gets a bridge; smaller pockets are flooded (test value). */
     static final int MIN_POCKET = 150;
     /** A bridge reaches at most this many columns from its middle to either bank. */
@@ -956,6 +961,7 @@ final class ValleyWater {
      * over the mountains' foot, where a waterfall may block it.
      */
     private void spaceBridges() {
+        int maxDetour = maxDetour();
         for (River river : rivers) {
             List<double[]> course = river.course();
             for (int i = 0; i < course.size(); i += 4) {
@@ -964,7 +970,7 @@ final class ValleyWater {
                     continue;
                 }
                 Bridge bridge = plan(point);
-                if (bridge != null && detour(bridge) > MAX_DETOUR) {
+                if (bridge != null && detour(bridge) > maxDetour) {
                     build(bridge);
                 }
             }
@@ -995,7 +1001,7 @@ final class ValleyWater {
                 return walked - length;
             }
             // Beyond the allowed detour the bridge is wanted anyway.
-            if (walked > length + MAX_DETOUR) {
+            if (walked > length + maxDetour()) {
                 return Integer.MAX_VALUE;
             }
             for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
@@ -1008,6 +1014,11 @@ final class ValleyWater {
             }
         }
         return Integer.MAX_VALUE;
+    }
+
+    /** Returns how many blocks longer the way on foot may be before a bridge is laid. */
+    private int maxDetour() {
+        return sea != null ? ISLAND_MAX_DETOUR : MAX_DETOUR;
     }
 
     private boolean nearBridge(double[] point) {

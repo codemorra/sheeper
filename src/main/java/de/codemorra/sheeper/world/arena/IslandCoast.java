@@ -4,17 +4,17 @@ import java.util.SplittableRandom;
 
 /**
  * The coast of an island alone in the open sea, in its data stage: one to four stretches around the island, each a
- * sandy beach, a stone cliff or a grass cliff, in random shares, so every island mixes them differently: all beach,
- * half beach and half cliff, a quarter beach and three quarters stone, and so on. At least one stretch is a beach, where
- * whoever falls into the sea climbs back out. A beach lies flush with the sea and one step higher further in, on the
- * island's lowest level, where the grass begins. A cliff keeps the height of the land behind it and drops
- * straight to the sea, which lies deep in front of it; it opens in hollows at the waterline, where the sea reaches into
- * the rock. The two kinds of cliff differ only in the top block of their edge.
+ * sandy beach or a cliff, in random shares, so every island mixes them differently: all beach, half beach and half
+ * cliff, a quarter beach and three quarters cliff, and so on. At least one stretch is a beach, where whoever falls into
+ * the sea climbs back out. A beach lies flush with the sea and one step higher further in, on the island's lowest
+ * level, where the grass begins. A cliff keeps the height of the land behind it and drops straight to the sea, which
+ * lies deep in front of it; it opens in hollows at the waterline, where the sea reaches into the rock. Along a cliff
+ * its edge is topped with bare rock in places and with grass in others.
  */
 final class IslandCoast {
     /** The kinds of a stretch of coast. */
     enum Kind {
-        BEACH, STONE_CLIFF, GRASS_CLIFF
+        BEACH, CLIFF
     }
 
     /** Most stretches around one island (test value). */
@@ -72,7 +72,8 @@ final class IslandCoast {
             sum += weights[i] / total;
             ends[i] = i == count - 1 ? 1 : sum;
             // A single stretch around the whole island is a beach.
-            kinds[i] = count == 1 ? Kind.BEACH : Kind.values()[random.nextInt(Kind.values().length)];
+            // A third of the further stretches are beaches, as when cliffs still came in two kinds.
+            kinds[i] = count == 1 || random.nextInt(3) == 0 ? Kind.BEACH : Kind.CLIFF;
             beach |= kinds[i] == Kind.BEACH;
             largest = weights[i] > weights[largest] ? i : largest;
         }

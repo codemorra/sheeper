@@ -119,6 +119,22 @@ final class LavaArenaLayout {
      */
     private static final int SHALLOW_SEA_WIDTH = 3;
     private static final int OPEN_SEA_DEPTH = 6;
+    /** The sea right at a beach stays one block deep this many columns out, so visitors climb out of it (test value). */
+    private static final double BEACH_WADE = 1.5;
+    /**
+     * Rock formations rise from the sea's bed within this many columns of a cliff where their noise exceeds the value,
+     * up to one block below the surface (test values).
+     */
+    private static final double REEF_REACH = 7;
+    private static final double REEF_FROM = 0.55;
+    /**
+     * The bed of a valley's lake and rivers lies one block deep along the shore for this many columns plus up to the
+     * wander, then two blocks deep for as many again, then three; the borders between the depths wander by up to the
+     * jag (test values).
+     */
+    private static final double BED_SHELF = 1;
+    private static final double BED_SHELF_WANDER = 4;
+    private static final double BED_JAG = 2.4;
     /** Noise value above which an island's shore slopes down to its water instead of standing in a low wall (test value). */
     private static final double ISLAND_BANK_FROM = 0.68;
     /**
@@ -170,6 +186,8 @@ final class LavaArenaLayout {
     private final short[][] seaRockTop;
     /** The coast of an island without its range; null in other layouts. */
     private final IslandCoast coast;
+    /** The columns of an island's sea whose bed rises in a rock formation before a cliff; empty in other layouts. */
+    private final boolean[][] reef;
     private final LavaArenaForms forms;
     private final float[][] shore;
     /** Each column's distance to an island's sea without its range; null in other layouts. */
@@ -309,6 +327,7 @@ final class LavaArenaLayout {
         }
         seaRock = new boolean[width][width];
         seaRockTop = new short[width][width];
+        reef = new boolean[width][width];
         // An island's sea is known before its water, which may flow into it.
         boolean[][] openSea = null;
         if (isOpenIsland()) {
@@ -972,6 +991,11 @@ final class LavaArenaLayout {
         return sea[x][z];
     }
 
+    /** Returns whether the bed of an island's sea rises in a rock formation before a cliff at a column. */
+    boolean isReef(int x, int z) {
+        return reef[x][z];
+    }
+
     /** The crater lake and the sea lie flush with their shore all around; other lava only at its exits. */
     private boolean isFlushAllAround(int x, int z) {
         return crater[x][z] || sea[x][z] || valleyWater != null && lake[x][z];
@@ -1587,6 +1611,7 @@ final class LavaArenaLayout {
     private void shapeGround() {
         float[][] inner = distanceToNearest(lake, false);
         float[][] toBeach = isOpenIsland() ? distanceToBeach() : null;
+        float[][] toCliff = isOpenIsland() ? distanceToCliff() : null;
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 if (!shape.contains(x, z)) {
@@ -1595,9 +1620,9 @@ final class LavaArenaLayout {
                 byte kind = entrance.kind(x, z);
                 if (lake[x][z]) {
                     int level = lavaLevel(x, z);
-                    int depth = toBeach != null && sea[x][z] ? openSeaDepth(toBeach[x][z])
+                    int depth = toBeach != null && sea[x][z] ? openSeaDepth(x, z, toBeach[x][z], toCliff[x][z])
                             : sea[x][z] ? SEA_DEPTH
-                            : valleyWater != null ? Math.min(3, 1 + (int) (inner[x][z] / 1.5))
+                            : valleyWater != null ? bedDepth(x, z, inner[x][z])
                             : Math.min(4, 1 + (int) (inner[x][z] / 3));
                     ground[x][z] = (short) (level - depth);
                     lavaTop[x][z] = (short) level;
@@ -1662,15 +1687,57 @@ final class LavaArenaLayout {
         return distanceToNearest(land, true);
     }
 
+    /** Returns each column's distance to the nearest land of a cliff. */
+    private float[][] distanceToCliff() {
+        boolean[][] land = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                land[x][z] = shape.contains(x, z) && !sea[x][z] && !seaRock[x][z]
+                        && entrance.kind(x, z) == LavaArenaEntrance.OPEN && coast.isCliff(x, z);
+            }
+        }
+        return distanceToNearest(land, true);
+    }
+
     /**
-     * Returns the depth of an open island's sea at a distance from its beach: wadable close to the shore, then
-     * deepening; around the rocks and in front of the cliffs, far from any beach, it is deep at once.
+     * Returns the depth of an open island's sea at a column: wadable close to a beach, then deepening; around the rocks
+     * and in front of the cliffs, far from any beach, it is deep at once. Its bed undulates by a block or two, and
+     * before a cliff it rises in rock formations up to a block below the surface, which {@link #isReef} marks.
      */
-    private static int openSeaDepth(float toBeach) {
-        if (toBeach <= SHALLOW_SEA_WIDTH) {
+    private int openSeaDepth(int x, int z, float toBeach, float toCliff) {
+        if (toBeach <= BEACH_WADE) {
             return 1;
         }
-        return Math.min(OPEN_SEA_DEPTH, 1 + (int) Math.ceil((toBeach - SHALLOW_SEA_WIDTH) / 1.5));
+        int depth = toBeach <= SHALLOW_SEA_WIDTH ? 1
+                : Math.min(OPEN_SEA_DEPTH, 1 + (int) Math.ceil((toBeach - SHALLOW_SEA_WIDTH) / 1.5));
+        double swell = noise(30, x / 7.0, z / 7.0) + 0.4 * (noise(31, x / 3.0, z / 3.0) - 0.5);
+        depth = Math.max(1, depth + Math.max(-1, Math.min(2, (int) Math.round((swell - 0.5) * 4))));
+        double strength = (noise(32, x / 4.0, z / 4.0) - REEF_FROM) / (1 - REEF_FROM);
+        if (strength > 0 && toCliff < REEF_REACH) {
+            double rise = 1.8 * strength * (1 - toCliff / REEF_REACH);
+            int raised = Math.max(1, depth - (int) Math.ceil(rise * depth));
+            reef[x][z] = raised < depth;
+            depth = raised;
+        }
+        return depth;
+    }
+
+    /**
+     * Returns the depth of the bed of a valley's lake or river at a column, by its distance to the shore: one block
+     * deep along the shore on a shelf of varying width, then two and three blocks deep, each across several columns,
+     * with wandering borders between them, as natural water deepens.
+     */
+    private int bedDepth(int x, int z, float inner) {
+        if (inner <= 1) {
+            return 1;
+        }
+        double out = inner - 1 + BED_JAG * (noise(33, x / 3.0, z / 3.0) - 0.5);
+        double shelf = BED_SHELF + BED_SHELF_WANDER * noise(34, x / 10.0, z / 10.0);
+        if (out < shelf) {
+            return 1;
+        }
+        double slope = BED_SHELF + BED_SHELF_WANDER * noise(35, x / 10.0, z / 10.0);
+        return out < shelf + slope || noise(36, x / 4.0, z / 4.0) > 0.72 ? 2 : 3;
     }
 
     /**
