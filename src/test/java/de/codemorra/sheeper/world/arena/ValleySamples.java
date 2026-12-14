@@ -4,16 +4,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Forest valley layouts with their stone circle and forest, built as {@link LightningArenaTemplate} builds them. The
- * template's soil check needs Minecraft's blocks, so the forest here may grow on every column its own rules allow,
- * which only adds trees and logs. Built once: generating the layouts takes far longer than checking them.
+ * Forest valley layouts with their stone circle, forest and rock outcrops, built as {@link LightningArenaTemplate}
+ * builds them. The template's soil check needs Minecraft's blocks, so the forest here may grow on every column its own
+ * rules allow, which only adds trees and logs; the outcrops leave room to the clearing, not to the floor stones. Built once: generating the layouts takes far longer than checking them.
  */
 final class ValleySamples {
     private static final int[] AREAS = { ArenaSizeLimits.MIN_AREA, 10000, ArenaSizeLimits.MAX_AREA };
     private static final int[] WATER_PERCENTS = { 15, LightningArenaSettings.MAX_WATER_PERCENT };
     private static final long[] SEEDS = { 0, 7, -1, -6238207826192923213L };
 
-    record Sample(LavaArenaLayout layout, ValleyStoneCircle circle, ValleyForest forest, int waterPercent,
+    record Sample(LavaArenaLayout layout, ValleyStoneCircle circle, ValleyForest forest, ValleyOutcrops outcrops,
+            int waterPercent,
             String description) {
     }
 
@@ -42,7 +43,8 @@ final class ValleySamples {
         ValleyStoneCircle circle = new ValleyStoneCircle(layout, (x, z) -> layout.isCraterLake(x, z)
                 && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN && !layout.valleyWater().isDeck(x, z), seed);
         ValleyForest forest = new ValleyForest(layout, (x, z) -> true, circle::isClearing, seed);
-        return new Sample(layout, circle, forest, waterPercent,
+        ValleyOutcrops outcrops = new ValleyOutcrops(layout, forest, circle::isClearing, seed);
+        return new Sample(layout, circle, forest, outcrops, waterPercent,
                 "area " + area + ", water " + waterPercent + " percent, seed " + arenaSeed);
     }
 }
