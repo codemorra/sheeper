@@ -57,14 +57,7 @@ abstract class LightningStoneHallTemplate extends LightningBasinTemplate {
     /** Mossy cobblestone, with chiseled stone bricks in the corners, which touch the opening only diagonally. */
     @Override
     protected Block portalFrame(int x, int y, int z) {
-        LavaArenaEntrance entrance = layout.entrance();
-        for (Direction side : Direction.values()) {
-            if (entrance.portalAt(x + side.getStepX(), y + side.getStepY(), z + side.getStepZ())
-                    == LavaArenaEntrance.PORTAL_OPENING) {
-                return portalFrame();
-            }
-        }
-        return Blocks.CHISELED_STONE_BRICKS;
+        return isPortalCorner(x, y, z) ? Blocks.CHISELED_STONE_BRICKS : portalFrame();
     }
 
     /** The hall's walls: stone bricks with a band of chiseled stone bricks every few blocks above the cave floor. */

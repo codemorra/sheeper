@@ -1,6 +1,5 @@
 package de.codemorra.sheeper.world.arena;
 
-import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
@@ -34,13 +33,6 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
     /** Dark rock: mostly deepslate, then cobbled deepslate and some tuff (test values). */
     private static final Block[] ROCK = { Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE,
             Blocks.COBBLED_DEEPSLATE, Blocks.COBBLED_DEEPSLATE, Blocks.TUFF };
-    /**
-     * Veins of obsidian run through the floating rock where their noise, at this feature size and slanting with the
-     * height, exceeds the value; this share of them, in percent, is crying obsidian (test values).
-     */
-    private static final double VEIN_SCALE = 3;
-    private static final double VEIN_FROM = 0.72;
-    private static final int CRYING_VEIN_PERCENT = 20;
     /**
      * Soil lies under the grass only this many columns inside the rim, so no soil shows in the edge's face; nearer the
      * edge the grass lies directly on rock (test value).
@@ -120,14 +112,7 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
     /** Obsidian, with crying obsidian in the corners, which touch the portal's opening only diagonally. */
     @Override
     protected Block portalFrame(int x, int y, int z) {
-        LavaArenaEntrance entrance = layout.entrance();
-        for (Direction side : Direction.values()) {
-            if (entrance.portalAt(x + side.getStepX(), y + side.getStepY(), z + side.getStepZ())
-                    == LavaArenaEntrance.PORTAL_OPENING) {
-                return Blocks.OBSIDIAN;
-            }
-        }
-        return Blocks.CRYING_OBSIDIAN;
+        return isPortalCorner(x, y, z) ? Blocks.CRYING_OBSIDIAN : Blocks.OBSIDIAN;
     }
 
     @Override
@@ -157,11 +142,8 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
 
     /** The floating rock's own rock, with veins of obsidian and some crying obsidian. */
     private Block floatingRock(int x, int y, int z) {
-        if (layout.noise(115, (x + 0.7 * y) / VEIN_SCALE, (z - 0.5 * y) / VEIN_SCALE) > VEIN_FROM) {
-            return Math.floorMod(layout.hash(x ^ (y << 20), z, 111), 100) < CRYING_VEIN_PERCENT
-                    ? Blocks.CRYING_OBSIDIAN : Blocks.OBSIDIAN;
-        }
-        return mountainRock(x, y, z);
+        Block vein = obsidianVein(x, y, z);
+        return vein != null ? vein : mountainRock(x, y, z);
     }
 
     /** The built shrine in the {@link PortalHallStyle#DEEPSLATE deepslate} style, which the lava void shares. */
