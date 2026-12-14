@@ -103,7 +103,7 @@ abstract class LightningBasinTemplate extends BasinArenaTemplate {
             };
         }
         if (y == deck + 2 && water.hasTorch(x, z) && water.isRail(x, z)) {
-            return Blocks.TORCH.defaultBlockState();
+            return torch().defaultBlockState();
         }
         if (y == deck + 1 && water.isRail(x, z)) {
             return fence().defaultBlockState()
