@@ -141,7 +141,7 @@ public final class LavaSparkGameTests {
                     context.expect(lava != null, "The Lava Sheeper must be creatable in the arena");
                     lava.setNoAi(true);
                     fly(lava, lava.sparks().launch(Vec3.atCenterOf(arrival.above(2)), DOWN));
-                    context.expect(arena.isEmptyBlock(arrival) && arena.getBlockState(arrival.below()).is(Blocks.POLISHED_BASALT),
+                    context.expect(arena.isEmptyBlock(arrival) && arena.getBlockState(arrival.below()).is(ArenaSlotGameTests.arrivalFloor(reservation)),
                             "Sparks must not place fire on protected arena terrain");
                     context.pass();
                 });
