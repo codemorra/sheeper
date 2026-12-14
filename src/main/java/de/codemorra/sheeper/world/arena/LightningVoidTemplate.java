@@ -18,8 +18,9 @@ import net.minecraft.world.level.block.state.BlockState;
  * grow trees stand obsidian pillars ({@link DesertPillars}), intact under a capital of crying obsidian or broken with
  * it fallen beside them, each on a patch of obsidian in the ground; on the other half grow trees with the round crown
  * of an oak or a birch, of acacia leaves, on a dark trunk of spruce or dark oak. A stone circle of obsidian with some
- * crying obsidian stands near the center ({@link ValleyStoneCircle}). The layout's own biome darkens the grass with a
- * brownish tone, the foliage and the water.
+ * crying obsidian stands near the center ({@link ValleyStoneCircle}). The grass is broken by patches of podzol of
+ * varied size, denser in some parts of the plateau than in others; sparse grass and dead bushes grow on it, no flowers. The layout's own biome darkens the grass with
+ * a brownish tone, the foliage and the water.
  */
 final class LightningVoidTemplate extends LightningBasinTemplate {
     /** Dark rock: mostly deepslate, then cobbled deepslate and some tuff (test values). */
@@ -35,6 +36,24 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
     private static final float SOIL_FROM_RIM = 3;
     private static final Block[] MONOLITH = { Blocks.OBSIDIAN, Blocks.OBSIDIAN, Blocks.OBSIDIAN, Blocks.OBSIDIAN,
             Blocks.CRYING_OBSIDIAN };
+
+    /**
+     * Podzol breaks the grass where its noise, a coarse and a finer octave at these feature sizes, exceeds a threshold
+     * that wanders across the plateau at the third feature size between the base and the base plus the spread, so its
+     * patches vary in size and lie denser in some parts than in others (test values).
+     */
+    private static final double PODZOL_SCALE = 10;
+    private static final double PODZOL_DETAIL_SCALE = 4;
+    private static final double PODZOL_REGION_SCALE = 32;
+    private static final double PODZOL_FROM = 0.55;
+    private static final double PODZOL_SPREAD = 0.2;
+    /** A podzol column needs at least this many of its four side neighbors in podzol, so no single blocks stand alone. */
+    private static final int PODZOL_NEIGHBORS = 2;
+    /** Share of grass columns with grass and with a dead bush, in thousandths (test values). */
+    private static final int GRASS_PER_MILLE = 80;
+    private static final int GRASS_DEAD_BUSH_PER_MILLE = 8;
+    /** Share of podzol columns with a dead bush, in thousandths (test value). */
+    private static final int DEAD_BUSH_PER_MILLE = 40;
 
     private final ValleyStoneCircle circle;
     private final DesertPillars stands;
@@ -154,15 +173,38 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
         // steep ground are bare rock.
         boolean grass = layout.shape().distanceToRim(x, z) >= 0 && isGentle(x, z, ground);
         if (y == ground) {
-            return grass ? Blocks.GRASS_BLOCK : mountainRock(x, y, z);
+            return grass ? cover(x, z) : mountainRock(x, y, z);
         }
         boolean soil = grass && layout.shape().distanceToRim(x, z) >= SOIL_FROM_RIM;
         return soil && y >= ground - 2 ? Blocks.DIRT : mountainRock(x, y, z);
     }
 
+    /** Returns the top block of a column of the plateau's floor: grass, or podzol in its patches. */
+    private Block cover(int x, int z) {
+        if (!isPodzol(x, z)) {
+            return Blocks.GRASS_BLOCK;
+        }
+        int neighbors = 0;
+        for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
+            if (isPodzol(x + step[0], z + step[1])) {
+                neighbors++;
+            }
+        }
+        return neighbors >= PODZOL_NEIGHBORS ? Blocks.PODZOL : Blocks.GRASS_BLOCK;
+    }
+
+    /** Returns whether the podzol's noise reaches the threshold at a column, before single columns are dropped. */
+    private boolean isPodzol(int x, int z) {
+        double value = 0.7 * layout.noise(111, x / PODZOL_SCALE, z / PODZOL_SCALE)
+                + 0.3 * layout.noise(113, x / PODZOL_DETAIL_SCALE, z / PODZOL_DETAIL_SCALE);
+        double threshold = PODZOL_FROM + PODZOL_SPREAD * layout.noise(114, x / PODZOL_REGION_SCALE,
+                z / PODZOL_REGION_SCALE);
+        return value > threshold;
+    }
+
     /**
-     * Bridges, the stone circle, the obsidian pillars with their fallen capitals, the trees and seagrass in the lake
-     * and rivers; the floor stays bare until its decoration.
+     * Bridges, the stone circle, the obsidian pillars with their fallen capitals, the trees, seagrass in the lake and
+     * rivers, and sparse grass and dead bushes on the floor.
      */
     @Override
     protected BlockState decoration(int x, int y, int z, int ground) {
@@ -189,6 +231,17 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
         if (layout.valleyWater().isWater(x, z)) {
             return seagrass(x, y, z, ground);
         }
-        return null;
+        if (y != ground + 1 || layout.entranceAt(x, z) != LavaArenaEntrance.OPEN || layout.isLava(x, z)
+                || layout.valleyWater().isDeck(x, z) || stands.isPatch(x, z)) {
+            return null;
+        }
+        Block top = solid(x, ground, z, ground);
+        long roll = Math.floorMod(layout.hash(x, z, 110), 1000);
+        if (top == Blocks.GRASS_BLOCK) {
+            return roll < GRASS_PER_MILLE ? Blocks.GRASS.defaultBlockState()
+                    : roll < GRASS_PER_MILLE + GRASS_DEAD_BUSH_PER_MILLE ? Blocks.DEAD_BUSH.defaultBlockState() : null;
+        }
+        return top == Blocks.PODZOL && roll < DEAD_BUSH_PER_MILLE
+                ? Blocks.DEAD_BUSH.defaultBlockState() : null;
     }
 }
