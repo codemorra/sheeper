@@ -71,6 +71,13 @@ final class ValleyWater {
     private static final int SEA_RIVERS_CHANCE = 50;
     /** An island's lake keeps this many blocks inside the rim, away from the beach (test value). */
     private static final int ISLAND_LAKE_RIM = 4;
+    /**
+     * A lake's gaps to the clearing and an island's rim widen by up to this many blocks along its shore, so no gap
+     * draws a long straight edge (test value).
+     */
+    private static final double LAKE_GAP_WANDER = 3;
+    /** Radius of the disk that rounds a lake's corners off and drops its strays and thin necks (test value). */
+    private static final int LAKE_ROUNDING = 3;
     /** Chance in percent that an arena with enough water has a lake. */
     private static final int LAKE_CHANCE = 65;
     /** Chance in percent that the lake lies against the mountains rather than freely in the valley. */
@@ -426,7 +433,7 @@ final class ValleyWater {
                     high = middle;
                 }
             }
-            boolean[][] mask = largestComponent(lakeMask(centerX, centerZ, low));
+            boolean[][] mask = largestComponent(rounded(lakeMask(centerX, centerZ, low)));
             int count = count(mask);
             if (count > bestCount) {
                 best = mask;
@@ -477,8 +484,10 @@ final class ValleyWater {
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 // The lake may cover the mountains' foot, but no further.
+                double wander = LAKE_GAP_WANDER * layout.noise(42, x / 6.0, z / 6.0);
                 if (!isOpen(x, z) || shape.distanceToRim(x, z) <= -footWidth[x][z]
-                        || sea != null && shape.distanceToRim(x, z) < ISLAND_LAKE_RIM) {
+                        || clearingDistance[x][z] < CLEARING_GAP + wander
+                        || sea != null && shape.distanceToRim(x, z) < ISLAND_LAKE_RIM + wander) {
                     continue;
                 }
                 double edge = scale * (0.7 + 0.6 * layout.noise(41, x / 9.0, z / 9.0));
@@ -486,6 +495,51 @@ final class ValleyWater {
             }
         }
         return mask;
+    }
+
+    /**
+     * Returns a lake's columns opened with a disk of {@link #LAKE_ROUNDING}: only those that a disk lying wholly in
+     * the lake covers, which rounds its corners off and drops single columns and thin necks.
+     */
+    private boolean[][] rounded(boolean[][] mask) {
+        List<int[]> disk = new ArrayList<>();
+        for (int dx = -LAKE_ROUNDING; dx <= LAKE_ROUNDING; dx++) {
+            for (int dz = -LAKE_ROUNDING; dz <= LAKE_ROUNDING; dz++) {
+                if (dx * dx + dz * dz <= LAKE_ROUNDING * LAKE_ROUNDING) {
+                    disk.add(new int[] { dx, dz });
+                }
+            }
+        }
+        boolean[][] core = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                core[x][z] = mask[x][z] && covers(mask, disk, x, z);
+            }
+        }
+        boolean[][] opened = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (!core[x][z]) {
+                    continue;
+                }
+                for (int[] offset : disk) {
+                    opened[x + offset[0]][z + offset[1]] = true;
+                }
+            }
+        }
+        return opened;
+    }
+
+    /** Returns whether every column of the disk around a column lies in the mask. */
+    private boolean covers(boolean[][] mask, List<int[]> disk, int x, int z) {
+        for (int[] offset : disk) {
+            int nx = x + offset[0];
+            int nz = z + offset[1];
+            if (nx < 0 || nz < 0 || nx >= width || nz >= width || !mask[nx][nz]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private int count(boolean[][] mask) {
