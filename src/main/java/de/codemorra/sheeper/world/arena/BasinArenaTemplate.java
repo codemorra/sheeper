@@ -54,6 +54,11 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
     /** Returns the block of the return portal's frame. */
     protected abstract Block portalFrame();
 
+    /** Returns the block of the return portal's frame at a block of it: {@link #portalFrame()} unless a layout varies it. */
+    protected Block portalFrame(int x, int y, int z) {
+        return portalFrame();
+    }
+
     /** Returns the stairs of the stairway from the terrace down to the floor. */
     protected abstract Block stairs();
 
@@ -218,7 +223,7 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
         LavaArenaEntrance entrance = layout.entrance();
         int portal = entrance.portalAt(x, y, z);
         if (portal == LavaArenaEntrance.PORTAL_FRAME) {
-            return portalFrame().defaultBlockState();
+            return portalFrame(x, y, z).defaultBlockState();
         }
         if (portal == LavaArenaEntrance.PORTAL_OPENING) {
             return ModBlocks.ARENA_PORTAL.get().defaultBlockState()

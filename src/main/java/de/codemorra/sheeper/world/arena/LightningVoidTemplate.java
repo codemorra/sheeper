@@ -1,10 +1,13 @@
 package de.codemorra.sheeper.world.arena;
 
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.WallTorchBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -19,16 +22,43 @@ import net.minecraft.world.level.block.state.BlockState;
  * it fallen beside them, each on a patch of obsidian in the ground; on the other half grow trees with the round crown
  * of an oak or a birch, of acacia leaves, on a dark trunk of spruce or dark oak. A stone circle of obsidian with some
  * crying obsidian stands near the center ({@link ValleyStoneCircle}). The grass is broken by patches of podzol of
- * varied size, denser in some parts of the plateau than in others; sparse grass and dead bushes grow on it, no flowers. The layout's own biome darkens the grass with
- * a brownish tone, the foliage and the water.
+ * varied size, denser in some parts of the plateau than in others; sparse grass and dead bushes grow on it, no flowers.
+ * The layout's own biome darkens the grass with a brownish tone, the foliage and the water.
+ *
+ * <p>The floating rock shows veins of obsidian and some crying obsidian. Inside it lies a built shrine like the desert's
+ * temple: a straight corridor and a rectangular hall with flat ceilings, walls of deepslate bricks, partly cracked,
+ * with bands of polished deepslate, a ceiling of deepslate tiles and a floor of polished deepslate with cracked tiles.
+ * Pillars of chiseled deepslate stand along the hall's side walls and carry soul torches; two soul lanterns hang on
+ * chains before the portal, whose frame is obsidian with crying obsidian in its corners. Rubble of cobbled deepslate
+ * lies along the walls.
  */
 final class LightningVoidTemplate extends LightningBasinTemplate {
     /** Dark rock: mostly deepslate, then cobbled deepslate and some tuff (test values). */
     private static final Block[] ROCK = { Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE,
             Blocks.COBBLED_DEEPSLATE, Blocks.COBBLED_DEEPSLATE, Blocks.TUFF };
-    /** The portal cave's floor and walls where they touch its air: weathered, without moss. */
-    private static final Block[] CAVE = { Blocks.COBBLED_DEEPSLATE, Blocks.COBBLED_DEEPSLATE, Blocks.DEEPSLATE,
-            Blocks.TUFF };
+    /** The shrine's walls between its bands: deepslate bricks, partly cracked, and some tiles (test values). */
+    private static final Block[] MASONRY = { Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS,
+            Blocks.DEEPSLATE_BRICKS, Blocks.CRACKED_DEEPSLATE_BRICKS, Blocks.DEEPSLATE_TILES };
+    /** Every this many blocks above the cave floor a band of polished deepslate runs along the shrine's walls. */
+    private static final int BAND_STEP = 4;
+    /** Share of the shrine's floor of cracked tiles, in percent (test value). */
+    private static final int CRACKED_FLOOR_PERCENT = 25;
+    /**
+     * The hall's pillars stand against its side walls every this many rows, the first one row in front of the
+     * portal's row, as in the desert's temple; soul torches hang on their inner faces this high above the floor.
+     */
+    private static final int PILLAR_STEP = 3;
+    private static final int PILLAR_OFFSET = 1;
+    private static final int TORCH_HEIGHT = 3;
+    /** Share of the cave floor's columns along a wall with rubble, in percent (test value). */
+    private static final int RUBBLE_PERCENT = 12;
+    /**
+     * Veins of obsidian run through the floating rock where their noise, at this feature size and slanting with the
+     * height, exceeds the value; this share of them, in percent, is crying obsidian (test values).
+     */
+    private static final double VEIN_SCALE = 3;
+    private static final double VEIN_FROM = 0.72;
+    private static final int CRYING_VEIN_PERCENT = 20;
     /**
      * Soil lies under the grass only this many columns inside the rim, so no soil shows in the edge's face; nearer the
      * edge the grass lies directly on rock (test value).
@@ -102,7 +132,20 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
 
     @Override
     protected Block portalFrame() {
-        return Blocks.CHISELED_DEEPSLATE;
+        return Blocks.OBSIDIAN;
+    }
+
+    /** Obsidian, with crying obsidian in the corners, which touch the portal's opening only diagonally. */
+    @Override
+    protected Block portalFrame(int x, int y, int z) {
+        LavaArenaEntrance entrance = layout.entrance();
+        for (Direction side : Direction.values()) {
+            if (entrance.portalAt(x + side.getStepX(), y + side.getStepY(), z + side.getStepZ())
+                    == LavaArenaEntrance.PORTAL_OPENING) {
+                return Blocks.OBSIDIAN;
+            }
+        }
+        return Blocks.CRYING_OBSIDIAN;
     }
 
     @Override
@@ -130,16 +173,84 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
         return mountainRock(x, y, z);
     }
 
-    /** The raised portal cave in the floating rock: weathered dark rock without moss. */
+    /** The shrine's walls: deepslate bricks with a band of polished deepslate every few blocks above the cave floor. */
+    private Block masonry(int x, int y, int z) {
+        if (Math.floorMod(y - layout.entrance().caveFloor(), BAND_STEP) == BAND_STEP - 1) {
+            return Blocks.POLISHED_DEEPSLATE;
+        }
+        return pick(MASONRY, layout.hash(x ^ (y << 20), z, 21));
+    }
+
+    /** The floating rock's own rock, with veins of obsidian and some crying obsidian. */
+    private Block floatingRock(int x, int y, int z) {
+        if (layout.noise(115, (x + 0.7 * y) / VEIN_SCALE, (z - 0.5 * y) / VEIN_SCALE) > VEIN_FROM) {
+            return Math.floorMod(layout.hash(x ^ (y << 20), z, 111), 100) < CRYING_VEIN_PERCENT
+                    ? Blocks.CRYING_OBSIDIAN : Blocks.OBSIDIAN;
+        }
+        return mountainRock(x, y, z);
+    }
+
+    /**
+     * The built shrine: a floor of polished deepslate with cracked tiles, a ceiling of deepslate tiles and walls of
+     * masonry where they touch the cave's air; null elsewhere.
+     */
     @Override
     protected Block caveRock(int x, int y, int z, long roll) {
-        byte entrance = layout.entranceAt(x, z);
-        int caveFloor = layout.entrance().caveFloor();
-        if (entrance == LavaArenaEntrance.CAVE && y <= caveFloor) {
-            return y >= caveFloor - 1 ? pick(CAVE, roll) : mountainRock(x, y, z);
+        LavaArenaEntrance entrance = layout.entrance();
+        byte kind = layout.entranceAt(x, z);
+        int caveFloor = entrance.caveFloor();
+        if (kind == LavaArenaEntrance.CAVE && y <= caveFloor) {
+            if (y < caveFloor) {
+                return Blocks.DEEPSLATE_TILES;
+            }
+            return Math.floorMod(layout.hash(x, z, 112), 100) < CRACKED_FLOOR_PERCENT
+                    ? Blocks.CRACKED_DEEPSLATE_TILES : Blocks.POLISHED_DEEPSLATE;
         }
-        return entrance == LavaArenaEntrance.CAVE || entrance == LavaArenaEntrance.CAVE_ROCK
-                ? pick(CAVE, roll) : null;
+        if (kind != LavaArenaEntrance.CAVE && kind != LavaArenaEntrance.CAVE_ROCK) {
+            return null;
+        }
+        if (entrance.isCaveAir(x, y - 1, z)) {
+            return Blocks.DEEPSLATE_TILES;
+        }
+        return touchesCaveAir(x, y, z) ? masonry(x, y, z) : null;
+    }
+
+    /**
+     * Pillars of chiseled deepslate along the hall's side walls with a soul torch on each one's inner face, soul
+     * lanterns on chains before the portal and rubble along the walls; otherwise air.
+     */
+    @Override
+    protected BlockState caveAir(int x, int y, int z) {
+        LavaArenaEntrance entrance = layout.entrance();
+        int fixture = entrance.fixtureAt(x, y, z);
+        if (fixture == LavaArenaEntrance.LANTERN) {
+            return Blocks.SOUL_LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true);
+        }
+        if (fixture == LavaArenaEntrance.CHAIN) {
+            return Blocks.CHAIN.defaultBlockState();
+        }
+        int lateral = layout.shape().lateral(x, z);
+        boolean tunnel = entrance.isTunnel(x, z);
+        int wallLeft = tunnel ? entrance.mouthLeft() : LavaArenaEntrance.BUILT_HALL_LEFT;
+        int wallRight = tunnel ? entrance.mouthRight() : LavaArenaEntrance.BUILT_HALL_RIGHT;
+        boolean againstWall = lateral == wallLeft || lateral == wallRight;
+        boolean pillarRow = !tunnel
+                && Math.floorMod(entrance.back() - layout.shape().axial(x, z), PILLAR_STEP) == PILLAR_OFFSET;
+        if (pillarRow && againstWall) {
+            return Blocks.CHISELED_DEEPSLATE.defaultBlockState();
+        }
+        if (pillarRow && (lateral == wallLeft + 1 || lateral == wallRight - 1)
+                && y == entrance.caveFloor() + TORCH_HEIGHT) {
+            // Facing away from the pillar it hangs on, into the hall.
+            int sign = lateral == wallLeft + 1 ? 1 : -1;
+            Direction facing = Direction.fromNormal(-layout.shape().outZ() * sign, 0, layout.shape().outX() * sign);
+            return Blocks.SOUL_WALL_TORCH.defaultBlockState().setValue(WallTorchBlock.FACING, facing);
+        }
+        if (againstWall && y == entrance.caveFloor() + 1 && !entrance.isNearBarrier(x, z) && !entrance.isLanding(x, z)
+                && Math.floorMod(layout.hash(x, z, 113), 100) < RUBBLE_PERCENT) {
+            return Blocks.COBBLED_DEEPSLATE_SLAB.defaultBlockState();
+        }
+        return Blocks.AIR.defaultBlockState();
     }
 
     @Override
@@ -154,9 +265,9 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
         }
         byte entrance = layout.entranceAt(x, z);
         if (entrance == LavaArenaEntrance.CAVE || entrance == LavaArenaEntrance.CAVE_ROCK) {
-            // The rock touching the cave's air is the cave's; the rest is the floating rock's.
-            Block cave = touchesCaveAir(x, y, z) || entrance == LavaArenaEntrance.CAVE ? caveRock(x, y, z, roll) : null;
-            return cave != null ? cave : mountainRock(x, y, z);
+            // The shrine's masonry where it touches the cave's air; the rest is the floating rock's.
+            Block cave = caveRock(x, y, z, roll);
+            return cave != null ? cave : floatingRock(x, y, z);
         }
         if (entrance != LavaArenaEntrance.OPEN && entrance != LavaArenaEntrance.APRON) {
             // Terrace, landings, worn steps, the railing's base and the arch below them.
@@ -164,7 +275,7 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
         }
         if (layout.mountainDepth(x, z) > 0 && layout.shape().isInBulge(x, z)) {
             // The floating rock around the cave.
-            return mountainRock(x, y, z);
+            return floatingRock(x, y, z);
         }
         if (y == ground && stands.isPatch(x, z)) {
             return Blocks.OBSIDIAN;

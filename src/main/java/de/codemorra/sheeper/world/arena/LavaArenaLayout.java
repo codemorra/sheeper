@@ -296,7 +296,7 @@ final class LavaArenaLayout {
         // A valley's cave opens on the level of the floor in front of it.
         terraces = features.valleyWater() ? new ValleyTerraces(this) : null;
         entrance = new LavaArenaEntrance(shape, seed, features.raisedCave(),
-                terraces != null ? terraces.caveLift(shape) : 0, features.quicksand());
+                terraces != null ? terraces.caveLift(shape) : 0, features.builtCave());
         double heading = Math.atan2(shape.outZ(), shape.outX());
         double rim = shape.entranceRim();
         boolean[][] entranceColumns = new boolean[width][width];
