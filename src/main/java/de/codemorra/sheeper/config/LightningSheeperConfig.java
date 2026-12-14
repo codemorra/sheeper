@@ -85,6 +85,21 @@ public final class LightningSheeperConfig {
             .comment("Allows lightning to ignite leaves. Turning this off also puts out existing leaf fires.")
             .define("arena.environment.leafFire.enabled", true);
 
+    public static final ForgeConfigSpec.IntValue QUICKSAND_WALK_SPEED_PERCENT = BUILDER
+            .comment("Walking speed on the bed of quicksand, in percent of walking on sand. Sinking through it is",
+                    "slower still. Applies immediately.")
+            .defineInRange("arena.environment.quicksand.walkSpeedPercent", 25, 1, 100);
+
+    public static final ForgeConfigSpec.DoubleValue QUICKSAND_SINK_SPEED = BUILDER
+            .comment("Speed at which entities sink through quicksand to its bed, in blocks per second.",
+                    "Applies immediately.")
+            .defineInRange("arena.environment.quicksand.sinkSpeedBlocksPerSecond", 1.0, 0.1, 5.0);
+
+    public static final ForgeConfigSpec.DoubleValue QUICKSAND_CLIMB_SPEED = BUILDER
+            .comment("Speed at which entities climb up while pushing against an edge in quicksand and holding jump,",
+                    "in blocks per second; climbing is the only way out. Applies immediately.")
+            .defineInRange("arena.environment.quicksand.climbSpeedBlocksPerSecond", 1.0, 0.1, 5.0);
+
     /** Damage-free transport during arena expansion. */
     public static final ForgeConfigSpec.DoubleValue LIGHTNING_SPAWN_PUSH_SPEED = ElementalConfigValues
             .spawnPushSpeed(BUILDER, 20.0);

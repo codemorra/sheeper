@@ -62,6 +62,11 @@ public class ModItems {
                     .food(Foods.COOKED_MUTTON)
                     .tab(ModCreativeTabs.SHEEPER)));
 
+    // For testing only: arena templates place these; they drop nothing when broken.
+    public static final RegistryObject<BlockItem> QUICKSAND = registerBlockItem(ModBlocks.QUICKSAND);
+    public static final RegistryObject<BlockItem> QUICKSAND_SLAB = registerBlockItem(ModBlocks.QUICKSAND_SLAB);
+    public static final RegistryObject<BlockItem> SAND_SLAB = registerBlockItem(ModBlocks.SAND_SLAB);
+
     // Sheeper Wool item registrations
     public static final RegistryObject<BlockItem> WHITE_SHEEPER_WOOL = registerBlockItem(ModBlocks.WHITE_SHEEPER_WOOL);
     public static final RegistryObject<BlockItem> ORANGE_SHEEPER_WOOL = registerBlockItem(

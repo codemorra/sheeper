@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "sheeper:block/quicksand_slab"
+    },
+    "type=top": {
+      "model": "sheeper:block/quicksand_slab_top"
+    },
+    "type=double": {
+      "model": "sheeper:block/quicksand"
+    }
+  }
+}

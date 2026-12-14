@@ -7,6 +7,7 @@ import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.registry.ModBlockEntities;
+import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.registry.ModEntities;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import de.codemorra.sheeper.client.renderer.ArenaBarrierRenderer;
@@ -33,6 +34,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterDimensionSpecialEffectsEvent;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
+import net.minecraftforge.client.event.RegisterColorHandlersEvent;
 import net.minecraftforge.client.event.RegisterParticleProvidersEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -46,6 +48,18 @@ public class ClientModEvents {
     @SubscribeEvent
     public static void registerDimensionEffects(RegisterDimensionSpecialEffectsEvent event) {
         event.register(SheeperArenas.DIMENSION.location(), new ArenaDimensionEffects());
+    }
+
+    @SubscribeEvent
+    public static void registerBlockColors(RegisterColorHandlersEvent.Block event) {
+        event.register((state, level, pos, tintIndex) -> QuicksandScreenOverlay.TINT, ModBlocks.QUICKSAND.get(),
+                ModBlocks.QUICKSAND_SLAB.get());
+    }
+
+    @SubscribeEvent
+    public static void registerItemColors(RegisterColorHandlersEvent.Item event) {
+        event.register((stack, tintIndex) -> QuicksandScreenOverlay.TINT, ModBlocks.QUICKSAND.get(),
+                ModBlocks.QUICKSAND_SLAB.get());
     }
 
     @SubscribeEvent
@@ -107,6 +121,7 @@ public class ClientModEvents {
      */
     @SubscribeEvent
     public static void registerOverlays(RegisterGuiOverlaysEvent event) {
+        event.registerAbove(VanillaGuiOverlay.VIGNETTE.id(), "quicksand", QuicksandScreenOverlay::render);
         event.registerAbove(VanillaGuiOverlay.VIGNETTE.id(), "mutton_tint", MuttonScreenOverlay::render);
     }
 

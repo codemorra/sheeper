@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "sheeper:block/sand_slab"
+    },
+    "type=top": {
+      "model": "sheeper:block/sand_slab_top"
+    },
+    "type=double": {
+      "model": "minecraft:block/sand"
+    }
+  }
+}

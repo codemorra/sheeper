@@ -4,10 +4,13 @@ import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.block.GeyserBlock;
+import de.codemorra.sheeper.block.QuicksandBlock;
+import de.codemorra.sheeper.block.QuicksandSlabBlock;
 import de.codemorra.sheeper.block.SheeperWoolBlock;
 import de.codemorra.sheeper.block.SheeperCarpetBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.Material;
@@ -41,6 +44,19 @@ public class ModBlocks {
     // No item: only lava arena templates place geysers. Arena protection keeps them, like the floor around them.
     public static final RegistryObject<GeyserBlock> GEYSER = BLOCKS.register("geyser",
             () -> new GeyserBlock(BlockBehaviour.Properties.copy(Blocks.BASALT).noLootTable()));
+
+    // Placed by lightning arena templates; the items exist only in the Creative tab, for testing. Quicksand never
+    // suffocates; a sunken player's view is covered by QuicksandScreenOverlay, which also covers a slab's half.
+    public static final RegistryObject<QuicksandBlock> QUICKSAND = BLOCKS.register("quicksand",
+            () -> new QuicksandBlock(quicksandProperties()));
+
+    // The top layer of quicksand.
+    public static final RegistryObject<QuicksandSlabBlock> QUICKSAND_SLAB = BLOCKS.register("quicksand_slab",
+            () -> new QuicksandSlabBlock(quicksandProperties()));
+
+    // Half steps of sand for gentle slopes in arenas. Unlike sand it does not fall, like every other slab.
+    public static final RegistryObject<SlabBlock> SAND_SLAB = BLOCKS.register("sand_slab",
+            () -> new SlabBlock(BlockBehaviour.Properties.copy(Blocks.SAND).noLootTable()));
 
     public static final RegistryObject<SheeperWoolBlock> WHITE_SHEEPER_WOOL = registerWool("white_sheeper_wool",
             Blocks.WHITE_WOOL, DyeColor.WHITE);
@@ -138,6 +154,13 @@ public class ModBlocks {
             case RED -> RED_SHEEPER_WOOL.get();
             case BLACK -> BLACK_SHEEPER_WOOL.get();
         };
+    }
+
+    /** Shared properties of quicksand blocks: sand to the touch, no drops, never a spawn spot, no suffocation. */
+    private static BlockBehaviour.Properties quicksandProperties() {
+        return BlockBehaviour.Properties.of(Material.SAND).strength(0.5F).sound(SoundType.SAND).noLootTable()
+                .isValidSpawn((state, level, pos, type) -> false)
+                .isSuffocating((state, level, pos) -> false);
     }
 
     /**
