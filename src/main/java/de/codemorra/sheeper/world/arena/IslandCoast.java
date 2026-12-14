@@ -27,6 +27,11 @@ final class IslandCoast {
     private static final double BEACH_SAND_WANDER = 6;
     private static final double BEACH_STEP = 0.4;
     private static final double BEACH_STEP_WANDER = 0.2;
+    /**
+     * Around the desert's quicksand the sand stays flush with it this far in, past every column beside it diagonals
+     * included, so whoever climbs out of the shallowest row climbs one block, never two.
+     */
+    private static final double QUICKSAND_FLUSH = 1.5;
     /** Radians by which the border between two stretches wanders along the coast (test value). */
     private static final double BORDER_WANDER = 0.15;
     /** Half the angle around a column's direction over which {@link #cliffShare} looks for cliffs (test value). */
@@ -49,12 +54,14 @@ final class IslandCoast {
     /** Per stretch, the share of the full turn at which it ends, counted from the rotation; the last ends at 1. */
     private final double[] ends;
     private final Kind[] kinds;
+    private final boolean beachesOnly;
 
     /**
      * @param beachesOnly whether every stretch is a beach, as around the desert's quicksand
      */
     IslandCoast(LavaArenaLayout layout, long seed, boolean beachesOnly) {
         this.layout = layout;
+        this.beachesOnly = beachesOnly;
         centerX = layout.shape().center();
         centerZ = layout.shape().center();
         SplittableRandom random = new SplittableRandom(seed ^ 0x6a09e667bb67ae85L);
@@ -161,6 +168,9 @@ final class IslandCoast {
      */
     int beachHeight(int x, int z, float coastDistance) {
         double step = (BEACH_STEP + BEACH_STEP_WANDER * layout.noise(96, x / 6.0, z / 6.0)) * sandWidth(x, z);
+        if (beachesOnly) {
+            step = Math.max(step, QUICKSAND_FLUSH);
+        }
         return coastDistance <= step ? LavaArenaLayout.LAVA_LEVEL : LavaArenaLayout.LAVA_LEVEL + 1;
     }
 
