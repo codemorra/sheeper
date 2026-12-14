@@ -14,10 +14,11 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class LavaArenaLayoutTest {
-    // Every area with the smallest and largest crater lake over a few seeds, including extreme ones.
+    // Every area with the smallest and largest crater lake over a few seeds, including extreme ones; together their
+    // stairways lead straight down (7) and sideways to the right (0) and to the left (42).
     private static final int[] AREAS = { ArenaSizeLimits.MIN_AREA, 6500, 10000, ArenaSizeLimits.MAX_AREA };
     private static final int[] SHARES = { LavaArenaLimits.MIN_CRATER_LAKE_PERCENT, LavaArenaLimits.MAX_CRATER_LAKE_PERCENT };
-    private static final long[] SEEDS = { 0, 7, Long.MIN_VALUE, "Vulkan".hashCode() };
+    private static final long[] SEEDS = { 0, 7, Long.MIN_VALUE, 42 };
 
     private record Sample(LavaArenaLayout layout, String description) {
     }

@@ -1,6 +1,7 @@
 package de.codemorra.sheeper.world.arena;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.List;
 
 import de.codemorra.sheeper.config.LavaSheeperConfig;
@@ -31,6 +32,8 @@ public final class ArenaTemplateGameTests {
                 context -> lightningLayouts(context, LightningArenaVariant.DESERT)).in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("seeded_lightning_void_scales_and_repeats",
                 context -> lightningLayouts(context, LightningArenaVariant.VOID)).in(GameTestGroup.LIGHTNING));
+        tests.add(new SheeperGameTests.Scenario("built_portal_halls_lead_from_the_arrival_out_of_the_cave",
+                ArenaTemplateGameTests::portalHalls).in(GameTestGroup.LIGHTNING));
     }
 
     private static void layouts(GameTestContext context) {
@@ -82,6 +85,38 @@ public final class ArenaTemplateGameTests {
         context.pass();
     }
 
+    /**
+     * Every layout's built portal hall, lava and lightning, leaves standing room at the arrival and a walkable way from
+     * it out of the cave: its pillars, lanterns, rubble and plants never block the corridor.
+     */
+    private static void portalHalls(GameTestContext context) {
+        List<BasinArenaTemplate> templates = new ArrayList<>();
+        for (long seed : new long[] { 23, 42 }) {
+            for (LightningArenaVariant variant : LightningArenaVariant.values()) {
+                templates.add(new LightningArenaSettings(variant, 15).template(ArenaSizeLimits.MIN_AREA, seed));
+            }
+            for (LavaArenaVariant variant : LavaArenaVariant.values()) {
+                templates.add(new LavaArenaTemplate(variant, ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), seed));
+            }
+        }
+        for (BasinArenaTemplate template : templates) {
+            String name = template.id().getPath();
+            boolean[][][] standing = standing(template);
+            BlockPos arrival = template.arrival();
+            context.expect(standing[arrival.getX()][arrival.getZ()][arrival.getY()],
+                    "The arrival in the " + name + " hall must offer safe standing room");
+            boolean[][] reached = reach(standing, arrival);
+            boolean out = false;
+            for (int x = 0; x < reached.length && !out; x++) {
+                for (int z = 0; z < reached.length && !out; z++) {
+                    out = reached[x][z] && template.layout.entranceAt(x, z) != LavaArenaEntrance.CAVE;
+                }
+            }
+            context.expect(out, "A walkable way must lead from the arrival out of the " + name + " hall");
+        }
+        context.pass();
+    }
+
     private static long terrainSignature(BasinArenaTemplate template) {
         long signature = 31 + template.size().getX();
         for (int x = 0; x < template.size().getX(); x++) {
@@ -105,10 +140,47 @@ public final class ArenaTemplateGameTests {
         context.expect(width <= 2 * ArenaShape.MAX_HALF_SPAN + 1,
                 "The complete mountain range must fit the generator envelope");
 
-        // Standing positions per column: feet in two free blocks above a safe solid block. The cave lies below
-        // the mountain's surface, so every column can hold several.
-        boolean[][][] standing = new boolean[width][width][top + 1];
+        boolean[][][] standing = standing(template);
         int fluidColumns = 0;
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (!template.isInsideShell(x, z)) {
+                    continue;
+                }
+                int y = top - 1;
+                // A void column holds nothing but air.
+                while (y > 0 && template.blockAt(x, y, z).isAir()) {
+                    y--;
+                }
+                if (template.blockAt(x, y, z).is(fluid)) {
+                    fluidColumns++;
+                }
+            }
+        }
+        context.expect(fluidColumns > 0, "Decoration must place real " + fluid + " in the interior");
+        BlockPos arrival = template.arrival();
+        BlockPos exit = arrival.relative(template.arrivalFacing(), 3);
+        context.expect(standing[arrival.getX()][arrival.getZ()][arrival.getY()]
+                && standing[exit.getX()][exit.getZ()][exit.getY()],
+                "The arrival and the way three blocks towards the exit must offer safe standing room");
+        int reachable = 0;
+        for (boolean[] row : reach(standing, arrival)) {
+            for (boolean reached : row) {
+                reachable += reached ? 1 : 0;
+            }
+        }
+        context.expect(reachable >= target * 0.65, "Only " + reachable
+                + " walkable columns are reachable from the arrival for target area " + target);
+    }
+
+    /**
+     * Returns the standing positions per column: feet in two free blocks above a safe solid block. The cave lies below
+     * the mountain's surface, so every column can hold several.
+     */
+    private static boolean[][][] standing(BasinArenaTemplate template) {
+        int width = template.size().getX();
+        int top = template.size().getY() - 1;
+        boolean[][][] standing = new boolean[width][width][top + 1];
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 if (!template.isInsideShell(x, z)) {
@@ -123,28 +195,11 @@ public final class ArenaTemplateGameTests {
                     standing[x][z][y] = !passable(floor) && floor.getFluidState().isEmpty()
                             && !floor.is(Blocks.MAGMA_BLOCK) && passable(column[y]) && passable(column[y + 1]);
                 }
-                int y = top - 1;
-                // A void column holds nothing but air.
-                while (y > 0 && column[y].isAir()) {
-                    y--;
-                }
-                if (column[y].is(fluid)) {
-                    fluidColumns++;
-                }
             }
         }
-        context.expect(fluidColumns > 0, "Decoration must place real " + fluid + " in the interior");
-        BlockPos arrival = template.arrival();
-        BlockPos exit = arrival.relative(template.arrivalFacing(), 3);
-        context.expect(standing[arrival.getX()][arrival.getZ()][arrival.getY()]
-                && standing[exit.getX()][exit.getZ()][exit.getY()],
-                "The arrival and the way three blocks towards the exit must offer safe standing room");
-        int reachable = reachableColumns(standing, arrival);
-        context.expect(reachable >= target * 0.65, "Only " + reachable
-                + " walkable columns are reachable from the arrival for target area " + target);
+        return standing;
     }
 
-    /** Counts the columns that a walk from the arrival reaches with steps of at most one block. */
     /**
      * Players walk through air, through the barrier that seals the cave and through plants and other blocks without
      * collision, but not through fluids.
@@ -154,19 +209,19 @@ public final class ArenaTemplateGameTests {
                 || state.getFluidState().isEmpty() && state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty();
     }
 
-    private static int reachableColumns(boolean[][][] standing, BlockPos arrival) {
+    /**
+     * Returns the columns that a walk from the arrival reaches with steps of at most one block; uses up the standing
+     * positions it walks.
+     */
+    private static boolean[][] reach(boolean[][][] standing, BlockPos arrival) {
         int width = standing.length;
         boolean[][] reachedColumn = new boolean[width][width];
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
         queue.add(arrival);
         standing[arrival.getX()][arrival.getZ()][arrival.getY()] = false;
-        int reached = 0;
         while (!queue.isEmpty()) {
             BlockPos pos = queue.removeFirst();
-            if (!reachedColumn[pos.getX()][pos.getZ()]) {
-                reachedColumn[pos.getX()][pos.getZ()] = true;
-                reached++;
-            }
+            reachedColumn[pos.getX()][pos.getZ()] = true;
             for (Direction direction : Direction.Plane.HORIZONTAL) {
                 int x = pos.getX() + direction.getStepX();
                 int z = pos.getZ() + direction.getStepZ();
@@ -179,6 +234,6 @@ public final class ArenaTemplateGameTests {
                 }
             }
         }
-        return reached;
+        return reachedColumn;
     }
 }
