@@ -8,21 +8,36 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
 
 /**
  * What the lightning arena's layouts share on the {@link BasinArenaTemplate}: water as their fluid, the lightning
  * portal and barrier, the mossy portal cave at floor level, the wooden bridges of {@link ValleyWater} in the layout's
- * wood and the reported water shortfall.
+ * wood, grass and flowers on the floor and the reported water shortfall.
  */
 abstract class LightningBasinTemplate extends BasinArenaTemplate {
     /** Share of the interior that the clearing around the stone circle covers, in percent (test value). */
     static final int CLEARING_PERCENT = 12;
+
+    /** Share of grass floor columns that carry grass or a fern, in thousandths (test value). */
+    private static final int PLANT_PER_MILLE = 120;
+    /** Meadows cover the ground where the meadow noise exceeds this value; their plants grow denser (test values). */
+    private static final double MEADOW_FROM = 0.6;
+    private static final int MEADOW_PER_MILLE = 420;
+    /** Share of meadow plants outside the clearing that grow two blocks tall, in percent (test value). */
+    private static final int TALL_PERCENT = 30;
+    /** Flower patches cover the ground where the flower noise exceeds this value (test values). */
+    private static final double FLOWERS_FROM = 0.68;
+    private static final int FLOWERS_PER_MILLE = 300;
+    /** Share of the short plants outside the flower patches that are flowers, in percent (test value). */
+    private static final int SCATTERED_FLOWER_PERCENT = 12;
 
     protected static final Block[] MOSSY = { Blocks.MOSSY_COBBLESTONE, Blocks.MOSSY_COBBLESTONE, Blocks.MOSS_BLOCK,
             Blocks.STONE, Blocks.COBBLESTONE };
@@ -163,5 +178,39 @@ abstract class LightningBasinTemplate extends BasinArenaTemplate {
         LavaArenaEntrance cave = layout.entrance();
         return cave.isCaveAir(x + 1, y, z) || cave.isCaveAir(x - 1, y, z) || cave.isCaveAir(x, y + 1, z)
                 || cave.isCaveAir(x, y - 1, z) || cave.isCaveAir(x, y, z + 1) || cave.isCaveAir(x, y, z - 1);
+    }
+
+    /**
+     * Returns the plant of a grass column at a height, or null: denser flowers in their patches and some scattered
+     * everywhere, each column its own kind so they mix; denser grass, and ferns where they grow, on meadows, partly two
+     * blocks tall outside the clearing; sparse grass elsewhere.
+     *
+     * @param clearing whether the column belongs to the clearing, where no tall plants grow
+     * @param ferns whether a third of the grass grows as ferns
+     * @param flowers the layout's flowers
+     */
+    protected BlockState plant(int x, int y, int z, int ground, boolean clearing, boolean ferns, Block[] flowers) {
+        boolean patch = layout.noise(64, x / 7.0, z / 7.0) > FLOWERS_FROM;
+        boolean meadow = layout.noise(63, x / 9.0, z / 9.0) > MEADOW_FROM;
+        long roll = Math.floorMod(layout.hash(x, z, 24), 1000);
+        if (roll >= (patch ? FLOWERS_PER_MILLE : meadow ? MEADOW_PER_MILLE : PLANT_PER_MILLE)) {
+            return null;
+        }
+        boolean fern = ferns && roll % 3 == 0;
+        // Tall plants stay off the clearing and sparse, so they hide no mobs on the open ground.
+        boolean tall = !patch && meadow && !clearing && Math.floorMod(layout.hash(x, z, 29), 100) < TALL_PERCENT;
+        if (tall) {
+            Block block = fern ? Blocks.LARGE_FERN : Blocks.TALL_GRASS;
+            return block.defaultBlockState().setValue(DoublePlantBlock.HALF,
+                    y == ground + 1 ? DoubleBlockHalf.LOWER : DoubleBlockHalf.UPPER);
+        }
+        if (y != ground + 1) {
+            return null;
+        }
+        long flower = Math.floorMod(layout.hash(x, z, 30), 100L * flowers.length);
+        if (patch ? roll % 4 != 0 : flower / flowers.length < SCATTERED_FLOWER_PERCENT) {
+            return pick(flowers, flower % flowers.length).defaultBlockState();
+        }
+        return fern ? Blocks.FERN.defaultBlockState() : Blocks.GRASS.defaultBlockState();
     }
 }

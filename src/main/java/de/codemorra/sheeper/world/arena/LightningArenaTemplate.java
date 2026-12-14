@@ -3,10 +3,8 @@ package de.codemorra.sheeper.world.arena;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.RotatedPillarBlock;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -33,18 +31,6 @@ final class LightningArenaTemplate extends LightningBasinTemplate {
     private static final int STONE_CELL = 11;
     /** Share of floor cells with a small stone, in percent (test value). */
     private static final int STONE_PERCENT = 20;
-    /** Share of grass floor columns that carry grass or a fern, in thousandths (test value). */
-    private static final int PLANT_PER_MILLE = 120;
-    /** Meadows cover the ground where the meadow noise exceeds this value; their plants grow denser (test values). */
-    private static final double MEADOW_FROM = 0.6;
-    private static final int MEADOW_PER_MILLE = 420;
-    /** Share of meadow plants outside the clearing that grow two blocks tall, in percent (test value). */
-    private static final int TALL_PERCENT = 30;
-    /** Flower patches cover the ground where the flower noise exceeds this value (test values). */
-    private static final double FLOWERS_FROM = 0.68;
-    private static final int FLOWERS_PER_MILLE = 300;
-    /** Share of the short plants outside the flower patches that are flowers, in percent (test value). */
-    private static final int SCATTERED_FLOWER_PERCENT = 12;
     /**
      * Podzol around a trunk: at this share on the trunk's column, falling off evenly to none at the reach, so the
      * patches fray out round (test values).
@@ -266,39 +252,9 @@ final class LightningArenaTemplate extends LightningBasinTemplate {
         if (top == Blocks.PODZOL) {
             return y == ground + 1 ? mushroom(x, z) : null;
         }
-        return top == Blocks.GRASS_BLOCK ? plant(x, y, z, ground) : null;
+        return top == Blocks.GRASS_BLOCK ? plant(x, y, z, ground, isClearing(x, z), true, FLOWERS) : null;
     }
 
-    /**
-     * Returns the plant of a grass column at a height, or null: denser flowers in their patches and some scattered
-     * everywhere, each column its own kind so they mix; denser grass and ferns on meadows, partly two blocks tall outside
-     * the clearing; sparse grass and ferns elsewhere.
-     */
-    private BlockState plant(int x, int y, int z, int ground) {
-        boolean flowers = layout.noise(64, x / 7.0, z / 7.0) > FLOWERS_FROM;
-        boolean meadow = layout.noise(63, x / 9.0, z / 9.0) > MEADOW_FROM;
-        long roll = Math.floorMod(layout.hash(x, z, 24), 1000);
-        if (roll >= (flowers ? FLOWERS_PER_MILLE : meadow ? MEADOW_PER_MILLE : PLANT_PER_MILLE)) {
-            return null;
-        }
-        boolean fern = roll % 3 == 0;
-        // Tall plants stay off the clearing and sparse, so they hide no mobs on the open ground.
-        boolean tall = !flowers && meadow && !isClearing(x, z)
-                && Math.floorMod(layout.hash(x, z, 29), 100) < TALL_PERCENT;
-        if (tall) {
-            Block block = fern ? Blocks.LARGE_FERN : Blocks.TALL_GRASS;
-            return block.defaultBlockState().setValue(DoublePlantBlock.HALF,
-                    y == ground + 1 ? DoubleBlockHalf.LOWER : DoubleBlockHalf.UPPER);
-        }
-        if (y != ground + 1) {
-            return null;
-        }
-        long flower = Math.floorMod(layout.hash(x, z, 30), 100L * FLOWERS.length);
-        if (flowers ? roll % 4 != 0 : flower / FLOWERS.length < SCATTERED_FLOWER_PERCENT) {
-            return pick(FLOWERS, flower % FLOWERS.length).defaultBlockState();
-        }
-        return fern ? Blocks.FERN.defaultBlockState() : Blocks.GRASS.defaultBlockState();
-    }
 
     /** Returns a brown or red mushroom on a podzol column under the leaves, or null. */
     private BlockState mushroom(int x, int z) {

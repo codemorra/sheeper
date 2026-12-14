@@ -7,15 +7,23 @@ import java.util.SplittableRandom;
 import java.util.function.BiPredicate;
 
 /**
- * The spruce forest of a valley arena in its data stage: single spruces spread evenly over the valley floor and the
- * mountains' foot, leaving wide open ground to move and fight on; the spruces are shaped like vanilla spruces, a
- * straight trunk under a cone of leaves that grows in steps down to a widest layer of at least two blocks per side.
+ * The trees of a valley arena or an island in its data stage: single trees spread evenly over the floor and the
+ * mountains' foot, leaving wide open ground to move and fight on. Spruces are shaped like vanilla spruces, a straight
+ * trunk under a cone of leaves that grows in steps down to a widest layer of at least two blocks per side; the broadleaf
+ * trees of an island, oaks and birches, carry a round crown like vanilla ones, two layers of one block per side over
+ * two of two blocks, birches on a taller trunk.
  * The leaves of different trees never touch, so the forest can always be crossed, and the leaves keep
  * {@link #HEAD_ROOM} blocks free above the ground of every column they cover, so visitors walk under them. No tree
  * stands on the clearing, in the water, on or beside a bridge, around the portal cave or on its rock, on a waterfall's
- * way or on a floor stone. A few fallen logs lie on the floor under the same rules, clear of trunks and each other.
+ * way or on a floor stone. Among spruces a few fallen logs lie on the floor under the same rules, clear of trunks and
+ * each other.
  */
 final class ValleyForest {
+    /** The kinds of trees a forest grows. */
+    enum Kind {
+        SPRUCE, BROADLEAF
+    }
+
     /** Side of the cells that hold at most one trunk each (test value). */
     private static final int CELL = 5;
     /** Share of cells that try to hold a tree, in percent (test value). */
@@ -43,6 +51,15 @@ final class ValleyForest {
     private static final int LOG_MAX_LENGTH = 5;
     /** Fewest free blocks between a fallen log and a trunk or another log. */
     static final int LOG_GAP = 2;
+    /** Trunk heights of oaks and birches, in blocks (test values). */
+    private static final int OAK_MIN_TRUNK = 5;
+    private static final int OAK_MAX_TRUNK = 7;
+    private static final int BIRCH_MIN_TRUNK = 6;
+    private static final int BIRCH_MAX_TRUNK = 8;
+    /** Share of broadleaf trees that are birches, in percent (test value). */
+    private static final int BIRCH_PERCENT = 40;
+    /** Leaf radius per layer of a broadleaf crown, from its top downwards. */
+    private static final byte[] CROWN = { 1, 1, 2, 2 };
     /** Most trees whose leaves reach one column. */
     private static final int MAX_PER_COLUMN = 8;
 
@@ -53,7 +70,7 @@ final class ValleyForest {
      * @param leafBottom the y of its lowest leaves, before the head room of the columns below them
      * @param radii the leaf radius per layer, from the tip downwards
      */
-    private record Tree(int x, int z, int top, int leafBottom, int widest, byte[] radii) {
+    private record Tree(int x, int z, int top, int leafBottom, int widest, byte[] radii, boolean birch) {
         int radiusAt(int y) {
             return y < leafBottom || y > top ? -1 : radii[top - y];
         }
@@ -79,6 +96,17 @@ final class ValleyForest {
      */
     ValleyForest(LavaArenaLayout layout, BiPredicate<Integer, Integer> floor, BiPredicate<Integer, Integer> isClearing,
             long seed) {
+        this(layout, floor, isClearing, seed, Kind.SPRUCE);
+    }
+
+    /**
+     * @param layout the finished layout
+     * @param floor whether a column's top block is soil that a tree grows on, as the element's materials decide
+     * @param isClearing whether a column belongs to the clearing
+     * @param kind the trees to grow; only spruces leave fallen logs
+     */
+    ValleyForest(LavaArenaLayout layout, BiPredicate<Integer, Integer> floor, BiPredicate<Integer, Integer> isClearing,
+            long seed, Kind kind) {
         this.layout = layout;
         width = layout.width();
         trunkTop = new short[width][width];
@@ -108,12 +136,23 @@ final class ValleyForest {
                 int height = MIN_HEIGHT + random.nextInt(MAX_HEIGHT - MIN_HEIGHT + 1);
                 int bare = HEAD_ROOM + 1 + random.nextInt(2);
                 long shape = random.nextLong();
-                int widest = height >= WIDE_FROM ? MAX_RADIUS : MIN_RADIUS;
+                boolean birch = kind == Kind.BROADLEAF && Math.floorMod(shape >> 8, 100) < BIRCH_PERCENT;
+                int widest = kind == Kind.BROADLEAF ? CROWN[CROWN.length - 1]
+                        : height >= WIDE_FROM ? MAX_RADIUS : MIN_RADIUS;
                 if (wanted && x < width && z < width && mayGrow(x, z, floor, water, toClearing, toEntrance, toBridge)
                         && !crowded(x, z, widest)) {
-                    add(x, z, height, bare, widest, shape);
+                    if (kind == Kind.BROADLEAF) {
+                        int least = birch ? BIRCH_MIN_TRUNK : OAK_MIN_TRUNK;
+                        int most = birch ? BIRCH_MAX_TRUNK : OAK_MAX_TRUNK;
+                        addBroadleaf(x, z, least + (int) Math.floorMod(shape >> 16, most - least + 1), birch);
+                    } else {
+                        add(x, z, height, bare, widest, shape);
+                    }
                 }
             }
+        }
+        if (kind != Kind.SPRUCE) {
+            return;
         }
         // Logs draw from their own random, so they leave the trees as they are.
         SplittableRandom logRandom = new SplittableRandom(seed ^ 0x1f4a7c3e5b92d860L);
@@ -191,25 +230,49 @@ final class ValleyForest {
     }
 
     /**
-     * Returns whether a block holds leaves: inside a tree's cone, at least {@link #HEAD_ROOM} free blocks above the
+     * Returns whether a block holds leaves: inside a tree's crown, at least {@link #HEAD_ROOM} free blocks above the
      * walkable surface of its column, and off a waterfall.
      */
     boolean isLeaves(int x, int y, int z) {
+        return leavesTree(x, y, z) != null;
+    }
+
+    /** Returns whether a block holds a birch's leaves. */
+    boolean isBirchLeaves(int x, int y, int z) {
+        Tree tree = leavesTree(x, y, z);
+        return tree != null && tree.birch();
+    }
+
+    /** Returns whether a birch's trunk stands in a column. */
+    boolean isBirchTrunk(int x, int z) {
+        if (trunkTop[x][z] == 0) {
+            return false;
+        }
+        for (int i = 0; i < reachingCount[x][z]; i++) {
+            Tree tree = trees.get(reaching[x][z][i]);
+            if (tree.x() == x && tree.z() == z) {
+                return tree.birch();
+            }
+        }
+        return false;
+    }
+
+    private Tree leavesTree(int x, int y, int z) {
         int count = reachingCount[x][z];
         if (count == 0 || y <= layout.surfaceAt(x, z) + HEAD_ROOM || layout.falls().isFall(x, z)) {
-            return false;
+            return null;
         }
         for (int i = 0; i < count; i++) {
             Tree tree = trees.get(reaching[x][z][i]);
             int radius = tree.radiusAt(y);
             int dx = Math.abs(x - tree.x());
             int dz = Math.abs(z - tree.z());
-            // Square layers with their corners cut, like a vanilla spruce.
+            // Square layers with their corners cut, like vanilla trees.
             if (radius >= 0 && dx <= radius && dz <= radius && !(radius > 0 && dx == radius && dz == radius)) {
-                return true;
+                return tree;
             }
         }
-        return false;
+        return null;
     }
 
     private boolean mayGrow(int x, int z, BiPredicate<Integer, Integer> floor, ValleyWater water,
@@ -275,10 +338,39 @@ final class ValleyForest {
         if (bottom < 0) {
             return;
         }
-        byte[] radii = Arrays.copyOf(cone, bottom + 1);
+        place(new Tree(x, z, top, top - bottom, widest, Arrays.copyOf(cone, bottom + 1), false));
+    }
+
+    /**
+     * Adds an oak or a birch unless its crown would not keep the head room: the crown's two upper layers rise above the
+     * trunk's top and its two wider layers hang around the trunk's upper blocks.
+     *
+     * @param trunk the trunk's height in blocks
+     */
+    private void addBroadleaf(int x, int z, int trunk, boolean birch) {
+        int widest = CROWN[CROWN.length - 1];
+        int top = layout.groundAt(x, z) + trunk + 1;
+        int leafBottom = top - CROWN.length + 1;
+        for (int dx = -widest; dx <= widest; dx++) {
+            for (int dz = -widest; dz <= widest; dz++) {
+                int cx = Math.max(0, Math.min(width - 1, x + dx));
+                int cz = Math.max(0, Math.min(width - 1, z + dz));
+                if (leafBottom <= layout.surfaceAt(cx, cz) + HEAD_ROOM) {
+                    return;
+                }
+            }
+        }
+        place(new Tree(x, z, top, leafBottom, widest, CROWN, birch));
+    }
+
+    /** Records a tree: its trunk up to just below its top and the columns its leaves may reach. */
+    private void place(Tree tree) {
+        int x = tree.x();
+        int z = tree.z();
+        int widest = tree.widest();
         int index = trees.size();
-        trees.add(new Tree(x, z, top, top - bottom, widest, radii));
-        trunkTop[x][z] = (short) (top - 1);
+        trees.add(tree);
+        trunkTop[x][z] = (short) (tree.top() - 1);
         for (int dx = -widest; dx <= widest; dx++) {
             for (int dz = -widest; dz <= widest; dz++) {
                 int cx = x + dx;
