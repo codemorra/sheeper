@@ -23,6 +23,11 @@ public final class ArenaBiomes {
     public static final ResourceKey<Biome> LAVA_VOID = key("lava_arena_void");
     /** The lightning arena's alpine valley: sunny, with the sounds of an ordinary forest. */
     public static final ResourceKey<Biome> LIGHTNING = key("lightning_arena");
+    /**
+     * The lightning arena's devastated plateau above the void: grass with a dark brownish tone, dark foliage and dark
+     * water (test values).
+     */
+    public static final ResourceKey<Biome> LIGHTNING_VOID = key("lightning_arena_void");
 
     private ArenaBiomes() {
     }

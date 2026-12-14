@@ -11,7 +11,7 @@ package de.codemorra.sheeper.world.arena;
  *        the valley floor as it lies, with a torch on each side of its mouth
  * @param valleyWater whether the floor lies on the three levels of {@link ValleyTerraces} and {@link ValleyWater} lays
  *        rivers and a lake flush with them, covering the terrain's further share, instead of the gentle relief and the
- *        lava forms; needs a floor-level cave
+ *        lava forms; needs a floor-level cave, except above the void, where the cave lies in the floating rock
  * @param steepFoot whether the mountains' foot is narrower and rises one block per column instead of gently
  * @param islandRange whether the island layout's sea holds a stretch of mountains on the portal side and islands
  *        around the fog edge; without them only open sea surrounds the island, and the portal cave lies in a rock
@@ -31,4 +31,9 @@ record BasinFeatures(boolean craterLake, boolean rockFormations, boolean raisedC
     static final BasinFeatures OPEN_ISLAND = new BasinFeatures(false, false, false, true, false, false, false);
     /** Land surrounded by quicksand up to the fog, its floor on the valley's levels: the lightning arena's desert. */
     static final BasinFeatures QUICKSAND = new BasinFeatures(false, false, false, true, false, false, true);
+    /**
+     * A plateau above the void on the valley's levels, with the lava void's floating rock, arch and stairway: the
+     * lightning arena's void.
+     */
+    static final BasinFeatures VOID_PLATEAU = new BasinFeatures(false, false, true, true, false, true, false);
 }
