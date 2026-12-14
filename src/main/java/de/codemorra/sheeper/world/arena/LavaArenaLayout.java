@@ -78,6 +78,19 @@ final class LavaArenaLayout {
     private static final int CAVE_SHOULDER = 10;
     /** Blocks by which the hill around a floor-level cave drops per row in front of its mouth. */
     private static final int CAVE_FRONT_FALL = 3;
+    /**
+     * An island without its range: the rock headland around the portal cave reaches this many columns beyond the cave's
+     * air, plus up to the wander, and drops in a cliff of at least this many blocks above the sea (test values).
+     */
+    private static final int HEADLAND_REACH = CAVE_SHELL + 4;
+    private static final double HEADLAND_WANDER = 4;
+    private static final int HEADLAND_CLIFF = 3;
+    /**
+     * Around an island without its range the sea stays one block deep, wadable, this many columns out from the shore,
+     * then deepens to its full depth (test values).
+     */
+    private static final int SHALLOW_SEA_WIDTH = 3;
+    private static final int OPEN_SEA_DEPTH = 6;
     /** Blocks from the stairway's surface to its passage's roof: room for a jump. */
     private static final int PASSAGE_CLEARANCE = 5;
     /** Noise value above which the mountain overhangs a terrace column right in front of the cave's mouth. */
@@ -113,6 +126,11 @@ final class LavaArenaLayout {
     private final boolean[][] crater;
     /** The island's lava sea around the interior; empty in other layouts. */
     private final boolean[][] sea;
+    /**
+     * The rock headland that holds the portal cave on the shore of an island without its range: the columns beyond the
+     * rim around the cave; empty in other layouts.
+     */
+    private final boolean[][] headland;
     private final LavaArenaForms forms;
     private final float[][] shore;
     private final float[][] craterShore;
@@ -217,7 +235,7 @@ final class LavaArenaLayout {
                     // A ragged waterline: the shore reaches out in tongues or lets the sea in, away from the stairway
                     // and the mountains, whose foot keeps its usual width.
                     double ragged = (noise(9, x / 5.0, z / 5.0) - 0.5) * 2 * SHORE_JAG;
-                    double open = 1 - shape.rangeWeight(x, z);
+                    double open = features.islandRange() ? 1 - shape.rangeWeight(x, z) : 1;
                     footWidth[x][z] = (float) Math.max(1, footWidth[x][z] + ragged * away * open);
                 }
             }
@@ -267,13 +285,18 @@ final class LavaArenaLayout {
         if (valleyWater == null) {
             furtherLavaColumns += sealPockets();
         }
+        headland = new boolean[width][width];
+        if (isOpenIsland()) {
+            markHeadland();
+        }
         sea = new boolean[width][width];
         if (isIsland() || isCave()) {
             for (int x = 0; x < width; x++) {
                 for (int z = 0; z < width; z++) {
                     // Beyond the shore and outside the mountains or the cave's wall, away from the stairway's land
-                    // strip.
-                    boolean beyond = !shape.isInBulge(x, z) && mountainDepth(x, z) >= footWidth[x][z]
+                    // strip; around an island without its range, everywhere but at the headland.
+                    boolean beyond = isOpenIsland() ? mountainDepth(x, z) >= footWidth[x][z] && !headland[x][z]
+                            : !shape.isInBulge(x, z) && mountainDepth(x, z) >= footWidth[x][z]
                             && (isIsland() ? shape.rangeDepth(x, z) : shape.caveWallDepth(x, z)) < 0;
                     if (shape.contains(x, z) && entrance.kind(x, z) == LavaArenaEntrance.OPEN && beyond) {
                         sea[x][z] = true;
@@ -333,7 +356,7 @@ final class LavaArenaLayout {
             }
         }
         shapeGround();
-        if (isIsland()) {
+        if (isIsland() && features.islandRange()) {
             raiseSeaIslands();
         }
         if (isVoid()) {
@@ -435,6 +458,32 @@ final class LavaArenaLayout {
 
     private boolean isIsland() {
         return shape.variant() == LavaArenaVariant.ISLAND;
+    }
+
+    /** Returns whether the layout is an island alone in the open sea, without its range and the sea's islands. */
+    private boolean isOpenIsland() {
+        return isIsland() && !features.islandRange();
+    }
+
+    /**
+     * Marks the rock headland around the portal cave of an island without its range: the columns beyond the rim within
+     * a ragged reach of the cave's air. The cave's rock rises over it and drops in a cliff to the sea around it.
+     */
+    private void markHeadland() {
+        boolean[][] air = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                air[x][z] = entrance.kind(x, z) == LavaArenaEntrance.CAVE;
+            }
+        }
+        float[][] distance = distanceToNearest(air, true);
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                double reach = HEADLAND_REACH + HEADLAND_WANDER * noise(87, x / 6.0, z / 6.0);
+                headland[x][z] = shape.contains(x, z) && entrance.kind(x, z) == LavaArenaEntrance.OPEN
+                        && mountainDepth(x, z) > 0 && distance[x][z] <= reach;
+            }
+        }
     }
 
     boolean isVoid() {
@@ -937,8 +986,9 @@ final class LavaArenaLayout {
     /** Returns the y of the lava surface of a lava or notch column: the crater lake's or that of its form. */
     private int lavaLevel(int x, int z) {
         if (valleyWater != null) {
-            // A valley's water lies flush with the floor of its level.
-            return valleyWater.surface(x, z);
+            // A valley's water lies flush with the floor of its level; an island's sea around it lies lower. The sea
+            // is still null while the valley's water is laid.
+            return sea != null && sea[x][z] ? LAVA_LEVEL : valleyWater.surface(x, z);
         }
         if (forms.isPuddle(x, z)) {
             return puddleLevel[x][z];
@@ -1271,6 +1321,7 @@ final class LavaArenaLayout {
 
     private void shapeGround() {
         float[][] inner = distanceToNearest(lake, false);
+        float[][] toBeach = isOpenIsland() ? distanceToBeach() : null;
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 if (!shape.contains(x, z)) {
@@ -1279,7 +1330,8 @@ final class LavaArenaLayout {
                 byte kind = entrance.kind(x, z);
                 if (lake[x][z]) {
                     int level = lavaLevel(x, z);
-                    int depth = sea[x][z] ? SEA_DEPTH
+                    int depth = toBeach != null && sea[x][z] ? openSeaDepth(toBeach[x][z])
+                            : sea[x][z] ? SEA_DEPTH
                             : valleyWater != null ? Math.min(3, 1 + (int) (inner[x][z] / 1.5))
                             : Math.min(4, 1 + (int) (inner[x][z] / 3));
                     ground[x][z] = (short) (level - depth);
@@ -1331,6 +1383,32 @@ final class LavaArenaLayout {
     }
 
     /**
+     * Returns each column's distance to the nearest land that is not the headland: the island's shore that visitors
+     * walk on, in front of which the sea lies shallow.
+     */
+    private float[][] distanceToBeach() {
+        boolean[][] land = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                land[x][z] = shape.contains(x, z) && !sea[x][z] && !headland[x][z]
+                        && entrance.kind(x, z) == LavaArenaEntrance.OPEN;
+            }
+        }
+        return distanceToNearest(land, true);
+    }
+
+    /**
+     * Returns the depth of an open island's sea at a distance from its beach: wadable close to the shore, then
+     * deepening; in front of the headland's cliff, far from any beach, it is deep at once.
+     */
+    private static int openSeaDepth(float toBeach) {
+        if (toBeach <= SHALLOW_SEA_WIDTH) {
+            return 1;
+        }
+        return Math.min(OPEN_SEA_DEPTH, 1 + (int) Math.ceil((toBeach - SHALLOW_SEA_WIDTH) / 1.5));
+    }
+
+    /**
      * Shapes the rock around the portal cave as part of the mountain: it keeps its full height only as far as the
      * cave's air needs a solid shell, and beyond that it falls away unevenly with the distance to the air, so the
      * mountain around it rises to it in a rounded shoulder instead of the planned rock standing out as a block. Only
@@ -1366,6 +1444,10 @@ final class LavaArenaLayout {
                     if (ahead > 1 && lateral >= entrance.mouthLeft() - ahead && lateral <= entrance.mouthRight() + ahead) {
                         continue;
                     }
+                }
+                if (headland[x][z]) {
+                    // The headland drops in a cliff to the sea rather than sloping into it.
+                    height = Math.max(height, LAVA_LEVEL + HEADLAND_CLIFF + (int) Math.round(2 * noise(89, x / 4.0, z / 4.0)));
                 }
                 if (height > ground[x][z]) {
                     ground[x][z] = (short) height;
@@ -1616,8 +1698,9 @@ final class LavaArenaLayout {
             return terraces.height(x, z);
         }
         int floor = terraces != null ? terraces.height(x, z) : FLOOR + (int) Math.floor(2 * noise(0, x / 32.0, z / 32.0));
-        if (isIsland()) {
-            // Low hills rise from the island's floor; the banks below keep them off the lava's edges.
+        if (isIsland() && terraces == null) {
+            // Low hills rise from the island's floor; the banks below keep them off the lava's edges. An island on a
+            // valley's levels keeps its levels.
             double hill = Math.max(0, (noise(27, x / 22.0, z / 22.0) - ISLAND_HILL_FROM) / (1 - ISLAND_HILL_FROM));
             floor = Math.min(FLOOR + ISLAND_HILL_HEIGHT, floor + (int) Math.round(ISLAND_HILL_HEIGHT * hill));
         }
@@ -1653,8 +1736,10 @@ final class LavaArenaLayout {
             // The crumbling ring sinks by up to two blocks towards the void.
             return floor - (int) (noise(13, x / 3.0, z / 3.0) * 2.6 * Math.min(1, depth / ArenaShape.CRUMBLE_WIDTH));
         }
-        if ((isIsland() || isCave()) && !shape.isInBulge(x, z)) {
-            double range = isIsland() ? shape.rangeDepth(x, z) : shape.caveWallDepth(x, z);
+        if (isOpenIsland() || (isIsland() || isCave()) && !shape.isInBulge(x, z)) {
+            // An island without its range has no mountains at all; its headland rises with the cave's rock.
+            double range = isOpenIsland() ? Double.NEGATIVE_INFINITY
+                    : isIsland() ? shape.rangeDepth(x, z) : shape.caveWallDepth(x, z);
             if (range >= 0) {
                 // The island's mountains on the portal side, also where they reach into the sea as an arm, or the
                 // cave's wall, also where it turns along a bay.

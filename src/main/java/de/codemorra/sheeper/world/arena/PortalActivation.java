@@ -109,7 +109,8 @@ public final class PortalActivation {
         ArenaSettings settings = switch (type) {
             case LAVA -> new LavaArenaSettings(LavaArenaVariant.forSeed(seed, LavaSheeperConfig.enabledLayouts()),
                     LavaSheeperConfig.terrain());
-            case LIGHTNING -> new LightningArenaSettings(LightningArenaVariant.FOREST,
+            case LIGHTNING -> new LightningArenaSettings(
+                    LightningArenaVariant.forSeed(seed, LightningSheeperConfig.enabledLayouts()),
                     LightningSheeperConfig.WATER_PERCENT.get());
         };
         ArenaAreaSettings areas = switch (type) {

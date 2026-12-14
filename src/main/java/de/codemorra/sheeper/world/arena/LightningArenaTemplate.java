@@ -1,10 +1,6 @@
 package de.codemorra.sheeper.world.arena;
 
-import de.codemorra.sheeper.block.ArenaBarrierBlock;
-import de.codemorra.sheeper.block.ArenaPortalBlock;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoublePlantBlock;
@@ -27,9 +23,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * clearing ({@link ValleyStoneCircle}), small stones lie scattered on the valley floor, one or two rock outcrops stand
  * where the forest leaves room ({@link ValleyOutcrops}) and the portal cave opens at floor level.
  */
-final class LightningArenaTemplate extends BasinArenaTemplate {
-    /** Share of the interior that the clearing covers, in percent (test value). */
-    static final int CLEARING_PERCENT = 12;
+final class LightningArenaTemplate extends LightningBasinTemplate {
     /** Lowest snow line, on the mountains' inner edge (test value). */
     static final int SNOW_LINE = LavaArenaLayout.FLOOR + 34;
     /** How far the snow line rises towards the outer mountains, in blocks (test value). */
@@ -91,8 +85,6 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
             Blocks.ANDESITE, Blocks.COBBLESTONE, Blocks.MOSSY_COBBLESTONE };
     private static final Block[] OUTCROP = { Blocks.STONE, Blocks.STONE, Blocks.ANDESITE, Blocks.ANDESITE,
             Blocks.COBBLESTONE, Blocks.MOSSY_COBBLESTONE };
-    private static final Block[] MOSSY = { Blocks.MOSSY_COBBLESTONE, Blocks.MOSSY_COBBLESTONE, Blocks.MOSS_BLOCK,
-            Blocks.STONE, Blocks.COBBLESTONE };
 
     /**
      * @param waterPercent share of the interior outside the clearing for rivers and the lake, in percent
@@ -110,11 +102,6 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
                 variant.generationSeed(seed));
     }
 
-    /** Returns how many requested water columns found no room; 0 if the water share was met. */
-    int waterShortfall() {
-        return layout.valleyWater().shortfall();
-    }
-
     /** Returns whether a column's top block is soil that a spruce grows on, without a floor stone. */
     private boolean isForestFloor(int x, int z) {
         int ground = layout.groundAt(x, z);
@@ -129,36 +116,6 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
      */
     boolean isClearing(int x, int z) {
         return circle.isClearing(x, z);
-    }
-
-    @Override
-    protected BlockState fluid() {
-        return Blocks.WATER.defaultBlockState();
-    }
-
-    @Override
-    protected ArenaPortalBlock.Type portalType() {
-        return ArenaPortalBlock.Type.LIGHTNING;
-    }
-
-    @Override
-    protected ArenaBarrierBlock.Element barrierElement() {
-        return ArenaBarrierBlock.Element.LIGHTNING;
-    }
-
-    @Override
-    protected Block portalFrame() {
-        return Blocks.MOSSY_COBBLESTONE;
-    }
-
-    @Override
-    protected Block stairs() {
-        return Blocks.STONE_BRICK_STAIRS;
-    }
-
-    @Override
-    protected Block railingWall() {
-        return Blocks.MOSSY_STONE_BRICK_WALL;
     }
 
     @Override
@@ -194,15 +151,12 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
         if (outcrops != null && outcrops.isRock(x, z) && y == ground) {
             return pick(OUTCROP, roll);
         }
+        Block caveRock = caveRock(x, y, z, roll);
+        if (caveRock != null) {
+            return caveRock;
+        }
         byte entrance = layout.entranceAt(x, z);
-        int caveFloor = layout.entrance().caveFloor();
-        if (entrance == LavaArenaEntrance.CAVE && y <= caveFloor) {
-            return y >= caveFloor - 1 ? pick(MOSSY, roll) : Blocks.STONE;
-        }
         boolean cave = entrance == LavaArenaEntrance.CAVE || entrance == LavaArenaEntrance.CAVE_ROCK;
-        if (cave && touchesCaveAir(x, y, z)) {
-            return pick(MOSSY, roll);
-        }
         // Above the cave the mountain keeps its surface, so the cave leaves no bare patch among the snow.
         if (!cave && entrance != LavaArenaEntrance.OPEN && entrance != LavaArenaEntrance.APRON) {
             // Terrace, landings, worn steps and the railing's base.
@@ -370,11 +324,6 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
                 && Math.floorMod(layout.hash(x, z, 31), 100) < LILY_PERCENT;
     }
 
-    @Override
-    public ResourceKey<Biome> biomeAt(int x, int y, int z) {
-        return ArenaBiomes.LIGHTNING;
-    }
-
     /**
      * Returns the height of the small stone on a floor column, 0 without one. Each floor cell holds at most one stone:
      * a block or two high, sometimes with a lower block beside it.
@@ -426,28 +375,5 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
             }
         }
         return Math.min(ground, lowest + 1);
-    }
-
-    /** Dirt below the top three blocks of soil, stone deeper down. */
-    private static Block soil(int y, int top) {
-        return y >= top - 3 ? Blocks.DIRT : Blocks.STONE;
-    }
-
-    /** Returns whether a mountain column rises at most one block above or below its neighbors, so grass can hold. */
-    private boolean isGentle(int x, int z, int ground) {
-        for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
-            int nx = x + step[0];
-            int nz = z + step[1];
-            if (layout.shape().contains(nx, nz) && Math.abs(layout.groundAt(nx, nz) - ground) > 1) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private boolean touchesCaveAir(int x, int y, int z) {
-        LavaArenaEntrance cave = layout.entrance();
-        return cave.isCaveAir(x + 1, y, z) || cave.isCaveAir(x - 1, y, z) || cave.isCaveAir(x, y + 1, z)
-                || cave.isCaveAir(x, y - 1, z) || cave.isCaveAir(x, y, z + 1) || cave.isCaveAir(x, y, z - 1);
     }
 }

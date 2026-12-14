@@ -13,11 +13,16 @@ package de.codemorra.sheeper.world.arena;
  *        rivers and a lake flush with them, covering the terrain's further share, instead of the gentle relief and the
  *        lava forms; needs a floor-level cave
  * @param steepFoot whether the mountains' foot is narrower and rises one block per column instead of gently
+ * @param islandRange whether the island layout's sea holds a stretch of mountains on the portal side and islands
+ *        around the fog edge; without them only open sea surrounds the island, and the portal cave lies in a rock
+ *        headland on the shore that drops in a cliff to the sea. Only the island layout uses it
  */
 record BasinFeatures(boolean craterLake, boolean rockFormations, boolean raisedCave, boolean valleyWater,
-        boolean steepFoot) {
+        boolean steepFoot, boolean islandRange) {
     /** Everything: the lava arena. */
-    static final BasinFeatures ALL = new BasinFeatures(true, true, true, false, false);
+    static final BasinFeatures ALL = new BasinFeatures(true, true, true, false, false, true);
     /** A calm valley: the lightning arena's forest. */
-    static final BasinFeatures VALLEY = new BasinFeatures(false, false, false, true, true);
+    static final BasinFeatures VALLEY = new BasinFeatures(false, false, false, true, true, true);
+    /** An island alone in the open sea, its floor on the valley's levels: the lightning arena's island. */
+    static final BasinFeatures OPEN_ISLAND = new BasinFeatures(false, false, false, true, false, false);
 }
