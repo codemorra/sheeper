@@ -11,12 +11,16 @@ import java.util.function.BiPredicate;
  * green ground only at the oases' water, and cacti on the open sand.
  * <p>
  * The pillars are one block wide, never wider than a tree's trunk: intact ones of cut sandstone under a chiseled
- * capital, broken ones a stump with their capital fallen onto their patch. None is lower than {@link #STUMP_MIN}. Each stands on an irregular patch of sandstone in the
- * ground, the area that a strike into the pillar will hurt, so they keep apart and away from the water. The oases'
- * green lies within a few columns of the lake and rivers; acacias grow only on it, with a leaning trunk under a flat
+ * capital, broken ones a stump with their capital fallen onto their patch. None is lower than {@link #STUMP_MIN}.
+ * Each stands on an irregular patch of sandstone in the ground, the area that a strike into the pillar will hurt, so
+ * they keep apart and away from the water. The oases' green lies within a few columns of the lake and rivers; acacias grow only on it, with a leaning trunk under a flat
  * crown, which keeps {@link #HEAD_ROOM} blocks free above every column it covers. Like trees, nothing stands on the
  * clearing, around the portal ruin, on or beside a bridge or near the quicksand. Cacti stand alone on level sand,
  * away from everything else, so vanilla keeps them standing.
+ * <p>
+ * Above the void the same stands are mixed: each spot holds a pillar or a tree, half of them each, anywhere on the open
+ * ground away from the edge, without green ground or cacti. The trees there have the round crown of an oak or a birch
+ * on a straight trunk of the first or second wood. The template gives them their materials.
  */
 final class DesertPillars {
     /**
@@ -32,6 +36,11 @@ final class DesertPillars {
     /** The parts of a pillar at a block. */
     enum Part {
         NONE, SHAFT, CAPITAL
+    }
+
+    /** Where the stands grow: the desert's pillars with acacias at its oases, or the void's mix of both. */
+    enum Kind {
+        DESERT, VOID
     }
 
     /** Side of the cells that hold at most one pillar or acacia, and the share of cells that try to (test values). */
@@ -70,6 +79,15 @@ final class DesertPillars {
     private static final int CACTUS_PER_MILLE = 6;
     private static final int CACTUS_MAX = 3;
     private static final int CACTUS_GAP = 2;
+    /** Above the void, stands keep this many columns inside the rim (test value). */
+    private static final int EDGE_GAP = 4;
+    /** The void's trees: trunk heights of the oak and the taller birch form (test values). */
+    private static final int OAK_MIN_TRUNK = 5;
+    private static final int OAK_MAX_TRUNK = 7;
+    private static final int BIRCH_MIN_TRUNK = 6;
+    private static final int BIRCH_MAX_TRUNK = 8;
+    /** Leaf radius per layer of a round crown, from its top downwards, like the island's oaks and birches. */
+    private static final int[] ROUND_CROWN = { 1, 1, 2, 2 };
 
     private final LavaArenaLayout layout;
     private final int width;
@@ -85,18 +103,33 @@ final class DesertPillars {
     /** Per column, the lowest and highest y of an acacia's log; 0 without one. */
     private final short[][] logBottom;
     private final short[][] logTop;
+    /** Per column, whether an acacia's log is of the second wood. */
+    private final boolean[][] secondWood;
     /** Per column, the lowest and highest y of acacia leaves; 0 without them. */
     private final short[][] leafBottom;
     private final short[][] leafTop;
     private final byte[][] cactus;
 
     /**
+     * Places the desert's stands.
+     *
      * @param layout the finished layout
      * @param isClearing whether a column belongs to the clearing around the stone circle
      * @param isRuin whether a column belongs to the portal ruin or a remnant
      */
     DesertPillars(LavaArenaLayout layout, BiPredicate<Integer, Integer> isClearing,
             BiPredicate<Integer, Integer> isRuin, long seed) {
+        this(layout, isClearing, isRuin, seed, Kind.DESERT);
+    }
+
+    /**
+     * @param layout the finished layout
+     * @param isClearing whether a column belongs to the clearing around the stone circle
+     * @param isRuin whether a column belongs to the portal ruin or a remnant
+     * @param kind whether the stands grow as in the desert or as above the void
+     */
+    DesertPillars(LavaArenaLayout layout, BiPredicate<Integer, Integer> isClearing,
+            BiPredicate<Integer, Integer> isRuin, long seed, Kind kind) {
         this.layout = layout;
         width = layout.width();
         green = new boolean[width][width];
@@ -105,6 +138,7 @@ final class DesertPillars {
         fallen = new boolean[width][width];
         logBottom = new short[width][width];
         logTop = new short[width][width];
+        secondWood = new boolean[width][width];
         leafBottom = new short[width][width];
         leafTop = new short[width][width];
         cactus = new byte[width][width];
@@ -127,7 +161,7 @@ final class DesertPillars {
         float[][] toBridge = LavaArenaLayout.distanceToNearest(bridge, true);
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
-                green[x][z] = isOpenGround(x, z) && !clearing[x][z]
+                green[x][z] = kind == Kind.DESERT && isOpenGround(x, z) && !clearing[x][z]
                         && toWater[x][z] <= GREEN_REACH + GREEN_WANDER * layout.noise(49, x / 5.0, z / 5.0);
             }
         }
@@ -140,17 +174,27 @@ final class DesertPillars {
                 long shape = random.nextLong();
                 if (!wanted || x >= width || z >= width || !isOpenGround(x, z) || toClearing[x][z] < CLEARING_GAP
                         || toEntrance[x][z] < ENTRANCE_GAP || toBridge[x][z] < BRIDGE_GAP
-                        || layout.seaDistance(x, z) < SHORE_GAP) {
+                        || (kind == Kind.VOID ? layout.shape().distanceToRim(x, z) < EDGE_GAP
+                                : layout.seaDistance(x, z) < SHORE_GAP)) {
                     continue;
                 }
-                if (green[x][z]) {
+                if (kind == Kind.VOID) {
+                    // Half pillars, half trees, drawn from bits the shapes leave unused.
+                    if ((shape >>> 40 & 1) == 0) {
+                        addRoundTree(x, z, shape);
+                    } else {
+                        addPillar(x, z, shape, toClearing);
+                    }
+                } else if (green[x][z]) {
                     addAcacia(x, z, shape);
                 } else if (toWater[x][z] > GREEN_REACH + GREEN_WANDER + PATCH_RADIUS + PATCH_WANDER + 1) {
                     addPillar(x, z, shape, toClearing);
                 }
             }
         }
-        placeCacti(toWater, toClearing, toEntrance, toBridge);
+        if (kind == Kind.DESERT) {
+            placeCacti(toWater, toClearing, toEntrance, toBridge);
+        }
     }
 
     /** Returns whether a column is open ground of the desert: no water, quicksand, bridge or ruin. */
@@ -227,6 +271,7 @@ final class DesertPillars {
                 int cz = crownZ + dz;
                 // The crown's lowest leaves lie at the trunk's top.
                 if (cx < 0 || cz < 0 || cx >= width || cz >= width || !layout.shape().contains(cx, cz)
+                        || layout.isVoidColumn(cx, cz)
                         || layout.entranceAt(cx, cz) != LavaArenaEntrance.OPEN || layout.isCaveHill(cx, cz)
                         || layout.groundAt(cx, cz) + HEAD_ROOM >= top) {
                     return;
@@ -234,6 +279,7 @@ final class DesertPillars {
             }
         }
         stands.add(new double[] { x, z, reach });
+        boolean second = (shape >>> 41 & 1) == 1;
         // The trunk: straight up, then one column aside per block while it leans, then straight to the crown.
         int cx = x;
         int cz = z;
@@ -245,6 +291,7 @@ final class DesertPillars {
             }
             logBottom[cx][cz] = logBottom[cx][cz] == 0 ? (short) y : logBottom[cx][cz];
             logTop[cx][cz] = (short) y;
+            secondWood[cx][cz] = second;
         }
         for (int layer = 0; layer < CROWN.length; layer++) {
             int y = top + 1 - layer;
@@ -256,6 +303,55 @@ final class DesertPillars {
                     }
                     int lx = crownX + dx;
                     int lz = crownZ + dz;
+                    leafBottom[lx][lz] = leafBottom[lx][lz] == 0 ? (short) y : (short) Math.min(leafBottom[lx][lz], y);
+                    leafTop[lx][lz] = (short) Math.max(leafTop[lx][lz], y);
+                }
+            }
+        }
+    }
+
+    /**
+     * Grows a tree with the round crown of an oak or a birch on a straight trunk, if its crown keeps the head room, stays
+     * off the void and keeps its gap to the others: two layers of one block per side over two of two blocks, corners
+     * cut, the wider ones hanging around the trunk's upper blocks.
+     */
+    private void addRoundTree(int x, int z, long shape) {
+        boolean birch = (shape >>> 42 & 1) == 1;
+        int least = birch ? BIRCH_MIN_TRUNK : OAK_MIN_TRUNK;
+        int most = birch ? BIRCH_MAX_TRUNK : OAK_MAX_TRUNK;
+        int ground = layout.groundAt(x, z);
+        int top = ground + least + (int) Math.floorMod(shape >> 24, most - least + 1) + 1;
+        int lowest = top - ROUND_CROWN.length + 1;
+        int radius = ROUND_CROWN[ROUND_CROWN.length - 1];
+        if (crowded(x, z, radius)) {
+            return;
+        }
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                int cx = x + dx;
+                int cz = z + dz;
+                if (cx < 0 || cz < 0 || cx >= width || cz >= width || !layout.shape().contains(cx, cz)
+                        || layout.isVoidColumn(cx, cz) || layout.entranceAt(cx, cz) != LavaArenaEntrance.OPEN
+                        || layout.isCaveHill(cx, cz) || layout.surfaceAt(cx, cz) + HEAD_ROOM >= lowest) {
+                    return;
+                }
+            }
+        }
+        stands.add(new double[] { x, z, radius });
+        boolean second = (shape >>> 41 & 1) == 1;
+        logBottom[x][z] = (short) (ground + 1);
+        logTop[x][z] = (short) (top - 1);
+        secondWood[x][z] = second;
+        for (int layer = 0; layer < ROUND_CROWN.length; layer++) {
+            int y = top - layer;
+            int r = ROUND_CROWN[layer];
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    if (Math.abs(dx) == r && Math.abs(dz) == r) {
+                        continue;
+                    }
+                    int lx = x + dx;
+                    int lz = z + dz;
                     leafBottom[lx][lz] = leafBottom[lx][lz] == 0 ? (short) y : (short) Math.min(leafBottom[lx][lz], y);
                     leafTop[lx][lz] = (short) Math.max(leafTop[lx][lz], y);
                 }
@@ -354,12 +450,17 @@ final class DesertPillars {
         return fallen[x][z];
     }
 
-    /** Returns whether a block holds an acacia's log. */
+    /** Returns whether a block holds a tree's log: an acacia's, or above the void a round tree's. */
     boolean isLog(int x, int y, int z) {
         return logTop[x][z] != 0 && y >= logBottom[x][z] && y <= logTop[x][z];
     }
 
-    /** Returns whether a block holds acacia leaves. */
+    /** Returns whether a column's log is of the second wood; above the void half the trunks are. */
+    boolean isSecondWood(int x, int z) {
+        return secondWood[x][z];
+    }
+
+    /** Returns whether a block holds a tree's leaves. */
     boolean isLeaves(int x, int y, int z) {
         return leafTop[x][z] != 0 && y >= leafBottom[x][z] && y <= leafTop[x][z] && !isLog(x, y, z);
     }
