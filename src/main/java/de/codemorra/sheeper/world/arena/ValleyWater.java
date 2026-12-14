@@ -10,22 +10,25 @@ import java.util.SplittableRandom;
  * The water of a valley arena in its data stage, in place of the lava forms: rivers that run through the valley and
  * at most one large lake. A river rises as a waterfall from the mountains or as a spring in the valley, meanders and
  * may loop, and ends in the valley, in the lake or at the mountains; further rivers may fork from it. The lake lies
- * preferably against the mountains, where it covers their foot so they rise straight from the water. Wooden bridges
+ * preferably against the mountains, where it covers their foot so they rise straight from the water. Each stretch of
+ * water lies on one of the floor's {@link ValleyTerraces levels}: the lake on the lowest level of its columns, a river
+ * on the lowest level it has passed since its source, so it flows down where the floor falls and cuts into higher
+ * floor. Where a river's level drops, it does so along a straight row across the river, whose water falls from the
+ * higher level, its banks rising to that level beside it; a river that ends in other water takes that water's level
+ * before its end, so the drop lies in the river rather than along the shore. Ground that the water cuts off and no
+ * bridge reaches is flooded at the level that most of the water around it has. Wherever else higher water touches
+ * lower water, the higher water's whole stretch sinks to the lower level, so water only ever falls along such rows
+ * and never stands open beside lower water. Wooden bridges
  * lead across the rivers wherever ground would otherwise be cut off or the way around a river would be long, if both
- * banks offer open ground away from the rim: a level deck of upper slabs one block above the banks, with the water
- * running on below it unchanged. On each bank a plank post
+ * banks offer open ground away from the rim and the water below lies on one level: a level deck of upper slabs one
+ * block above the banks, with the water running on below it unchanged. On each bank a plank post
  * with a torch stands on either side of two stairs up to the deck; upside-down stairs edge the deck next to the banks,
  * and a fence runs from post to post. The bridges are old and worn: a stair, a slab, a stretch of fence or a torch
  * may be missing, each bridge differently, but the deck can always be crossed. The layout lays all water flush with
  * the floor; this class only decides where it lies.
  */
 final class ValleyWater {
-    /**
-     * The y of every bridge's blocks: one block above the water, which lies flush with the lowest floor; its upper
-     * slabs are walked on one block above the banks.
-     */
-    static final int DECK = LavaArenaLayout.FLOOR + 1;
-    /** The block of a bridge column at {@link #DECK}. */
+    /** The block of a bridge column at its {@link #deck(int, int) deck}. */
     enum Part {
         /** Missing: the bridge is worn there. */
         NONE,
@@ -84,8 +87,8 @@ final class ValleyWater {
     private static final double BRIDGE_SPACING = 45;
     /** A bridge is laid where the way on foot between its ends would be more than this many blocks longer. */
     private static final int MAX_DETOUR = 40;
-    /** Cut-off ground of at least this many columns gets a bridge; smaller pockets are filled with water later. */
-    static final int MIN_POCKET = 25;
+    /** Cut-off ground of at least this many columns gets a bridge; smaller pockets are flooded (test value). */
+    static final int MIN_POCKET = 150;
     /** A bridge reaches at most this many columns from its middle to either bank. */
     private static final int MAX_BRIDGE_REACH = 12;
     /** How far a waterfall's way reaches over the foot from its river, and how far to each side it is blocked. */
@@ -99,8 +102,8 @@ final class ValleyWater {
     private static final int FIRST_LANE = -1;
     private static final int LAST_LANE = 2;
 
-    /** A river's course as points x, z and heading. */
-    private record River(List<double[]> course) {
+    /** A river's course as points x, z and heading, and the level of its water at each point. */
+    private record River(List<double[]> course, int[] levels) {
     }
 
     /** A bridge along the x or z axis, across the lanes, from one bank to the other. */
@@ -115,6 +118,7 @@ final class ValleyWater {
     }
 
     private final LavaArenaLayout layout;
+    private final ValleyTerraces terraces;
     private final ArenaShape shape;
     private final int width;
     private final float[][] footWidth;
@@ -122,7 +126,13 @@ final class ValleyWater {
     private final float[][] clearingDistance;
     private final boolean[][] water;
     private final boolean[][] lake;
+    /** The level of each water column. */
+    private final byte[][] level;
+    /** Per water column in a river's drop row, the level its water falls from plus one; 0 elsewhere. */
+    private final byte[][] fall;
     private final boolean[][] deck;
+    /** The y of each bridge column's deck: one block above its water. */
+    private final short[][] deckY;
     private final boolean[][] rail;
     private final Part[][] part;
     /** For a step: the x and z steps towards the deck; for an edge: towards its bank. */
@@ -136,6 +146,7 @@ final class ValleyWater {
     private final int[][] ownerStep;
     private final List<River> rivers = new ArrayList<>();
     private final List<int[]> bridgeMiddles = new ArrayList<>();
+    private final List<Bridge> bridges = new ArrayList<>();
     private final List<double[]> fallAnchors = new ArrayList<>();
     private final SplittableRandom random;
     private final double entranceHeading;
@@ -148,15 +159,17 @@ final class ValleyWater {
 
     /**
      * @param layout the layout, with its shape and entrance
+     * @param terraces the floor's levels
      * @param clearing the clearing's columns, which stay dry
      * @param entranceDistance each column's distance to the nearest entrance column
      * @param footWidth how far the foot slope reaches into the mountain at each column; lowered beside the lake, so
      *        the mountains rise straight from its water
      * @param waterPercent share of the interior outside the clearing that rivers and lake cover together, in percent
      */
-    ValleyWater(LavaArenaLayout layout, boolean[][] clearing, float[][] entranceDistance, float[][] footWidth,
-            int waterPercent, long seed) {
+    ValleyWater(LavaArenaLayout layout, ValleyTerraces terraces, boolean[][] clearing, float[][] entranceDistance,
+            float[][] footWidth, int waterPercent, long seed) {
         this.layout = layout;
+        this.terraces = terraces;
         shape = layout.shape();
         width = shape.width();
         this.footWidth = footWidth;
@@ -164,7 +177,10 @@ final class ValleyWater {
         clearingDistance = LavaArenaLayout.distanceToNearest(clearing, true);
         water = new boolean[width][width];
         lake = new boolean[width][width];
+        level = new byte[width][width];
+        fall = new byte[width][width];
         deck = new boolean[width][width];
+        deckY = new short[width][width];
         rail = new boolean[width][width];
         part = new Part[width][width];
         facingX = new byte[width][width];
@@ -197,7 +213,12 @@ final class ValleyWater {
         placeRivers(target - placed);
         blockFalls();
         connect();
+        // Before the further bridges, which would otherwise lead onto small cut-off pieces.
+        floodPockets();
+        widenCascades();
+        settleLevels();
         spaceBridges();
+        layDecks();
         int missing = target - count(water);
         // The lava forms' tolerance, so both elements keep their shares alike.
         shortfall = missing > Math.round(LavaArenaLimits.LAVA_PERCENT_TOLERANCE / 100.0 * free) ? missing : 0;
@@ -222,12 +243,44 @@ final class ValleyWater {
         return lake[x][z];
     }
 
-    /** Returns whether a column belongs to a bridge, whose deck lies at {@link #DECK}. */
+    /** Returns the y of a water column's surface: the floor of its level. */
+    int surface(int x, int z) {
+        return ValleyTerraces.levelHeight(level[x][z]);
+    }
+
+    /**
+     * Returns the y up to which water stands in or falls into a water column: its own surface, or the surface of
+     * higher water beside it or of the level that a drop row falls from, where water cascades down into it.
+     */
+    int cascadeTop(int x, int z) {
+        int top = surface(x, z);
+        if (fall[x][z] > 0) {
+            top = Math.max(top, ValleyTerraces.levelHeight(fall[x][z] - 1));
+        }
+        for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
+            int nx = x + step[0];
+            int nz = z + step[1];
+            if (nx >= 0 && nz >= 0 && nx < width && nz < width && water[nx][nz]) {
+                top = Math.max(top, surface(nx, nz));
+            }
+        }
+        return top;
+    }
+
+    /** Returns whether a column belongs to a bridge. */
     boolean isDeck(int x, int z) {
         return x >= 0 && z >= 0 && x < width && z < width && deck[x][z];
     }
 
-    /** Returns the block of a bridge column at {@link #DECK}; {@link Part#NONE} also off the bridges. */
+    /**
+     * Returns the y of a bridge column's blocks: one block above the water below the bridge; its upper slabs are
+     * walked on one block above the banks.
+     */
+    int deck(int x, int z) {
+        return deckY[x][z];
+    }
+
+    /** Returns the block of a bridge column at its deck; {@link Part#NONE} also off the bridges. */
     Part part(int x, int z) {
         return deck[x][z] ? part[x][z] : Part.NONE;
     }
@@ -320,11 +373,21 @@ final class ValleyWater {
         if (best == null || bestCount < MIN_LAKE / 2) {
             return 0;
         }
+        // The lake lies on the lowest level among its columns, so no shore lies below its water.
+        int lakeLevel = ValleyTerraces.LEVELS - 1;
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (best[x][z]) {
+                    lakeLevel = Math.min(lakeLevel, terraces.floorLevel(x, z));
+                }
+            }
+        }
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 if (best[x][z]) {
                     lake[x][z] = true;
                     water[x][z] = true;
+                    level[x][z] = (byte) lakeLevel;
                 }
             }
         }
@@ -437,11 +500,19 @@ final class ValleyWater {
         double z;
         double base;
         double[] anchor = null;
+        // A fork carries the level of its river where it leaves it; another river rises above every level.
+        int sourceLevel = ValleyTerraces.LEVELS - 1;
         if (fork) {
             List<River> longRivers = rivers.stream().filter(river -> river.course().size() >= 4 * MIN_RIVER_LENGTH)
                     .toList();
-            List<double[]> course = longRivers.get(random.nextInt(longRivers.size())).course();
-            double[] from = course.get((int) (course.size() * (0.3 + 0.4 * random.nextDouble())));
+            River parent = longRivers.get(random.nextInt(longRivers.size()));
+            List<double[]> course = parent.course();
+            int at = (int) (course.size() * (0.3 + 0.4 * random.nextDouble()));
+            double[] from = course.get(at);
+            // The level its parent's water has there, after the parent's drops were laid.
+            int fromX = (int) Math.floor(from[0]);
+            int fromZ = (int) Math.floor(from[1]);
+            sourceLevel = water[fromX][fromZ] ? level[fromX][fromZ] : parent.levels()[at];
             x = from[0];
             z = from[1];
             base = from[2] + (random.nextBoolean() ? 1 : -1) * (0.6 + 0.4 * random.nextDouble());
@@ -483,6 +554,8 @@ final class ValleyWater {
         int id = rivers.size() + 1;
         int count = 0;
         double length = 0;
+        // The level of the water the river ends in, -1 if it ends elsewhere.
+        int joinLevel = -1;
         int steps = (int) (4 * width / STEP);
         for (int step = 0; step < steps && count < share; step++) {
             if (toLake) {
@@ -529,6 +602,9 @@ final class ValleyWater {
             }
             // Within reach of other water the river flows into it.
             boolean joined = mayEnd && isOtherWater(cellX, cellZ, id, step);
+            if (joined && owner[cellX][cellZ] != id) {
+                joinLevel = level[cellX][cellZ];
+            }
             if (lake[cellX][cellZ] && mayEnd) {
                 break;
             }
@@ -541,11 +617,118 @@ final class ValleyWater {
         if (course.isEmpty()) {
             return count;
         }
-        rivers.add(new River(course));
+        int window = (int) Math.ceil(2 * (riverRadius + 2) / STEP);
+        int[] levels = levels(course, sourceLevel, fork || anchor != null, joinLevel, window);
+        List<int[]> cells = new ArrayList<>();
+        for (int cellX = 0; cellX < width; cellX++) {
+            for (int cellZ = 0; cellZ < width; cellZ++) {
+                if (owner[cellX][cellZ] == id) {
+                    level[cellX][cellZ] = (byte) levels[ownerStep[cellX][cellZ]];
+                    cells.add(new int[] { cellX, cellZ });
+                }
+            }
+        }
+        List<Integer> drops = new ArrayList<>();
+        for (int i = 1; i < levels.length; i++) {
+            if (levels[i] != levels[i - 1]) {
+                drops.add(i);
+            }
+        }
+        for (int d = 0; d < drops.size(); d++) {
+            int i = drops.get(d);
+            // Each drop moves only the columns of its own two stretches, so close drops keep their rows.
+            int from = Math.max(d == 0 ? 0 : drops.get(d - 1), i - window);
+            int to = Math.min(d == drops.size() - 1 ? levels.length - 1 : drops.get(d + 1) - 1, i + window);
+            straightenDrop(course.get(i), levels[i - 1], levels[i], from, to, cells);
+        }
+        rivers.add(new River(course, levels));
         if (anchor != null && water[(int) anchor[0]][(int) anchor[1]]) {
             fallAnchors.add(anchor);
         }
         return count;
+    }
+
+    /**
+     * Returns the level of a river's water at each point of its course: the lowest floor level passed since its source,
+     * so the river only ever flows down. A spring's river may flow either way from its first point; it takes the way
+     * that cuts less deep into the floor.
+     *
+     * The last points before the river's end take the level of the water it ends in.
+     *
+     * @param sourceLevel the highest level the river may start at
+     * @param fromStart whether the river flows from its first point, as from a waterfall or a fork
+     * @param joinLevel the level of the water the river ends in, -1 if none
+     * @param window how many points before its end the river takes the level of the water it ends in
+     */
+    private int[] levels(List<double[]> course, int sourceLevel, boolean fromStart, int joinLevel, int window) {
+        int size = course.size();
+        int[] floor = new int[size];
+        for (int i = 0; i < size; i++) {
+            floor[i] = terraces.floorLevel((int) Math.floor(course.get(i)[0]), (int) Math.floor(course.get(i)[1]));
+        }
+        int[] forward = new int[size];
+        int[] backward = new int[size];
+        int lowest = sourceLevel;
+        int forwardSum = 0;
+        for (int i = 0; i < size; i++) {
+            lowest = Math.min(lowest, floor[i]);
+            forward[i] = lowest;
+            forwardSum += lowest;
+        }
+        lowest = sourceLevel;
+        int backwardSum = 0;
+        for (int i = size - 1; i >= 0; i--) {
+            lowest = Math.min(lowest, floor[i]);
+            backward[i] = lowest;
+            backwardSum += lowest;
+        }
+        int[] levels = fromStart || forwardSum >= backwardSum ? forward : backward;
+        if (joinLevel >= 0) {
+            // Also where the floor lies lower: the banks then rise to hold the water.
+            for (int i = Math.max(0, size - window); i < size; i++) {
+                levels[i] = joinLevel;
+            }
+        }
+        return levels;
+    }
+
+    /**
+     * Lays a river's drop between two levels along a straight row across it, along the axis closest to its heading:
+     * the river's columns near the drop lie on the upper level before that row and on the lower level from it, and
+     * the lower water's row next to the upper water falls from the upper level.
+     *
+     * @param point the first point of the course on the new level
+     * @param before the level before the point
+     * @param after the level from the point on
+     * @param from the first point of the course whose columns follow the row
+     * @param to the last point of the course whose columns follow the row
+     * @param cells the river's columns
+     */
+    private void straightenDrop(double[] point, int before, int after, int from, int to, List<int[]> cells) {
+        boolean alongX = Math.abs(Math.cos(point[2])) >= Math.abs(Math.sin(point[2]));
+        int direction = (int) Math.signum(alongX ? Math.cos(point[2]) : Math.sin(point[2]));
+        int line = (int) Math.floor(alongX ? point[0] : point[1]);
+        // The row of lower water beside the upper water: from the line on if the river falls, just before it if it
+        // rises towards the water it ends in.
+        int curtain = after < before ? line : line - direction;
+        int upper = Math.max(before, after);
+        for (int[] cell : cells) {
+            int x = cell[0];
+            int z = cell[1];
+            if (ownerStep[x][z] < from || ownerStep[x][z] > to) {
+                continue;
+            }
+            int along = alongX ? x : z;
+            byte moved = (byte) ((along - line) * direction < 0 ? before : after);
+            if (moved != level[x][z]) {
+                // A column that changes its level no longer lies in an earlier drop's row.
+                level[x][z] = moved;
+                fall[x][z] = 0;
+            }
+            if (along == curtain) {
+                fall[x][z] = (byte) Math.max(fall[x][z], upper + 1);
+            }
+        }
     }
 
     /** Returns a spring in the valley, away from the mountains and other water, or null if none is found. */
@@ -767,6 +950,17 @@ final class ValleyWater {
                 return null;
             }
         }
+        // All water below and beside the bridge lies on one level, so no cascade runs below it.
+        int bridgeLevel = level[bridge.x(0, 0)][bridge.z(0, 0)];
+        for (int along = from - 1; along <= to + 1; along++) {
+            for (int lane = FIRST_LANE - 1; lane <= LAST_LANE + 1; lane++) {
+                int x = bridge.x(along, lane);
+                int z = bridge.z(along, lane);
+                if (x >= 0 && z >= 0 && x < width && z < width && water[x][z] && level[x][z] != bridgeLevel) {
+                    return null;
+                }
+            }
+        }
         return bridge;
     }
 
@@ -842,6 +1036,7 @@ final class ValleyWater {
             }
         }
         bridgeMiddles.add(new int[] { bridge.middleX(), bridge.middleZ() });
+        bridges.add(bridge);
     }
 
     /** Takes one block out of a bridge, with the fence that stood on it. */
@@ -902,6 +1097,251 @@ final class ValleyWater {
             }
         }
         return reached;
+    }
+
+    /**
+     * Floods the interior ground that the water cuts off and no bridge reaches, each piece at the level of most of the
+     * water around it. Pieces that reach onto the mountains' foot stay: the foot leads around the water.
+     */
+    private void floodPockets() {
+        boolean[][] reached = reach();
+        boolean[][] cut = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                cut[x][z] = isGround(x, z) && !reached[x][z] && !deck[x][z];
+            }
+        }
+        int[][] label = new int[width][width];
+        int next = 0;
+        for (int startX = 0; startX < width; startX++) {
+            for (int startZ = 0; startZ < width; startZ++) {
+                if (!cut[startX][startZ] || label[startX][startZ] != 0) {
+                    continue;
+                }
+                flood(cut, label, startX, startZ, ++next);
+                boolean interior = true;
+                int[] beside = new int[ValleyTerraces.LEVELS];
+                List<int[]> cells = new ArrayList<>();
+                for (int x = 0; x < width; x++) {
+                    for (int z = 0; z < width; z++) {
+                        if (label[x][z] != next) {
+                            continue;
+                        }
+                        cells.add(new int[] { x, z });
+                        interior &= shape.distanceToRim(x, z) >= 0;
+                        for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
+                            int nx = x + step[0];
+                            int nz = z + step[1];
+                            if (nx >= 0 && nz >= 0 && nx < width && nz < width && water[nx][nz]) {
+                                beside[level[nx][nz]]++;
+                            }
+                        }
+                    }
+                }
+                if (!interior) {
+                    continue;
+                }
+                // The level of most of the water around it, so the shortest stretch of its shore cascades; the lower
+                // one when two are equal.
+                int chosen = 0;
+                for (int at = 1; at < beside.length; at++) {
+                    if (beside[at] > beside[chosen]) {
+                        chosen = at;
+                    }
+                }
+                for (int[] cell : cells) {
+                    water[cell[0]][cell[1]] = true;
+                    level[cell[0]][cell[1]] = (byte) chosen;
+                }
+            }
+        }
+    }
+
+    /**
+     * Carries each cascade across its river: where water falls into a river column from higher water behind it, the
+     * river's columns of the same level to either side fall from that level, too, as long as higher water or a bank
+     * lies behind them. So no falling water stands beside open water where rivers meet; the banks beside and behind
+     * the row then rise to the higher level.
+     */
+    private void widenCascades() {
+        int[][] steps = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        ArrayDeque<int[]> queue = new ArrayDeque<>();
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (!water[x][z] || owner[x][z] == 0) {
+                    continue;
+                }
+                for (int[] step : steps) {
+                    int nx = x + step[0];
+                    int nz = z + step[1];
+                    if (nx >= 0 && nz >= 0 && nx < width && nz < width && water[nx][nz] && level[nx][nz] > level[x][z]) {
+                        queue.add(new int[] { x, z, step[0], step[1], level[nx][nz] });
+                    }
+                }
+            }
+        }
+        while (!queue.isEmpty()) {
+            int[] at = queue.removeFirst();
+            int top = ValleyTerraces.levelHeight(at[4]);
+            for (int side : new int[] { -1, 1 }) {
+                // Along the row, across the direction the water falls from.
+                int nx = at[0] + side * at[3];
+                int nz = at[1] + side * at[2];
+                if (nx < 0 || nz < 0 || nx >= width || nz >= width || !water[nx][nz] || owner[nx][nz] == 0
+                        || level[nx][nz] != level[at[0]][at[1]] || cascadeTop(nx, nz) >= top) {
+                    continue;
+                }
+                int backX = nx + at[2];
+                int backZ = nz + at[3];
+                boolean backed = backX < 0 || backZ < 0 || backX >= width || backZ >= width || !water[backX][backZ]
+                        || level[backX][backZ] > level[nx][nz];
+                if (backed) {
+                    fall[nx][nz] = (byte) (at[4] + 1);
+                    queue.add(new int[] { nx, nz, at[2], at[3], at[4] });
+                }
+            }
+        }
+    }
+
+    /**
+     * Keeps water of different levels apart except along cascades, so no falling water stands beside open water. Where
+     * higher water touches lower water without falling into it, the whole stretch of higher water around it, all its
+     * connected water of that level, sinks to the lower level; its banks rise beside it. Then a cascade row that would
+     * still stand open to lower water on more than its front becomes bank, which the layout raises to the higher
+     * level.
+     */
+    private void settleLevels() {
+        int[][] steps = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        boolean sunk;
+        do {
+            sunk = false;
+            for (int x = 0; x < width; x++) {
+                for (int z = 0; z < width; z++) {
+                    if (!water[x][z]) {
+                        continue;
+                    }
+                    for (int[] step : steps) {
+                        int nx = x + step[0];
+                        int nz = z + step[1];
+                        if (nx >= 0 && nz >= 0 && nx < width && nz < width && water[nx][nz]
+                                && level[nx][nz] < level[x][z] && fall[nx][nz] <= level[x][z]) {
+                            sink(x, z, level[nx][nz]);
+                            sunk = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        } while (sunk);
+        keepFallsBelowHigherWater();
+        // Each new bank may leave another cascade open at its side, until none is left.
+        List<int[]> dry = new ArrayList<>();
+        do {
+            dry.clear();
+            for (int x = 0; x < width; x++) {
+                for (int z = 0; z < width; z++) {
+                    if (!water[x][z] || deck[x][z] || fall[x][z] == 0 && cascadeTop(x, z) == surface(x, z)) {
+                        continue;
+                    }
+                    int top = cascadeTop(x, z);
+                    int open = 0;
+                    for (int[] step : steps) {
+                        int nx = x + step[0];
+                        int nz = z + step[1];
+                        if (nx >= 0 && nz >= 0 && nx < width && nz < width && water[nx][nz]
+                                && cascadeTop(nx, nz) < top) {
+                            open++;
+                        }
+                    }
+                    if (open > 1) {
+                        dry.add(new int[] { x, z });
+                    }
+                }
+            }
+            for (int[] cell : dry) {
+                water[cell[0]][cell[1]] = false;
+                lake[cell[0]][cell[1]] = false;
+                fall[cell[0]][cell[1]] = 0;
+            }
+        } while (!dry.isEmpty());
+    }
+
+    /** Lowers the connected water of a column's level around it to a lower level. */
+    private void sink(int startX, int startZ, int to) {
+        int from = level[startX][startZ];
+        ArrayDeque<int[]> queue = new ArrayDeque<>();
+        queue.add(new int[] { startX, startZ });
+        level[startX][startZ] = (byte) to;
+        while (!queue.isEmpty()) {
+            int[] at = queue.removeFirst();
+            for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
+                int nx = at[0] + step[0];
+                int nz = at[1] + step[1];
+                if (nx >= 0 && nz >= 0 && nx < width && nz < width && water[nx][nz] && level[nx][nz] == from) {
+                    level[nx][nz] = (byte) to;
+                    queue.add(new int[] { nx, nz });
+                }
+            }
+        }
+    }
+
+    /**
+     * Keeps a column's falling water only where it falls from higher water: beside water of at least the level it
+     * falls from, or along its row beside such a column.
+     */
+    private void keepFallsBelowHigherWater() {
+        int[][] steps = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        boolean[][] fed = new boolean[width][width];
+        ArrayDeque<int[]> queue = new ArrayDeque<>();
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (fall[x][z] == 0 || fall[x][z] - 1 <= level[x][z]) {
+                    continue;
+                }
+                for (int[] step : steps) {
+                    int nx = x + step[0];
+                    int nz = z + step[1];
+                    if (nx >= 0 && nz >= 0 && nx < width && nz < width && water[nx][nz]
+                            && level[nx][nz] >= fall[x][z] - 1) {
+                        fed[x][z] = true;
+                    }
+                }
+                if (fed[x][z]) {
+                    queue.add(new int[] { x, z });
+                }
+            }
+        }
+        while (!queue.isEmpty()) {
+            int[] at = queue.removeFirst();
+            for (int[] step : steps) {
+                int nx = at[0] + step[0];
+                int nz = at[1] + step[1];
+                if (nx >= 0 && nz >= 0 && nx < width && nz < width && !fed[nx][nz]
+                        && fall[nx][nz] == fall[at[0]][at[1]] && level[nx][nz] == level[at[0]][at[1]]) {
+                    fed[nx][nz] = true;
+                    queue.add(new int[] { nx, nz });
+                }
+            }
+        }
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (!fed[x][z]) {
+                    fall[x][z] = 0;
+                }
+            }
+        }
+    }
+
+    /** Lays each bridge's deck one block above the water below it, once the water's levels are settled. */
+    private void layDecks() {
+        for (Bridge bridge : bridges) {
+            int y = surface(bridge.x(0, 0), bridge.z(0, 0)) + 1;
+            for (int along = bridge.from(); along <= bridge.to(); along++) {
+                for (int lane = FIRST_LANE; lane <= LAST_LANE; lane++) {
+                    deckY[bridge.x(along, lane)][bridge.z(along, lane)] = (short) y;
+                }
+            }
+        }
     }
 
     /** Returns the cut-off pieces of interior ground with at least {@link #MIN_POCKET} columns. */
