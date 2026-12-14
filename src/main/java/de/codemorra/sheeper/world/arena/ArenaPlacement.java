@@ -1,5 +1,7 @@
 package de.codemorra.sheeper.world.arena;
 
+import javax.annotation.Nullable;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.Registry;
@@ -38,6 +40,12 @@ public final class ArenaPlacement {
 
     BlockPos origin() {
         return origin;
+    }
+
+    /** Returns the lightning layout this arena was built with, or null for an arena of another element. */
+    @Nullable
+    public LightningArenaVariant lightningLayout() {
+        return LightningArenaVariant.byTemplateId(template.id()).orElse(null);
     }
 
     /** Returns the invisible bounds that enclose players and Sheeper mobs in this arena. */
