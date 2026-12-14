@@ -114,6 +114,35 @@ class ValleyWaterTest {
         return size;
     }
 
+    /**
+     * Frozen water that falls down a level faces open air only towards the water it falls into, never beside dry
+     * ground lower than itself, where it would hang in the air.
+     */
+    @Test
+    void fallingWaterHangsOverNoDryGround() {
+        for (Sample sample : ValleySamples.ALL) {
+            LavaArenaLayout layout = sample.layout();
+            ValleyWater water = layout.valleyWater();
+            int width = layout.width();
+            for (int x = 0; x < width; x++) {
+                for (int z = 0; z < width; z++) {
+                    if (!water.isWater(x, z)) {
+                        continue;
+                    }
+                    for (int y = layout.lavaTopAt(x, z) + 1; y <= layout.cascadeTopAt(x, z); y++) {
+                        for (int[] step : STEPS) {
+                            int nx = x + step[0];
+                            int nz = z + step[1];
+                            boolean backed = water.isWater(nx, nz) || layout.groundAt(nx, nz) >= y;
+                            assertTrue(backed, "Falling water at " + x + "," + y + "," + z + " open towards " + nx
+                                    + "," + nz + ": " + sample.description());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     void everyWaterSurfaceHasExitsFlushWithIt() {
         for (Sample sample : ValleySamples.ALL) {
