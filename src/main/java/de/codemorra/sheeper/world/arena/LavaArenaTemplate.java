@@ -227,18 +227,11 @@ final class LavaArenaTemplate extends BasinArenaTemplate {
         return stratum != null ? stratum : pick(palette.rock(), layout.hash(x ^ (y << 20), z, 20));
     }
 
-    private boolean touchesCaveAir(int x, int y, int z) {
-        LavaArenaEntrance cave = layout.entrance();
-        return cave.isCaveAir(x + 1, y, z) || cave.isCaveAir(x - 1, y, z) || cave.isCaveAir(x, y + 1, z)
-                || cave.isCaveAir(x, y - 1, z) || cave.isCaveAir(x, y, z + 1) || cave.isCaveAir(x, y, z - 1);
-    }
-
     private static Block stone(byte kind) {
         return switch (kind) {
             case LavaArenaDecor.TUFF -> Blocks.TUFF;
             case LavaArenaDecor.BLACKSTONE -> Blocks.BLACKSTONE;
             case LavaArenaDecor.BASALT -> Blocks.BASALT;
-            case LavaArenaDecor.CALCITE -> Blocks.CALCITE;
             default -> null;
         };
     }
@@ -272,6 +265,23 @@ final class LavaArenaTemplate extends BasinArenaTemplate {
         return pick(palette.rock(), roll);
     }
 
+    /**
+     * Returns the style of the portal hall: blackstone in the mountains and on the island, deepslate and blackstone in
+     * the cave, and the lightning void's deepslate shrine above the void.
+     */
+    private PortalHallStyle hallStyle() {
+        return switch (variant) {
+            case CAVE -> PortalHallStyle.DEEPSLATE_BLACKSTONE;
+            case VOID -> PortalHallStyle.DEEPSLATE;
+            default -> PortalHallStyle.BLACKSTONE;
+        };
+    }
+
+    @Override
+    protected BlockState caveAir(int x, int y, int z) {
+        return hallAir(hallStyle(), x, y, z);
+    }
+
     @Override
     protected Block solid(int x, int y, int z, int ground) {
         long roll = layout.hash(x ^ (y << 20), z, 20);
@@ -279,23 +289,10 @@ final class LavaArenaTemplate extends BasinArenaTemplate {
             return y >= ground - 1 ? Blocks.BLACKSTONE : deepRock(x, y, z);
         }
         byte entrance = layout.entranceAt(x, z);
-        if (entrance == LavaArenaEntrance.CAVE && y <= LavaArenaEntrance.CAVE_FLOOR) {
-            if (layout.entrance().isLanding(x, z)) {
-                return y == LavaArenaEntrance.CAVE_FLOOR ? Blocks.POLISHED_BASALT : Blocks.BLACKSTONE;
-            }
-            Block patch = stone(layout.decor().caveStoneAt(x, y, z));
-            if (patch != null) {
-                return patch;
-            }
-            return y >= LavaArenaEntrance.CAVE_FLOOR - 2 ? Blocks.BLACKSTONE : Blocks.DEEPSLATE;
-        }
         if (entrance == LavaArenaEntrance.CAVE || entrance == LavaArenaEntrance.CAVE_ROCK) {
-            Block patch = stone(layout.decor().caveStoneAt(x, y, z));
-            if (patch != null) {
-                return patch;
-            }
-            // The strata run on through the mountain above and beside the cave, but not along its own walls.
-            return touchesCaveAir(x, y, z) ? pick(palette.rock(), roll) : mountainRock(x, y, z);
+            // The built hall; the strata run on through the mountain above and beside it.
+            Block hall = hallRock(hallStyle(), x, y, z);
+            return hall != null ? hall : mountainRock(x, y, z);
         }
         if (entrance != LavaArenaEntrance.OPEN && entrance != LavaArenaEntrance.APRON) {
             // Terrace, landings, worn steps and the railing's base.

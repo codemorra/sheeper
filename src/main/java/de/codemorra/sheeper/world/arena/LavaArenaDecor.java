@@ -15,13 +15,12 @@ import java.util.function.BooleanSupplier;
  * the wall foot and dirt patches only change the top block; scattered single bottom slabs form shallow dips in place of the top block and bumps on it; dead
  * bushes, mushrooms and stalagmites stand on it.</li>
  * <li>Mountains: rock strata and glowing magma cracks in unwalkable wall parts (never a top face).</li>
- * <li>Portal cave: glow lichen, hanging roots, mushrooms and patches of tuff and calcite on the inner walls and floor.</li>
  * <li>Way into the arena: occasional torches on the railing.</li>
  * </ul>
  * Stalagmites are the only obstacles: they keep clear of the entrance, bridges, lava and formations, and never cut the
  * walkable ground apart. Dips, bumps and geysers stay away from lava, so the exits flush with it stay free; geysers
- * also keep clear of the entrance, bridges, the crater lake, formations and each other. The
- * barrier and the cave rows next to it stay undecorated.
+ * also keep clear of the entrance, bridges, the crater lake, formations and each other. The portal cave is a built
+ * hall that its template furnishes.
  */
 final class LavaArenaDecor {
     /** Kinds of a floor column's top block. */
@@ -43,12 +42,11 @@ final class LavaArenaDecor {
     /** A bottom slab on the ground: a shallow bump on the floor. */
     static final byte BUMP = 4;
 
-    /** Kinds of rock bands in the mountains and patches in the cave. */
+    /** Kinds of rock bands in the mountains. */
     static final byte NO_STONE = 0;
     static final byte TUFF = 1;
     static final byte BLACKSTONE = 2;
     static final byte BASALT = 3;
-    static final byte CALCITE = 4;
 
     static final int MAX_STALAGMITE = 2;
     /** Obstacles keep the stairway, its apron and the cave clear, like the rock formations. */
@@ -71,8 +69,6 @@ final class LavaArenaDecor {
     /** One in this many open floor columns far from lava carries a mushroom. */
     private static final int MUSHROOM_ODDS = 60;
     private static final int MUSHROOM_LAVA_GAP = 8;
-    /** One in this many cave air blocks at the rock carries glow lichen. */
-    private static final int LICHEN_ODDS = 3;
     private static final int ATTEMPTS = 40;
     /** Rock strata repeat about every this many blocks of height, each 1 or 2 blocks thick. */
     private static final int STRATUM_SPACING = 5;
@@ -193,7 +189,7 @@ final class LavaArenaDecor {
     }
 
     /**
-     * Returns the kind of the block on top of a column's ground or cave floor, one of {@link #NONE} to
+     * Returns the kind of the block on top of a column's ground, one of {@link #NONE} to
      * {@link #STALAGMITE}.
      */
     byte coverAt(int x, int z) {
@@ -233,30 +229,6 @@ final class LavaArenaDecor {
     }
 
     /**
-     * Returns the patch of other stone that a block of the cave's rock or floor belongs to, or {@link #NO_STONE}.
-     * Patches follow smooth noise that drifts with the height, with a rough edge, so they form irregular blobs. They
-     * only show on the inside of the cave beyond the barrier, never on the mountain above it or around its mouth.
-     */
-    byte caveStoneAt(int x, int y, int z) {
-        if (!facesInnerCave(x, y, z)) {
-            return NO_STONE;
-        }
-        double rough = (layout.hash(x ^ (y << 20), z, 52) % 100) / 100.0 * 0.12;
-        double u = (x + y * 0.6) / 3.5;
-        double v = (z - y * 0.4) / 3.5;
-        if (layout.noise(53, u, v) + rough > 0.78) {
-            return TUFF;
-        }
-        return layout.noise(54, u, v) + rough > 0.86 ? CALCITE : NO_STONE;
-    }
-
-    /** Returns whether hanging roots grow from the cave's roof into an air block. */
-    boolean isHangingRoots(int x, int y, int z) {
-        LavaArenaEntrance cave = layout.entrance();
-        return isUndecoratedCaveAir(x, y, z) && y == cave.airTop(x, z) && layout.hash(x, z, 44) % 4 == 0;
-    }
-
-    /**
      * Returns whether a torch stands on the railing post of a column: on about every sixth post, never on two
      * neighboring ones.
      */
@@ -278,47 +250,6 @@ final class LavaArenaDecor {
     private boolean isTorchCandidate(int x, int z) {
         return x >= 0 && z >= 0 && x < width && z < width && layout.entranceAt(x, z) == LavaArenaEntrance.RAIL
                 && layout.hash(x, z, 60) % 6 == 0;
-    }
-
-    /** Returns whether a block touches the cave's air beyond the barrier and its neighboring rows. */
-    private boolean facesInnerCave(int x, int y, int z) {
-        LavaArenaEntrance cave = layout.entrance();
-        for (int[] step : new int[][] { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }) {
-            int nx = x + step[0];
-            int ny = y + step[1];
-            int nz = z + step[2];
-            if (nx >= 0 && nz >= 0 && nx < width && nz < width && cave.isCaveAir(nx, ny, nz)
-                    && !cave.isNearBarrier(nx, nz)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Returns whether a cave air block lies away from the portal, its lanterns and the barrier. */
-    private boolean isUndecoratedCaveAir(int x, int y, int z) {
-        LavaArenaEntrance cave = layout.entrance();
-        return cave.isCaveAir(x, y, z) && cave.portalAt(x, y, z) == LavaArenaEntrance.NO_PORTAL
-                && cave.fixtureAt(x, y, z) == LavaArenaEntrance.NO_FIXTURE && !cave.isNearBarrier(x, z);
-    }
-
-    /**
-     * Returns whether glow lichen grows in a block of cave air: on a wall or the roof, never on the portal, in or next
-     * to the barrier or on the floor.
-     */
-    boolean isLichen(int x, int y, int z) {
-        if (!isUndecoratedCaveAir(x, y, z) || layout.hash(x ^ (y << 20), z, 40) % LICHEN_ODDS != 0) {
-            return false;
-        }
-        return isCaveRock(x, y + 1, z) || isCaveRock(x + 1, y, z) || isCaveRock(x - 1, y, z)
-                || isCaveRock(x, y, z + 1) || isCaveRock(x, y, z - 1);
-    }
-
-    /** Returns whether a block next to the cave's air is its rock, as opposed to air or the portal. */
-    boolean isCaveRock(int x, int y, int z) {
-        LavaArenaEntrance cave = layout.entrance();
-        return x >= 0 && z >= 0 && x < width && z < width && !cave.isCaveAir(x, y, z)
-                && cave.portalAt(x, y, z) == LavaArenaEntrance.NO_PORTAL;
     }
 
     /** Makes attempts, each with its own random stream, until a count of them succeeded or the attempts run out. */
@@ -414,23 +345,14 @@ final class LavaArenaDecor {
     }
 
     /**
-     * Single dead bushes on their own dirt across the floor, shallow dips and bumps, and single brown mushrooms in dim spots:
-     * along the cave's walls and on the floor far from lava.
+     * Single dead bushes on their own dirt across the floor, shallow dips and bumps, and single brown mushrooms on the
+     * floor far from lava; the portal cave's floor stays bare.
      */
     private void scatter() {
-        LavaArenaEntrance cave = layout.entrance();
-        int y = cave.caveFloor() + 1;
         for (int x = 1; x < width - 1; x++) {
             for (int z = 1; z < width - 1; z++) {
                 long roll = layout.hash(x, z, 41);
-                if (layout.entranceAt(x, z) == LavaArenaEntrance.CAVE) {
-                    boolean wall = isCaveRock(x + 1, y, z) || isCaveRock(x - 1, y, z) || isCaveRock(x, y, z + 1)
-                            || isCaveRock(x, y, z - 1);
-                    if (wall && roll % 3 == 0 && cave.isCaveAir(x, y, z) && !cave.isNearBarrier(x, z)
-                            && !cave.isLanding(x, z) && cave.portalAt(x, y, z) == LavaArenaEntrance.NO_PORTAL) {
-                        cover[x][z] = MUSHROOM;
-                    }
-                } else if (isOpenFloor(x, z) && floor[x][z] == PLAIN && cover[x][z] == NONE) {
+                if (layout.entranceAt(x, z) != LavaArenaEntrance.CAVE && isOpenFloor(x, z) && floor[x][z] == PLAIN && cover[x][z] == NONE) {
                     if (roll % SINGLE_BUSH_ODDS == 0 && lavaDistance[x][z] >= LAVA_GAP) {
                         floor[x][z] = DIRT;
                         cover[x][z] = DEAD_BUSH;

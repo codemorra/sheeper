@@ -213,13 +213,6 @@ abstract class LightningBasinTemplate extends BasinArenaTemplate {
         return y >= top - 3 ? Blocks.DIRT : Blocks.STONE;
     }
 
-    /** Returns whether a block touches the portal cave's air on any side. */
-    protected boolean touchesCaveAir(int x, int y, int z) {
-        LavaArenaEntrance cave = layout.entrance();
-        return cave.isCaveAir(x + 1, y, z) || cave.isCaveAir(x - 1, y, z) || cave.isCaveAir(x, y + 1, z)
-                || cave.isCaveAir(x, y - 1, z) || cave.isCaveAir(x, y, z + 1) || cave.isCaveAir(x, y, z - 1);
-    }
-
     /**
      * Returns the plant of a grass column at a height, or null: denser flowers in their patches and some scattered
      * everywhere, each column its own kind so they mix; denser grass, and ferns where they grow, on meadows, partly two

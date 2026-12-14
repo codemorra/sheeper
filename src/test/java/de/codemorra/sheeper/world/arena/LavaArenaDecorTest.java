@@ -1,6 +1,5 @@
 package de.codemorra.sheeper.world.arena;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -161,33 +160,5 @@ class LavaArenaDecorTest {
             }
         }
         assertTrue(glowing > 0, "No sample holds a glowing crack");
-    }
-
-    @Test
-    void caveDecorationLeavesTheBarrierAndThePortalFree() {
-        for (Sample sample : SAMPLES) {
-            LavaArenaLayout layout = sample.layout();
-            LavaArenaDecor decor = layout.decor();
-            LavaArenaEntrance cave = layout.entrance();
-            for (int x = 0; x < layout.width(); x++) {
-                for (int z = 0; z < layout.width(); z++) {
-                    if (layout.entranceAt(x, z) != LavaArenaEntrance.CAVE) {
-                        continue;
-                    }
-                    String where = " at " + x + "," + z + ": " + sample.description();
-                    int top = cave.airTop(x, z);
-                    for (int y = LavaArenaEntrance.CAVE_FLOOR + 1; y <= top; y++) {
-                        boolean decorated = decor.isLichen(x, y, z) || decor.isHangingRoots(x, y, z);
-                        if (cave.isNearBarrier(x, z) || cave.portalAt(x, y, z) != LavaArenaEntrance.NO_PORTAL) {
-                            assertFalse(decorated, "Decoration in or beside the barrier or the portal at height " + y
-                                    + where);
-                        }
-                    }
-                    if (cave.isNearBarrier(x, z)) {
-                        assertEquals(LavaArenaDecor.NONE, decor.coverAt(x, z), "A plant beside the barrier" + where);
-                    }
-                }
-            }
-        }
     }
 }
