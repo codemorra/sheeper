@@ -79,27 +79,60 @@ final class LavaArenaLayout {
     /** Blocks by which the hill around a floor-level cave drops per row in front of its mouth. */
     private static final int CAVE_FRONT_FALL = 3;
     /**
-     * An island without its range: the rock headland around the portal cave reaches this many columns beyond the cave's
-     * air, plus up to the wander, and drops in a cliff of at least this many blocks above the sea (test values).
+     * An island without its range: the portal rock reaches this many columns beyond the cave's air, plus up to the
+     * wander; towards the island it reaches out of the sea onto the land at most this many rows in front of the cave's
+     * mouth (test values).
      */
-    private static final int HEADLAND_REACH = CAVE_SHELL + 4;
-    private static final double HEADLAND_WANDER = 4;
-    private static final int HEADLAND_CLIFF = 3;
+    private static final int PORTAL_ROCK_REACH = CAVE_SHELL + 1;
+    private static final double PORTAL_ROCK_WANDER = 3;
+    /**
+     * The portal rock's shape per arena: one to this many lobes on its sides and back, each this many columns in radius
+     * plus up to the span; and up to this many small rocks beside it in the sea (test values).
+     */
+    private static final int MAX_ROCK_LOBES = 3;
+    private static final int ROCK_LOBE_RADIUS = 3;
+    private static final int ROCK_LOBE_RADIUS_SPAN = 3;
+    private static final int MAX_ROCK_STACKS = 2;
+    private static final int ROCK_ONTO_LAND = 3;
+    /** Blocks by which the portal rock falls per column beyond the cave's shell, so it rises in steep walls. */
+    private static final double PORTAL_ROCK_FALL = 2.5;
+    /** Lateral columns on either side of the cave's axis beside which the island ends at the cave's mouth. */
+    private static final int ROCK_COAST_HALF_WIDTH = LavaArenaEntrance.ROCK_HALF_WIDTH + 5;
+    /** Least columns of land beyond the rim where the coast turns back beside the portal rock. */
+    private static final int MIN_ROCK_SHORE = 2;
+    /** Columns by which the coast beside the portal rock wanders in and out (test value). */
+    private static final double ROCK_COAST_JAG = 2;
+    /**
+     * Further rocks like the portal rock on an island's coast without a cave: at most this many, each this many
+     * columns in radius plus up to the span, at least this many blocks above the sea at its top plus up to the span,
+     * and at least this many radians around the coast from the cave and from each other (test values).
+     */
+    private static final int MAX_SEA_ROCKS = 2;
+    private static final int SEA_ROCK_RADIUS = 5;
+    private static final int SEA_ROCK_RADIUS_SPAN = 4;
+    private static final int SEA_ROCK_TOP = 8;
+    private static final int SEA_ROCK_TOP_SPAN = 4;
+    private static final double SEA_ROCK_GAP = Math.PI / 3;
     /**
      * Around an island without its range the sea stays one block deep, wadable, this many columns out from the shore,
      * then deepens to its full depth (test values).
      */
     private static final int SHALLOW_SEA_WIDTH = 3;
     private static final int OPEN_SEA_DEPTH = 6;
-    /** Blocks an island's beach rises per column from the sea, gentler than other shores (test value). */
-    private static final double BEACH_RISE = 0.3;
+    /** Noise value above which an island's shore slopes down to its water instead of standing in a low wall (test value). */
+    private static final double ISLAND_BANK_FROM = 0.68;
+    /**
+     * Columns around an island's water that keep the height of its surface before the ground steps down, unless lower
+     * water lies as close, where the water flows down (test value).
+     */
+    private static final int ISLAND_BANK_WIDTH = 3;
     /** Blocks from the stairway's surface to its passage's roof: room for a jump. */
     private static final int PASSAGE_CLEARANCE = 5;
     /** Noise value above which the mountain overhangs a terrace column right in front of the cave's mouth. */
     private static final double MOUTH_LIP_THRESHOLD = 0.45;
     /** Lava surfaces lie at {@link #LAVA_LEVEL} and up to two blocks above it. */
     /** Lava or water levels above {@link #LAVA_LEVEL}, up to the valley's highest level. */
-    private static final int LAVA_LEVELS = ValleyTerraces.levelHeight(ValleyTerraces.LEVELS - 1) - LAVA_LEVEL + 1;
+    private static final int LAVA_LEVELS = ValleyTerraces.highestLevelHeight() - LAVA_LEVEL + 1;
 
     /** Column kinds of the entrance. */
     static final byte OPEN = 0;
@@ -129,14 +162,20 @@ final class LavaArenaLayout {
     /** The island's lava sea around the interior; empty in other layouts. */
     private final boolean[][] sea;
     /**
-     * The rock headland that holds the portal cave on the shore of an island without its range: the columns beyond the
-     * rim around the cave; empty in other layouts.
+     * The rocks on the coast of an island without its range, standing in the sea and reaching a little onto the land:
+     * the portal rock around the cave's air and the further rocks; empty in other layouts.
      */
-    private final boolean[][] headland;
+    private final boolean[][] seaRock;
+    /** The height of each column of a rock on an island's coast; 0 elsewhere. */
+    private final short[][] seaRockTop;
     /** The coast of an island without its range; null in other layouts. */
     private final IslandCoast coast;
     private final LavaArenaForms forms;
     private final float[][] shore;
+    /** Each column's distance to an island's sea without its range; null in other layouts. */
+    private final float[][] seaDistance;
+    /** Each column's distance to an island's sea or a rock on its coast without its range; null in other layouts. */
+    private final float[][] coastDistance;
     private final float[][] craterShore;
     /**
      * Per lava level above {@link #LAVA_LEVEL}: the distance to the nearest lava of that level whose shore is flush
@@ -208,8 +247,8 @@ final class LavaArenaLayout {
         coast = isOpenIsland() ? new IslandCoast(this, seed) : null;
         // A valley's cave opens on the level of the floor in front of it.
         terraces = features.valleyWater() ? new ValleyTerraces(this) : null;
-        int caveLevel = terraces != null ? terraces.caveLevel(shape) : 0;
-        entrance = new LavaArenaEntrance(shape, seed, features.raisedCave(), ValleyTerraces.STEP * caveLevel);
+        entrance = new LavaArenaEntrance(shape, seed, features.raisedCave(),
+                terraces != null ? terraces.caveLift(shape) : 0);
         double heading = Math.atan2(shape.outZ(), shape.outX());
         double rim = shape.entranceRim();
         boolean[][] entranceColumns = new boolean[width][width];
@@ -244,6 +283,11 @@ final class LavaArenaLayout {
                     double open = features.islandRange() ? 1 - shape.rangeWeight(x, z) : 1;
                     footWidth[x][z] = (float) Math.max(1, footWidth[x][z] + ragged * away * open);
                 }
+                if (isOpenIsland() && shape.axial(x, z) > shape.entranceRim() - ROCK_COAST_HALF_WIDTH
+                        && Math.abs(shape.lateral(x, z) - 0.5) <= ROCK_COAST_HALF_WIDTH) {
+                    // In front of the portal rock the island reaches out to the cave's mouth.
+                    footWidth[x][z] = (float) (entrance.mouth() - shape.entranceRim() - 0.5);
+                }
             }
         }
         shapeLake(outline, heading, rim, terrain.craterLakePercent(), clearance);
@@ -263,9 +307,36 @@ final class LavaArenaLayout {
                 Arrays.fill(column, false);
             }
         }
+        seaRock = new boolean[width][width];
+        seaRockTop = new short[width][width];
+        // An island's sea is known before its water, which may flow into it.
+        boolean[][] openSea = null;
+        if (isOpenIsland()) {
+            markPortalRock();
+            markSeaRocks(new SplittableRandom(seed ^ 0x2545f4914f6cdd1dL));
+            openSea = new boolean[width][width];
+            for (int x = 0; x < width; x++) {
+                for (int z = 0; z < width; z++) {
+                    openSea[x][z] = shape.contains(x, z) && entrance.kind(x, z) == LavaArenaEntrance.OPEN
+                            && (mountainDepth(x, z) >= footWidth[x][z] || beyondPortalRock(x, z)) && !seaRock[x][z];
+                }
+            }
+        }
+        if (isOpenIsland()) {
+            boolean[][] coastEdge = new boolean[width][width];
+            for (int x = 0; x < width; x++) {
+                for (int z = 0; z < width; z++) {
+                    coastEdge[x][z] = openSea[x][z] || seaRock[x][z];
+                }
+            }
+            coastDistance = distanceToNearest(coastEdge, true);
+        } else {
+            coastDistance = null;
+        }
         if (terraces != null) {
-            terraces.shape(this, crater, clearance);
-            valleyWater = new ValleyWater(this, terraces, crater, clearance, footWidth, terrain.lavaPercent(), seed);
+            terraces.shape(this, crater, clearance, coastDistance);
+            valleyWater = new ValleyWater(this, terraces, crater, clearance, footWidth, terrain.lavaPercent(), seed,
+                    openSea, isOpenIsland() ? seaRock : null);
         } else {
             valleyWater = null;
         }
@@ -291,20 +362,16 @@ final class LavaArenaLayout {
         if (valleyWater == null) {
             furtherLavaColumns += sealPockets();
         }
-        headland = new boolean[width][width];
-        if (isOpenIsland()) {
-            markHeadland();
-        }
         sea = new boolean[width][width];
         if (isIsland() || isCave()) {
             for (int x = 0; x < width; x++) {
                 for (int z = 0; z < width; z++) {
                     // Beyond the shore and outside the mountains or the cave's wall, away from the stairway's land
-                    // strip; around an island without its range, everywhere but at the headland.
-                    boolean beyond = isOpenIsland() ? mountainDepth(x, z) >= footWidth[x][z] && !headland[x][z]
-                            : !shape.isInBulge(x, z) && mountainDepth(x, z) >= footWidth[x][z]
+                    // strip; around an island without its range, everywhere but at its rocks.
+                    boolean beyond = !shape.isInBulge(x, z) && mountainDepth(x, z) >= footWidth[x][z]
                             && (isIsland() ? shape.rangeDepth(x, z) : shape.caveWallDepth(x, z)) < 0;
-                    if (shape.contains(x, z) && entrance.kind(x, z) == LavaArenaEntrance.OPEN && beyond) {
+                    if (openSea != null ? openSea[x][z]
+                            : shape.contains(x, z) && entrance.kind(x, z) == LavaArenaEntrance.OPEN && beyond) {
                         sea[x][z] = true;
                         lake[x][z] = true;
                     }
@@ -322,6 +389,7 @@ final class LavaArenaLayout {
             }
         }
         shore = distanceToNearest(banked, true);
+        seaDistance = isOpenIsland() ? distanceToNearest(sea, true) : null;
         craterShore = distanceToNearest(crater, true);
         boolean[][] exits = lakeExits(banked);
         shoreAtLevel = new float[LAVA_LEVELS][][];
@@ -333,7 +401,9 @@ final class LavaArenaLayout {
             boolean sunk = false;
             for (int x = 0; x < width; x++) {
                 for (int z = 0; z < width; z++) {
-                    boolean atLevel = banked[x][z] && lavaLevel(x, z) == LAVA_LEVEL + offset;
+                    // An island's beach takes its own gentler rise from the sea, see bankedFloor.
+                    boolean atLevel = banked[x][z] && lavaLevel(x, z) == LAVA_LEVEL + offset
+                            && !(seaDistance != null && sea[x][z]);
                     flushAtLevel[x][z] = atLevel && (isFlushAllAround(x, z) || exits[x][z]);
                     sunkAtLevel[x][z] = atLevel && !isFlushAllAround(x, z);
                     flush |= flushAtLevel[x][z];
@@ -360,6 +430,9 @@ final class LavaArenaLayout {
                     }
                 }
             }
+        }
+        if (isOpenIsland()) {
+            keepBanksBeforeSteps();
         }
         shapeGround();
         if (isIsland() && features.islandRange()) {
@@ -466,6 +539,16 @@ final class LavaArenaLayout {
         return shape.variant() == LavaArenaVariant.ISLAND;
     }
 
+    /** Returns a column's distance to the sea around an island without its range; only valid in that layout. */
+    float seaDistance(int x, int z) {
+        return seaDistance[x][z];
+    }
+
+    /** Returns a column's distance to an island's sea or a rock on its coast; only for an island without its range. */
+    float coastDistance(int x, int z) {
+        return coastDistance[x][z];
+    }
+
     /** Returns the coast of an island without its range, or null in other layouts. */
     IslandCoast coast() {
         return coast;
@@ -477,10 +560,13 @@ final class LavaArenaLayout {
     }
 
     /**
-     * Marks the rock headland around the portal cave of an island without its range: the columns beyond the rim within
-     * a ragged reach of the cave's air. The cave's rock rises over it and drops in a cliff to the sea around it.
+     * Marks the portal rock of an island without its range and sets its heights: the columns within a ragged reach of
+     * the cave's air, which stand in the sea beyond the island's end at the cave's mouth, and the cave's own columns.
+     * Towards the island the rock reaches onto the land beside the mouth by one to {@link #ROCK_ONTO_LAND} rows; right
+     * in front of the mouth and its torches the way stays open. The rock keeps the full height of the cave's roof over
+     * its air, rounds off towards its ends and drops in steep walls beyond the shell.
      */
-    private void markHeadland() {
+    private void markPortalRock() {
         boolean[][] air = new boolean[width][width];
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
@@ -488,13 +574,181 @@ final class LavaArenaLayout {
             }
         }
         float[][] distance = distanceToNearest(air, true);
+        int mouth = entrance.mouth();
+        double middle = (mouth + entrance.back()) / 2.0;
+        double halfLength = (entrance.back() - mouth) / 2.0 + PORTAL_ROCK_REACH + PORTAL_ROCK_WANDER;
+        double halfWidth = LavaArenaEntrance.ROCK_HALF_WIDTH + PORTAL_ROCK_WANDER;
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
-                double reach = HEADLAND_REACH + HEADLAND_WANDER * noise(87, x / 6.0, z / 6.0);
-                headland[x][z] = shape.contains(x, z) && entrance.kind(x, z) == LavaArenaEntrance.OPEN
-                        && mountainDepth(x, z) > 0 && distance[x][z] <= reach;
+                if (!shape.contains(x, z)) {
+                    continue;
+                }
+                byte kind = entrance.kind(x, z);
+                int axial = shape.axial(x, z);
+                int lateral = shape.lateral(x, z);
+                boolean cave = kind == LavaArenaEntrance.CAVE || kind == LavaArenaEntrance.CAVE_ROCK;
+                double reach = PORTAL_ROCK_REACH + PORTAL_ROCK_WANDER * noise(87, x / 7.0, z / 7.0);
+                int ontoLand = 1 + (int) Math.min(ROCK_ONTO_LAND - 1, Math.floor(ROCK_ONTO_LAND * noise(88, x / 4.0, z / 4.0)));
+                boolean front = axial < mouth && lateral >= entrance.mouthLeft() - 1 && lateral <= entrance.mouthRight() + 1;
+                boolean body = kind == LavaArenaEntrance.OPEN && distance[x][z] <= reach && axial >= mouth - ontoLand
+                        && !front;
+                if (!cave && !body) {
+                    continue;
+                }
+                double round = Math.pow((axial - middle) / halfLength, 2) + Math.pow((lateral - 0.5) / halfWidth, 2);
+                int top = entrance.roofTop() + (int) Math.round(2 * noise(85, x / 5.0, z / 5.0) - 3 * round);
+                if (distance[x][z] <= CAVE_SHELL) {
+                    // At least two blocks of rock over the cave's air.
+                    top = Math.max(top, entrance.roofTop() - 1);
+                }
+                top -= (int) Math.round(PORTAL_ROCK_FALL * Math.max(0, distance[x][z] - CAVE_SHELL));
+                seaRock[x][z] = body;
+                seaRockTop[x][z] = (short) Math.max(LAVA_LEVEL + 2, top);
             }
         }
+        // Lobes give the rock its own outline in each arena; small rocks may stand beside it.
+        SplittableRandom random = new SplittableRandom(seed ^ 0x1f83d9abfb41bd6bL);
+        int lobes = 1 + random.nextInt(MAX_ROCK_LOBES);
+        for (int i = 0; i < lobes; i++) {
+            int side = random.nextBoolean() ? 1 : -1;
+            double axial = mouth + 2 + random.nextInt(entrance.back() - mouth + 3);
+            double lateral = 0.5 + side * (4 + random.nextInt(7));
+            int radius = ROCK_LOBE_RADIUS + random.nextInt(ROCK_LOBE_RADIUS_SPAN + 1);
+            raiseRockDome(axial, lateral, radius, entrance.roofTop() - 1 - random.nextInt(5));
+        }
+        int stacks = random.nextInt(MAX_ROCK_STACKS + 1);
+        for (int i = 0; i < stacks; i++) {
+            int side = random.nextBoolean() ? 1 : -1;
+            double axial = mouth + 3 + random.nextInt(entrance.back() - mouth);
+            double lateral = 0.5 + side * (LavaArenaEntrance.ROCK_HALF_WIDTH + PORTAL_ROCK_WANDER + 5 + random.nextInt(5));
+            raiseRockDome(axial, lateral, 1.5 + 1.5 * random.nextDouble(), LAVA_LEVEL + 2 + random.nextInt(4));
+        }
+    }
+
+    /**
+     * Raises a round dome of rock beside the portal cave, by its center along the entrance axis, only beyond the land in
+     * front of the cave's mouth: a round top that drops ever more steeply towards its foot in the sea.
+     */
+    private void raiseRockDome(double centerAxial, double centerLateral, double radius, int peak) {
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                int axial = shape.axial(x, z);
+                if (!shape.contains(x, z) || entrance.kind(x, z) != LavaArenaEntrance.OPEN || axial < entrance.mouth()
+                        || Math.abs(axial - centerAxial) > radius * 1.2 + 1) {
+                    continue;
+                }
+                double ragged = radius * (0.85 + 0.3 * noise(97, x / 3.0, z / 3.0));
+                double t = Math.hypot(axial - centerAxial, shape.lateral(x, z) - centerLateral) / ragged;
+                if (t > 1) {
+                    continue;
+                }
+                int top = (int) Math.round(peak - (peak - LAVA_LEVEL - 2) * t * t * t + noise(98, x / 3.0, z / 3.0));
+                seaRock[x][z] = true;
+                seaRockTop[x][z] = (short) Math.max(seaRockTop[x][z], top);
+            }
+        }
+    }
+
+    /**
+     * Raises up to {@link #MAX_SEA_ROCKS} further rocks without a cave on an island's coast, away from the portal rock
+     * and from each other: round, steep-sided domes standing in the sea that reach one to {@link #ROCK_ONTO_LAND}
+     * columns onto the land.
+     */
+    private void markSeaRocks(SplittableRandom random) {
+        int count = random.nextInt(MAX_SEA_ROCKS + 1);
+        double cave = Math.atan2(shape.outZ(), shape.outX());
+        List<Double> taken = new ArrayList<>(List.of(cave));
+        for (int attempt = 0; attempt < 24 && taken.size() <= count; attempt++) {
+            double angle = random.nextDouble() * 2 * Math.PI;
+            double radius = SEA_ROCK_RADIUS + random.nextInt(SEA_ROCK_RADIUS_SPAN + 1);
+            int onto = 1 + random.nextInt(ROCK_ONTO_LAND);
+            int peak = LAVA_LEVEL + SEA_ROCK_TOP + random.nextInt(SEA_ROCK_TOP_SPAN + 1);
+            if (taken.stream().anyMatch(other -> angleBetween(angle, other) < SEA_ROCK_GAP)) {
+                continue;
+            }
+            // The rock's center lies beyond the coast, so it reaches the chosen rows onto the land.
+            double rim = shape.rimRadius(angle);
+            int rimX = (int) Math.floor(shape.center() + Math.cos(angle) * rim);
+            int rimZ = (int) Math.floor(shape.center() + Math.sin(angle) * rim);
+            if (rimX < 0 || rimZ < 0 || rimX >= width || rimZ >= width) {
+                continue;
+            }
+            double out = rim + footWidth[rimX][rimZ] + radius - onto;
+            double centerX = shape.center() + Math.cos(angle) * out;
+            double centerZ = shape.center() + Math.sin(angle) * out;
+            taken.add(angle);
+            for (int x = (int) (centerX - 2 * radius); x <= centerX + 2 * radius; x++) {
+                for (int z = (int) (centerZ - 2 * radius); z <= centerZ + 2 * radius; z++) {
+                    if (!shape.contains(x, z) || entrance.kind(x, z) != LavaArenaEntrance.OPEN) {
+                        continue;
+                    }
+                    double ragged = radius * (0.85 + 0.3 * noise(97, x / 4.0, z / 4.0));
+                    double t = Math.hypot(x + 0.5 - centerX, z + 0.5 - centerZ) / ragged;
+                    if (t > 1) {
+                        continue;
+                    }
+                    // A round top that drops ever more steeply towards the rock's foot in the sea.
+                    int top = (int) Math.round(peak - (peak - LAVA_LEVEL - 2) * t * t * t + noise(98, x / 3.0, z / 3.0));
+                    seaRock[x][z] = true;
+                    seaRockTop[x][z] = (short) Math.max(seaRockTop[x][z], top);
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns whether a column lies beyond the island's end at the portal rock: beyond the row of the cave's mouth
+     * beside the rock, and to the sides beyond a raggedly curving coast that turns back like the round of the island,
+     * so the rock stands in the sea off the coast. The coast keeps at least {@link #MIN_ROCK_SHORE} columns beyond the
+     * rim, so the interior stays land.
+     */
+    private boolean beyondPortalRock(int x, int z) {
+        if (mountainDepth(x, z) < MIN_ROCK_SHORE) {
+            return false;
+        }
+        double side = Math.max(0, Math.abs(shape.lateral(x, z) - 0.5) - ROCK_COAST_HALF_WIDTH);
+        double ragged = side > 0 ? 2 * ROCK_COAST_JAG * (noise(99, x / 4.0, z / 4.0) - 0.5) : 0;
+        return shape.axial(x, z) >= entrance.mouth() - side * side / (2 * shape.entranceRim()) + ragged;
+    }
+
+    /**
+     * Keeps the ground around an island's lakes and rivers at the height of their surface for {@link #ISLAND_BANK_WIDTH}
+     * columns before it steps down to a lower level or the beach's lower sand, so the water never stands at the edge of
+     * a step; not where lower lakes or rivers lie as close, where the water flows down to them.
+     */
+    private void keepBanksBeforeSteps() {
+        for (int level = 0; level < ValleyTerraces.LEVELS; level++) {
+            int surface = terraces.levelHeight(level);
+            boolean[][] atLevel = new boolean[width][width];
+            boolean[][] below = new boolean[width][width];
+            boolean any = false;
+            for (int x = 0; x < width; x++) {
+                for (int z = 0; z < width; z++) {
+                    boolean water = valleyWater.isWater(x, z);
+                    atLevel[x][z] = water && valleyWater.surface(x, z) == surface;
+                    below[x][z] = water && valleyWater.surface(x, z) < surface;
+                    any |= atLevel[x][z];
+                }
+            }
+            if (!any) {
+                continue;
+            }
+            float[][] toWater = distanceToNearest(atLevel, true);
+            float[][] toLower = distanceToNearest(below, true);
+            for (int x = 0; x < width; x++) {
+                for (int z = 0; z < width; z++) {
+                    if (!lake[x][z] && toWater[x][z] <= ISLAND_BANK_WIDTH && toLower[x][z] > ISLAND_BANK_WIDTH) {
+                        lowestGround[x][z] = (short) Math.max(lowestGround[x][z], surface);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Returns the angle between two directions, from 0 to pi. */
+    private static double angleBetween(double a, double b) {
+        double difference = Math.abs(a - b) % (2 * Math.PI);
+        return Math.min(difference, 2 * Math.PI - difference);
     }
 
     boolean isVoid() {
@@ -1395,13 +1649,13 @@ final class LavaArenaLayout {
 
     /**
      * Returns each column's distance to the nearest land of a beach: the island's shore that visitors walk on, in front
-     * of which the sea lies shallow. Before the headland and the cliffs it lies deep.
+     * of which the sea lies shallow. Before the rocks and the cliffs it lies deep.
      */
     private float[][] distanceToBeach() {
         boolean[][] land = new boolean[width][width];
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
-                land[x][z] = shape.contains(x, z) && !sea[x][z] && !headland[x][z]
+                land[x][z] = shape.contains(x, z) && !sea[x][z] && !seaRock[x][z]
                         && entrance.kind(x, z) == LavaArenaEntrance.OPEN && !coast.isCliff(x, z);
             }
         }
@@ -1410,7 +1664,7 @@ final class LavaArenaLayout {
 
     /**
      * Returns the depth of an open island's sea at a distance from its beach: wadable close to the shore, then
-     * deepening; in front of the headland's cliff, far from any beach, it is deep at once.
+     * deepening; around the rocks and in front of the cliffs, far from any beach, it is deep at once.
      */
     private static int openSeaDepth(float toBeach) {
         if (toBeach <= SHALLOW_SEA_WIDTH) {
@@ -1436,6 +1690,14 @@ final class LavaArenaLayout {
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 byte kind = entrance.kind(x, z);
+                if (isOpenIsland()) {
+                    // An island's cave lies in its portal rock; no hill rises around it on the land.
+                    if (seaRockTop[x][z] > ground[x][z]) {
+                        ground[x][z] = seaRockTop[x][z];
+                        caveHill[x][z] = true;
+                    }
+                    continue;
+                }
                 // Around a floor-level cave the rock rises from the valley floor as a hill, too.
                 boolean mountain = kind == LavaArenaEntrance.OPEN && shape.contains(x, z) && !lake[x][z]
                         && !forms.isNotch(x, z)
@@ -1455,10 +1717,6 @@ final class LavaArenaLayout {
                     if (ahead > 1 && lateral >= entrance.mouthLeft() - ahead && lateral <= entrance.mouthRight() + ahead) {
                         continue;
                     }
-                }
-                if (headland[x][z]) {
-                    // The headland drops in a cliff to the sea rather than sloping into it.
-                    height = Math.max(height, LAVA_LEVEL + HEADLAND_CLIFF + (int) Math.round(2 * noise(89, x / 4.0, z / 4.0)));
                 }
                 if (height > ground[x][z]) {
                     ground[x][z] = (short) height;
@@ -1719,16 +1977,20 @@ final class LavaArenaLayout {
         // The crater lake's shore is flush with its surface all around. Side lakes and rivers lie sunken one step below
         // their shore and are flush with it only at their exits, so visitors climb out at several places.
         int bank = Integer.MAX_VALUE;
-        for (int offset = 0; offset < LAVA_LEVELS; offset++) {
-            // A cliff keeps its height up to the sea, which lies at the lowest level.
-            if (shoreAtLevel[offset] != null && !(offset == 0 && coast != null && coast.isCliff(x, z))) {
-                // An island's beach rises gently from its sea, the lowest level.
-                double rise = offset == 0 && coast != null ? BEACH_RISE : 0.5;
-                bank = Math.min(bank, LAVA_LEVEL + offset + (int) Math.floor(shoreAtLevel[offset][x][z] * rise));
+        // An island's water lies against its higher ground in low walls; its shore slopes down to it only in patches.
+        boolean sloped = !isOpenIsland() || noise(79, x / 9.0, z / 9.0) > ISLAND_BANK_FROM;
+        for (int offset = 0; offset < LAVA_LEVELS && sloped; offset++) {
+            if (shoreAtLevel[offset] != null) {
+                bank = Math.min(bank, LAVA_LEVEL + offset + (int) Math.floor(shoreAtLevel[offset][x][z] * 0.5));
             }
             if (stepAtLevel[offset] != null) {
                 bank = Math.min(bank, LAVA_LEVEL + offset + 1 + (int) Math.floor(stepAtLevel[offset][x][z] * 0.5));
             }
+        }
+        if (coastDistance != null && coast.isBeach(x, z, coastDistance[x][z])) {
+            // An island's beach lies just above its sea and one step higher further in; a cliff keeps its height up to
+            // the sea.
+            bank = Math.min(bank, coast.beachHeight(x, z, coastDistance[x][z]));
         }
         // Only the crater lake has a broken rim wall; other lava blends into the floor.
         int rim = !features.craterLake() || distance < craterShore[x][z] ? 0
@@ -1751,7 +2013,7 @@ final class LavaArenaLayout {
             return floor - (int) (noise(13, x / 3.0, z / 3.0) * 2.6 * Math.min(1, depth / ArenaShape.CRUMBLE_WIDTH));
         }
         if (isOpenIsland() || (isIsland() || isCave()) && !shape.isInBulge(x, z)) {
-            // An island without its range has no mountains at all; its headland rises with the cave's rock.
+            // An island without its range has no mountains at all; its rocks rise with the cave's rock.
             double range = isOpenIsland() ? Double.NEGATIVE_INFINITY
                     : isIsland() ? shape.rangeDepth(x, z) : shape.caveWallDepth(x, z);
             if (range >= 0) {
@@ -1759,10 +2021,9 @@ final class LavaArenaLayout {
                 // cave's wall, also where it turns along a bay.
                 return sinkIntoFog(x, z, mountainHeight(x, z, floor, range));
             }
-            if (coast != null && depth > 0 && coast.isCliff(x, z)) {
-                // A cliff's ground rises to its edge, which drops straight to the sea; the walkable ground evens out the
-                // rise from the floor in steps.
-                return Math.max(floor, coast.cliffTop(x, z));
+            if (coast != null) {
+                // An island's land keeps its levels and its beach out to the sea; a cliff drops straight to it.
+                return floor;
             }
             // The shore sinks evenly from the floor to the sea, flush with its surface. Small bumps keep it from lying
             // flat; they grow towards the sea, so the basin floor keeps its own gentle relief. The ground beside the

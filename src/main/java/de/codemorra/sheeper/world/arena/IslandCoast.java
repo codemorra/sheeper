@@ -4,11 +4,12 @@ import java.util.SplittableRandom;
 
 /**
  * The coast of an island alone in the open sea, in its data stage: one to four stretches around the island, each a
- * sandy beach that sinks to the sea's level, a stone cliff or a grass cliff, in random shares, so every island mixes
- * them differently: all beach, half beach and half cliff, a quarter beach and three quarters stone, and so on. At least
- * one stretch is a beach, where whoever falls into the sea climbs back out. A cliff's ground rises to the edge, above
- * the floor's level where that lies low, and drops straight to the sea, which lies deep in front of it; a stone cliff
- * opens in hollows at the waterline, where the sea reaches into the rock.
+ * sandy beach, a stone cliff or a grass cliff, in random shares, so every island mixes them differently: all beach,
+ * half beach and half cliff, a quarter beach and three quarters stone, and so on. At least one stretch is a beach, where
+ * whoever falls into the sea climbs back out. A beach lies flush with the sea and one step higher further in, on the
+ * island's lowest level, where the grass begins. A cliff keeps the height of the land behind it and drops
+ * straight to the sea, which lies deep in front of it; it opens in hollows at the waterline, where the sea reaches into
+ * the rock. The two kinds of cliff differ only in the top block of their edge.
  */
 final class IslandCoast {
     /** The kinds of a stretch of coast. */
@@ -18,16 +19,21 @@ final class IslandCoast {
 
     /** Most stretches around one island (test value). */
     private static final int MAX_STRETCHES = 4;
-    /** A cliff's edge lies at least this many blocks above the sea, plus up to the span (test values). */
-    private static final int MIN_CLIFF = 3;
-    private static final int CLIFF_SPAN = 3;
+    /**
+     * A beach's sand reaches this many columns in from the sea, plus up to the wander; it steps up from just above the
+     * sea to the low level at this share of its width, plus up to the wander (test values).
+     */
+    private static final double BEACH_SAND = 12;
+    private static final double BEACH_SAND_WANDER = 6;
+    private static final double BEACH_STEP = 0.4;
+    private static final double BEACH_STEP_WANDER = 0.2;
     /** Radians by which the border between two stretches wanders along the coast (test value). */
     private static final double BORDER_WANDER = 0.15;
     /** Half the angle around a column's direction over which {@link #cliffShare} looks for cliffs (test value). */
     private static final double SHARE_HALF_ANGLE = 0.4;
     private static final int SHARE_SAMPLES = 9;
     /**
-     * A stone cliff's hollows: where the hollow noise exceeds its threshold they reach up to this many columns into the
+     * A cliff's hollows: where the hollow noise exceeds its threshold they reach up to this many columns into the
      * rock from the sea, from this many blocks below the sea's surface up to one or two above it, under a roof of at
      * least this many blocks (test values).
      */
@@ -107,16 +113,16 @@ final class IslandCoast {
     }
 
     /**
-     * Returns the y of the highest block of a stone cliff's hollow in a column, below which the sea reaches into the
-     * rock, or {@link Integer#MIN_VALUE} without one. Call only once the layout is finished.
+     * Returns the y of the highest block of a cliff's hollow in a column, below which the sea reaches into the rock, or
+     * {@link Integer#MIN_VALUE} without one. Call only once the layout is finished.
      */
     int hollowTop(int x, int z) {
-        if (kindAt(x, z) != Kind.STONE_CLIFF || layout.isLava(x, z) || layout.isCaveHill(x, z)
+        if (!isCliff(x, z) || layout.isLava(x, z) || layout.isCaveHill(x, z)
                 || layout.mountainDepth(x, z) <= 0) {
             return Integer.MIN_VALUE;
         }
         double strength = (layout.noise(93, x / 5.0, z / 5.0) - HOLLOW_FROM) / (1 - HOLLOW_FROM);
-        if (strength <= 0 || layout.shoreDistance(x, z) > Math.ceil(strength * HOLLOW_REACH)) {
+        if (strength <= 0 || layout.seaDistance(x, z) > Math.ceil(strength * HOLLOW_REACH)) {
             return Integer.MIN_VALUE;
         }
         int top = Math.min(LavaArenaLayout.LAVA_LEVEL + 1 + (int) Math.round(layout.noise(94, x / 3.0, z / 3.0)),
@@ -134,8 +140,28 @@ final class IslandCoast {
         return kindAt(x, z) != Kind.BEACH;
     }
 
-    /** Returns the least height of a cliff's ground at a column: the edge's height above the sea, varying along it. */
-    int cliffTop(int x, int z) {
-        return LavaArenaLayout.LAVA_LEVEL + MIN_CLIFF + (int) Math.round(CLIFF_SPAN * layout.noise(91, x / 9.0, z / 9.0));
+    /**
+     * Returns whether a column belongs to a beach's sand.
+     *
+     * @param coastDistance the column's distance to the sea or a rock on the coast
+     */
+    boolean isBeach(int x, int z, float coastDistance) {
+        return !isCliff(x, z) && coastDistance <= sandWidth(x, z);
+    }
+
+    /**
+     * Returns the y of a beach's sand at a column: flush with the sea near it and around the rocks on the coast, the
+     * island's lowest level one block higher further in.
+     *
+     * @param coastDistance the column's distance to the sea or a rock on the coast
+     */
+    int beachHeight(int x, int z, float coastDistance) {
+        double step = (BEACH_STEP + BEACH_STEP_WANDER * layout.noise(96, x / 6.0, z / 6.0)) * sandWidth(x, z);
+        return coastDistance <= step ? LavaArenaLayout.LAVA_LEVEL : LavaArenaLayout.LAVA_LEVEL + 1;
+    }
+
+    /** Returns how many columns in from the sea a beach's sand reaches at a column. */
+    double sandWidth(int x, int z) {
+        return BEACH_SAND + BEACH_SAND_WANDER * layout.noise(95, x / 8.0, z / 8.0);
     }
 }

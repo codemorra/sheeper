@@ -15,7 +15,7 @@ package de.codemorra.sheeper.world.arena;
  * @param steepFoot whether the mountains' foot is narrower and rises one block per column instead of gently
  * @param islandRange whether the island layout's sea holds a stretch of mountains on the portal side and islands
  *        around the fog edge; without them only open sea surrounds the island, and the portal cave lies in a rock
- *        headland on the shore that drops in a cliff to the sea. Only the island layout uses it
+ *        standing in the sea at the island's edge. Only the island layout uses it
  */
 record BasinFeatures(boolean craterLake, boolean rockFormations, boolean raisedCave, boolean valleyWater,
         boolean steepFoot, boolean islandRange) {

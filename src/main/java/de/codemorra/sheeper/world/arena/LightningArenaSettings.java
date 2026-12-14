@@ -40,7 +40,7 @@ public record LightningArenaSettings(LightningArenaVariant variant, int waterPer
     public LightningBasinTemplate template(int area, long seed) {
         return switch (variant) {
             case FOREST -> new LightningArenaTemplate(variant, area, waterPercent, seed);
-            case ISLAND -> new LightningIslandTemplate(area, seed);
+            case ISLAND -> new LightningIslandTemplate(area, waterPercent, seed);
         };
     }
 

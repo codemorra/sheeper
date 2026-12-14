@@ -4,14 +4,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoublePlantBlock;
-import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.RotatedPillarBlock;
-import net.minecraft.world.level.block.SlabBlock;
-import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
-import net.minecraft.world.level.block.state.properties.Half;
-import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -119,6 +114,26 @@ final class LightningArenaTemplate extends LightningBasinTemplate {
     }
 
     @Override
+    protected Block planks() {
+        return Blocks.SPRUCE_PLANKS;
+    }
+
+    @Override
+    protected Block woodStairs() {
+        return Blocks.SPRUCE_STAIRS;
+    }
+
+    @Override
+    protected Block woodSlab() {
+        return Blocks.SPRUCE_SLAB;
+    }
+
+    @Override
+    protected Block fence() {
+        return Blocks.SPRUCE_FENCE;
+    }
+
+    @Override
     protected Block mountainRock(int x, int y, int z) {
         return pick(ROCK, layout.hash(x ^ (y << 20), z, 20));
     }
@@ -134,15 +149,9 @@ final class LightningArenaTemplate extends LightningBasinTemplate {
         if (isClearing(x, z)) {
             return y == ground ? Blocks.GRASS_BLOCK : soil(y, ground);
         }
-        ValleyWater water = layout.valleyWater();
-        if (water.isDeck(x, z) && !layout.isLava(x, z)) {
-            // A bridge on a bank or on ground between two arms: the deck covers the ground or replaces its top.
-            if (y == water.deck(x, z)) {
-                return Blocks.SPRUCE_PLANKS;
-            }
-            // Grass where a worn bridge leaves the bank open.
-            return y == ground && water.part(x, z) == ValleyWater.Part.NONE ? Blocks.GRASS_BLOCK
-                    : y == ground ? Blocks.DIRT : soil(y, ground);
+        Block bridge = bridgeGround(x, y, z, ground);
+        if (bridge != null) {
+            return bridge;
         }
         if (layout.isLava(x, z)) {
             return y >= ground - 1 ? pick(BED, roll) : Blocks.STONE;
@@ -213,20 +222,9 @@ final class LightningArenaTemplate extends LightningBasinTemplate {
     @Override
     protected BlockState decoration(int x, int y, int z, int ground) {
         ValleyWater water = layout.valleyWater();
-        int deck = water.isDeck(x, z) ? water.deck(x, z) : Integer.MIN_VALUE;
-        if (y == deck) {
-            Direction facing = Direction.fromNormal(water.facingX(x, z), 0, water.facingZ(x, z));
-            return switch (water.part(x, z)) {
-                case NONE -> Blocks.AIR.defaultBlockState();
-                case POST -> Blocks.SPRUCE_PLANKS.defaultBlockState();
-                case STEP -> Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, facing);
-                case EDGE -> Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, facing)
-                        .setValue(StairBlock.HALF, Half.TOP);
-                case SLAB -> Blocks.SPRUCE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP);
-            };
-        }
-        if (y == deck + 2 && water.hasTorch(x, z) && water.isRail(x, z)) {
-            return Blocks.TORCH.defaultBlockState();
+        BlockState bridge = bridge(x, y, z);
+        if (bridge != null) {
+            return bridge;
         }
         if (forest.isTrunk(x, z) && y <= forest.trunkTop(x, z)) {
             return Blocks.SPRUCE_LOG.defaultBlockState();
@@ -246,13 +244,6 @@ final class LightningArenaTemplate extends LightningBasinTemplate {
         }
         if (y > ground && y - ground <= outcrops.heightAt(x, z)) {
             return pick(OUTCROP, layout.hash(x ^ (y << 20), z, 32)).defaultBlockState();
-        }
-        if (y == deck + 1 && water.isRail(x, z)) {
-            return Blocks.SPRUCE_FENCE.defaultBlockState()
-                    .setValue(FenceBlock.NORTH, water.isRail(x, z - 1))
-                    .setValue(FenceBlock.SOUTH, water.isRail(x, z + 1))
-                    .setValue(FenceBlock.WEST, water.isRail(x - 1, z))
-                    .setValue(FenceBlock.EAST, water.isRail(x + 1, z));
         }
         if (water.isLake(x, z)) {
             // No lily pad where water cascades into the lake.
