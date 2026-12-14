@@ -59,7 +59,15 @@ final class LavaPortalGameTests {
         tests.add(new SheeperGameTests.Scenario("lightning_arena_return_portal_leads_back_without_bouncing", 250,
                 context -> {
                     context.set(LightningSheeperConfig.TARGET_AREA, 2500);
+                    context.set(LightningSheeperConfig.ISLAND_LAYOUT_ENABLED, false);
                     returnPortal(context, "lightning_forest", new ItemStack(ModItems.LIGHTNING_CORE.get()),
+                            Blocks.MOSSY_COBBLESTONE);
+                }).in(GameTestGroup.LIGHTNING));
+        tests.add(new SheeperGameTests.Scenario("lightning_island_return_portal_leads_back_without_bouncing", 250,
+                context -> {
+                    context.set(LightningSheeperConfig.TARGET_AREA, 2500);
+                    context.set(LightningSheeperConfig.FOREST_LAYOUT_ENABLED, false);
+                    returnPortal(context, "lightning_island", new ItemStack(ModItems.LIGHTNING_CORE.get()),
                             Blocks.MOSSY_COBBLESTONE);
                 }).in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("lava_island_return_portal_leads_back_without_bouncing", 250,

@@ -12,7 +12,7 @@ import de.codemorra.sheeper.world.arena.ValleySamples.Sample;
 class ValleyStoneCircleTest {
     @Test
     void stonesLeaveGapsToWalkThroughAndStayOffTheWayAndTheWater() {
-        for (Sample sample : ValleySamples.ALL) {
+        for (Sample sample : ValleySamples.EVERY) {
             LavaArenaLayout layout = sample.layout();
             ValleyStoneCircle circle = sample.circle();
             int width = layout.width();
