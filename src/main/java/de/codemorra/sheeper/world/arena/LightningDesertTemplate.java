@@ -4,6 +4,7 @@ import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.WallTorchBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -16,7 +17,9 @@ import net.minecraft.world.level.block.state.properties.SlabType;
  * shore all around, running flush into the quicksand. The quicksand's top layer is a slab, half a block below the
  * shore, which sets the border apart; its bed lies one, two, then three blocks below the shore by row from it.
  * Sand slabs soften most steps between the levels into half steps. Water lies only inland, in the oases' lake and
- * rivers ({@link ValleyWater}), with acacia bridges.
+ * rivers ({@link ValleyWater}), with acacia bridges; grass with some sand surrounds them, with acacias, flowers
+ * and sugar cane. Elsewhere sandstone pillars stand on patches of sandstone ({@link DesertPillars}), cacti and dead
+ * bushes on the sand, and a stone circle of sandstone near the center ({@link ValleyStoneCircle}).
  *
  * <p>The portal lies in a temple ruin standing in the quicksand at the desert's edge: a rectangular building of
  * sandstone with bands of smooth sandstone and a crumbling crown, sand drifted against its walls and lying on its
@@ -59,6 +62,20 @@ final class LightningDesertTemplate extends LightningBasinTemplate {
      */
     private static final double SLAB_SCALE = 6;
     private static final double SLAB_FROM = 0.3;
+    private static final Block[] MONOLITH = { Blocks.SANDSTONE, Blocks.SANDSTONE, Blocks.CUT_SANDSTONE,
+            Blocks.SMOOTH_SANDSTONE, Blocks.CHISELED_SANDSTONE };
+    private static final Block[] FLOWERS = { Blocks.DANDELION, Blocks.POPPY, Blocks.ORANGE_TULIP, Blocks.ALLIUM };
+    /** Sand among the oases' grass: share of single columns, and on the bank where its noise exceeds the value. */
+    private static final int GREEN_SAND_PERCENT = 6;
+    private static final double BANK_SAND_FROM = 0.6;
+    /** Sugar cane on this share of the banks right at the water, up to this tall (test values). */
+    private static final int SUGAR_CANE_PERCENT = 35;
+    private static final int SUGAR_CANE_MAX = 3;
+    /** Share of open sand columns with a dead bush, in thousandths (test value). */
+    private static final int DEAD_BUSH_PER_MILLE = 15;
+
+    private final ValleyStoneCircle circle;
+    private final DesertPillars pillars;
 
     /**
      * @param area the interior's target area
@@ -69,6 +86,16 @@ final class LightningDesertTemplate extends LightningBasinTemplate {
         super(LightningArenaVariant.DESERT.templateId(), new LavaArenaLayout(LavaArenaVariant.ISLAND, area,
                 new LavaTerrain(CLEARING_PERCENT, waterPercent, true, true, false, 0),
                 LightningArenaVariant.DESERT.generationSeed(seed), BasinFeatures.QUICKSAND));
+        long generationSeed = LightningArenaVariant.DESERT.generationSeed(seed);
+        circle = new ValleyStoneCircle(layout, (x, z) -> layout.isCraterLake(x, z)
+                && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN && !layout.valleyWater().isDeck(x, z),
+                generationSeed);
+        pillars = new DesertPillars(layout, circle::isClearing, this::isRuin, generationSeed);
+    }
+
+    /** Returns the pillars, for the strikes that will hit them and their sandstone patches. */
+    DesertPillars pillars() {
+        return pillars;
     }
 
     @Override
@@ -186,8 +213,8 @@ final class LightningDesertTemplate extends LightningBasinTemplate {
         long roll = layout.hash(x ^ (y << 20), z, 20);
         Block bridge = bridgeGround(x, y, z, ground);
         if (bridge != null) {
-            // Sand where a worn bridge leaves the bank open, as everywhere outside the oases' green.
-            return bridge == Blocks.GRASS_BLOCK || bridge == Blocks.DIRT ? Blocks.SAND : bridge;
+            // Where a worn bridge leaves the bank open, the ground as around it.
+            return bridge == Blocks.GRASS_BLOCK || bridge == Blocks.DIRT ? ground(x, y, z, ground) : bridge;
         }
         if (layout.isLava(x, z) && !layout.isSea(x, z)) {
             return y >= ground - 1 ? waterBed(x, z, Blocks.SAND, Blocks.CLAY) : sandBelow(y, ground);
@@ -201,6 +228,17 @@ final class LightningDesertTemplate extends LightningBasinTemplate {
         }
         if (isRuin(x, z)) {
             return ruin(x, y, z, ground);
+        }
+        return ground(x, y, z, ground);
+    }
+
+    /** The open ground: sandstone on a pillar's patch, grass on soil at the water with some sand, otherwise sand. */
+    private Block ground(int x, int y, int z, int ground) {
+        if (y == ground && pillars.isPatch(x, z)) {
+            return Blocks.SANDSTONE;
+        }
+        if (pillars.isGreen(x, z) && y >= ground - 2 && !isGreenSand(x, z)) {
+            return y < ground ? Blocks.DIRT : Blocks.GRASS_BLOCK;
         }
         return sandBelow(y, ground);
     }
@@ -253,11 +291,90 @@ final class LightningDesertTemplate extends LightningBasinTemplate {
         if (drift != null) {
             return drift;
         }
-        if (y == ground + 1 && isOpenSand(x, z) && besideHigherSand(x, z, ground)
+        BlockState stand = stand(x, y, z, ground);
+        if (stand != null) {
+            return stand;
+        }
+        if (y - ground <= circle.heightAt(x, z)) {
+            return pick(MONOLITH, layout.hash(x ^ (y << 20), z, 25)).defaultBlockState();
+        }
+        if (y <= ground + pillars.cactusHeight(x, z)) {
+            return Blocks.CACTUS.defaultBlockState();
+        }
+        if (y > ground + SUGAR_CANE_MAX || !isOpenSand(x, z) || layout.valleyWater().isWater(x, z)) {
+            return null;
+        }
+        int cane = sugarCane(x, z, ground);
+        if (cane > 0) {
+            return y <= ground + cane ? Blocks.SUGAR_CANE.defaultBlockState() : null;
+        }
+        if (pillars.isGreen(x, z)) {
+            return solid(x, ground, z, ground) == Blocks.GRASS_BLOCK
+                    ? plant(x, y, z, ground, circle.isClearing(x, z), false, FLOWERS) : null;
+        }
+        if (pillars.isPatch(x, z)) {
+            return null;
+        }
+        if (y == ground + 1 && besideHigherSand(x, z, ground)
                 && layout.noise(97, x / SLAB_SCALE, z / SLAB_SCALE) > SLAB_FROM) {
             return ModBlocks.SAND_SLAB.get().defaultBlockState();
         }
-        return null;
+        return y == ground + 1 && Math.floorMod(layout.hash(x, z, 36), 1000) < DEAD_BUSH_PER_MILLE
+                ? Blocks.DEAD_BUSH.defaultBlockState() : null;
+    }
+
+    /** Returns whether a column of the oases' green stays sand: here and there, and in stretches on the bank. */
+    private boolean isGreenSand(int x, int z) {
+        if (Math.floorMod(layout.hash(x, z, 56), 100) < GREEN_SAND_PERCENT) {
+            return true;
+        }
+        if (layout.noise(53, x / 4.0, z / 4.0) <= BANK_SAND_FROM) {
+            return false;
+        }
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            int nx = x + side.getStepX();
+            int nz = z + side.getStepZ();
+            if (layout.shape().contains(nx, nz) && layout.valleyWater().isWater(nx, nz)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Returns a block of a pillar, a fallen capital or an acacia at a position, or null. */
+    private BlockState stand(int x, int y, int z, int ground) {
+        DesertPillars.Part pillar = pillars.pillarAt(x, y, z);
+        if (pillar != DesertPillars.Part.NONE) {
+            return (pillar == DesertPillars.Part.CAPITAL ? Blocks.CHISELED_SANDSTONE : Blocks.CUT_SANDSTONE)
+                    .defaultBlockState();
+        }
+        if (y == ground + 1 && pillars.isFallenCapital(x, z)) {
+            return Blocks.CHISELED_SANDSTONE.defaultBlockState();
+        }
+        if (pillars.isLog(x, y, z)) {
+            return Blocks.ACACIA_LOG.defaultBlockState();
+        }
+        return pillars.isLeaves(x, y, z)
+                ? Blocks.ACACIA_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true) : null;
+    }
+
+    /**
+     * Returns how tall the sugar cane on a bank column is, 0 without: only right beside water whose surface lies at
+     * the column's ground, where vanilla lets it grow.
+     */
+    private int sugarCane(int x, int z, int ground) {
+        if (Math.floorMod(layout.hash(x, z, 54), 100) >= SUGAR_CANE_PERCENT) {
+            return 0;
+        }
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            int nx = x + side.getStepX();
+            int nz = z + side.getStepZ();
+            if (layout.shape().contains(nx, nz) && layout.valleyWater().isWater(nx, nz)
+                    && !layout.falls().isFall(nx, nz) && layout.lavaTopAt(nx, nz) == ground) {
+                return 1 + (int) Math.floorMod(layout.hash(x, z, 55), SUGAR_CANE_MAX);
+            }
+        }
+        return 0;
     }
 
     /**
@@ -325,8 +442,14 @@ final class LightningDesertTemplate extends LightningBasinTemplate {
                 && !layout.isLava(x, z) && !layout.valleyWater().isDeck(x, z) && !layout.isCaveHill(x, z);
     }
 
-    /** Returns whether open sand one block higher lies beside a column, so a slab halves the step up to it. */
+    /**
+     * Returns whether open sand one block higher lies beside a sand column, so a slab halves the step up to it; not
+     * on the oases' green or a pillar's patch.
+     */
     private boolean besideHigherSand(int x, int z, int ground) {
+        if (!isOpenSand(x, z) || pillars.isGreen(x, z) || pillars.isPatch(x, z)) {
+            return false;
+        }
         for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
             int nx = x + step[0];
             int nz = z + step[1];
