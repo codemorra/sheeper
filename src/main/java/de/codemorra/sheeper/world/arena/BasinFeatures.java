@@ -20,20 +20,22 @@ package de.codemorra.sheeper.world.arena;
  *        all around without cliffs, no river flows into it, and its bed lies one, two, then three blocks below the
  *        shore by row from it, without rock formations. Its portal cave is a built ruin standing in the quicksand,
  *        with remnants of walls instead of further rocks on the edge. Only an open island uses it
+ * @param builtCave whether the portal cave is built, as in a ruin: a straight corridor as wide as the portal and a
+ *        rectangular hall with flat ceilings, rather than natural rock
  */
 record BasinFeatures(boolean craterLake, boolean rockFormations, boolean raisedCave, boolean valleyWater,
-        boolean steepFoot, boolean islandRange, boolean quicksand) {
+        boolean steepFoot, boolean islandRange, boolean quicksand, boolean builtCave) {
     /** Everything: the lava arena. */
-    static final BasinFeatures ALL = new BasinFeatures(true, true, true, false, false, true, false);
+    static final BasinFeatures ALL = new BasinFeatures(true, true, true, false, false, true, false, false);
     /** A calm valley: the lightning arena's forest. */
-    static final BasinFeatures VALLEY = new BasinFeatures(false, false, false, true, true, true, false);
+    static final BasinFeatures VALLEY = new BasinFeatures(false, false, false, true, true, true, false, false);
     /** An island alone in the open sea, its floor on the valley's levels: the lightning arena's island. */
-    static final BasinFeatures OPEN_ISLAND = new BasinFeatures(false, false, false, true, false, false, false);
+    static final BasinFeatures OPEN_ISLAND = new BasinFeatures(false, false, false, true, false, false, false, false);
     /** Land surrounded by quicksand up to the fog, its floor on the valley's levels: the lightning arena's desert. */
-    static final BasinFeatures QUICKSAND = new BasinFeatures(false, false, false, true, false, false, true);
+    static final BasinFeatures QUICKSAND = new BasinFeatures(false, false, false, true, false, false, true, true);
     /**
-     * A plateau above the void on the valley's levels, with the lava void's floating rock, arch and stairway: the
-     * lightning arena's void.
+     * A plateau above the void on the valley's levels, with the lava void's floating rock, arch and stairway and a built
+     * hall inside the rock: the lightning arena's void.
      */
-    static final BasinFeatures VOID_PLATEAU = new BasinFeatures(false, false, true, true, false, true, false);
+    static final BasinFeatures VOID_PLATEAU = new BasinFeatures(false, false, true, true, false, true, false, true);
 }
