@@ -111,7 +111,7 @@ public final class ArenaSlotGameTests {
                 () -> resumed.state(first).orElseThrow() == ArenaSlots.State.READY
                         && resumed.state(second).orElseThrow() == ArenaSlots.State.READY,
                 () -> "first " + resumed.state(first) + ", second " + resumed.state(second), () -> {
-                    context.expect(level.getBlockState(placement.arrival().below()).is(Blocks.POLISHED_BASALT),
+                    context.expect(level.getBlockState(placement.arrival().below()).is(arrivalFloor(first)),
                             "Resuming must rebuild the arrival floor that the metadata counted before it reached disk");
                     BlockPos bedrock = new BlockPos(placement.arrival().getX(), placement.origin().getY(),
                             placement.arrival().getZ());
@@ -191,7 +191,7 @@ public final class ArenaSlotGameTests {
                     () -> resumed.state(reservation).isEmpty(),
                     () -> describe(SavedArenaSlots.slot(resumed.save(new CompoundTag()), reservation)), () -> {
                 context.expect(resumed.state(neighbor).orElseThrow() == ArenaSlots.State.READY
-                        && level.getBlockState(arrival(neighbor).below()).is(Blocks.POLISHED_BASALT),
+                        && level.getBlockState(arrival(neighbor).below()).is(arrivalFloor(neighbor)),
                         "Only the released slot must become available");
                 level.setChunkForced(fixtureChunk.x, fixtureChunk.z, true);
                 context.awaitCondition(context.tick() + 1, CHUNK_LOAD_DEADLINE,
@@ -228,7 +228,7 @@ public final class ArenaSlotGameTests {
         context.awaitCondition(context.tick() + 1, REBUILD_DEADLINE, "a new layout to build in the cleaned slot",
                 () -> resumed.state(reused).orElseThrow() == ArenaSlots.State.READY, () -> "state " + resumed.state(reused),
                 () -> {
-                    context.expect(level.getBlockState(arrival(reused).below()).is(Blocks.POLISHED_BASALT),
+                    context.expect(level.getBlockState(arrival(reused).below()).is(arrivalFloor(reused)),
                             "A new layout must build its floor in the cleaned slot");
                     context.pass();
                 });
@@ -297,7 +297,7 @@ public final class ArenaSlotGameTests {
                 () -> slots.state(first).orElseThrow() == ArenaSlots.State.READY
                         && slots.state(second).orElseThrow() == ArenaSlots.State.READY,
                 () -> "first " + slots.state(first) + ", second " + slots.state(second), () -> {
-            context.expect(level.getBlockState(floor).is(Blocks.POLISHED_BASALT) && level.isEmptyBlock(field),
+            context.expect(level.getBlockState(floor).is(arrivalFloor(first)) && level.isEmptyBlock(field),
                     "The generator must still build protected arenas");
             context.expect(ArenaProtection.setInfrastructureBlock(level, exit, Blocks.OBSIDIAN.defaultBlockState(),
                     Block.UPDATE_KNOWN_SHAPE) && !level.isEmptyBlock(exit),
@@ -307,7 +307,7 @@ public final class ArenaSlotGameTests {
             player.teleportTo(level, arrival.getX() + 0.5, arrival.getY(), arrival.getZ() + 0.5, 0, 0);
             context.expect(!player.gameMode.destroyBlock(floor), "Players must not mine the entrance floor");
             player.setGameMode(GameType.CREATIVE);
-            context.expect(!player.gameMode.destroyBlock(floor) && level.getBlockState(floor).is(Blocks.POLISHED_BASALT),
+            context.expect(!player.gameMode.destroyBlock(floor) && level.getBlockState(floor).is(arrivalFloor(first)),
                     "Creative mining must preserve the arena floor");
             context.expect(player.messages.isEmpty(), "Mining arena terrain must not warn about portals: "
                     + player.messages);
@@ -426,6 +426,15 @@ public final class ArenaSlotGameTests {
      */
     public static BlockPos arrival(ArenaSlots.Reservation reservation) {
         return reservation.origin().offset(template(reservation).arrival());
+    }
+
+    /**
+     * Returns the block that the arena's template places under the arrival: the floor of its portal hall, which
+     * differs between layouts.
+     */
+    public static Block arrivalFloor(ArenaSlots.Reservation reservation) {
+        BlockPos floor = arrival(reservation).below().subtract(reservation.origin());
+        return template(reservation).blockAt(floor.getX(), floor.getY(), floor.getZ()).getBlock();
     }
 
     /** Returns the floor-level position of the arena's crater center, which lies in the lake. */

@@ -13,6 +13,7 @@ import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.registry.ModItems;
 import de.codemorra.sheeper.world.arena.ArenaPlacement;
 import de.codemorra.sheeper.world.arena.ArenaProtection;
+import de.codemorra.sheeper.world.arena.ArenaSlotGameTests;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.ArenaTravel;
 import de.codemorra.sheeper.world.arena.LavaArenaVariant;
@@ -167,7 +168,7 @@ final class LavaPortalGameTests {
         context.expect(otherArena.targetArea() == 2500,
                 "A core without a code must use the configured target area: area " + otherArena.targetArea());
         context.expect(!arenas.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)
-                && arenas.getBlockState(arrival.below()).is(Blocks.POLISHED_BASALT),
+                && arenas.getBlockState(arrival.below()).is(ArenaSlotGameTests.arrivalFloor(firstArena)),
                 "Arrival must be on a solid floor in a dimension without mob griefing");
         TestPlayer breaker = context.player(9, 1, 12);
         context.expect(!breaker.gameMode.destroyBlock(entryFrame.ringBlocks().get(1))
