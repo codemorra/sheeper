@@ -1,0 +1,8 @@
+{
+  "parent": "sheeper:block/tinted_cube",
+  "textures": {
+    "bottom": "minecraft:block/sand",
+    "top": "minecraft:block/sand",
+    "side": "minecraft:block/sand"
+  }
+}
