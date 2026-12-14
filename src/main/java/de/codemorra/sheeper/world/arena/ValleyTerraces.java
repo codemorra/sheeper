@@ -34,8 +34,15 @@ final class ValleyTerraces {
     private static final double PLATEAU_SLOPE = 0.5;
     /** The cave takes the level this many blocks in front of its mouth. */
     private static final int CAVE_SAMPLE = 2;
+    /**
+     * On an island, the weight of the rise from the beaches towards the center and the cliffs against the random field,
+     * so the levels climb from the beaches rather than lying anywhere (test value).
+     */
+    private static final double ISLAND_RISE_WEIGHT = 0.6;
 
     private final int width;
+    /** The island's coast, or null in a valley. */
+    private final IslandCoast coast;
     private final byte[][] level;
     private final short[][] height;
     private final boolean[][] plateau;
@@ -45,6 +52,7 @@ final class ValleyTerraces {
     ValleyTerraces(LavaArenaLayout layout) {
         ArenaShape shape = layout.shape();
         width = shape.width();
+        coast = layout.coast();
         level = new byte[width][width];
         height = new short[width][width];
         plateau = new boolean[width][width];
@@ -58,6 +66,9 @@ final class ValleyTerraces {
                 double warpZ = z + 20 * (layout.noise(75, x / 23.0, z / 23.0) - 0.5);
                 raw[x][z] = 0.7 * layout.noise(70, warpX / 34.0, warpZ / 34.0)
                         + 0.3 * layout.noise(71, warpX / 13.0, warpZ / 13.0);
+                if (coast != null) {
+                    raw[x][z] = (1 - ISLAND_RISE_WEIGHT) * raw[x][z] + ISLAND_RISE_WEIGHT * islandRise(shape, x, z);
+                }
                 if (shape.contains(x, z) && shape.distanceToRim(x, z) >= 0) {
                     interior[count++] = raw[x][z];
                 }
@@ -75,10 +86,27 @@ final class ValleyTerraces {
         }
     }
 
-    /** Returns the level of the floor in front of a floor-level cave's mouth, which the cave takes. */
+    /**
+     * Returns how high an island's land tends to rise at a column, from 0 to 1: low at the beaches, rising evenly
+     * towards the center, and high again towards the cliffs, blending across the borders between the coast's stretches.
+     */
+    private double islandRise(ArenaShape shape, int x, int z) {
+        double fromCenter = Math.hypot(x - shape.center(), z - shape.center());
+        double toRim = Math.max(0, shape.distanceToRim(x, z));
+        double out = fromCenter + toRim <= 0 ? 0 : fromCenter / (fromCenter + toRim);
+        double cliffs = coast.cliffShare(x, z);
+        return (1 - cliffs) * (1 - out) + cliffs * Math.max(1 - out, out);
+    }
+
+    /**
+     * Returns the level of the floor in front of a floor-level cave's mouth, which the cave takes; on an island the
+     * lowest where the cave lies on a beach, so it opens onto the beach.
+     */
     int caveLevel(ArenaShape shape) {
         int axial = LavaArenaEntrance.lowMouth(shape) - CAVE_SAMPLE;
-        return level[shape.columnX(axial, 0)][shape.columnZ(axial, 0)];
+        int x = shape.columnX(axial, 0);
+        int z = shape.columnZ(axial, 0);
+        return coast != null && !coast.isCliff(x, z) ? 0 : level[x][z];
     }
 
     /**
