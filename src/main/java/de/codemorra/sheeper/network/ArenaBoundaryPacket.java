@@ -8,17 +8,19 @@ import de.codemorra.sheeper.world.arena.ArenaEdge;
 import de.codemorra.sheeper.world.arena.ArenaProtection;
 import de.codemorra.sheeper.world.arena.ArenaBoundary;
 import de.codemorra.sheeper.world.arena.ArenaConfinement;
+import de.codemorra.sheeper.world.arena.LightningArenaWeather;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.NetworkEvent;
 
 /**
  * Tells a player which arena bounds enclose them, so the client can predict collisions with them and draw the
- * fog of the arena's edge.
+ * fog of the arena's edge, and the arena's weather stage.
  *
  * @param boundary the enclosing bounds, or null outside every arena
+ * @param weather the enclosing arena's weather stage; sunny outside every arena and in arenas without weather
  */
-public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary) {
+public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningArenaWeather weather) {
     /** Limits the footprint a client accepts; arena footprints are far smaller. */
     private static final int MAX_SPAN = 4096;
 
@@ -32,10 +34,12 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary) {
         if (placement == null) {
             placement = ArenaProtection.voidPlacementAround(player.getLevel(), player.blockPosition());
         }
-        return new ArenaBoundaryPacket(placement == null ? null : placement.boundary());
+        return placement == null ? new ArenaBoundaryPacket(null, LightningArenaWeather.SUNNY)
+                : new ArenaBoundaryPacket(placement.boundary(), ArenaProtection.weather(player.getLevel(), placement));
     }
 
     public void encode(FriendlyByteBuf buffer) {
+        buffer.writeByte(weather.ordinal());
         buffer.writeBoolean(boundary != null);
         if (boundary != null) {
             buffer.writeInt(boundary.minX());
@@ -60,8 +64,9 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary) {
 
     /** Rejects bounds that would cover an implausible area or leave no room between the planes. */
     public static ArenaBoundaryPacket decode(FriendlyByteBuf buffer) {
+        LightningArenaWeather weather = LightningArenaWeather.byOrdinal(buffer.readByte());
         if (!buffer.readBoolean()) {
-            return new ArenaBoundaryPacket(null);
+            return new ArenaBoundaryPacket(null, weather);
         }
         int minX = buffer.readInt();
         int minZ = buffer.readInt();
@@ -92,11 +97,12 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary) {
         if (spanX < 0 || spanZ < 0 || spanX > MAX_SPAN || spanZ > MAX_SPAN || boundary.ceiling() <= boundary.bottom()) {
             throw new IllegalArgumentException("Invalid arena boundary: " + boundary);
         }
-        return new ArenaBoundaryPacket(boundary);
+        return new ArenaBoundaryPacket(boundary, weather);
     }
 
     public void handle(Supplier<NetworkEvent.Context> context) {
         context.get().setPacketHandled(true);
         ArenaConfinement.receive(boundary);
+        LightningArenaWeather.receive(weather);
     }
 }

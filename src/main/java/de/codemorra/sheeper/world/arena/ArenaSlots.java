@@ -179,6 +179,35 @@ public final class ArenaSlots extends SavedData {
         return current(reservation).map(slot -> slot.state);
     }
 
+    /** Returns the weather stage of an arena while the same arena instance owns the slot; sunny until it is set. */
+    public Optional<LightningArenaWeather> weather(Reservation reservation) {
+        return current(reservation).map(slot -> slot.weather);
+    }
+
+    /**
+     * Sets the weather stage of an arena; its players receive it with their next boundary update.
+     *
+     * @return whether the arena instance still owns its slot
+     */
+    public boolean setWeather(Reservation reservation, LightningArenaWeather weather) {
+        Optional<Slot> slot = current(reservation);
+        slot.ifPresent(current -> {
+            current.weather = weather;
+            setDirty();
+        });
+        return slot.isPresent();
+    }
+
+    /** Returns the weather stage of the arena a placement belongs to; sunny for a placement of no slot. */
+    LightningArenaWeather weather(ArenaPlacement placement) {
+        for (Slot slot : slots.values()) {
+            if (slot.placement == placement && slot.reservation != null) {
+                return slot.weather;
+            }
+        }
+        return LightningArenaWeather.SUNNY;
+    }
+
     ArenaPortals portalStructures() {
         return portalStructures;
     }
@@ -642,6 +671,7 @@ public final class ArenaSlots extends SavedData {
         private ArenaCleanup cleanup;
         private ArenaEncounter encounter;
         private State state = State.FREE;
+        private LightningArenaWeather weather = LightningArenaWeather.SUNNY;
         private int progress;
         private int cursor;
 
@@ -652,6 +682,7 @@ public final class ArenaSlots extends SavedData {
 
         void clear() {
             state = State.FREE;
+            weather = LightningArenaWeather.SUNNY;
             reservation = null;
             placement = null;
             cleanup = null;
@@ -694,6 +725,7 @@ public final class ArenaSlots extends SavedData {
                 tag.putInt("ActualArea", reservation.actualArea());
                 tag.putString("Code", reservation.code());
                 tag.putInt("Progress", progress);
+                tag.putString("Weather", weather.serializedName());
                 if (encounter != null) {
                     tag.put("Encounter", encounter.save());
                 }
@@ -720,6 +752,12 @@ public final class ArenaSlots extends SavedData {
                     throw new IllegalArgumentException("Invalid saved arena reservation");
                 }
                 slot.progress = tag.getInt("Progress");
+                if (tag.contains("Weather", Tag.TAG_STRING)) {
+                    slot.weather = LightningArenaWeather.byName(tag.getString("Weather"));
+                    if (slot.weather == null) {
+                        throw new IllegalArgumentException("Invalid saved arena weather");
+                    }
+                }
                 if (tag.contains("Encounter", Tag.TAG_COMPOUND)) {
                     if (slot.state == State.BUILDING) {
                         throw new IllegalArgumentException("Encounter in an unfinished arena");

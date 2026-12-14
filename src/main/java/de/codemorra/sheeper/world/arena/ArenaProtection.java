@@ -24,6 +24,11 @@ public final class ArenaProtection {
         return ArenaSlots.get(level).placementAt(pos);
     }
 
+    /** Returns the weather stage of the arena a placement in the arena dimension belongs to. */
+    public static LightningArenaWeather weather(ServerLevel level, ArenaPlacement placement) {
+        return ArenaSlots.get(level).weather(placement);
+    }
+
     /** Returns the arena above the void around this position, also outside the arena volume. */
     @Nullable
     public static ArenaPlacement voidPlacementAround(ServerLevel level, BlockPos pos) {
