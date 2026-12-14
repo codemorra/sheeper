@@ -221,7 +221,8 @@ abstract class LightningBasinTemplate extends BasinArenaTemplate {
         return y >= top - 3 ? Blocks.DIRT : Blocks.STONE;
     }
 
-    private boolean touchesCaveAir(int x, int y, int z) {
+    /** Returns whether a block touches the portal cave's air on any side. */
+    protected boolean touchesCaveAir(int x, int y, int z) {
         LavaArenaEntrance cave = layout.entrance();
         return cave.isCaveAir(x + 1, y, z) || cave.isCaveAir(x - 1, y, z) || cave.isCaveAir(x, y + 1, z)
                 || cave.isCaveAir(x, y - 1, z) || cave.isCaveAir(x, y, z + 1) || cave.isCaveAir(x, y, z - 1);

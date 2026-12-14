@@ -32,6 +32,10 @@ import java.util.SplittableRandom;
  * lies at the sea's level, a little below the floor, and over a cliff it falls down to the sea in a notch close to the
  * edge. Inside this class the sea counts as water of a level below the lowest, {@link #SEA_LEVEL}, so cut-off ground,
  * bridges and the settling of levels treat it like the rest of the water; {@link #isWater} leaves it out.
+ *
+ * <p>On a plateau above the void there are no mountains either and the lake lies inland, too. Each plateau draws, like
+ * an island, whether its first river runs on to the edge, keeping its level across the crumbling ring up to the void,
+ * over which the layout lets it fall.
  */
 final class ValleyWater {
     /** The block of a bridge column at its {@link #deck(int, int) deck}. */
@@ -69,6 +73,17 @@ final class ValleyWater {
     private static final int NO_JOIN = Integer.MIN_VALUE;
     /** Chance in percent that an island's rivers may flow into the sea rather than all staying inland (test value). */
     private static final int SEA_RIVERS_CHANCE = 50;
+    /**
+     * A river bound for the void's edge rises within this angle around its direction, in radians, and up to twice this
+     * many blocks further in than its least length (test values).
+     */
+    private static final double EDGE_SPRING_SPREAD = 0.6;
+    private static final double EDGE_SPRING_REACH = 6;
+    /**
+     * A river bound for the void's edge runs this many columns beyond the crumbling ring; the layout empties those
+     * columns, so the river's end lies right at the void.
+     */
+    private static final int EDGE_OVERRUN = 1;
     /** An island's lake keeps this many blocks inside the rim, away from the beach (test value). */
     private static final int ISLAND_LAKE_RIM = 4;
     /**
@@ -178,8 +193,10 @@ final class ValleyWater {
     private final boolean[][] sea;
     /** The rocks on an island's coast, the portal rock among them, which stay dry; null in a valley. */
     private final boolean[][] seaRock;
-    /** Whether some of an island's rivers flow into the sea. */
+    /** Whether some of an island's rivers flow into the sea, or a plateau's first river over its edge. */
     private boolean seaRivers;
+    /** Whether the arena has no mountains around it, so lakes and rivers keep inland: an island or the void. */
+    private final boolean inland;
     private final SplittableRandom random;
     private final double entranceHeading;
     private double riverRadius;
@@ -206,6 +223,7 @@ final class ValleyWater {
         this.terraces = terraces;
         this.sea = sea;
         this.seaRock = seaRock;
+        inland = sea != null || layout.isVoid();
         shape = layout.shape();
         width = shape.width();
         this.footWidth = footWidth;
@@ -260,7 +278,7 @@ final class ValleyWater {
         // A small share gives a narrow stream; larger arenas get wider rivers.
         int riverWidth = target < 250 ? 2 : shape.area() < 8000 ? 3 : shape.area() < 14000 ? 4 : 5;
         riverRadius = riverWidth / 2.0;
-        seaRivers = sea != null && random.nextInt(100) < SEA_RIVERS_CHANCE && !layout.hasQuicksand();
+        seaRivers = inland && random.nextInt(100) < SEA_RIVERS_CHANCE && !layout.hasQuicksand();
         int lakeTarget = target >= MIN_LAKE && random.nextInt(100) < LAKE_CHANCE
                 ? (int) (target * (0.45 + 0.25 * random.nextDouble()))
                 : 0;
@@ -416,7 +434,7 @@ final class ValleyWater {
         double bestZ = 0;
         for (int attempt = 0; attempt < 8 && bestCount < target * 0.9; attempt++) {
             // An island's lake lies inland, away from its beaches.
-            boolean atRim = random.nextInt(100) < RIM_LAKE_CHANCE && sea == null;
+            boolean atRim = random.nextInt(100) < RIM_LAKE_CHANCE && !inland;
             double angle = awayFromEntrance();
             double rimRadius = shape.rimRadius(angle);
             double estimate = Math.sqrt(target / Math.PI);
@@ -505,7 +523,7 @@ final class ValleyWater {
                 double widen = wander * layout.noise(42, x / 6.0, z / 6.0);
                 if (!isOpen(x, z) || shape.distanceToRim(x, z) <= -footWidth[x][z]
                         || clearingDistance[x][z] < CLEARING_GAP + widen
-                        || sea != null && shape.distanceToRim(x, z) < ISLAND_LAKE_RIM + widen) {
+                        || inland && shape.distanceToRim(x, z) < ISLAND_LAKE_RIM + widen) {
                     continue;
                 }
                 double edge = scale * (0.7 + 0.6 * layout.noise(41, x / 9.0, z / 9.0));
@@ -654,7 +672,7 @@ final class ValleyWater {
             x = from[0];
             z = from[1];
             base = from[2] + (random.nextBoolean() ? 1 : -1) * (0.6 + 0.4 * random.nextDouble());
-        } else if (random.nextInt(100) < FALL_CHANCE && sea == null) {
+        } else if (random.nextInt(100) < FALL_CHANCE && !inland) {
             float[][] toWater = LavaArenaLayout.distanceToNearest(water, true);
             double angle = 0;
             double radius = 0;
@@ -687,7 +705,7 @@ final class ValleyWater {
         // On an island the river heads for the sea instead; the first river that may does.
         boolean toMountains = !toLake && random.nextInt(100) < 40;
         boolean toSea = seaRivers && !toLake && !fork && (toMountains || rivers.isEmpty());
-        if (sea != null) {
+        if (inland) {
             toMountains = false;
         }
         boolean toEdge = toMountains || toSea;
@@ -695,6 +713,15 @@ final class ValleyWater {
         // off together with the sea where no bridge fits.
         double seaAngle = toSea ? awayFromEntrance() : 0;
         double seaRadius = shape.rimRadius(seaAngle) + 6;
+        if (toSea && layout.isVoid()) {
+            // On the plateau the lake would catch a river from afar, so the river bound for the edge rises near it.
+            double[] source = edgeSpring(seaAngle);
+            if (source != null) {
+                x = source[0];
+                z = source[1];
+                base = seaAngle;
+            }
+        }
         double amplitude = 0.3 + 0.9 * random.nextDouble();
         double wavelength = 25 + 35 * random.nextDouble();
         double phase = random.nextDouble() * 2 * Math.PI;
@@ -723,7 +750,7 @@ final class ValleyWater {
             double heading = base + amplitude * Math.sin(2 * Math.PI * length / wavelength + phase);
             boolean mayEnd = length >= MIN_RIVER_LENGTH;
             // On an island only a river bound for the sea runs on into its shore.
-            boolean edgeAhead = mayEnd && (sea == null || toSea) && reachesMountains(x, z, heading);
+            boolean edgeAhead = mayEnd && (!inland || toSea) && reachesMountains(x, z, heading);
             if (!clearAhead(x, z, heading, id, step) && !edgeAhead
                     && !(mayEnd && joinsAhead(x, z, heading, id, step))) {
                 // Steer around the obstacle by the smallest free turn, preferring the side towards the center; end
@@ -753,6 +780,10 @@ final class ValleyWater {
             int cellX = (int) Math.floor(x);
             int cellZ = (int) Math.floor(z);
             if (!shape.contains(cellX, cellZ) || shape.distanceToRim(cellX, cellZ) < 0 && !toSea) {
+                break;
+            }
+            if (layout.isVoid() && shape.distanceToRim(cellX, cellZ) < -ArenaShape.CRUMBLE_WIDTH - EDGE_OVERRUN) {
+                // Beyond the crumbling ring lies the void, over which the river falls.
                 break;
             }
             // Within reach of other water the river flows into it.
@@ -943,6 +974,42 @@ final class ValleyWater {
     }
 
     /**
+     * Returns a spring for a river bound for the void's edge: a little more than a river's least length inside the rim
+     * towards a direction, with no water on the straight way out to the rim; null if none is found.
+     *
+     * @param angle the direction of the stretch of edge the river heads for
+     */
+    private double[] edgeSpring(double angle) {
+        float[][] toWater = LavaArenaLayout.distanceToNearest(water, true);
+        for (int attempt = 0; attempt < 40; attempt++) {
+            double heading = angle + (random.nextDouble() - 0.5) * EDGE_SPRING_SPREAD;
+            double rim = shape.rimRadius(heading);
+            double radius = rim - MIN_RIVER_LENGTH - EDGE_SPRING_REACH * (1 + random.nextDouble());
+            if (radius <= 0) {
+                return null;
+            }
+            double x = shape.center() + 0.5 + radius * Math.cos(heading);
+            double z = shape.center() + 0.5 + radius * Math.sin(heading);
+            if (isOpen((int) Math.floor(x), (int) Math.floor(z)) && freeWayOut(x, z, heading, rim - radius, toWater)) {
+                return new double[] { x, z };
+            }
+        }
+        return null;
+    }
+
+    /** Returns whether the straight way from a point out to the rim keeps clear of water by a river's width. */
+    private boolean freeWayOut(double x, double z, double heading, double length, float[][] toWater) {
+        for (double along = 0; along <= length; along += 1) {
+            int cellX = (int) Math.floor(x + along * Math.cos(heading));
+            int cellZ = (int) Math.floor(z + along * Math.sin(heading));
+            if (!shape.contains(cellX, cellZ) || toWater[cellX][cellZ] < riverRadius + LOOK_AHEAD) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Returns whether a river may run on along a heading: open valley ahead with room for its width, and no other
      * water, which it would cross or run into.
      */
@@ -975,7 +1042,10 @@ final class ValleyWater {
     private boolean reachesMountains(double x, double z, double heading) {
         int aheadX = (int) Math.floor(x + LOOK_AHEAD * Math.cos(heading));
         int aheadZ = (int) Math.floor(z + LOOK_AHEAD * Math.sin(heading));
-        return shape.contains(aheadX, aheadZ) && shape.distanceToRim(aheadX, aheadZ) < riverRadius + 1
+        // Above the void the arena ends a little beyond the rim, so the edge ahead may lie outside it.
+        boolean within = layout.isVoid() ? aheadX >= 0 && aheadZ >= 0 && aheadX < width && aheadZ < width
+                : shape.contains(aheadX, aheadZ);
+        return within && shape.distanceToRim(aheadX, aheadZ) < riverRadius + 1
                 && entranceDistance[aheadX][aheadZ] >= ENTRANCE_GAP;
     }
 
@@ -992,8 +1062,10 @@ final class ValleyWater {
             for (int cellZ = (int) Math.floor(z - radius); cellZ <= (int) Math.floor(z + radius); cellZ++) {
                 double dx = cellX + 0.5 - x;
                 double dz = cellZ + 0.5 - z;
+                // Above the void the river runs on past the crumbling ring, so its water reaches the void there.
+                double overrun = layout.isVoid() ? EDGE_OVERRUN : 0;
                 boolean inside = shape.distanceToRim(cellX, cellZ) >= 0 || toSea && isOpen(cellX, cellZ)
-                        && shape.distanceToRim(cellX, cellZ) > -footWidth[cellX][cellZ];
+                        && shape.distanceToRim(cellX, cellZ) > -footWidth[cellX][cellZ] - overrun;
                 if (dx * dx + dz * dz <= radius * radius && isOpen(cellX, cellZ) && inside && !water[cellX][cellZ]) {
                     water[cellX][cellZ] = true;
                     owner[cellX][cellZ] = id;
@@ -1327,8 +1399,8 @@ final class ValleyWater {
                     continue;
                 }
                 flood(cut, label, startX, startZ, ++next);
-                // In a valley the mountains' foot leads around the water; an island's shore does not, as rivers cross
-                // it to the sea.
+                // In a valley the mountains' foot leads around the water; an island's shore or the void's edge does
+                // not, as rivers cross it.
                 boolean interior = true;
                 int[] beside = new int[ValleyTerraces.LEVELS - SEA_LEVEL];
                 List<int[]> cells = new ArrayList<>();
@@ -1338,7 +1410,7 @@ final class ValleyWater {
                             continue;
                         }
                         cells.add(new int[] { x, z });
-                        interior &= shape.distanceToRim(x, z) >= 0 || sea != null;
+                        interior &= shape.distanceToRim(x, z) >= 0 || inland;
                         for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
                             int nx = x + step[0];
                             int nz = z + step[1];
@@ -1349,7 +1421,7 @@ final class ValleyWater {
                     }
                 }
                 // Larger pieces were left without a bridge only where none fits; they stay land rather than vanish.
-                if (!interior || sea != null && cells.size() >= MIN_POCKET) {
+                if (!interior || inland && cells.size() >= MIN_POCKET) {
                     continue;
                 }
                 // The level of most of the water around it, so the shortest stretch of its shore cascades; the lower

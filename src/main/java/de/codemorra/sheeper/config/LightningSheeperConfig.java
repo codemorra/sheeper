@@ -552,7 +552,8 @@ public final class LightningSheeperConfig {
 
     public static final ForgeConfigSpec.IntValue WATER_PERCENT = BUILDER
             .comment("Share of a lightning arena's interior outside the central clearing that rivers and the lake",
-                    "cover together in the forest and island layouts, in percent; the sea around the island does not count.",
+                    "cover together in the forest, island and void layouts, in percent; the sea around the island does",
+                    "not count. In the void layout a river may fall over the edge.",
                     "0 disables them. The desert layout has its own share, arena.terrain.desertWaterPercent.",
                     "New arenas capture this value when their layout is selected; the same arena code gives a",
                     "different landscape if this value differs.")
@@ -583,6 +584,12 @@ public final class LightningSheeperConfig {
                     "their layout.")
             .define("arena.layouts.desertEnabled", true);
 
+    public static final ForgeConfigSpec.BooleanValue VOID_LAYOUT_ENABLED = BUILDER
+            .comment("Whether new lightning arenas may use the void layout: a devastated plateau above the void, where",
+                    "players who fall over the edge die. Changes apply to portals activated afterwards. Existing arenas",
+                    "keep their layout.")
+            .define("arena.layouts.voidEnabled", true);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private LightningSheeperConfig() {
@@ -599,6 +606,9 @@ public final class LightningSheeperConfig {
         }
         if (DESERT_LAYOUT_ENABLED.get()) {
             layouts.add(LightningArenaVariant.DESERT);
+        }
+        if (VOID_LAYOUT_ENABLED.get()) {
+            layouts.add(LightningArenaVariant.VOID);
         }
         return layouts;
     }
