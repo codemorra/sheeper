@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import de.codemorra.sheeper.block.QuicksandGameTests;
 import de.codemorra.sheeper.entity.LavaContactGameTests;
 import de.codemorra.sheeper.entity.LavaProjectileGameTests;
 import de.codemorra.sheeper.entity.LavaSparkGameTests;
@@ -69,6 +70,7 @@ public final class GameTestCatalog {
         register(scenarios, WaterEnvironmentGameTests::add, WATER);
         register(scenarios, WaterLifecycleGameTests::add, WATER);
         register(scenarios, LightningGameTests::add, LIGHTNING);
+        register(scenarios, QuicksandGameTests::add, LIGHTNING);
         register(scenarios, DataGameTests::add);
         register(scenarios, TestWorldGameTests::add);
         register(scenarios, SchedulerGameTests::add);

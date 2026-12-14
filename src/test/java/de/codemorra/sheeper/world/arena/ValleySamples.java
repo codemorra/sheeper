@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * Forest valley layouts with their stone circle, forest and rock outcrops, built as {@link LightningArenaTemplate}
- * builds them, and the lightning islands with their stone circle and trees. The template's soil check needs Minecraft's blocks, so the forest here may grow on every column its own
+ * builds them, the lightning islands with their stone circle and trees, and the deserts with their stone circle. The template's soil check needs Minecraft's blocks, so the forest here may grow on every column its own
  * rules allow, which only adds trees and logs; the outcrops leave room to the clearing, not to the floor stones. Built once: generating the layouts takes far longer than checking them.
  */
 final class ValleySamples {
@@ -24,6 +24,10 @@ final class ValleySamples {
     static final List<Sample> ISLANDS = buildIslands();
     /** The forest valleys and the islands. */
     static final List<Sample> EVERY = every();
+    /** The deserts, as {@link LightningDesertTemplate} builds them, without forest and outcrops. */
+    static final List<Sample> DESERTS = buildDeserts();
+    /** Every lightning layout: the forest valleys, the islands and the deserts. */
+    static final List<Sample> LAYOUTS = layouts();
 
     private ValleySamples() {
     }
@@ -50,6 +54,35 @@ final class ValleySamples {
             }
         }
         return samples;
+    }
+
+    private static List<Sample> buildDeserts() {
+        List<Sample> samples = new ArrayList<>();
+        for (int area : AREAS) {
+            for (int water : WATER_PERCENTS) {
+                for (long seed : SEEDS) {
+                    samples.add(desert(area, water, seed));
+                }
+            }
+        }
+        return samples;
+    }
+
+    private static List<Sample> layouts() {
+        List<Sample> samples = new ArrayList<>(EVERY);
+        samples.addAll(DESERTS);
+        return samples;
+    }
+
+    static Sample desert(int area, int waterPercent, long arenaSeed) {
+        long seed = LightningArenaVariant.DESERT.generationSeed(arenaSeed);
+        LavaArenaLayout layout = new LavaArenaLayout(LavaArenaVariant.ISLAND, area,
+                new LavaTerrain(LightningBasinTemplate.CLEARING_PERCENT, waterPercent, true, true, false, 0), seed,
+                BasinFeatures.QUICKSAND);
+        ValleyStoneCircle circle = new ValleyStoneCircle(layout, (x, z) -> layout.isCraterLake(x, z)
+                && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN && !layout.valleyWater().isDeck(x, z), seed);
+        return new Sample(layout, circle, null, null, waterPercent,
+                "desert, area " + area + ", water " + waterPercent + " percent, seed " + arenaSeed);
     }
 
     private static List<Sample> every() {

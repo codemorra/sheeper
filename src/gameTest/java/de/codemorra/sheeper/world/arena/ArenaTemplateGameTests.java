@@ -27,6 +27,8 @@ public final class ArenaTemplateGameTests {
                 context -> lightningLayouts(context, LightningArenaVariant.FOREST)).in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("seeded_lightning_island_scales_and_repeats",
                 context -> lightningLayouts(context, LightningArenaVariant.ISLAND)).in(GameTestGroup.LIGHTNING));
+        tests.add(new SheeperGameTests.Scenario("seeded_lightning_desert_scales_and_repeats",
+                context -> lightningLayouts(context, LightningArenaVariant.DESERT)).in(GameTestGroup.LIGHTNING));
     }
 
     private static void layouts(GameTestContext context) {
@@ -54,13 +56,13 @@ public final class ArenaTemplateGameTests {
     }
 
     /**
-     * A lightning layout, the forest valley or the island: the same seed rebuilds it block for block, and trees,
+     * A lightning layout, the forest valley, the island or the desert: the same seed rebuilds it block for block, and trees,
      * stones, logs and water still leave the floor walkable from the arrival, from the smallest to the largest area
      * and up to the largest water share.
      */
     private static void lightningLayouts(GameTestContext context, LightningArenaVariant variant) {
         int smallArea = ArenaSizeLimits.MIN_AREA;
-        int water = LightningSheeperConfig.WATER_PERCENT.get();
+        int water = LightningSheeperConfig.waterPercent(variant);
         var first = new LightningArenaSettings(variant, water).template(smallArea, 23);
         var same = new LightningArenaSettings(variant, water).template(smallArea, 23);
         var different = new LightningArenaSettings(variant, water).template(smallArea, 23 + (1L << 48));
