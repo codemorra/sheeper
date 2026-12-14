@@ -50,7 +50,10 @@ final class IslandCoast {
     private final double[] ends;
     private final Kind[] kinds;
 
-    IslandCoast(LavaArenaLayout layout, long seed) {
+    /**
+     * @param beachesOnly whether every stretch is a beach, as around the desert's quicksand
+     */
+    IslandCoast(LavaArenaLayout layout, long seed, boolean beachesOnly) {
         this.layout = layout;
         centerX = layout.shape().center();
         centerZ = layout.shape().center();
@@ -73,7 +76,7 @@ final class IslandCoast {
             ends[i] = i == count - 1 ? 1 : sum;
             // A single stretch around the whole island is a beach.
             // A third of the further stretches are beaches, as when cliffs still came in two kinds.
-            kinds[i] = count == 1 || random.nextInt(3) == 0 ? Kind.BEACH : Kind.CLIFF;
+            kinds[i] = count == 1 || random.nextInt(3) == 0 || beachesOnly ? Kind.BEACH : Kind.CLIFF;
             beach |= kinds[i] == Kind.BEACH;
             largest = weights[i] > weights[largest] ? i : largest;
         }

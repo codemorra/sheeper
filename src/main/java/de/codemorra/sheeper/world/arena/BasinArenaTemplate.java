@@ -109,6 +109,14 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
         return null;
     }
 
+    /**
+     * Returns the block of a column's standing fluid at a height, up to its surface: {@link #fluid()} unless a layout
+     * fills its sea with something else.
+     */
+    protected BlockState fluidAt(int x, int y, int z) {
+        return fluid();
+    }
+
     /** Returns the fluid that falls down a fall; still fluid where a fall springs or runs level. */
     protected BlockState fallingFluid() {
         return fluid().setValue(LiquidBlock.LEVEL, 8);
@@ -264,7 +272,7 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
             }
         }
         if (y <= layout.lavaTopAt(x, z)) {
-            return fluid();
+            return fluidAt(x, y, z);
         }
         if (y <= layout.cascadeTopAt(x, z)) {
             // Water of a higher level cascading down into this column.
