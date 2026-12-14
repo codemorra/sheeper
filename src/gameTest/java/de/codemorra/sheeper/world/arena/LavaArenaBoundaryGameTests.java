@@ -11,8 +11,10 @@ import de.codemorra.sheeper.network.ArenaBoundaryPacket;
 import de.codemorra.sheeper.registry.ModEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.level.block.Blocks;
@@ -44,7 +46,12 @@ public final class LavaArenaBoundaryGameTests {
                 context -> sideBound(context, new LightningArenaSettings(LightningArenaVariant.ISLAND, 15),
                         new LightningArenaSettings(LightningArenaVariant.FOREST, 15))).in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("lava_void_edge_holds_mobs_and_lets_players_fall",
-                LavaArenaBoundaryGameTests::voidEdge));
+                context -> voidEdge(context, new LavaArenaSettings(LavaArenaVariant.VOID, LavaTerrain.craterOnly(20)),
+                        LavaArenaVariant.VOID.templateId(), ModEntities.LAVA_SHEEPER.get())));
+        tests.add(new SheeperGameTests.Scenario("lightning_void_edge_holds_mobs_and_lets_players_fall",
+                context -> voidEdge(context, new LightningArenaSettings(LightningArenaVariant.VOID, 15),
+                        LightningArenaVariant.VOID.templateId(), ModEntities.LIGHTNING_SHEEPER.get()))
+                .in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("lava_cave_ceiling_holds_players_below_its_lowest_layer",
                 LavaArenaBoundaryGameTests::caveCeiling));
     }
@@ -166,13 +173,20 @@ public final class LavaArenaBoundaryGameTests {
         context.pass();
     }
 
-    private static void voidEdge(GameTestContext context) {
+    /**
+     * A plateau above the void holds the element's Sheeper at its edge, lets players walk off and fall, and keeps its
+     * darkness around them.
+     *
+     * @param template the void layout's template ID, which the reservation must store
+     * @param mob the element's Sheeper, which must stop at the edge
+     */
+    private static void voidEdge(GameTestContext context, ArenaSettings settings, ResourceLocation template,
+            EntityType<? extends Mob> mob) {
         ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
         ArenaSlots slots = ArenaSlots.get(level);
-        var reservation = slots.reserve(level, context.pos(5, 1, 5),
-                new LavaArenaSettings(LavaArenaVariant.VOID, LavaTerrain.craterOnly(20)), 
-                ArenaSizeLimits.MIN_AREA, 63, "").orElseThrow();
-        context.expect(reservation.template().equals(LavaArenaVariant.VOID.templateId()),
+        var reservation = slots.reserve(level, context.pos(5, 1, 5), settings, ArenaSizeLimits.MIN_AREA, 63, "")
+                .orElseThrow();
+        context.expect(reservation.template().equals(template),
                 "The reservation must store the void layout, not " + reservation.template());
         context.awaitCondition(1, BUILD_DEADLINE, "the plateau to be built",
                 () -> slots.state(reservation).orElseThrow() == ArenaSlots.State.READY,
@@ -214,18 +228,18 @@ public final class LavaArenaBoundaryGameTests {
                     "the void boundary to reach the player's client",
                     () -> receivedBoundary(player, boundary), () -> player.payloadPackets.size() + " payloads",
                     () -> holdsMobsAndLetsPlayersFall(context, level, placement, reservation, player, inside, away,
-                            overVoid));
+                            overVoid, mob));
         });
     }
 
     private static void holdsMobsAndLetsPlayersFall(GameTestContext context, ServerLevel level,
             ArenaPlacement placement, ArenaSlots.Reservation reservation, TestPlayer player, Vec3 inside, Vec3 away,
-            Vec3 overVoid) {
-        var lava = ModEntities.LAVA_SHEEPER.get().create(level);
-        lava.setPos(inside);
-        lava.move(MoverType.SELF, away.scale(4));
-        double held = lava.position().subtract(inside).horizontalDistance();
-        context.expect(placement.holdsMobs(lava.getX(), lava.getZ()) && held < 2.5,
+            Vec3 overVoid, EntityType<? extends Mob> mob) {
+        var sheeper = mob.create(level);
+        sheeper.setPos(inside);
+        sheeper.move(MoverType.SELF, away.scale(4));
+        double held = sheeper.position().subtract(inside).horizontalDistance();
+        context.expect(placement.holdsMobs(sheeper.getX(), sheeper.getZ()) && held < 2.5,
                 "Sheeper mobs must stop at the cliff edge, moved " + held);
 
         player.standAt(inside);

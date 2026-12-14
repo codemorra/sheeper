@@ -29,6 +29,8 @@ public final class ArenaTemplateGameTests {
                 context -> lightningLayouts(context, LightningArenaVariant.ISLAND)).in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("seeded_lightning_desert_scales_and_repeats",
                 context -> lightningLayouts(context, LightningArenaVariant.DESERT)).in(GameTestGroup.LIGHTNING));
+        tests.add(new SheeperGameTests.Scenario("seeded_lightning_void_scales_and_repeats",
+                context -> lightningLayouts(context, LightningArenaVariant.VOID)).in(GameTestGroup.LIGHTNING));
     }
 
     private static void layouts(GameTestContext context) {
@@ -56,7 +58,7 @@ public final class ArenaTemplateGameTests {
     }
 
     /**
-     * A lightning layout, the forest valley, the island or the desert: the same seed rebuilds it block for block, and trees,
+     * A lightning layout, the forest valley, the island, the desert or the void: the same seed rebuilds it block for block, and trees,
      * stones, logs and water still leave the floor walkable from the arrival, from the smallest to the largest area
      * and up to the largest water share.
      */
@@ -122,7 +124,8 @@ public final class ArenaTemplateGameTests {
                             && !floor.is(Blocks.MAGMA_BLOCK) && passable(column[y]) && passable(column[y + 1]);
                 }
                 int y = top - 1;
-                while (column[y].isAir()) {
+                // A void column holds nothing but air.
+                while (y > 0 && column[y].isAir()) {
                     y--;
                 }
                 if (column[y].is(fluid)) {

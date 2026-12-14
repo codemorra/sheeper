@@ -61,6 +61,7 @@ final class LavaPortalGameTests {
                     context.set(LightningSheeperConfig.TARGET_AREA, 2500);
                     context.set(LightningSheeperConfig.ISLAND_LAYOUT_ENABLED, false);
                     context.set(LightningSheeperConfig.DESERT_LAYOUT_ENABLED, false);
+                    context.set(LightningSheeperConfig.VOID_LAYOUT_ENABLED, false);
                     returnPortal(context, "lightning_forest", new ItemStack(ModItems.LIGHTNING_CORE.get()),
                             Blocks.MOSSY_COBBLESTONE);
                 }).in(GameTestGroup.LIGHTNING));
@@ -69,6 +70,7 @@ final class LavaPortalGameTests {
                     context.set(LightningSheeperConfig.TARGET_AREA, 2500);
                     context.set(LightningSheeperConfig.FOREST_LAYOUT_ENABLED, false);
                     context.set(LightningSheeperConfig.DESERT_LAYOUT_ENABLED, false);
+                    context.set(LightningSheeperConfig.VOID_LAYOUT_ENABLED, false);
                     returnPortal(context, "lightning_island", new ItemStack(ModItems.LIGHTNING_CORE.get()),
                             Blocks.MOSSY_COBBLESTONE);
                 }).in(GameTestGroup.LIGHTNING));
@@ -77,9 +79,20 @@ final class LavaPortalGameTests {
                     context.set(LightningSheeperConfig.TARGET_AREA, 2500);
                     context.set(LightningSheeperConfig.FOREST_LAYOUT_ENABLED, false);
                     context.set(LightningSheeperConfig.ISLAND_LAYOUT_ENABLED, false);
+                    context.set(LightningSheeperConfig.VOID_LAYOUT_ENABLED, false);
                     // The ruin's return portal stands in a frame of chiseled sandstone.
                     returnPortal(context, "lightning_desert", new ItemStack(ModItems.LIGHTNING_CORE.get()),
                             Blocks.CHISELED_SANDSTONE);
+                }).in(GameTestGroup.LIGHTNING));
+        tests.add(new SheeperGameTests.Scenario("lightning_void_return_portal_leads_back_without_bouncing", 250,
+                context -> {
+                    context.set(LightningSheeperConfig.TARGET_AREA, 2500);
+                    context.set(LightningSheeperConfig.FOREST_LAYOUT_ENABLED, false);
+                    context.set(LightningSheeperConfig.ISLAND_LAYOUT_ENABLED, false);
+                    context.set(LightningSheeperConfig.DESERT_LAYOUT_ENABLED, false);
+                    // The shrine's return portal stands in obsidian, crying only at the corners.
+                    returnPortal(context, "lightning_void", new ItemStack(ModItems.LIGHTNING_CORE.get()),
+                            Blocks.OBSIDIAN);
                 }).in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("lava_island_return_portal_leads_back_without_bouncing", 250,
                 context -> {
