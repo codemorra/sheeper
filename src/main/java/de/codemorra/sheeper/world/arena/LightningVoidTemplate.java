@@ -4,6 +4,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -13,8 +14,12 @@ import net.minecraft.world.level.block.state.BlockState;
  * dark rock of deepslate, cobbled deepslate and some tuff. Its grassy floor lies on the forest valley's three
  * {@link ValleyTerraces levels} two blocks apart with their slopes; grass covers a thin soil only away from the edge,
  * so the edge and its crumbling ring show bare rock. {@link ValleyWater} lays a lake inland and rivers with dark oak
- * bridges; a river may run on to the edge and fall over it into the void. The layout's own biome darkens the grass
- * with a brownish tone, the foliage and the water.
+ * bridges; a river may run on to the edge and fall over it into the void. On half of the spots where other layouts
+ * grow trees stand obsidian pillars ({@link DesertPillars}), intact under a capital of crying obsidian or broken with
+ * it fallen beside them, each on a patch of obsidian in the ground; on the other half grow trees with the round crown
+ * of an oak or a birch, of acacia leaves, on a dark trunk of spruce or dark oak. A stone circle of obsidian with some
+ * crying obsidian stands near the center ({@link ValleyStoneCircle}). The layout's own biome darkens the grass with a
+ * brownish tone, the foliage and the water.
  */
 final class LightningVoidTemplate extends LightningBasinTemplate {
     /** Dark rock: mostly deepslate, then cobbled deepslate and some tuff (test values). */
@@ -28,6 +33,11 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
      * edge the grass lies directly on rock (test value).
      */
     private static final float SOIL_FROM_RIM = 3;
+    private static final Block[] MONOLITH = { Blocks.OBSIDIAN, Blocks.OBSIDIAN, Blocks.OBSIDIAN, Blocks.OBSIDIAN,
+            Blocks.CRYING_OBSIDIAN };
+
+    private final ValleyStoneCircle circle;
+    private final DesertPillars stands;
 
     /**
      * @param area the interior's target area
@@ -38,6 +48,17 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
         super(LightningArenaVariant.VOID.templateId(), new LavaArenaLayout(LavaArenaVariant.VOID, area,
                 new LavaTerrain(CLEARING_PERCENT, waterPercent, true, true, false, 0),
                 LightningArenaVariant.VOID.generationSeed(seed), BasinFeatures.VOID_PLATEAU));
+        long generationSeed = LightningArenaVariant.VOID.generationSeed(seed);
+        circle = new ValleyStoneCircle(layout, (x, z) -> layout.isCraterLake(x, z)
+                && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN && !layout.valleyWater().isDeck(x, z),
+                generationSeed);
+        stands = new DesertPillars(layout, circle::isClearing, (x, z) -> false, generationSeed,
+                DesertPillars.Kind.VOID);
+    }
+
+    /** Returns the pillars, for the strikes that will hit them and their obsidian patches. */
+    DesertPillars pillars() {
+        return stands;
     }
 
     @Override
@@ -126,6 +147,9 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
             // The floating rock around the cave.
             return mountainRock(x, y, z);
         }
+        if (y == ground && stands.isPatch(x, z)) {
+            return Blocks.OBSIDIAN;
+        }
         // The plateau: grass where the ground lies gentle, on a thin soil away from the edge; the crumbling ring and
         // steep ground are bare rock.
         boolean grass = layout.shape().distanceToRim(x, z) >= 0 && isGentle(x, z, ground);
@@ -136,12 +160,31 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
         return soil && y >= ground - 2 ? Blocks.DIRT : mountainRock(x, y, z);
     }
 
-    /** Bridges and seagrass in the lake and rivers; the floor stays bare until its decoration. */
+    /**
+     * Bridges, the stone circle, the obsidian pillars with their fallen capitals, the trees and seagrass in the lake
+     * and rivers; the floor stays bare until its decoration.
+     */
     @Override
     protected BlockState decoration(int x, int y, int z, int ground) {
         BlockState bridge = bridge(x, y, z);
         if (bridge != null) {
             return bridge;
+        }
+        if (y - ground <= circle.heightAt(x, z)) {
+            return pick(MONOLITH, layout.hash(x ^ (y << 20), z, 25)).defaultBlockState();
+        }
+        DesertPillars.Part pillar = stands.pillarAt(x, y, z);
+        if (pillar != DesertPillars.Part.NONE) {
+            return (pillar == DesertPillars.Part.CAPITAL ? Blocks.CRYING_OBSIDIAN : Blocks.OBSIDIAN).defaultBlockState();
+        }
+        if (y == ground + 1 && stands.isFallenCapital(x, z)) {
+            return Blocks.CRYING_OBSIDIAN.defaultBlockState();
+        }
+        if (stands.isLog(x, y, z)) {
+            return (stands.isSecondWood(x, z) ? Blocks.DARK_OAK_LOG : Blocks.SPRUCE_LOG).defaultBlockState();
+        }
+        if (stands.isLeaves(x, y, z)) {
+            return Blocks.ACACIA_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
         }
         if (layout.valleyWater().isWater(x, z)) {
             return seagrass(x, y, z, ground);
