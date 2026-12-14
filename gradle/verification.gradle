@@ -70,8 +70,9 @@ tasks.named('check').configure {
 // discovery (missing engine, wrong annotations) would pass silently; count the executed tests instead.
 tasks.named('test', Test).configure {
     useJUnitPlatform()
-    // The lava arena tests keep their generated layouts for all checks; Gradle's default 512 MB is too small.
-    maxHeapSize = '2g'
+    // The arena tests keep their generated layouts for all checks; Gradle's default 512 MB is too small, and the
+    // lightning samples, voids included, need more than 2 GB.
+    maxHeapSize = '3g'
     // Forge's logging configuration writes logs/ into the working directory; keep it out of the project.
     def testRun = layout.buildDirectory.dir('test-run')
     workingDir = testRun.get().asFile

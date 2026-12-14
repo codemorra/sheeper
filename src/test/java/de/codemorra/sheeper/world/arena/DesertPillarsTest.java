@@ -7,15 +7,21 @@ import org.junit.jupiter.api.Test;
 
 import de.codemorra.sheeper.world.arena.ValleySamples.Sample;
 
-/** The desert's pillars, whose sandstone patches mark where their strikes will hurt. */
+/**
+ * The desert's pillars, whose sandstone patches mark where their strikes will hurt, and the void's obsidian pillars,
+ * which stand in the same way.
+ */
 class DesertPillarsTest {
     /** A patch reaches at most this far from its pillar: its radius and the most its edge wanders. */
     private static final double PATCH_REACH = 3;
 
     @Test
     void pillarsAreOneBlockWideAndAtLeastThreeHigh() {
-        for (Sample sample : ValleySamples.DESERTS) {
+        for (Sample sample : ValleySamples.LAYOUTS) {
             DesertPillars pillars = pillars(sample);
+            if (pillars == null) {
+                continue;
+            }
             for (DesertPillars.Pillar pillar : pillars.pillars()) {
                 String at = " at " + pillar.x() + "," + pillar.z() + ": " + sample.description();
                 assertTrue(pillar.top() - pillar.ground() >= 3,
@@ -30,11 +36,14 @@ class DesertPillarsTest {
         }
     }
 
-    /** Sandstone lies in the open ground only around a pillar, where its strikes will hurt, never on the green. */
+    /** Sandstone, or the void's obsidian, lies in the open ground only around a pillar, where its strikes will hurt, never on the green. */
     @Test
     void sandstoneLiesOnlyAroundPillars() {
-        for (Sample sample : ValleySamples.DESERTS) {
+        for (Sample sample : ValleySamples.LAYOUTS) {
             DesertPillars pillars = pillars(sample);
+            if (pillars == null) {
+                continue;
+            }
             int width = sample.layout().width();
             for (int x = 0; x < width; x++) {
                 for (int z = 0; z < width; z++) {
@@ -53,8 +62,17 @@ class DesertPillarsTest {
         }
     }
 
+    /** Returns the pillars as the desert or void template builds them, or null for a layout without pillars. */
     private static DesertPillars pillars(Sample sample) {
         LavaArenaLayout layout = sample.layout();
+        if (ValleySamples.VOIDS.contains(sample)) {
+            return new DesertPillars(layout, sample.circle()::isClearing, (x, z) -> false,
+                    LightningArenaVariant.VOID.generationSeed(0) ^ sample.description().hashCode(),
+                    DesertPillars.Kind.VOID);
+        }
+        if (!ValleySamples.DESERTS.contains(sample)) {
+            return null;
+        }
         // As the desert template marks its portal ruin and remnants.
         return new DesertPillars(layout, sample.circle()::isClearing, (x, z) -> layout.shape().contains(x, z)
                 && (layout.isCaveHill(x, z) || layout.entranceAt(x, z) == LavaArenaEntrance.CAVE

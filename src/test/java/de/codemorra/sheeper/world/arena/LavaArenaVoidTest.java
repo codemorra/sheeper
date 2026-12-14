@@ -9,6 +9,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+/** The void layouts' safety: the lava void and the lightning void, which shares its edge, rock and debris. */
 class LavaArenaVoidTest {
     private static final int[] AREAS = { ArenaSizeLimits.MIN_AREA, 10000, ArenaSizeLimits.MAX_AREA };
     private static final long[] SEEDS = { 0, 7, Long.MIN_VALUE };
@@ -27,6 +28,9 @@ class LavaArenaVoidTest {
                 samples.add(new Sample(new LavaArenaLayout(LavaArenaVariant.VOID, area, TERRAIN, seed), area,
                         "area " + area + ", seed " + seed));
             }
+        }
+        for (ValleySamples.Sample sample : ValleySamples.VOIDS) {
+            samples.add(new Sample(sample.layout(), sample.area(), "lightning " + sample.description()));
         }
         return samples;
     }
