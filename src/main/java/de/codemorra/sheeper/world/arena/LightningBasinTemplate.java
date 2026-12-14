@@ -39,6 +39,14 @@ abstract class LightningBasinTemplate extends BasinArenaTemplate {
     /** Share of the short plants outside the flower patches that are flowers, in percent (test value). */
     private static final int SCATTERED_FLOWER_PERCENT = 12;
 
+    /**
+     * Seagrass grows in the water up to this deep where its noise exceeds the value, on this share of those columns;
+     * this share of it grows two blocks tall where the water is deep enough (test values).
+     */
+    private static final int SEAGRASS_DEPTH = 3;
+    private static final double SEAGRASS_FROM = 0.5;
+    private static final int SEAGRASS_PERCENT = 45;
+    private static final int TALL_SEAGRASS_PERCENT = 30;
     /** The patches of a water bed: noise salts from this one, their feature size and threshold (test values). */
     private static final int BED_PATCH_SALT = 43;
     private static final double BED_PATCH_SCALE = 5;
@@ -171,6 +179,25 @@ abstract class LightningBasinTemplate extends BasinArenaTemplate {
             }
         }
         return true;
+    }
+
+    /**
+     * Returns the seagrass of a water column at a height, or null: in patches where the water lies shallow, partly two
+     * blocks tall, always below the surface. Kelp grows only in the sea, as in vanilla.
+     */
+    protected BlockState seagrass(int x, int y, int z, int ground) {
+        int depth = layout.lavaTopAt(x, z) - ground;
+        // Not in a fall's column, where the water runs rather than stands.
+        if (y <= ground || y > layout.lavaTopAt(x, z) || depth > SEAGRASS_DEPTH || layout.falls().isFall(x, z)
+                || layout.noise(69, x / 6.0, z / 6.0) <= SEAGRASS_FROM
+                || Math.floorMod(layout.hash(x, z, 41), 100) >= SEAGRASS_PERCENT) {
+            return null;
+        }
+        if (depth >= 2 && Math.floorMod(layout.hash(x, z, 42), 100) < TALL_SEAGRASS_PERCENT) {
+            return y > ground + 2 ? null : Blocks.TALL_SEAGRASS.defaultBlockState().setValue(DoublePlantBlock.HALF,
+                    y == ground + 1 ? DoubleBlockHalf.LOWER : DoubleBlockHalf.UPPER);
+        }
+        return y == ground + 1 ? Blocks.SEAGRASS.defaultBlockState() : null;
     }
 
     /**

@@ -3,11 +3,9 @@ package de.codemorra.sheeper.world.arena;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 /**
  * The materials of the lightning arena's island layout on the shared {@link BasinArenaTemplate}: an island alone in
@@ -23,7 +21,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
  * birches grow on the grass ({@link ValleyForest}), a stone circle stands near the island's center
  * ({@link ValleyStoneCircle}), grass and flowers grow on the grass, single stones lie along the cliffs' edges; tufts of
  * grass reach into the beach's upper sand, driftwood and dead bushes lie on the sand; seagrass grows in patches in the
- * shallow sea, kelp further out.
+ * shallow sea and in the lake and rivers, kelp further out in the sea.
  */
 final class LightningIslandTemplate extends LightningBasinTemplate {
     private static final Block[] ROCK = { Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.ANDESITE,
@@ -63,14 +61,6 @@ final class LightningIslandTemplate extends LightningBasinTemplate {
     private static final double GRAVEL_FROM = 0.68;
     private static final double STONE_FROM = 0.72;
     private static final double CLAY_FROM = 0.74;
-    /**
-     * Seagrass grows in the sea up to this deep where its noise exceeds the value, on this share of those columns; this
-     * share of it grows two blocks tall where the sea is deep enough (test values).
-     */
-    private static final int SEAGRASS_DEPTH = 3;
-    private static final double SEAGRASS_FROM = 0.5;
-    private static final int SEAGRASS_PERCENT = 45;
-    private static final int TALL_SEAGRASS_PERCENT = 30;
     /** Kelp grows in the sea from this deep, on this share of its columns, in thousandths (test values). */
     private static final int KELP_DEPTH = 4;
     private static final int KELP_PER_MILLE = 25;
@@ -211,8 +201,8 @@ final class LightningIslandTemplate extends LightningBasinTemplate {
     }
 
     /**
-     * Bridges, the oaks and birches, the stone circle, seagrass and kelp in the sea, driftwood and dead bushes on the
-     * sand, stones along the cliffs' edges, grass and flowers on the grass.
+     * Bridges, the oaks and birches, the stone circle, seagrass and kelp in the sea, seagrass in the lake and rivers,
+     * driftwood and dead bushes on the sand, stones along the cliffs' edges, grass and flowers on the grass.
      */
     @Override
     protected BlockState decoration(int x, int y, int z, int ground) {
@@ -232,6 +222,9 @@ final class LightningIslandTemplate extends LightningBasinTemplate {
         }
         if (layout.isSea(x, z)) {
             return seaPlant(x, y, z, ground);
+        }
+        if (layout.valleyWater().isWater(x, z)) {
+            return seagrass(x, y, z, ground);
         }
         if (y > ground + 2 || layout.entranceAt(x, z) != LavaArenaEntrance.OPEN || layout.isLava(x, z)
                 || layout.valleyWater().isDeck(x, z) || layout.isCaveHill(x, z)) {
@@ -255,8 +248,8 @@ final class LightningIslandTemplate extends LightningBasinTemplate {
     }
 
     /**
-     * Returns the plant of a sea column at a height, or null: seagrass in patches where the sea lies shallow before a
-     * beach, partly two blocks tall, and single stalks of kelp where it lies deep, ending below its surface.
+     * Returns the plant of a sea column at a height, or null: seagrass in patches where the sea lies shallow, and single
+     * stalks of kelp where it lies deep, ending below its surface.
      */
     private BlockState seaPlant(int x, int y, int z, int ground) {
         int surface = layout.lavaTopAt(x, z);
@@ -268,15 +261,7 @@ final class LightningIslandTemplate extends LightningBasinTemplate {
             int top = ground + 1 + (int) Math.floorMod(layout.hash(x, z, 40), depth - 1);
             return y < top ? Blocks.KELP_PLANT.defaultBlockState() : y == top ? Blocks.KELP.defaultBlockState() : null;
         }
-        if (depth > SEAGRASS_DEPTH || layout.noise(69, x / 6.0, z / 6.0) <= SEAGRASS_FROM
-                || Math.floorMod(layout.hash(x, z, 41), 100) >= SEAGRASS_PERCENT) {
-            return null;
-        }
-        if (depth >= 2 && Math.floorMod(layout.hash(x, z, 42), 100) < TALL_SEAGRASS_PERCENT) {
-            return y > ground + 2 ? null : Blocks.TALL_SEAGRASS.defaultBlockState().setValue(DoublePlantBlock.HALF,
-                    y == ground + 1 ? DoubleBlockHalf.LOWER : DoubleBlockHalf.UPPER);
-        }
-        return y == ground + 1 ? Blocks.SEAGRASS.defaultBlockState() : null;
+        return seagrass(x, y, z, ground);
     }
 
     /**
