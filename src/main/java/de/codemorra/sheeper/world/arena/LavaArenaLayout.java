@@ -241,14 +241,7 @@ final class LavaArenaLayout {
         }
         if (terraces != null) {
             terraces.shape(this, crater, clearance);
-            // Water keeps away from the plateau around the stone circle as from the rest of the crater's hollow.
-            boolean[][] dry = new boolean[width][width];
-            for (int x = 0; x < width; x++) {
-                for (int z = 0; z < width; z++) {
-                    dry[x][z] = crater[x][z] || terraces.isPlateau(x, z);
-                }
-            }
-            valleyWater = new ValleyWater(this, terraces, dry, clearance, footWidth, terrain.lavaPercent(), seed);
+            valleyWater = new ValleyWater(this, terraces, crater, clearance, footWidth, terrain.lavaPercent(), seed);
         } else {
             valleyWater = null;
         }

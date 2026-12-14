@@ -160,7 +160,7 @@ final class ValleyWater {
     /**
      * @param layout the layout, with its shape and entrance
      * @param terraces the floor's levels
-     * @param clearing the clearing's columns, which stay dry
+     * @param clearing the clearing's columns, which stay dry like the plateau around the stone circle
      * @param entranceDistance each column's distance to the nearest entrance column
      * @param footWidth how far the foot slope reaches into the mountain at each column; lowered beside the lake, so
      *        the mountains rise straight from its water
@@ -174,7 +174,15 @@ final class ValleyWater {
         width = shape.width();
         this.footWidth = footWidth;
         this.entranceDistance = entranceDistance;
-        clearingDistance = LavaArenaLayout.distanceToNearest(clearing, true);
+        // Water keeps away from the plateau around the stone circle as from the clearing; the share counts on the
+        // interior outside the clearing only.
+        boolean[][] dry = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                dry[x][z] = clearing[x][z] || terraces.isPlateau(x, z);
+            }
+        }
+        clearingDistance = LavaArenaLayout.distanceToNearest(dry, true);
         water = new boolean[width][width];
         lake = new boolean[width][width];
         level = new byte[width][width];
