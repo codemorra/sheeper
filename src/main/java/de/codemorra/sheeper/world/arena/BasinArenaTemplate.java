@@ -11,7 +11,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.LiquidBlock;
-import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.WallTorchBlock;
@@ -27,6 +26,20 @@ import net.minecraft.world.level.block.state.properties.WallSide;
  */
 abstract class BasinArenaTemplate implements ArenaTemplate {
     static final int HEIGHT = LavaArenaLayout.HEIGHT;
+
+    /** Every this many blocks above the cave floor a band runs along a built hall's walls. */
+    private static final int HALL_BAND_STEP = 4;
+    /** Share of a built hall's floor of cracked blocks, in percent (test value). */
+    private static final int HALL_CRACKED_FLOOR_PERCENT = 25;
+    /**
+     * A built hall's pillars stand against its side walls every this many rows, the first one row in front of the
+     * portal's row; wall torches hang on their inner faces this high above the floor.
+     */
+    private static final int HALL_PILLAR_STEP = 3;
+    private static final int HALL_PILLAR_OFFSET = 1;
+    private static final int HALL_TORCH_HEIGHT = 3;
+    /** Share of a built hall's floor columns along a wall with rubble, in percent (test value). */
+    private static final int HALL_RUBBLE_PERCENT = 12;
 
     private final ResourceLocation id;
     protected final LavaArenaLayout layout;
@@ -74,36 +87,81 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
     /** Returns a block at or below the ground of a column outside the portal's fixtures and the cave's air. */
     protected abstract Block solid(int x, int y, int z, int ground);
 
-    /** Returns the block in the portal cave's air: a lantern, a chain, a plant, roots, lichen or air. */
-    protected BlockState caveAir(int x, int y, int z) {
+    /** Returns the block in the portal cave's air: a fixture of its built hall or air. */
+    protected abstract BlockState caveAir(int x, int y, int z);
+
+    /** Returns whether a block touches the portal cave's air on any side. */
+    protected boolean touchesCaveAir(int x, int y, int z) {
+        LavaArenaEntrance cave = layout.entrance();
+        return cave.isCaveAir(x + 1, y, z) || cave.isCaveAir(x - 1, y, z) || cave.isCaveAir(x, y + 1, z)
+                || cave.isCaveAir(x, y - 1, z) || cave.isCaveAir(x, y, z + 1) || cave.isCaveAir(x, y, z - 1);
+    }
+
+    /**
+     * Returns the block of a built portal hall in a style at or below its floor, in its ceiling or in its walls where
+     * they touch the hall's air, or null elsewhere, where the layout's own rock lies.
+     */
+    protected Block hallRock(PortalHallStyle style, int x, int y, int z) {
         LavaArenaEntrance entrance = layout.entrance();
-        LavaArenaDecor decor = layout.decor();
+        byte kind = layout.entranceAt(x, z);
+        int caveFloor = entrance.caveFloor();
+        if (kind == LavaArenaEntrance.CAVE && y <= caveFloor) {
+            if (y < caveFloor) {
+                return style.belowFloor();
+            }
+            return Math.floorMod(layout.hash(x, z, 112), 100) < HALL_CRACKED_FLOOR_PERCENT ? style.crackedFloor()
+                    : style.floor();
+        }
+        if (kind != LavaArenaEntrance.CAVE && kind != LavaArenaEntrance.CAVE_ROCK) {
+            return null;
+        }
+        if (entrance.isCaveAir(x, y - 1, z)) {
+            return style.ceiling();
+        }
+        if (!touchesCaveAir(x, y, z)) {
+            return null;
+        }
+        if (Math.floorMod(y - caveFloor, HALL_BAND_STEP) == HALL_BAND_STEP - 1) {
+            return style.band();
+        }
+        return pick(style.masonry(), layout.hash(x ^ (y << 20), z, 21));
+    }
+
+    /**
+     * Returns the block in a built portal hall's air in a style: lanterns on chains before the portal, pillars along
+     * the hall's side walls with a wall torch on each one's inner face, and rubble along the walls; otherwise air.
+     */
+    protected BlockState hallAir(PortalHallStyle style, int x, int y, int z) {
+        LavaArenaEntrance entrance = layout.entrance();
         int fixture = entrance.fixtureAt(x, y, z);
         if (fixture == LavaArenaEntrance.LANTERN) {
-            return Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true);
+            return style.lantern().defaultBlockState().setValue(LanternBlock.HANGING, true);
         }
         if (fixture == LavaArenaEntrance.CHAIN) {
             return Blocks.CHAIN.defaultBlockState();
         }
-        if (y == entrance.caveFloor() + 1 && decor.coverAt(x, z) == LavaArenaDecor.MUSHROOM) {
-            return Blocks.BROWN_MUSHROOM.defaultBlockState();
+        int lateral = layout.shape().lateral(x, z);
+        boolean tunnel = entrance.isTunnel(x, z);
+        int wallLeft = tunnel ? entrance.mouthLeft() : LavaArenaEntrance.BUILT_HALL_LEFT;
+        int wallRight = tunnel ? entrance.mouthRight() : LavaArenaEntrance.BUILT_HALL_RIGHT;
+        boolean againstWall = lateral == wallLeft || lateral == wallRight;
+        boolean pillarRow = !tunnel
+                && Math.floorMod(entrance.back() - layout.shape().axial(x, z), HALL_PILLAR_STEP) == HALL_PILLAR_OFFSET;
+        if (pillarRow && againstWall) {
+            return style.pillar();
         }
-        if (decor.isHangingRoots(x, y, z)) {
-            return Blocks.HANGING_ROOTS.defaultBlockState();
+        if (pillarRow && (lateral == wallLeft + 1 || lateral == wallRight - 1)
+                && y == entrance.caveFloor() + HALL_TORCH_HEIGHT) {
+            // Facing away from the pillar it hangs on, into the hall.
+            int sign = lateral == wallLeft + 1 ? 1 : -1;
+            Direction facing = Direction.fromNormal(-layout.shape().outZ() * sign, 0, layout.shape().outX() * sign);
+            return style.wallTorch().defaultBlockState().setValue(WallTorchBlock.FACING, facing);
         }
-        return decor.isLichen(x, y, z) ? lichen(x, y, z) : Blocks.AIR.defaultBlockState();
-    }
-
-    /** Glow lichen on every face of a cave air block that touches the cave's rock, except the floor. */
-    private BlockState lichen(int x, int y, int z) {
-        LavaArenaDecor decor = layout.decor();
-        BlockState lichen = Blocks.GLOW_LICHEN.defaultBlockState();
-        for (Direction direction : new Direction[] { Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST,
-                Direction.EAST }) {
-            lichen = lichen.setValue(MultifaceBlock.getFaceProperty(direction), decor.isCaveRock(x + direction.getStepX(),
-                    y + direction.getStepY(), z + direction.getStepZ()));
+        if (againstWall && y == entrance.caveFloor() + 1 && !entrance.isNearBarrier(x, z) && !entrance.isLanding(x, z)
+                && Math.floorMod(layout.hash(x, z, 113), 100) < HALL_RUBBLE_PERCENT) {
+            return style.rubble().defaultBlockState();
         }
-        return lichen;
+        return Blocks.AIR.defaultBlockState();
     }
 
     /** Returns the decoration above the ground of a column outside the cave, or null. */

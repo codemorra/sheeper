@@ -5,9 +5,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.LeavesBlock;
-import net.minecraft.world.level.block.WallTorchBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -36,22 +34,6 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
     /** Dark rock: mostly deepslate, then cobbled deepslate and some tuff (test values). */
     private static final Block[] ROCK = { Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE,
             Blocks.COBBLED_DEEPSLATE, Blocks.COBBLED_DEEPSLATE, Blocks.TUFF };
-    /** The shrine's walls between its bands: deepslate bricks, partly cracked, and some tiles (test values). */
-    private static final Block[] MASONRY = { Blocks.DEEPSLATE_BRICKS, Blocks.DEEPSLATE_BRICKS,
-            Blocks.DEEPSLATE_BRICKS, Blocks.CRACKED_DEEPSLATE_BRICKS, Blocks.DEEPSLATE_TILES };
-    /** Every this many blocks above the cave floor a band of polished deepslate runs along the shrine's walls. */
-    private static final int BAND_STEP = 4;
-    /** Share of the shrine's floor of cracked tiles, in percent (test value). */
-    private static final int CRACKED_FLOOR_PERCENT = 25;
-    /**
-     * The hall's pillars stand against its side walls every this many rows, the first one row in front of the
-     * portal's row, as in the desert's temple; soul torches hang on their inner faces this high above the floor.
-     */
-    private static final int PILLAR_STEP = 3;
-    private static final int PILLAR_OFFSET = 1;
-    private static final int TORCH_HEIGHT = 3;
-    /** Share of the cave floor's columns along a wall with rubble, in percent (test value). */
-    private static final int RUBBLE_PERCENT = 12;
     /**
      * Veins of obsidian run through the floating rock where their noise, at this feature size and slanting with the
      * height, exceeds the value; this share of them, in percent, is crying obsidian (test values).
@@ -173,14 +155,6 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
         return mountainRock(x, y, z);
     }
 
-    /** The shrine's walls: deepslate bricks with a band of polished deepslate every few blocks above the cave floor. */
-    private Block masonry(int x, int y, int z) {
-        if (Math.floorMod(y - layout.entrance().caveFloor(), BAND_STEP) == BAND_STEP - 1) {
-            return Blocks.POLISHED_DEEPSLATE;
-        }
-        return pick(MASONRY, layout.hash(x ^ (y << 20), z, 21));
-    }
-
     /** The floating rock's own rock, with veins of obsidian and some crying obsidian. */
     private Block floatingRock(int x, int y, int z) {
         if (layout.noise(115, (x + 0.7 * y) / VEIN_SCALE, (z - 0.5 * y) / VEIN_SCALE) > VEIN_FROM) {
@@ -190,67 +164,15 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
         return mountainRock(x, y, z);
     }
 
-    /**
-     * The built shrine: a floor of polished deepslate with cracked tiles, a ceiling of deepslate tiles and walls of
-     * masonry where they touch the cave's air; null elsewhere.
-     */
+    /** The built shrine in the {@link PortalHallStyle#DEEPSLATE deepslate} style, which the lava void shares. */
     @Override
     protected Block caveRock(int x, int y, int z, long roll) {
-        LavaArenaEntrance entrance = layout.entrance();
-        byte kind = layout.entranceAt(x, z);
-        int caveFloor = entrance.caveFloor();
-        if (kind == LavaArenaEntrance.CAVE && y <= caveFloor) {
-            if (y < caveFloor) {
-                return Blocks.DEEPSLATE_TILES;
-            }
-            return Math.floorMod(layout.hash(x, z, 112), 100) < CRACKED_FLOOR_PERCENT
-                    ? Blocks.CRACKED_DEEPSLATE_TILES : Blocks.POLISHED_DEEPSLATE;
-        }
-        if (kind != LavaArenaEntrance.CAVE && kind != LavaArenaEntrance.CAVE_ROCK) {
-            return null;
-        }
-        if (entrance.isCaveAir(x, y - 1, z)) {
-            return Blocks.DEEPSLATE_TILES;
-        }
-        return touchesCaveAir(x, y, z) ? masonry(x, y, z) : null;
+        return hallRock(PortalHallStyle.DEEPSLATE, x, y, z);
     }
 
-    /**
-     * Pillars of chiseled deepslate along the hall's side walls with a soul torch on each one's inner face, soul
-     * lanterns on chains before the portal and rubble along the walls; otherwise air.
-     */
     @Override
     protected BlockState caveAir(int x, int y, int z) {
-        LavaArenaEntrance entrance = layout.entrance();
-        int fixture = entrance.fixtureAt(x, y, z);
-        if (fixture == LavaArenaEntrance.LANTERN) {
-            return Blocks.SOUL_LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true);
-        }
-        if (fixture == LavaArenaEntrance.CHAIN) {
-            return Blocks.CHAIN.defaultBlockState();
-        }
-        int lateral = layout.shape().lateral(x, z);
-        boolean tunnel = entrance.isTunnel(x, z);
-        int wallLeft = tunnel ? entrance.mouthLeft() : LavaArenaEntrance.BUILT_HALL_LEFT;
-        int wallRight = tunnel ? entrance.mouthRight() : LavaArenaEntrance.BUILT_HALL_RIGHT;
-        boolean againstWall = lateral == wallLeft || lateral == wallRight;
-        boolean pillarRow = !tunnel
-                && Math.floorMod(entrance.back() - layout.shape().axial(x, z), PILLAR_STEP) == PILLAR_OFFSET;
-        if (pillarRow && againstWall) {
-            return Blocks.CHISELED_DEEPSLATE.defaultBlockState();
-        }
-        if (pillarRow && (lateral == wallLeft + 1 || lateral == wallRight - 1)
-                && y == entrance.caveFloor() + TORCH_HEIGHT) {
-            // Facing away from the pillar it hangs on, into the hall.
-            int sign = lateral == wallLeft + 1 ? 1 : -1;
-            Direction facing = Direction.fromNormal(-layout.shape().outZ() * sign, 0, layout.shape().outX() * sign);
-            return Blocks.SOUL_WALL_TORCH.defaultBlockState().setValue(WallTorchBlock.FACING, facing);
-        }
-        if (againstWall && y == entrance.caveFloor() + 1 && !entrance.isNearBarrier(x, z) && !entrance.isLanding(x, z)
-                && Math.floorMod(layout.hash(x, z, 113), 100) < RUBBLE_PERCENT) {
-            return Blocks.COBBLED_DEEPSLATE_SLAB.defaultBlockState();
-        }
-        return Blocks.AIR.defaultBlockState();
+        return hallAir(PortalHallStyle.DEEPSLATE, x, y, z);
     }
 
     @Override

@@ -26,8 +26,8 @@ package de.codemorra.sheeper.world.arena;
  */
 record BasinFeatures(boolean craterLake, boolean rockFormations, boolean raisedCave, boolean valleyWater,
         boolean steepFoot, boolean islandRange, boolean quicksand, boolean builtCave) {
-    /** Everything: the lava arena. */
-    static final BasinFeatures ALL = new BasinFeatures(true, true, true, false, false, true, false, false);
+    /** Everything, with a built portal hall: the lava arena. */
+    static final BasinFeatures ALL = new BasinFeatures(true, true, true, false, false, true, false, true);
     /** A calm valley with a built portal hall: the lightning arena's forest. */
     static final BasinFeatures VALLEY = new BasinFeatures(false, false, false, true, true, true, false, true);
     /**
