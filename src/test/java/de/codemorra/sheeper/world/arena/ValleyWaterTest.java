@@ -16,7 +16,7 @@ class ValleyWaterTest {
 
     @Test
     void theWaterMeetsItsShareOrReportsTheShortfall() {
-        for (Sample sample : ValleySamples.EVERY) {
+        for (Sample sample : ValleySamples.LAYOUTS) {
             LavaArenaLayout layout = sample.layout();
             int free = 0;
             int water = 0;
@@ -38,7 +38,7 @@ class ValleyWaterTest {
 
     @Test
     void theCraterHollowStaysDry() {
-        for (Sample sample : ValleySamples.EVERY) {
+        for (Sample sample : ValleySamples.LAYOUTS) {
             LavaArenaLayout layout = sample.layout();
             for (int x = 0; x < layout.width(); x++) {
                 for (int z = 0; z < layout.width(); z++) {
@@ -51,7 +51,7 @@ class ValleyWaterTest {
 
     @Test
     void everyPieceOfValleyFloorWorthABridgeIsReachableWithoutSwimming() {
-        for (Sample sample : ValleySamples.EVERY) {
+        for (Sample sample : ValleySamples.LAYOUTS) {
             LavaArenaLayout layout = sample.layout();
             int width = layout.width();
             boolean[][] visited = new boolean[width][width];
@@ -120,7 +120,7 @@ class ValleyWaterTest {
      */
     @Test
     void fallingWaterHangsOverNoDryGround() {
-        for (Sample sample : ValleySamples.EVERY) {
+        for (Sample sample : ValleySamples.LAYOUTS) {
             LavaArenaLayout layout = sample.layout();
             ValleyWater water = layout.valleyWater();
             int width = layout.width();
@@ -145,7 +145,7 @@ class ValleyWaterTest {
 
     @Test
     void everyWaterSurfaceHasExitsFlushWithIt() {
-        for (Sample sample : ValleySamples.EVERY) {
+        for (Sample sample : ValleySamples.LAYOUTS) {
             LavaArenaLayout layout = sample.layout();
             int width = layout.width();
             boolean[][] seen = new boolean[width][width];
