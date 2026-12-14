@@ -123,6 +123,30 @@ final class LavaArenaTemplate extends BasinArenaTemplate {
         return Blocks.POLISHED_BASALT;
     }
 
+    /** Polished basalt; above the void obsidian with crying obsidian in the corners, as in the lightning void. */
+    @Override
+    protected Block portalFrame(int x, int y, int z) {
+        if (variant != LavaArenaVariant.VOID) {
+            return portalFrame();
+        }
+        return isPortalCorner(x, y, z) ? Blocks.CRYING_OBSIDIAN : Blocks.OBSIDIAN;
+    }
+
+    /** Above the void, the debris shows the floating rock's veins of obsidian. */
+    @Override
+    protected Block debrisRock(int x, int y, int z) {
+        return floatingRock(x, y, z);
+    }
+
+    /**
+     * Returns the rock of the void layout's floating rock and debris, with veins of obsidian and some crying obsidian
+     * as in the lightning void; the mountains' rock in other layouts.
+     */
+    private Block floatingRock(int x, int y, int z) {
+        Block vein = variant == LavaArenaVariant.VOID ? obsidianVein(x, y, z) : null;
+        return vein != null ? vein : mountainRock(x, y, z);
+    }
+
     @Override
     protected Block stairs() {
         return Blocks.POLISHED_BLACKSTONE_STAIRS;
@@ -246,6 +270,11 @@ final class LavaArenaTemplate extends BasinArenaTemplate {
     }
 
     private Block formation(byte kind, int x, int y, int z) {
+        if (variant == LavaArenaVariant.VOID) {
+            // Above the void every formation is obsidian with some crying obsidian.
+            return Math.floorMod(layout.hash(x ^ (y << 20), z, 24), 100) < CRYING_OBSIDIAN_PERCENT
+                    ? Blocks.CRYING_OBSIDIAN : Blocks.OBSIDIAN;
+        }
         if (kind == LavaArenaRocks.BASALT) {
             return Blocks.BASALT;
         }
@@ -292,7 +321,7 @@ final class LavaArenaTemplate extends BasinArenaTemplate {
         if (entrance == LavaArenaEntrance.CAVE || entrance == LavaArenaEntrance.CAVE_ROCK) {
             // The built hall; the strata run on through the mountain above and beside it.
             Block hall = hallRock(hallStyle(), x, y, z);
-            return hall != null ? hall : mountainRock(x, y, z);
+            return hall != null ? hall : floatingRock(x, y, z);
         }
         if (entrance != LavaArenaEntrance.OPEN && entrance != LavaArenaEntrance.APRON) {
             // Terrace, landings, worn steps and the railing's base.
@@ -330,6 +359,10 @@ final class LavaArenaTemplate extends BasinArenaTemplate {
                     return decor.isSeaCrust(x, z) ? CRUST[(int) (roll % CRUST.length)] : floorSurface(roll);
                 }
                 return y >= ground - 2 ? Blocks.BLACKSTONE : Blocks.DEEPSLATE;
+            }
+            if (variant == LavaArenaVariant.VOID && layout.shape().isInBulge(x, z)) {
+                // The floating rock around the cave.
+                return floatingRock(x, y, z);
             }
             if (depth < layout.footWidth(x, z) && y >= ground - 2) {
                 return RUBBLE[(int) (roll % RUBBLE.length)];

@@ -41,6 +41,14 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
     /** Share of a built hall's floor columns along a wall with rubble, in percent (test value). */
     private static final int HALL_RUBBLE_PERCENT = 12;
 
+    /**
+     * Veins of obsidian run through a void layout's floating rock where their noise, at this feature size and slanting
+     * with the height, exceeds the value; this share of them, in percent, is crying obsidian (test values).
+     */
+    private static final double VEIN_SCALE = 3;
+    private static final double VEIN_FROM = 0.72;
+    static final int CRYING_OBSIDIAN_PERCENT = 20;
+
     private final ResourceLocation id;
     protected final LavaArenaLayout layout;
     private final Vec3i size;
@@ -89,6 +97,32 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
 
     /** Returns the block in the portal cave's air: a fixture of its built hall or air. */
     protected abstract BlockState caveAir(int x, int y, int z);
+
+    /** Returns the obsidian or crying obsidian of a vein through a void layout's floating rock at a block, or null. */
+    protected Block obsidianVein(int x, int y, int z) {
+        if (layout.noise(115, (x + 0.7 * y) / VEIN_SCALE, (z - 0.5 * y) / VEIN_SCALE) <= VEIN_FROM) {
+            return null;
+        }
+        return Math.floorMod(layout.hash(x ^ (y << 20), z, 111), 100) < CRYING_OBSIDIAN_PERCENT
+                ? Blocks.CRYING_OBSIDIAN : Blocks.OBSIDIAN;
+    }
+
+    /** Returns the rock of the void layout's floating debris at a block: the mountains' rock unless a layout varies it. */
+    protected Block debrisRock(int x, int y, int z) {
+        return mountainRock(x, y, z);
+    }
+
+    /** Returns whether a block of the return portal's frame is a corner, which touches the opening only diagonally. */
+    protected boolean isPortalCorner(int x, int y, int z) {
+        LavaArenaEntrance entrance = layout.entrance();
+        for (Direction side : Direction.values()) {
+            if (entrance.portalAt(x + side.getStepX(), y + side.getStepY(), z + side.getStepZ())
+                    == LavaArenaEntrance.PORTAL_OPENING) {
+                return false;
+            }
+        }
+        return true;
+    }
 
     /** Returns the standing torch outside the cave: soul fire above the void, as in its hall, otherwise fire. */
     protected Block torch() {
@@ -271,7 +305,7 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
         LavaArenaDebris debris = layout.debris();
         if (debris != null && debris.isColumn(x, z)) {
             if (debris.isRock(x, y, z)) {
-                return mountainRock(x, y, z).defaultBlockState();
+                return debrisRock(x, y, z).defaultBlockState();
             }
             if (!layout.shape().contains(x, z)) {
                 return Blocks.AIR.defaultBlockState();
