@@ -1,6 +1,7 @@
 package de.codemorra.sheeper.client;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -127,20 +128,24 @@ public final class LightningWeatherVisuals {
         }
     }
 
-    /** Reduces the lightmap's skylight for a camera in the storm while leaving block light to vanilla. */
+    /**
+     * Reduces the lightmap's skylight for a camera in the storm or under a lightning arena's clouded weather while
+     * leaving block light to vanilla.
+     */
     public static float stormSkylight(float vanilla, float partialTick) {
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         var viewer = mc.getCameraEntity();
-        if (level == null || viewer == null || !hasSnapshot(level) || vanilla <= 0.32F
-                || level.getSkyFlashTime() > 0) {
+        if (level == null || viewer == null || vanilla <= 0.32F || level.getSkyFlashTime() > 0) {
             return vanilla;
         }
-        Vec3 eye = viewer.getEyePosition(partialTick);
-        double time = level.getGameTime() + (double) partialTick;
-        float shade = 0;
-        for (var arena : arenas) {
-            shade = Math.max(shade, localStormShade(arena, time, eye));
+        float shade = LightningArenaWeatherVisuals.skyShade(level);
+        if (hasSnapshot(level)) {
+            Vec3 eye = viewer.getEyePosition(partialTick);
+            double time = level.getGameTime() + (double) partialTick;
+            for (var arena : arenas) {
+                shade = Math.max(shade, localStormShade(arena, time, eye));
+            }
         }
         return Mth.lerp(shade, vanilla, 0.32F);
     }
@@ -175,7 +180,7 @@ public final class LightningWeatherVisuals {
         buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         for (var arena : arenas) {
             if (visible(arena, camera, time, viewDistance)) {
-                drawClouds(buffer, arena, camera, time);
+                drawClouds(buffer, arena, camera, time, arena.opacityAt(time));
                 WIND_LINES.drawFront(buffer, level, arena, camera, time);
                 WIND_LINES.drawBoundary(buffer, level, arena, camera, time);
             }
@@ -207,9 +212,19 @@ public final class LightningWeatherVisuals {
         return OptiFineWeather.draw(() -> drawRainColumns(minecraft, level, camera, time, viewDistance));
     }
 
-    /** Uses the same vertex layout and texture as Minecraft's weather pass. */
     private static void drawRainColumns(Minecraft minecraft, ClientLevel level, Vec3 camera, double time,
             double viewDistance) {
+        drawRainPass(minecraft, buffer -> {
+            for (var arena : arenas) {
+                if (visible(arena, camera, time, viewDistance)) {
+                    drawRain(buffer, level, arena, camera, time, 1, Double.POSITIVE_INFINITY);
+                }
+            }
+        });
+    }
+
+    /** Uses the same vertex layout and texture as Minecraft's weather pass. */
+    static void drawRainPass(Minecraft minecraft, Consumer<BufferBuilder> rain) {
         var lightmap = minecraft.gameRenderer.lightTexture();
         lightmap.turnOnLightLayer();
         try {
@@ -218,11 +233,7 @@ public final class LightningWeatherVisuals {
             Tesselator tesselator = Tesselator.getInstance();
             BufferBuilder buffer = tesselator.getBuilder();
             buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
-            for (var arena : arenas) {
-                if (visible(arena, camera, time, viewDistance)) {
-                    drawRain(buffer, level, arena, camera, time);
-                }
-            }
+            rain.accept(buffer);
             tesselator.end();
         } finally {
             lightmap.turnOffLightLayer();
@@ -308,13 +319,12 @@ public final class LightningWeatherVisuals {
      * Draws a closed, flattened cloud bank. Rings meet around its curved sides
      * so the underside and top stay connected from every viewing height.
      */
-    private static void drawClouds(BufferBuilder buffer, LightningWeatherPacket.Arena arena,
-            Vec3 camera, double time) {
+    static void drawClouds(BufferBuilder buffer, LightningWeatherPacket.Arena arena,
+            Vec3 camera, double time, float stormOpacity) {
         double halfHeight = arena.cloudHalfHeight();
         Vec3 center = new Vec3(arena.center().getX() + 0.5, arena.cloudCenterY(),
                 arena.center().getZ() + 0.5).subtract(camera);
         double radius = arena.radiusAt(time);
-        float stormOpacity = arena.opacityAt(time);
         for (int ring = 0; ring < CLOUD_RINGS; ring++) {
             double upper = Math.PI * (0.5 - (double) ring / CLOUD_RINGS);
             double lower = Math.PI * (0.5 - (double) (ring + 1) / CLOUD_RINGS);
@@ -348,15 +358,22 @@ public final class LightningWeatherVisuals {
     /**
      * Distributes rain between the terrain and the cloud bank. Each cell has a fixed
      * offset and orientation to break up straight sightlines through the rain.
+     *
+     * @param gain factor on the rain's opacity
+     * @param reach horizontal distance from the camera beyond which no rain is drawn
      */
-    private static void drawRain(BufferBuilder buffer, ClientLevel level,
-            LightningWeatherPacket.Arena arena, Vec3 camera, double time) {
+    static void drawRain(BufferBuilder buffer, ClientLevel level, LightningWeatherPacket.Arena arena, Vec3 camera,
+            double time, float gain, double reach) {
         double radius = arena.radiusAt(time);
         double centerX = arena.center().getX() + 0.5;
         double centerZ = arena.center().getZ() + 0.5;
         int extent = Mth.ceil(radius / RAIN_SPACING + 0.5);
-        for (int dx = -extent; dx <= extent; dx++) {
-            for (int dz = -extent; dz <= extent; dz++) {
+        int minX = (int) Math.max(-extent, Math.floor((camera.x - reach - centerX) / RAIN_SPACING));
+        int maxX = (int) Math.min(extent, Math.ceil((camera.x + reach - centerX) / RAIN_SPACING));
+        int minZ = (int) Math.max(-extent, Math.floor((camera.z - reach - centerZ) / RAIN_SPACING));
+        int maxZ = (int) Math.min(extent, Math.ceil((camera.z + reach - centerZ) / RAIN_SPACING));
+        for (int dx = minX; dx <= maxX; dx++) {
+            for (int dz = minZ; dz <= maxZ; dz++) {
                 int cellX = arena.center().getX() + dx * RAIN_SPACING;
                 int cellZ = arena.center().getZ() + dz * RAIN_SPACING;
                 long pattern = RandomSupport.mixStafford13(BlockPos.asLong(cellX, 0, cellZ));
@@ -374,7 +391,7 @@ public final class LightningWeatherVisuals {
                     continue;
                 }
 
-                float alpha = strength * 0.40F;
+                float alpha = strength * 0.40F * gain;
                 int light = LevelRenderer.getLightColor(level, new BlockPos(blockX, floor, blockZ));
                 double edge = radius - Math.hypot(x - centerX, z - centerZ);
                 double halfWidth = Math.min(0.85, edge);

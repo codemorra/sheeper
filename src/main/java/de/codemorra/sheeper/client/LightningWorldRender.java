@@ -89,7 +89,10 @@ public final class LightningWorldRender {
         if (!usesOptiFinePass()) {
             drawEffects(level, camera, partialTick, false, true);
         } else if (!shaderRainRendered) {
-            shaderRainRendered = LightningWeatherVisuals.drawShaderRain(level, camera, partialTick);
+            // Both rains are drawn; either one in the shader pack's pass keeps the other out of the pending frame.
+            boolean stormRain = LightningWeatherVisuals.drawShaderRain(level, camera, partialTick);
+            boolean arenaRain = LightningArenaWeatherVisuals.drawShaderRain(level, camera, partialTick);
+            shaderRainRendered = stormRain || arenaRain;
         }
     }
 
@@ -156,7 +159,8 @@ public final class LightningWorldRender {
     }
 
     private static boolean hasEffects(ClientLevel level) {
-        return LightningWeatherVisuals.hasEffects(level) || LightningTornadoVisuals.hasEffects(level)
+        return LightningWeatherVisuals.hasEffects(level) || LightningArenaWeatherVisuals.hasEffects(level)
+                || LightningTornadoVisuals.hasEffects(level)
                 || LightningStrikeMarkerVisuals.hasEffects(level) || LightningWaterChargeVisuals.hasEffects(level)
                 || LightningFanVisuals.hasEffects(level) || LightningRingVisuals.hasEffects(level)
                 || LightningRodShelterVisuals.hasEffects(level);
@@ -166,6 +170,7 @@ public final class LightningWorldRender {
     private static void drawEffects(ClientLevel level, Vec3 camera, float partialTick, boolean shaderPack,
             boolean includeRain) {
         LightningWeatherVisuals.draw(level, camera, partialTick, includeRain);
+        LightningArenaWeatherVisuals.draw(level, camera, partialTick, includeRain);
         LightningTornadoVisuals.draw(level, camera, partialTick);
         LightningStrikeMarkerVisuals.draw(level, camera, partialTick);
         LightningWaterChargeVisuals.draw(level, camera, partialTick);

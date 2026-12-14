@@ -93,6 +93,7 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
                 && boundary.roofed() && target != ArenaAtmosphere.LAVA_CAVE) {
             target = ArenaAtmosphere.LAVA_ROOFED;
         }
+        target = LightningArenaWeatherVisuals.weathered(target);
         // A new level is entered through a loading screen, so it starts with its own atmosphere.
         atmosphere = level == atmosphereLevel ? atmosphere.lerp(target, ATMOSPHERE_BLEND) : target;
         atmosphereLevel = level;

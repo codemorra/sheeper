@@ -538,6 +538,18 @@ public final class ArenaSlots extends SavedData {
             tickCleanup(level);
         }
         tickClosingEncounters(level);
+        tickStorms(level);
+    }
+
+    /** Lets the storm stage strike outside the playable area of each lightning arena that players are in. */
+    private void tickStorms(ServerLevel level) {
+        for (Slot slot : slots.values()) {
+            // Only arenas with players: the placement is already restored for them, and nobody else sees the strikes.
+            if (slot.state == State.READY && slot.weather == LightningArenaWeather.STORM
+                    && level.players().stream().anyMatch(player -> slot.reservation.covers(player.blockPosition()))) {
+                LightningArenaStrikes.tick(level, slot.placement());
+            }
+        }
     }
 
     private void tickCleanup(ServerLevel level) {
