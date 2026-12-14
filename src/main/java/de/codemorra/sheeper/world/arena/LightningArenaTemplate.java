@@ -24,14 +24,14 @@ import net.minecraft.world.level.block.state.BlockState;
  * clearing surrounds a stone circle on a level plateau; {@link ValleyWater} lays rivers with wooden bridges and a lake
  * flush with the floor's levels, fed by waterfalls and cascading between levels; the mountains rise steeply, stone with grass
  * on low gentle slopes and snow that covers the higher steps and whitens the peaks; a ring of monoliths stands on the
- * clearing ({@link ValleyStoneCircle}), small stones lie scattered on the valley floor and the portal cave opens at
- * floor level.
+ * clearing ({@link ValleyStoneCircle}), small stones lie scattered on the valley floor, one or two rock outcrops stand
+ * where the forest leaves room ({@link ValleyOutcrops}) and the portal cave opens at floor level.
  */
 final class LightningArenaTemplate extends BasinArenaTemplate {
     /** Share of the interior that the clearing covers, in percent (test value). */
     static final int CLEARING_PERCENT = 12;
     /** Lowest snow line, on the mountains' inner edge (test value). */
-    static final int SNOW_LINE = LavaArenaLayout.FLOOR + 24;
+    static final int SNOW_LINE = LavaArenaLayout.FLOOR + 34;
     /** How far the snow line rises towards the outer mountains, in blocks (test value). */
     private static final int SNOW_LINE_RISE = 10;
     /** How far the snow line wanders up and down along the range, in blocks (test value). */
@@ -72,6 +72,7 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
 
     private final ValleyForest forest;
     private final ValleyStoneCircle circle;
+    private final ValleyOutcrops outcrops;
 
     private static final Block[] ROCK = { Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.STONE,
             Blocks.ANDESITE, Blocks.ANDESITE, Blocks.COBBLESTONE };
@@ -88,6 +89,8 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
             Blocks.DANDELION, Blocks.POPPY, Blocks.LILY_OF_THE_VALLEY };
     private static final Block[] MONOLITH = { Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.ANDESITE,
             Blocks.ANDESITE, Blocks.COBBLESTONE, Blocks.MOSSY_COBBLESTONE };
+    private static final Block[] OUTCROP = { Blocks.STONE, Blocks.STONE, Blocks.ANDESITE, Blocks.ANDESITE,
+            Blocks.COBBLESTONE, Blocks.MOSSY_COBBLESTONE };
     private static final Block[] MOSSY = { Blocks.MOSSY_COBBLESTONE, Blocks.MOSSY_COBBLESTONE, Blocks.MOSS_BLOCK,
             Blocks.STONE, Blocks.COBBLESTONE };
 
@@ -103,6 +106,8 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
                 && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN && !layout.valleyWater().isDeck(x, z),
                 variant.generationSeed(seed));
         forest = new ValleyForest(layout, this::isForestFloor, this::isClearing, variant.generationSeed(seed));
+        outcrops = new ValleyOutcrops(layout, forest, (x, z) -> isClearing(x, z) || stoneHeight(x, z) > 0,
+                variant.generationSeed(seed));
     }
 
     /** Returns how many requested water columns found no room; 0 if the water share was met. */
@@ -184,6 +189,10 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
         }
         if (layout.isLava(x, z)) {
             return y >= ground - 1 ? pick(BED, roll) : Blocks.STONE;
+        }
+        // Without the outcrops, while the forest asks for the floor, no column holds one.
+        if (outcrops != null && outcrops.isRock(x, z) && y == ground) {
+            return pick(OUTCROP, roll);
         }
         byte entrance = layout.entranceAt(x, z);
         int caveFloor = layout.entrance().caveFloor();
@@ -281,6 +290,9 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
         if (y - ground <= circle.heightAt(x, z)) {
             return pick(MONOLITH, layout.hash(x ^ (y << 20), z, 25)).defaultBlockState();
         }
+        if (y > ground && y - ground <= outcrops.heightAt(x, z)) {
+            return pick(OUTCROP, layout.hash(x ^ (y << 20), z, 32)).defaultBlockState();
+        }
         if (y == deck + 1 && water.isRail(x, z)) {
             return Blocks.SPRUCE_FENCE.defaultBlockState()
                     .setValue(FenceBlock.NORTH, water.isRail(x, z - 1))
@@ -302,7 +314,8 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
         if (top == Blocks.GRASS_BLOCK && y - ground <= stone) {
             return pick(STONE, layout.hash(x ^ (y << 20), z, 21)).defaultBlockState();
         }
-        if (stone > 0 || circle.heightAt(x, z) > 0 || forest.isLog(x, z) || forest.isTrunk(x, z)) {
+        if (stone > 0 || circle.heightAt(x, z) > 0 || forest.isLog(x, z) || forest.isTrunk(x, z)
+                || outcrops.isRock(x, z)) {
             return null;
         }
         if (top == Blocks.PODZOL) {
