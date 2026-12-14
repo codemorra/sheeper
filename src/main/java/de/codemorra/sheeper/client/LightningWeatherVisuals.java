@@ -53,6 +53,11 @@ public final class LightningWeatherVisuals {
             "textures/environment/rain.png");
     private static final int CLOUD_SEGMENTS = 48;
     private static final int CLOUD_RINGS = 10;
+    /** Upper bounds on a large cloud bank's mesh, which otherwise gets finer with its radius. */
+    private static final int MAX_CLOUD_SEGMENTS = 160;
+    private static final int MAX_CLOUD_RINGS = 48;
+    /** The boss storm's bluish grey; a factor per channel on the cloud's shade. */
+    static final float[] STORM_CLOUD_COLOR = { 0.8F, 0.92F, 1.15F };
     private static final int RAIN_SPACING = 2;
     private static ClientLevel snapshotLevel;
     private static List<LightningWeatherPacket.Arena> arenas = List.of();
@@ -180,7 +185,7 @@ public final class LightningWeatherVisuals {
         buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         for (var arena : arenas) {
             if (visible(arena, camera, time, viewDistance)) {
-                drawClouds(buffer, arena, camera, time, arena.opacityAt(time));
+                drawClouds(buffer, arena, camera, time, arena.opacityAt(time), STORM_CLOUD_COLOR);
                 WIND_LINES.drawFront(buffer, level, arena, camera, time);
                 WIND_LINES.drawBoundary(buffer, level, arena, camera, time);
             }
@@ -320,31 +325,35 @@ public final class LightningWeatherVisuals {
      * so the underside and top stay connected from every viewing height.
      */
     static void drawClouds(BufferBuilder buffer, LightningWeatherPacket.Arena arena,
-            Vec3 camera, double time, float stormOpacity) {
+            Vec3 camera, double time, float stormOpacity, float[] color) {
         double halfHeight = arena.cloudHalfHeight();
         Vec3 center = new Vec3(arena.center().getX() + 0.5, arena.cloudCenterY(),
                 arena.center().getZ() + 0.5).subtract(camera);
         double radius = arena.radiusAt(time);
-        for (int ring = 0; ring < CLOUD_RINGS; ring++) {
-            double upper = Math.PI * (0.5 - (double) ring / CLOUD_RINGS);
-            double lower = Math.PI * (0.5 - (double) (ring + 1) / CLOUD_RINGS);
+        // Shading is only sampled at the vertices: long faces on a wide bank would show the rings' spokes as a fan.
+        int rings = Mth.clamp(Mth.ceil(radius / 3), CLOUD_RINGS, MAX_CLOUD_RINGS);
+        int segments = Mth.clamp(Mth.ceil(Math.PI * 2 * radius / 5), CLOUD_SEGMENTS, MAX_CLOUD_SEGMENTS);
+        for (int ring = 0; ring < rings; ring++) {
+            double upper = Math.PI * (0.5 - (double) ring / rings);
+            double lower = Math.PI * (0.5 - (double) (ring + 1) / rings);
             double upperRadius = radius * Math.cos(upper);
             double lowerRadius = radius * Math.cos(lower);
             double upperHeight = Math.sin(upper);
             double lowerHeight = Math.sin(lower);
-            for (int segment = 0; segment < CLOUD_SEGMENTS; segment++) {
-                double a = Math.PI * 2 * segment / CLOUD_SEGMENTS;
-                double b = Math.PI * 2 * (segment + 1) / CLOUD_SEGMENTS;
-                cloudVertex(buffer, center, upperRadius, a, upperHeight, halfHeight, time, stormOpacity);
-                cloudVertex(buffer, center, lowerRadius, a, lowerHeight, halfHeight, time, stormOpacity);
-                cloudVertex(buffer, center, lowerRadius, b, lowerHeight, halfHeight, time, stormOpacity);
-                cloudVertex(buffer, center, upperRadius, b, upperHeight, halfHeight, time, stormOpacity);
+            for (int segment = 0; segment < segments; segment++) {
+                double a = Math.PI * 2 * segment / segments;
+                double b = Math.PI * 2 * (segment + 1) / segments;
+                cloudVertex(buffer, center, upperRadius, a, upperHeight, halfHeight, time, stormOpacity, color);
+                cloudVertex(buffer, center, lowerRadius, a, lowerHeight, halfHeight, time, stormOpacity, color);
+                cloudVertex(buffer, center, lowerRadius, b, lowerHeight, halfHeight, time, stormOpacity, color);
+                cloudVertex(buffer, center, upperRadius, b, upperHeight, halfHeight, time, stormOpacity, color);
             }
         }
     }
 
     private static void cloudVertex(BufferBuilder buffer, Vec3 center,
-            double radius, double angle, double height, double halfHeight, double time, float stormOpacity) {
+            double radius, double angle, double height, double halfHeight, double time, float stormOpacity,
+            float[] color) {
         double x = Math.cos(angle) * radius;
         double z = Math.sin(angle) * radius;
         double variation = LightningWeatherPacket.Arena.cloudVariation(x, z, time);
@@ -352,7 +361,7 @@ public final class LightningWeatherVisuals {
         float shade = (float) (0.23 + variation * 0.06 + height * 0.05);
         float opacity = (float) (0.56 + variation * 0.09 + Math.abs(height) * 0.14) * stormOpacity;
         buffer.vertex((float) (center.x + x), (float) y, (float) (center.z + z))
-                .color(shade * 0.8F, shade * 0.92F, shade * 1.15F, opacity).endVertex();
+                .color(shade * color[0], shade * color[1], shade * color[2], opacity).endVertex();
     }
 
     /**

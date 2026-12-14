@@ -108,8 +108,18 @@ public final class SheeperClientConfig {
 
     /** Presentation of the lightning arena itself. */
     public static final ForgeConfigSpec.DoubleValue LIGHTNING_FOG_INTENSITY = BUILDER
-            .comment("Density multiplier for storm fog. 0 hides the fog. Daylight shading is independent.")
+            .comment("Density multiplier for the boss storm's fog. 0 hides the fog. Daylight shading is independent.")
             .defineInRange("arenas.lightning.fog.densityMultiplier", 1.0, 0.0, 3.0);
+
+    public static final ForgeConfigSpec.DoubleValue LIGHTNING_HAZE_INTENSITY = BUILDER
+            .comment("Density multiplier for the haze of the layouts and their weather in lightning arenas, including",
+                    "the forest's mist. Higher values make it denser. 0 hides it; the fog at the arena's edge stays.")
+            .defineInRange("arenas.lightning.fog.hazeDensityMultiplier", 1.0, 0.0, 3.0);
+
+    public static final ForgeConfigSpec.DoubleValue LIGHTNING_TINT_STRENGTH = BUILDER
+            .comment("Strength multiplier for the light and fog colour of the layouts and their weather in lightning",
+                    "arenas. 0 keeps neutral colours.")
+            .defineInRange("arenas.lightning.tint.strengthMultiplier", 1.0, 0.0, 2.0);
 
     public static final ForgeConfigSpec.DoubleValue LIGHTNING_WIND_LINE_DENSITY = BUILDER
             .comment("Multiplier for the number of background wind lines in lightning arenas. 0 hides them.")

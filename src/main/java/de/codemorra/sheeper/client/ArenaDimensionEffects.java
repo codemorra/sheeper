@@ -6,6 +6,8 @@ import de.codemorra.sheeper.config.SheeperClientConfig;
 import de.codemorra.sheeper.world.arena.ArenaAtmosphere;
 import de.codemorra.sheeper.world.arena.ArenaBoundary;
 import de.codemorra.sheeper.world.arena.ArenaConfinement;
+import de.codemorra.sheeper.world.arena.LightningArenaVariant;
+import de.codemorra.sheeper.world.arena.LightningArenaWeather;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -37,6 +39,8 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
     /** Blended over time, so crossing into or out of an arena or its cave never switches colours abruptly. */
     private static ArenaAtmosphere atmosphere = ArenaAtmosphere.NEUTRAL;
     private static ClientLevel atmosphereLevel;
+    /** The last computed fog colour; fog volumes take it, so they show the same weather and layout as the haze. */
+    private static float[] fogColor = { 0.5F, 0.5F, 0.5F };
 
     public ArenaDimensionEffects() {
         super(Float.NaN, false, SkyType.NONE, false, false);
@@ -68,7 +72,7 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
             float skyLight, int blockLightLevel, int skyLightLevel, Vector3f colors) {
         // Add constant ambient light while retaining vanilla block light and player effects.
         colors.lerp(WHITE, (float) atmosphere.ambientLight());
-        Vec3 tint = tinted(atmosphere.lightTint());
+        Vec3 tint = atmosphere.lightTint();
         colors.mul((float) tint.x, (float) tint.y, (float) tint.z);
     }
 
@@ -79,21 +83,28 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
         }
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
-        ArenaAtmosphere target = level != null && SheeperArenas.DIMENSION.equals(level.dimension())
+        boolean inArenas = level != null && SheeperArenas.DIMENSION.equals(level.dimension());
+        ArenaAtmosphere target = inArenas
                 ? SheeperArenas.atmosphereAt(level, minecraft.gameRenderer.getMainCamera().getBlockPosition())
                 : ArenaAtmosphere.NEUTRAL;
         ArenaBoundary boundary = ArenaConfinement.clientBoundary();
-        // Outside the cave an arena above the void is dark, also past its edge, where no arena biome is written.
-        if (level != null && SheeperArenas.DIMENSION.equals(level.dimension()) && boundary != null
-                && boundary.voidEdge() && target != ArenaAtmosphere.LAVA_CAVE) {
+        LightningArenaVariant layout = inArenas && boundary != null ? LightningArenaWeather.clientLayout() : null;
+        if (layout != null) {
+            // All lightning layouts share one biome; the layout comes with the boundary. Also past the edge.
+            target = ArenaAtmosphere.lightning(layout);
+        } else if (inArenas && boundary != null && boundary.voidEdge() && target != ArenaAtmosphere.LAVA_CAVE) {
+            // Outside the cave an arena above the void is dark, also past its edge, where no arena biome is written.
             target = ArenaAtmosphere.LAVA_VOID;
-        }
-        // Under the cave layout's rock ceiling, also past its edge, the arena is darker outside the portal cave.
-        if (level != null && SheeperArenas.DIMENSION.equals(level.dimension()) && boundary != null
-                && boundary.roofed() && target != ArenaAtmosphere.LAVA_CAVE) {
+        } else if (inArenas && boundary != null && boundary.roofed() && target != ArenaAtmosphere.LAVA_CAVE) {
+            // Under the cave layout's rock ceiling, also past its edge, the arena is darker outside the portal cave.
             target = ArenaAtmosphere.LAVA_ROOFED;
         }
         target = LightningArenaWeatherVisuals.weathered(target);
+        target = layout != null
+                ? configured(target, SheeperClientConfig.LIGHTNING_TINT_STRENGTH.get(),
+                        SheeperClientConfig.LIGHTNING_HAZE_INTENSITY.get())
+                : configured(target, SheeperClientConfig.LAVA_TINT_STRENGTH.get(),
+                        SheeperClientConfig.LAVA_FOG_INTENSITY.get());
         // A new level is entered through a loading screen, so it starts with its own atmosphere.
         atmosphere = level == atmosphereLevel ? atmosphere.lerp(target, ATMOSPHERE_BLEND) : target;
         atmosphereLevel = level;
@@ -102,7 +113,7 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
     @SubscribeEvent
     public static void applyHaze(ViewportEvent.RenderFog event) {
         ClientLevel level = Minecraft.getInstance().level;
-        float density = (float) (atmosphere.fogDensity() * SheeperClientConfig.LAVA_FOG_INTENSITY.get());
+        float density = (float) atmosphere.fogDensity();
         if (level == null || !SheeperArenas.DIMENSION.equals(level.dimension()) || density <= 0
                 || event.getMode() != FogRenderer.FogMode.FOG_TERRAIN || event.getType() != FogType.NONE) {
             return;
@@ -114,9 +125,17 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
         event.setCanceled(true);
     }
 
-    /** Scales a tint's distance from white by the configured strength. */
-    private static Vec3 tinted(Vec3 tint) {
-        double strength = SheeperClientConfig.LAVA_TINT_STRENGTH.get();
+    /**
+     * Applies the client settings of the arena's element: scales the tints' distance from white by the tint strength
+     * and the haze by the density multiplier.
+     */
+    private static ArenaAtmosphere configured(ArenaAtmosphere atmosphere, double tintStrength, double hazeDensity) {
+        return new ArenaAtmosphere(tinted(atmosphere.fogTint(), tintStrength),
+                tinted(atmosphere.lightTint(), tintStrength), atmosphere.fogDensity() * hazeDensity,
+                atmosphere.fogLight(), atmosphere.ambientLight());
+    }
+
+    private static Vec3 tinted(Vec3 tint, double strength) {
         return new Vec3(channel(tint.x, strength), channel(tint.y, strength), channel(tint.z, strength));
     }
 
@@ -133,11 +152,17 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
             return;
         }
 
-        Vec3 tint = tinted(atmosphere.fogTint());
+        Vec3 tint = atmosphere.fogTint();
         float brightness = event.getRed() * 0.2126F + event.getGreen() * 0.7152F + event.getBlue() * 0.0722F;
         float light = brightness * (float) atmosphere.fogLight();
         event.setRed(light * (float) tint.x);
         event.setGreen(light * (float) tint.y);
         event.setBlue(light * (float) tint.z);
+        fogColor = new float[] { event.getRed(), event.getGreen(), event.getBlue() };
+    }
+
+    /** Returns the arena dimension's fog colour of the last frame, so fog volumes blend into the haze. */
+    static float[] fogColor() {
+        return fogColor;
     }
 }

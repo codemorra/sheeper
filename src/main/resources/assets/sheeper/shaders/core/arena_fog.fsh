@@ -13,6 +13,10 @@ uniform float FogDensity;
 // FogLimits.z over FogLimits.w blocks, everywhere, unless its ramp is 0. The curve's radius is r(t) = a0 + sum(ak cos kt + bk sin kt) for k = 1..4 with
 // FogPolarA = (a0, a1, b1, a2), FogPolarB = (b2, a3, b3, a4), FogPolarC.x = b4; FogPolarC.yz bound the radius.
 // Between FogRamp and FogEnd beyond the curve the fog closes up completely, so the end of the terrain stays hidden.
+// If FogTintBlend.y > FogTintBlend.x, the fog takes FogLowTint below FogTintBlend.x and blends into ArenaFogTint up to
+// FogTintBlend.y.
+// 3: a ground mist in the box from FogBoxMin to FogBoxMax of strength FogFade.x, full below FogLimits.x and gone
+// FogLimits.y blocks above it; FogSwirl makes it drift unevenly.
 uniform float FogVolumeShape;
 uniform vec4 FogPolarA;
 uniform vec4 FogPolarB;
@@ -21,6 +25,8 @@ uniform vec2 FogFade;
 uniform float FogRamp;
 uniform float FogEnd;
 uniform vec4 FogLimits;
+uniform vec3 FogLowTint;
+uniform vec2 FogTintBlend;
 uniform vec3 FogBoxMin;
 uniform vec3 FogBoxMax;
 // 0: even fog; 1: drifting wisps of uneven density.
@@ -41,6 +47,7 @@ const float EDGE_REACH = 48.0;
 const float END_DENSITY = 20.0;
 // How far rays are sampled when fog also closes in above and below.
 const float LIMIT_REACH = 256.0;
+const int LAYER_SAMPLES = 32;
 
 float hash(vec3 p) {
     p = fract(p * 0.3183099 + 0.1);
@@ -94,6 +101,24 @@ float edgeFade(float y) {
     return remaining * remaining;
 }
 
+// Where a ray runs through the box from FogBoxMin to FogBoxMax: (enter, exit), empty if exit <= enter.
+vec2 boxSpan(vec3 ray) {
+    // Slab intersection; near-zero components get a tiny signed value instead of dividing by zero.
+    vec3 safe = mix(vec3(0.000001), vec3(-0.000001), lessThan(ray, vec3(0.0)));
+    vec3 inverse = 1.0 / mix(ray, safe, lessThan(abs(ray), vec3(0.000001)));
+    vec3 near = (FogBoxMin - RayOrigin) * inverse;
+    vec3 far = (FogBoxMax - RayOrigin) * inverse;
+    vec3 low = min(near, far);
+    vec3 high = max(near, far);
+    return vec2(max(max(low.x, low.y), low.z), min(min(high.x, high.y), high.z));
+}
+
+// Relative density of large, slowly drifting banks; averages about 1.
+float banks(vec3 p) {
+    vec3 q = p * vec3(0.08, 0.25, 0.08) + vec3(FogTime * 0.03, 0.0, FogTime * 0.02);
+    return 0.3 + 1.4 * (0.7 * noise(q) + 0.3 * noise(q * 2.7));
+}
+
 void main() {
     float depth = texture(SceneDepth, texCoord).r;
     vec4 point = InverseViewProjection * vec4(texCoord * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
@@ -105,7 +130,27 @@ void main() {
     float enter = 0.0;
     float exit = distance;
 
-    if (FogVolumeShape > 1.5) {
+    if (FogVolumeShape > 2.5) {
+        vec2 span = boxSpan(ray);
+        float low = max(0.0, span.x);
+        float high = min(min(distance, span.y), LIMIT_REACH);
+        if (high <= low) discard;
+        float stepLength = (high - low) / float(LAYER_SAMPLES);
+        float jitter = hash(vec3(texCoord * 4096.0, 11.0));
+        float optical = 0.0;
+        for (int i = 0; i < LAYER_SAMPLES; i++) {
+            vec3 position = RayOrigin + ray * (low + (float(i) + jitter) * stepLength);
+            float fog = FogFade.x * (1.0 - smoothstep(FogLimits.x, FogLimits.x + FogLimits.y, position.y));
+            if (FogSwirl > 0.0) {
+                fog *= mix(1.0, banks(position + NoiseOrigin), FogSwirl);
+            }
+            optical += stepLength * fog;
+        }
+        if (optical <= 0.0) discard;
+        float opacity = 1.0 - exp(-optical * FogDensity);
+        fragColor = vec4(ArenaFogTint.rgb, opacity * ArenaFogTint.a);
+        return;
+    } else if (FogVolumeShape > 1.5) {
         // Clip to the band between the floor and the top of the fade.
         float low = 0.0;
         float high = distance;
@@ -134,6 +179,8 @@ void main() {
         // A per-pixel offset turns the sampling's banding into fine noise.
         float jitter = hash(vec3(texCoord * 4096.0, 7.0));
         float optical = 0.0;
+        vec3 color = vec3(0.0);
+        bool blended = FogTintBlend.y > FogTintBlend.x;
         for (int i = 0; i < EDGE_SAMPLES; i++) {
             float along = low + (float(i) + jitter) * stepLength;
             vec3 position = RayOrigin + ray * along;
@@ -149,21 +196,20 @@ void main() {
                 fog = max(fog, smoothstep(0.0, FogLimits.w, position.y - FogLimits.z));
             }
             optical += stepLength * fog;
+            if (blended) {
+                // Each sample's colour counts by its share of the fog along the ray.
+                color += stepLength * fog * mix(FogLowTint, ArenaFogTint.rgb,
+                        smoothstep(FogTintBlend.x, FogTintBlend.y, position.y));
+            }
         }
         if (optical <= 0.0) discard;
         float opacity = 1.0 - exp(-optical * FogDensity);
-        fragColor = vec4(ArenaFogTint.rgb, opacity * ArenaFogTint.a);
+        fragColor = vec4(blended ? color / optical : ArenaFogTint.rgb, opacity * ArenaFogTint.a);
         return;
     } else if (FogVolumeShape > 0.5) {
-        // Slab intersection; near-zero components get a tiny signed value instead of dividing by zero.
-        vec3 safe = mix(vec3(0.000001), vec3(-0.000001), lessThan(ray, vec3(0.0)));
-        vec3 inverse = 1.0 / mix(ray, safe, lessThan(abs(ray), vec3(0.000001)));
-        vec3 near = (FogBoxMin - RayOrigin) * inverse;
-        vec3 far = (FogBoxMax - RayOrigin) * inverse;
-        vec3 low = min(near, far);
-        vec3 high = max(near, far);
-        enter = max(enter, max(max(low.x, low.y), low.z));
-        exit = min(exit, min(min(high.x, high.y), high.z));
+        vec2 span = boxSpan(ray);
+        enter = max(enter, span.x);
+        exit = min(exit, span.y);
     } else {
         vec2 relative = RayOrigin.xz - FogCylinder.xy;
         // Analytic intersection avoids ray marching and confines fog to the cylinder.

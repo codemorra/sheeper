@@ -37,6 +37,25 @@ public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, d
     public static final ArenaAtmosphere LAVA_ROOFED = new ArenaAtmosphere(new Vec3(1.0, 0.5, 0.33),
             new Vec3(1.0, 0.84, 0.66), 1, 0.5, 0.2);
 
+    /** Forest and island: a clear, slightly bluish haze in neutral light (test values). */
+    public static final ArenaAtmosphere LIGHTNING_CLEAR = new ArenaAtmosphere(new Vec3(0.84, 0.92, 1.0), WHITE, 0.3, 1,
+            AMBIENT_LIGHT);
+    /** Desert: a warm, sandy haze, darker than the sky's light, in slightly warm light (test values). */
+    public static final ArenaAtmosphere LIGHTNING_DESERT = new ArenaAtmosphere(new Vec3(1.0, 0.86, 0.66),
+            new Vec3(1.0, 0.97, 0.92), 0.45, 0.72, AMBIENT_LIGHT);
+    /** Void: the lava void's pitch black haze, which hides the world's end, in a cool, slightly dimmer light. */
+    public static final ArenaAtmosphere LIGHTNING_VOID = new ArenaAtmosphere(WHITE, new Vec3(0.9, 0.93, 0.98), 1, 0,
+            0.24);
+
+    /** Returns the atmosphere of a lightning arena's layout, before its weather. */
+    public static ArenaAtmosphere lightning(LightningArenaVariant layout) {
+        return switch (layout) {
+            case FOREST, ISLAND -> LIGHTNING_CLEAR;
+            case DESERT -> LIGHTNING_DESERT;
+            case VOID -> LIGHTNING_VOID;
+        };
+    }
+
     /**
      * Returns the atmosphere that belongs to a biome.
      *
