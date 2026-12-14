@@ -57,7 +57,6 @@ final class LightningArenaTemplate extends LightningBasinTemplate {
             Blocks.COARSE_DIRT };
     private static final Block[] FOOT = { Blocks.GRASS_BLOCK, Blocks.GRASS_BLOCK, Blocks.COARSE_DIRT,
             Blocks.MOSSY_COBBLESTONE, Blocks.COBBLESTONE };
-    private static final Block[] BED = { Blocks.GRAVEL, Blocks.GRAVEL, Blocks.CLAY, Blocks.DIRT };
     private static final Block[] STONE = { Blocks.MOSSY_COBBLESTONE, Blocks.MOSSY_COBBLESTONE, Blocks.COBBLESTONE,
             Blocks.STONE, Blocks.ANDESITE };
     private static final Block[] FLOWERS = { Blocks.CORNFLOWER, Blocks.AZURE_BLUET, Blocks.OXEYE_DAISY,
@@ -140,7 +139,7 @@ final class LightningArenaTemplate extends LightningBasinTemplate {
             return bridge;
         }
         if (layout.isLava(x, z)) {
-            return y >= ground - 1 ? pick(BED, roll) : Blocks.STONE;
+            return y >= ground - 1 ? waterBed(x, z, Blocks.GRAVEL, Blocks.CLAY, Blocks.DIRT) : Blocks.STONE;
         }
         // Without the outcrops, while the forest asks for the floor, no column holds one.
         if (outcrops != null && outcrops.isRock(x, z) && y == ground) {
