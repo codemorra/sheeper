@@ -253,7 +253,7 @@ final class ValleyWater {
         // A small share gives a narrow stream; larger arenas get wider rivers.
         int riverWidth = target < 250 ? 2 : shape.area() < 8000 ? 3 : shape.area() < 14000 ? 4 : 5;
         riverRadius = riverWidth / 2.0;
-        seaRivers = sea != null && random.nextInt(100) < SEA_RIVERS_CHANCE;
+        seaRivers = sea != null && random.nextInt(100) < SEA_RIVERS_CHANCE && !layout.hasQuicksand();
         int lakeTarget = target >= MIN_LAKE && random.nextInt(100) < LAKE_CHANCE
                 ? (int) (target * (0.45 + 0.25 * random.nextDouble()))
                 : 0;

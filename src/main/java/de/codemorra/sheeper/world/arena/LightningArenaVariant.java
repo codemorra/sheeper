@@ -17,7 +17,9 @@ public enum LightningArenaVariant {
     /** An alpine valley enclosed by mountains, with a spruce forest around a clearing with a stone circle. */
     FOREST("lightning_forest"),
     /** An island alone in the open sea that fades into fog, with the portal cave in a rock standing in the sea at its edge. */
-    ISLAND("lightning_island");
+    ISLAND("lightning_island"),
+    /** A sand desert surrounded by quicksand up to the fog, with water only in its oases. */
+    DESERT("lightning_desert");
 
     // Keeps the lightning layouts apart from the lava layouts drawn from the same arena seed.
     private static final long ELEMENT_SALT = 0x7c3a91e5d24b6f08L;

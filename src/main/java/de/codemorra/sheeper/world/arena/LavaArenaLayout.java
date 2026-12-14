@@ -124,6 +124,8 @@ final class LavaArenaLayout {
      */
     private static final int SHALLOW_SEA_WIDTH = 3;
     private static final int OPEN_SEA_DEPTH = 6;
+    /** Quicksand's deepest bed below its surface, from its third row from the shore on. */
+    private static final int QUICKSAND_DEPTH = 3;
     /** The sea right at a beach stays one block deep this many columns out, so visitors climb out of it (test value). */
     private static final double BEACH_WADE = 1.5;
     /**
@@ -267,7 +269,7 @@ final class LavaArenaLayout {
         SplittableRandom random = new SplittableRandom(seed ^ 0x3845adec1cfabe31L);
         double[] outline = lakeOutline(random);
         // The island's levels rise from its beaches, so its coast comes first.
-        coast = isOpenIsland() ? new IslandCoast(this, seed) : null;
+        coast = isOpenIsland() ? new IslandCoast(this, seed, features.quicksand()) : null;
         // A valley's cave opens on the level of the floor in front of it.
         terraces = features.valleyWater() ? new ValleyTerraces(this) : null;
         entrance = new LavaArenaEntrance(shape, seed, features.raisedCave(),
@@ -1003,6 +1005,11 @@ final class LavaArenaLayout {
         return x >= 0 && z >= 0 && x < width && z < width && shape.distanceToRim(x, z) >= 0;
     }
 
+    /** Returns whether the sea around an open island is quicksand, into which no river flows. */
+    boolean hasQuicksand() {
+        return features.quicksand();
+    }
+
     /** Returns whether a column belongs to the island's lava sea. */
     boolean isSea(int x, int z) {
         return sea[x][z];
@@ -1637,7 +1644,8 @@ final class LavaArenaLayout {
                 byte kind = entrance.kind(x, z);
                 if (lake[x][z]) {
                     int level = lavaLevel(x, z);
-                    int depth = toBeach != null && sea[x][z] ? openSeaDepth(x, z, toBeach[x][z], toCliff[x][z])
+                    int depth = toBeach != null && sea[x][z] && features.quicksand() ? quicksandDepth(toBeach[x][z])
+                            : toBeach != null && sea[x][z] ? openSeaDepth(x, z, toBeach[x][z], toCliff[x][z])
                             : sea[x][z] ? SEA_DEPTH
                             : valleyWater != null ? bedDepth(x, z, inner[x][z])
                             : Math.min(4, 1 + (int) (inner[x][z] / 3));
@@ -1714,6 +1722,14 @@ final class LavaArenaLayout {
             }
         }
         return distanceToNearest(land, true);
+    }
+
+    /**
+     * Returns the depth of quicksand at a column by its row from the shore: one block in the first row, two in the
+     * second and three from the third on, so whoever sinks in climbs out row by row.
+     */
+    private static int quicksandDepth(float toShore) {
+        return Math.max(1, Math.min(QUICKSAND_DEPTH, (int) Math.ceil(toShore - 1.0E-4)));
     }
 
     /**

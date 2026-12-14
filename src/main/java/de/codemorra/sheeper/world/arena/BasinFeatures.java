@@ -16,13 +16,18 @@ package de.codemorra.sheeper.world.arena;
  * @param islandRange whether the island layout's sea holds a stretch of mountains on the portal side and islands
  *        around the fog edge; without them only open sea surrounds the island, and the portal cave lies in a rock
  *        standing in the sea at the island's edge. Only the island layout uses it
+ * @param quicksand whether the sea around an open island is quicksand rather than water: the coast is a sand shore
+ *        all around without cliffs, no river flows into it, and its bed lies one, two, then three blocks below the
+ *        shore by row from it, without rock formations. Only an open island uses it
  */
 record BasinFeatures(boolean craterLake, boolean rockFormations, boolean raisedCave, boolean valleyWater,
-        boolean steepFoot, boolean islandRange) {
+        boolean steepFoot, boolean islandRange, boolean quicksand) {
     /** Everything: the lava arena. */
-    static final BasinFeatures ALL = new BasinFeatures(true, true, true, false, false, true);
+    static final BasinFeatures ALL = new BasinFeatures(true, true, true, false, false, true, false);
     /** A calm valley: the lightning arena's forest. */
-    static final BasinFeatures VALLEY = new BasinFeatures(false, false, false, true, true, true);
+    static final BasinFeatures VALLEY = new BasinFeatures(false, false, false, true, true, true, false);
     /** An island alone in the open sea, its floor on the valley's levels: the lightning arena's island. */
-    static final BasinFeatures OPEN_ISLAND = new BasinFeatures(false, false, false, true, false, false);
+    static final BasinFeatures OPEN_ISLAND = new BasinFeatures(false, false, false, true, false, false, false);
+    /** Land surrounded by quicksand up to the fog, its floor on the valley's levels: the lightning arena's desert. */
+    static final BasinFeatures QUICKSAND = new BasinFeatures(false, false, false, true, false, false, true);
 }
