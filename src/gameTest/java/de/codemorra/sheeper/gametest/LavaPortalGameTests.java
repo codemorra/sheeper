@@ -104,7 +104,9 @@ final class LavaPortalGameTests {
                 context -> {
                     // The only enabled layout, so the portal's seed must choose the void.
                     context.onlyLayout(LavaArenaVariant.VOID);
-                    returnPortal(context, "lava_void");
+                    // Above the void the return portal stands in obsidian, crying only at the corners.
+                    context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+                    returnPortal(context, "lava_void", LavaPortalActivationGameTests.core(1, null), Blocks.OBSIDIAN);
                 }));
         tests.add(new SheeperGameTests.Scenario("lava_cave_return_portal_leads_back_without_bouncing", 250,
                 context -> {
