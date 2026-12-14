@@ -14,23 +14,27 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
  * the open sea that fades into fog, without the lava island's mountains and the islands around it. Its grassy floor
  * lies on three {@link ValleyTerraces levels} one block apart, rising from the beaches towards the center and the
  * cliffs; its {@link IslandCoast coast} mixes sandy beaches, flush with the sea and one step higher further in, with cliffs
- * of rock, hollowed at the waterline, whose edge is topped with rock on a stone cliff and with grass on a grass cliff.
- * The sea lies shallow on sand in front of the beaches and deep on gravel and rock in front of the cliffs.
+ * of rock, hollowed at the waterline, whose edge is topped with bare rock in places and with grass in others. The sea
+ * lies shallow in front of the beaches and deep in front of the cliffs, on an undulating bed of sand patched with
+ * gravel, stone and clay; before the cliffs mossy rock formations rise from it towards the surface.
  * {@link ValleyWater} lays a lake and rivers inland with oak bridges; on some islands rivers flow into the sea, over a
  * beach at the sea's level or down a cliff. The portal cave opens at floor level in a bare, mossy rock of stone and
  * andesite standing in the sea at the island's edge; up to two more such rocks stand elsewhere on the coast. Oaks and
  * birches grow on the grass ({@link ValleyForest}), a stone circle stands near the island's center
  * ({@link ValleyStoneCircle}), grass and flowers grow on the grass, single stones lie along the cliffs' edges; tufts of
  * grass reach into the beach's upper sand, driftwood and dead bushes lie on the sand; seagrass grows in patches in the
- * shallow sea before the beaches, kelp further out, and the sand there is patched with gravel and clay.
+ * shallow sea, kelp further out.
  */
 final class LightningIslandTemplate extends LightningBasinTemplate {
     private static final Block[] ROCK = { Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.ANDESITE,
             Blocks.ANDESITE };
     /** The bed of the island's lake and rivers. */
     private static final Block[] BED = { Blocks.SAND, Blocks.GRAVEL, Blocks.GRAVEL, Blocks.CLAY, Blocks.DIRT };
-    /** The sea's bed in front of the cliffs. */
-    private static final Block[] CLIFF_BED = { Blocks.GRAVEL, Blocks.GRAVEL, Blocks.STONE, Blocks.ANDESITE };
+    /** The rock formations rising from the sea's bed before the cliffs. */
+    private static final Block[] REEF = { Blocks.STONE, Blocks.STONE, Blocks.ANDESITE, Blocks.ANDESITE,
+            Blocks.MOSSY_COBBLESTONE, Blocks.COBBLESTONE };
+    /** Where its noise exceeds this value, a cliff's edge is topped with grass rather than bare rock (test value). */
+    private static final double CLIFF_GRASS_FROM = 0.5;
     /** A cliff's rock reaches this far inland from the sea at its edge, plus up to the wander (test values). */
     private static final double CLIFF_EDGE = 1.5;
     private static final double CLIFF_EDGE_WANDER = 2.5;
@@ -57,8 +61,9 @@ final class LightningIslandTemplate extends LightningBasinTemplate {
     private static final int DRIFT_PERCENT = 30;
     private static final int DRIFT_MAX_LENGTH = 3;
     private static final int DRIFT_STRIPPED_PERCENT = 40;
-    /** The sea's bed before the beaches turns to gravel or clay where their noise exceeds these values (test values). */
-    private static final double GRAVEL_FROM = 0.7;
+    /** The sea's sandy bed turns to gravel, stone or clay where their noise exceeds these values (test values). */
+    private static final double GRAVEL_FROM = 0.68;
+    private static final double STONE_FROM = 0.72;
     private static final double CLAY_FROM = 0.74;
     /**
      * Seagrass grows in the sea up to this deep where its noise exceeds the value, on this share of those columns; this
@@ -144,10 +149,9 @@ final class LightningIslandTemplate extends LightningBasinTemplate {
     @Override
     protected Block solid(int x, int y, int z, int ground) {
         long roll = layout.hash(x ^ (y << 20), z, 20);
-        IslandCoast.Kind coast = layout.coast().kindAt(x, z);
         int hollow = layout.coast().hollowTop(x, z);
         if (y <= hollow && y >= layout.coast().hollowBottom()) {
-            // The sea reaching into a stone cliff's hollow.
+            // The sea reaching into a cliff's hollow.
             return y <= LavaArenaLayout.LAVA_LEVEL ? Blocks.WATER : Blocks.AIR;
         }
         Block bridge = bridgeGround(x, y, z, ground);
@@ -158,11 +162,14 @@ final class LightningIslandTemplate extends LightningBasinTemplate {
             return y >= ground - 1 ? pick(BED, roll) : Blocks.STONE;
         }
         if (layout.isLava(x, z)) {
-            if (coast != IslandCoast.Kind.BEACH) {
-                return y >= ground - 1 ? pick(CLIFF_BED, roll) : Blocks.STONE;
+            if (layout.isReef(x, z)) {
+                return pick(REEF, roll);
             }
             if (y < ground - 2) {
                 return Blocks.STONE;
+            }
+            if (layout.noise(38, x / 6.0, z / 6.0) > STONE_FROM) {
+                return pick(ROCK, roll);
             }
             return y == ground && layout.noise(67, x / 5.0, z / 5.0) > GRAVEL_FROM ? Blocks.GRAVEL
                     : y == ground && layout.noise(68, x / 6.0, z / 6.0) > CLAY_FROM ? Blocks.CLAY : Blocks.SAND;
@@ -187,10 +194,11 @@ final class LightningIslandTemplate extends LightningBasinTemplate {
             return y >= ground - 2 ? Blocks.SAND : y >= ground - 4 ? Blocks.SANDSTONE : Blocks.STONE;
         }
         if (layout.coast().isCliff(x, z)) {
-            // Rock along the edge, topped with rock or grass by the cliff's kind; grass with a thin soil behind it.
+            // Rock along the edge, topped with bare rock in places and grass in others; grass with a thin soil behind it.
             double edge = CLIFF_EDGE + CLIFF_EDGE_WANDER * layout.noise(92, x / 4.0, z / 4.0);
             if (seaDistance <= edge) {
-                return y == ground && coast == IslandCoast.Kind.GRASS_CLIFF ? Blocks.GRASS_BLOCK : mountainRock(x, y, z);
+                return y == ground && layout.noise(37, x / 8.0, z / 8.0) > CLIFF_GRASS_FROM ? Blocks.GRASS_BLOCK
+                        : mountainRock(x, y, z);
             }
             return y == ground ? Blocks.GRASS_BLOCK : y == ground - 1 ? Blocks.DIRT : mountainRock(x, y, z);
         }
@@ -262,8 +270,7 @@ final class LightningIslandTemplate extends LightningBasinTemplate {
             int top = ground + 1 + (int) Math.floorMod(layout.hash(x, z, 40), depth - 1);
             return y < top ? Blocks.KELP_PLANT.defaultBlockState() : y == top ? Blocks.KELP.defaultBlockState() : null;
         }
-        if (depth > SEAGRASS_DEPTH || layout.coast().kindAt(x, z) != IslandCoast.Kind.BEACH
-                || layout.noise(69, x / 6.0, z / 6.0) <= SEAGRASS_FROM
+        if (depth > SEAGRASS_DEPTH || layout.noise(69, x / 6.0, z / 6.0) <= SEAGRASS_FROM
                 || Math.floorMod(layout.hash(x, z, 41), 100) >= SEAGRASS_PERCENT) {
             return null;
         }
