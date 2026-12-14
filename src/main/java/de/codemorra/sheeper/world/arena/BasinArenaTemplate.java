@@ -266,6 +266,10 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
         if (y <= layout.lavaTopAt(x, z)) {
             return fluid();
         }
+        if (y <= layout.cascadeTopAt(x, z)) {
+            // Water of a higher level cascading down into this column.
+            return fallingFluid();
+        }
         return Blocks.AIR.defaultBlockState();
     }
 

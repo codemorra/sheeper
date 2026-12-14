@@ -83,7 +83,8 @@ final class LavaArenaLayout {
     /** Noise value above which the mountain overhangs a terrace column right in front of the cave's mouth. */
     private static final double MOUTH_LIP_THRESHOLD = 0.45;
     /** Lava surfaces lie at {@link #LAVA_LEVEL} and up to two blocks above it. */
-    private static final int LAVA_LEVELS = 3;
+    /** Lava or water levels above {@link #LAVA_LEVEL}, up to the valley's highest level. */
+    private static final int LAVA_LEVELS = ValleyTerraces.levelHeight(ValleyTerraces.LEVELS - 1) - LAVA_LEVEL + 1;
 
     /** Column kinds of the entrance. */
     static final byte OPEN = 0;
@@ -104,6 +105,8 @@ final class LavaArenaLayout {
     private final boolean[][] caveHill;
     /** The rivers and lake of a valley; null where lava forms are laid. */
     private final ValleyWater valleyWater;
+    /** The floor levels of a valley; null with the gentle relief of the lava basin. */
+    private final ValleyTerraces terraces;
     private final LavaArenaEntrance entrance;
     /** All lava with an open surface: the crater lake, side lakes, rivers and puddles. */
     private final boolean[][] lake;
@@ -179,7 +182,10 @@ final class LavaArenaLayout {
 
         SplittableRandom random = new SplittableRandom(seed ^ 0x3845adec1cfabe31L);
         double[] outline = lakeOutline(random);
-        entrance = new LavaArenaEntrance(shape, seed, features.raisedCave());
+        // A valley's cave opens on the level of the floor in front of it.
+        terraces = features.valleyWater() ? new ValleyTerraces(this) : null;
+        int caveLevel = terraces != null ? terraces.caveLevel(shape) : 0;
+        entrance = new LavaArenaEntrance(shape, seed, features.raisedCave(), ValleyTerraces.STEP * caveLevel);
         double heading = Math.atan2(shape.outZ(), shape.outX());
         double rim = shape.entranceRim();
         boolean[][] entranceColumns = new boolean[width][width];
@@ -233,9 +239,19 @@ final class LavaArenaLayout {
                 Arrays.fill(column, false);
             }
         }
-        valleyWater = features.valleyWater()
-                ? new ValleyWater(this, crater, clearance, footWidth, terrain.lavaPercent(), seed)
-                : null;
+        if (terraces != null) {
+            terraces.shape(this, crater, clearance);
+            // Water keeps away from the plateau around the stone circle as from the rest of the crater's hollow.
+            boolean[][] dry = new boolean[width][width];
+            for (int x = 0; x < width; x++) {
+                for (int z = 0; z < width; z++) {
+                    dry[x][z] = crater[x][z] || terraces.isPlateau(x, z);
+                }
+            }
+            valleyWater = new ValleyWater(this, terraces, dry, clearance, footWidth, terrain.lavaPercent(), seed);
+        } else {
+            valleyWater = null;
+        }
         if (valleyWater != null) {
             for (int x = 0; x < width; x++) {
                 for (int z = 0; z < width; z++) {
@@ -253,8 +269,11 @@ final class LavaArenaLayout {
                 }
             }
         }
-        // Forms may cut off ground that only touches the rest diagonally.
-        furtherLavaColumns += sealPockets();
+        // Forms may cut off ground that only touches the rest diagonally. A valley's water floods the ground it cuts off
+        // itself, each piece on its level; ground cut off only diagonally stays, within reach by swimming.
+        if (valleyWater == null) {
+            furtherLavaColumns += sealPockets();
+        }
         sea = new boolean[width][width];
         if (isIsland() || isCave()) {
             for (int x = 0; x < width; x++) {
@@ -312,6 +331,10 @@ final class LavaArenaLayout {
                     int nz = z + step[1];
                     if (nx >= 0 && nz >= 0 && nx < width && nz < width && (lake[nx][nz] || forms.isNotch(nx, nz))) {
                         lowestGround[x][z] = (short) Math.max(lowestGround[x][z], lavaLevel(nx, nz));
+                        if (valleyWater != null && valleyWater.isWater(nx, nz)) {
+                            // Beside a cascade the bank rises to the level its water falls from.
+                            lowestGround[x][z] = (short) Math.max(lowestGround[x][z], valleyWater.cascadeTop(nx, nz));
+                        }
                     }
                 }
             }
@@ -387,6 +410,19 @@ final class LavaArenaLayout {
 
     ArenaShape shape() {
         return shape;
+    }
+
+    /** Returns the floor levels of a valley, or null with the gentle relief of the lava basin. */
+    ValleyTerraces terraces() {
+        return terraces;
+    }
+
+    /**
+     * Returns the y up to which fluid stands in or falls into a column: above a valley's water where it cascades from a
+     * higher level, otherwise the column's own surface.
+     */
+    int cascadeTopAt(int x, int z) {
+        return valleyWater != null && valleyWater.isWater(x, z) ? valleyWater.cascadeTop(x, z) : lavaTop[x][z];
     }
 
     /** Returns whether the rock around the portal cave raised a column above its natural ground. */
@@ -871,7 +907,7 @@ final class LavaArenaLayout {
             return falls.roofTop(x, z);
         }
         if (isDeck(x, z)) {
-            return Math.max(ValleyWater.DECK, ground[x][z]);
+            return Math.max(valleyWater.deck(x, z), ground[x][z]);
         }
         return entrance.kind(x, z) == LavaArenaEntrance.CAVE ? entrance.caveFloor() : ground[x][z];
     }
@@ -908,8 +944,8 @@ final class LavaArenaLayout {
     /** Returns the y of the lava surface of a lava or notch column: the crater lake's or that of its form. */
     private int lavaLevel(int x, int z) {
         if (valleyWater != null) {
-            // A valley's water lies flush with the lowest floor.
-            return FLOOR;
+            // A valley's water lies flush with the floor of its level.
+            return valleyWater.surface(x, z);
         }
         if (forms.isPuddle(x, z)) {
             return puddleLevel[x][z];
@@ -1329,7 +1365,14 @@ final class LavaArenaLayout {
                 int height = caveRockHeight(x, z, distance[x][z]);
                 if (!features.raisedCave()) {
                     // In front of the mouth the hill drops away steeply, so the mouth opens in a rock face.
-                    height -= CAVE_FRONT_FALL * Math.max(0, entrance.mouth() - shape.axial(x, z));
+                    int ahead = entrance.mouth() - shape.axial(x, z);
+                    height -= CAVE_FRONT_FALL * Math.max(0, ahead);
+                    // Right in front of the mouth and its torches the hill opens in a widening notch, so the way out
+                    // leads straight onto the valley floor.
+                    int lateral = shape.lateral(x, z);
+                    if (ahead > 1 && lateral >= entrance.mouthLeft() - ahead && lateral <= entrance.mouthRight() + ahead) {
+                        continue;
+                    }
                 }
                 if (height > ground[x][z]) {
                     ground[x][z] = (short) height;
@@ -1575,7 +1618,11 @@ final class LavaArenaLayout {
 
     /** The basin floor with its gentle relief, sloping down to the lava and rising to a broken crater rim. */
     private int bankedFloor(int x, int z) {
-        int floor = FLOOR + (int) Math.floor(2 * noise(0, x / 32.0, z / 32.0));
+        if (terraces != null && terraces.isPlateau(x, z)) {
+            // The water keeps far enough away that no bank reaches into the plateau.
+            return terraces.height(x, z);
+        }
+        int floor = terraces != null ? terraces.height(x, z) : FLOOR + (int) Math.floor(2 * noise(0, x / 32.0, z / 32.0));
         if (isIsland()) {
             // Low hills rise from the island's floor; the banks below keep them off the lava's edges.
             double hill = Math.max(0, (noise(27, x / 22.0, z / 22.0) - ISLAND_HILL_FROM) / (1 - ISLAND_HILL_FROM));
@@ -1714,8 +1761,9 @@ final class LavaArenaLayout {
      */
     private boolean limitSlope(int x, int z, int sign) {
         // The water below a bridge keeps its bed.
+        // The plateau around the stone circle stays level; the ground around it follows.
         if (!isWalkableZone(x, z) || entrance.kind(x, z) != LavaArenaEntrance.OPEN || forms.isNotch(x, z)
-                || lake[x][z]) {
+                || lake[x][z] || terraces != null && terraces.isPlateau(x, z)) {
             return false;
         }
         int limit = ground[x][z];

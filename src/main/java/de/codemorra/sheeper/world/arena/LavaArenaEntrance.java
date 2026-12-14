@@ -103,24 +103,26 @@ final class LavaArenaEntrance {
     private int minAxial = Integer.MAX_VALUE;
 
     LavaArenaEntrance(ArenaShape shape, long seed) {
-        this(shape, seed, true);
+        this(shape, seed, true, 0);
     }
 
     /**
      * @param raised whether the cave lies raised in the mountain wall with a terrace and a stairway, rather than at
-     *        floor level behind a level path
+     *        floor level, opening onto the valley floor
+     * @param floorLift blocks by which a floor-level cave's floor lies above the lowest basin floor, flush with the
+     *        level of the valley floor in front of its mouth; 0 for a raised cave
      */
-    LavaArenaEntrance(ArenaShape shape, long seed, boolean raised) {
+    LavaArenaEntrance(ArenaShape shape, long seed, boolean raised, int floorLift) {
         this.shape = shape;
         this.seed = seed;
         this.raised = raised;
-        caveFloor = raised ? CAVE_FLOOR : STAIR_BOTTOM;
+        caveFloor = raised ? CAVE_FLOOR : LavaArenaLayout.FLOOR + floorLift;
         int width = shape.width();
         kind = new byte[width][width];
         surface = new short[width][width];
         ascent = new byte[width][width];
         SplittableRandom random = new SplittableRandom(seed ^ 0x51b6e3c1d2a4f987L);
-        mouth = (int) Math.ceil(shape.entranceRim() + (raised ? MOUTH_DEPTH : LOW_MOUTH_DEPTH));
+        mouth = raised ? (int) Math.ceil(shape.entranceRim() + MOUTH_DEPTH) : lowMouth(shape);
         tunnelLength = 3 + random.nextInt(MAX_TUNNEL_LENGTH - 2);
         back = mouth + tunnelLength + CHAMBER_LENGTH - 1;
         airLeft = new int[back - mouth + 1];
@@ -135,8 +137,13 @@ final class LavaArenaEntrance {
             markStairway(random);
             markRailing();
         } else {
-            markPath(random);
+            markThreshold();
         }
+    }
+
+    /** Returns the axial position of a floor-level cave's mouth, known before the cave is built. */
+    static int lowMouth(ArenaShape shape) {
+        return (int) Math.ceil(shape.entranceRim() + LOW_MOUTH_DEPTH);
     }
 
     /** Returns the top face of the cave floor. */
@@ -147,6 +154,16 @@ final class LavaArenaEntrance {
     /** Returns the axial position of the cave's first row of air. */
     int mouth() {
         return mouth;
+    }
+
+    /** Returns the lowest lateral position of the air in the mouth's row. */
+    int mouthLeft() {
+        return airLeft[0];
+    }
+
+    /** Returns the highest lateral position of the air in the mouth's row. */
+    int mouthRight() {
+        return airRight[0];
     }
 
     /** Returns the height that the rock above the cave reaches at least. */
@@ -522,26 +539,12 @@ final class LavaArenaEntrance {
     }
 
     /**
-     * Levels a natural path from the floor-level cave's mouth across the foot slope to the basin floor: as wide as
-     * the mouth and its torches, with wandering sides and a wandering far edge, so it merges with the floor.
+     * Levels the single row in front of a floor-level cave's mouth, flush with the cave floor, as wide as the mouth
+     * and its torches: the torches keep their footing, and beyond it the valley floor meets the cave as it lies.
      */
-    private void markPath(SplittableRandom random) {
-        int first = mouth - 1;
-        int rows = Math.max(APRON_ROWS, mouth - (int) Math.floor(shape.entranceRim()) + APRON_ROWS);
-        int left = APRON_MIN_SPREAD + random.nextInt(APRON_MAX_SPREAD - APRON_MIN_SPREAD + 1);
-        int right = APRON_MIN_SPREAD + random.nextInt(APRON_MAX_SPREAD - APRON_MIN_SPREAD + 1);
-        int extra = random.nextInt(APRON_EXTRA_ROWS + 1);
-        for (int row = 0; row < rows + APRON_EXTRA_ROWS; row++) {
-            int axial = first - row;
-            boolean far = row >= rows;
-            for (int lateral = airLeft[0] - left; lateral <= airRight[0] + right; lateral++) {
-                if (!far || row < rows + extra) {
-                    set(axial, lateral, APRON, caveFloor);
-                }
-            }
-            left = Math.max(APRON_MIN_SPREAD, Math.min(APRON_MAX_SPREAD, left + random.nextInt(3) - 1));
-            right = Math.max(APRON_MIN_SPREAD, Math.min(APRON_MAX_SPREAD, right + random.nextInt(3) - 1));
-            extra = Math.max(0, Math.min(APRON_EXTRA_ROWS, extra + random.nextInt(3) - 1));
+    private void markThreshold() {
+        for (int lateral = airLeft[0] - 1; lateral <= airRight[0] + 1; lateral++) {
+            set(mouth - 1, lateral, APRON, caveFloor);
         }
     }
 

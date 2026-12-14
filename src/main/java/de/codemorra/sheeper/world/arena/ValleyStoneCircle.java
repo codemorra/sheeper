@@ -24,6 +24,11 @@ final class ValleyStoneCircle {
     /** Height of standing stones, in blocks (test values). */
     private static final int MIN_HEIGHT = 3;
     private static final int MAX_HEIGHT = 5;
+    /**
+     * Bound on how far a stone block lies from the center beyond the ring: a fallen stone reaches its height minus one
+     * block along its spoke, its width and the ring's rounding add less than two more.
+     */
+    static final int REACH = MAX_HEIGHT + 1;
     /** Most fallen stones as a share of the stones on the ring, in percent; at least one may fall (test value). */
     private static final int FALLEN_PERCENT = 30;
     /** Rings smaller than this radius hold no circle. */
@@ -54,24 +59,13 @@ final class ValleyStoneCircle {
                 clearing[x][z] = mask[x][z];
             }
         }
-        // The center lies deepest inside the clearing; the distance to its edge bounds the ring.
-        float[][] toEdge = LavaArenaLayout.distanceToNearest(mask, false);
-        int bestX = -1;
-        int bestZ = -1;
-        float inner = 0;
-        for (int x = 0; x < width; x++) {
-            for (int z = 0; z < width; z++) {
-                if (mask[x][z] && toEdge[x][z] > inner) {
-                    inner = toEdge[x][z];
-                    bestX = x;
-                    bestZ = z;
-                }
-            }
-        }
+        int[] placed = place(mask);
+        int bestX = placed[0];
+        int bestZ = placed[1];
+        int ring = placed[2];
         centerX = bestX;
         centerZ = bestZ;
-        int ring = Math.round(inner * RING_PERCENT / 100f);
-        if (bestX < 0 || ring < MIN_RING) {
+        if (ring == 0) {
             return;
         }
         for (int x = 0; x < width; x++) {
@@ -113,6 +107,32 @@ final class ValleyStoneCircle {
                 }
             }
         }
+    }
+
+    /**
+     * Returns where the circle stands in a hollow: the center lies deepest inside it, and the distance to its edge
+     * bounds the ring.
+     *
+     * @param hollow the columns that may hold a stone
+     * @return the center's x and z, -1 each without a hollow, and the ring's radius, 0 without room for a ring
+     */
+    static int[] place(boolean[][] hollow) {
+        int width = hollow.length;
+        float[][] toEdge = LavaArenaLayout.distanceToNearest(hollow, false);
+        int bestX = -1;
+        int bestZ = -1;
+        float inner = 0;
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (hollow[x][z] && toEdge[x][z] > inner) {
+                    inner = toEdge[x][z];
+                    bestX = x;
+                    bestZ = z;
+                }
+            }
+        }
+        int ring = Math.round(inner * RING_PERCENT / 100f);
+        return new int[] { bestX, bestZ, bestX < 0 || ring < MIN_RING ? 0 : ring };
     }
 
     /**

@@ -20,8 +20,9 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * The materials of the lightning arena's forest layout on the shared {@link BasinArenaTemplate}: an alpine valley in
- * the lava mountains' basin. The crater lake's place lies level, with a grassy clearing around a stone circle; {@link ValleyWater} lays rivers
- * with wooden bridges and a lake flush with the floor, fed by waterfalls; the mountains rise steeply, stone with grass
+ * the lava mountains' basin, its floor on three {@link ValleyTerraces levels}. In the crater lake's place a grassy
+ * clearing surrounds a stone circle on a level plateau; {@link ValleyWater} lays rivers with wooden bridges and a lake
+ * flush with the floor's levels, fed by waterfalls and cascading between levels; the mountains rise steeply, stone with grass
  * on low gentle slopes and snow that covers the higher steps and whitens the peaks; a ring of monoliths stands on the
  * clearing ({@link ValleyStoneCircle}), small stones lie scattered on the valley floor and the portal cave opens at
  * floor level.
@@ -174,7 +175,7 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
         ValleyWater water = layout.valleyWater();
         if (water.isDeck(x, z) && !layout.isLava(x, z)) {
             // A bridge on a bank or on ground between two arms: the deck covers the ground or replaces its top.
-            if (y == ValleyWater.DECK) {
+            if (y == water.deck(x, z)) {
                 return Blocks.SPRUCE_PLANKS;
             }
             // Grass where a worn bridge leaves the bank open.
@@ -249,7 +250,8 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
     @Override
     protected BlockState decoration(int x, int y, int z, int ground) {
         ValleyWater water = layout.valleyWater();
-        if (y == ValleyWater.DECK && water.isDeck(x, z)) {
+        int deck = water.isDeck(x, z) ? water.deck(x, z) : Integer.MIN_VALUE;
+        if (y == deck) {
             Direction facing = Direction.fromNormal(water.facingX(x, z), 0, water.facingZ(x, z));
             return switch (water.part(x, z)) {
                 case NONE -> Blocks.AIR.defaultBlockState();
@@ -260,7 +262,7 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
                 case SLAB -> Blocks.SPRUCE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP);
             };
         }
-        if (y == ValleyWater.DECK + 2 && water.isDeck(x, z) && water.hasTorch(x, z) && water.isRail(x, z)) {
+        if (y == deck + 2 && water.hasTorch(x, z) && water.isRail(x, z)) {
             return Blocks.TORCH.defaultBlockState();
         }
         if (forest.isTrunk(x, z) && y <= forest.trunkTop(x, z)) {
@@ -279,7 +281,7 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
         if (y - ground <= circle.heightAt(x, z)) {
             return pick(MONOLITH, layout.hash(x ^ (y << 20), z, 25)).defaultBlockState();
         }
-        if (y == ValleyWater.DECK + 1 && water.isRail(x, z)) {
+        if (y == deck + 1 && water.isRail(x, z)) {
             return Blocks.SPRUCE_FENCE.defaultBlockState()
                     .setValue(FenceBlock.NORTH, water.isRail(x, z - 1))
                     .setValue(FenceBlock.SOUTH, water.isRail(x, z + 1))
@@ -287,7 +289,9 @@ final class LightningArenaTemplate extends BasinArenaTemplate {
                     .setValue(FenceBlock.EAST, water.isRail(x + 1, z));
         }
         if (water.isLake(x, z)) {
-            return isLilyPad(x, z) && y == layout.lavaTopAt(x, z) + 1 ? Blocks.LILY_PAD.defaultBlockState() : null;
+            // No lily pad where water cascades into the lake.
+            return isLilyPad(x, z) && y == layout.lavaTopAt(x, z) + 1 && layout.cascadeTopAt(x, z) == y - 1
+                    ? Blocks.LILY_PAD.defaultBlockState() : null;
         }
         if (y <= ground || y > ground + 2 || layout.entranceAt(x, z) != LavaArenaEntrance.OPEN
                 || layout.mountainDepth(x, z) > 0 || layout.isLava(x, z) || water.isDeck(x, z)) {
