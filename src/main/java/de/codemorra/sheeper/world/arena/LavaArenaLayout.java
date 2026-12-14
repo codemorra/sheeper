@@ -100,6 +100,11 @@ final class LavaArenaLayout {
     private static final int ROCK_COAST_HALF_WIDTH = LavaArenaEntrance.ROCK_HALF_WIDTH + 5;
     /** Least columns of land beyond the rim where the coast turns back beside the portal rock. */
     private static final int MIN_ROCK_SHORE = 2;
+    /**
+     * Columns in front of an island's cave mouth, counted from its air, that always stay land, so the first steps out of
+     * the cave never lead over an edge into the sea (test value).
+     */
+    private static final double MOUTH_APRON = 4.5;
     /** Columns by which the coast beside the portal rock wanders in and out (test value). */
     private static final double ROCK_COAST_JAG = 2;
     /**
@@ -337,7 +342,8 @@ final class LavaArenaLayout {
             for (int x = 0; x < width; x++) {
                 for (int z = 0; z < width; z++) {
                     openSea[x][z] = shape.contains(x, z) && entrance.kind(x, z) == LavaArenaEntrance.OPEN
-                            && (mountainDepth(x, z) >= footWidth[x][z] || beyondPortalRock(x, z)) && !seaRock[x][z];
+                            && (mountainDepth(x, z) >= footWidth[x][z] || beyondPortalRock(x, z)) && !seaRock[x][z]
+                            && !beforeMouth(x, z);
                 }
             }
         }
@@ -728,6 +734,17 @@ final class LavaArenaLayout {
         double side = Math.max(0, Math.abs(shape.lateral(x, z) - 0.5) - ROCK_COAST_HALF_WIDTH);
         double ragged = side > 0 ? 2 * ROCK_COAST_JAG * (noise(99, x / 4.0, z / 4.0) - 0.5) : 0;
         return shape.axial(x, z) >= entrance.mouth() - side * side / (2 * shape.entranceRim()) + ragged;
+    }
+
+    /** Returns whether a column lies on the land just in front of an island's cave mouth, which never becomes sea. */
+    private boolean beforeMouth(int x, int z) {
+        int axial = shape.axial(x, z);
+        if (axial >= entrance.mouth()) {
+            return false;
+        }
+        int lateral = shape.lateral(x, z);
+        int side = Math.max(0, Math.max(entrance.mouthLeft() - lateral, lateral - entrance.mouthRight()));
+        return Math.hypot(entrance.mouth() - axial, side) <= MOUTH_APRON;
     }
 
     /**
@@ -2227,7 +2244,9 @@ final class LavaArenaLayout {
         }
         return switch (entrance.kind(x, z)) {
             case LavaArenaEntrance.PATH, LavaArenaEntrance.TERRACE, LavaArenaEntrance.CAVE, LavaArenaEntrance.APRON -> true;
-            case LavaArenaEntrance.OPEN -> shape.distanceToRim(x, z) >= -footWidth[x][z];
+            // On an island the land in front of the cave's mouth may reach beyond the foot.
+            case LavaArenaEntrance.OPEN -> shape.distanceToRim(x, z) >= -footWidth[x][z]
+                    || isOpenIsland() && beforeMouth(x, z);
             default -> false;
         };
     }

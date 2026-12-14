@@ -39,6 +39,10 @@ abstract class LightningBasinTemplate extends BasinArenaTemplate {
     /** Share of the short plants outside the flower patches that are flowers, in percent (test value). */
     private static final int SCATTERED_FLOWER_PERCENT = 12;
 
+    /** The patches of a water bed: noise salts from this one, their feature size and threshold (test values). */
+    private static final int BED_PATCH_SALT = 43;
+    private static final double BED_PATCH_SCALE = 5;
+    private static final double BED_PATCH_FROM = 0.64;
     protected static final Block[] MOSSY = { Blocks.MOSSY_COBBLESTONE, Blocks.MOSSY_COBBLESTONE, Blocks.MOSS_BLOCK,
             Blocks.STONE, Blocks.COBBLESTONE };
 
@@ -167,6 +171,22 @@ abstract class LightningBasinTemplate extends BasinArenaTemplate {
             }
         }
         return true;
+    }
+
+    /**
+     * Returns the bed of a lake or river at a column, as in vanilla: a base material broken by larger patches of the
+     * others, each patch a block of one material across several columns, rather than a different block per column.
+     *
+     * @param base the material where no patch lies
+     * @param patches the patches' materials, the earlier ones taking precedence where patches overlap
+     */
+    protected Block waterBed(int x, int z, Block base, Block... patches) {
+        for (int i = 0; i < patches.length; i++) {
+            if (layout.noise(BED_PATCH_SALT + i, x / BED_PATCH_SCALE, z / BED_PATCH_SCALE) > BED_PATCH_FROM) {
+                return patches[i];
+            }
+        }
+        return base;
     }
 
     /** Dirt below the top three blocks of soil, stone deeper down. */

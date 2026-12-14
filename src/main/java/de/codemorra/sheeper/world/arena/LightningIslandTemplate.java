@@ -28,8 +28,6 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 final class LightningIslandTemplate extends LightningBasinTemplate {
     private static final Block[] ROCK = { Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.ANDESITE,
             Blocks.ANDESITE };
-    /** The bed of the island's lake and rivers. */
-    private static final Block[] BED = { Blocks.SAND, Blocks.GRAVEL, Blocks.GRAVEL, Blocks.CLAY, Blocks.DIRT };
     /** The rock formations rising from the sea's bed before the cliffs. */
     private static final Block[] REEF = { Blocks.STONE, Blocks.STONE, Blocks.ANDESITE, Blocks.ANDESITE,
             Blocks.MOSSY_COBBLESTONE, Blocks.COBBLESTONE };
@@ -159,7 +157,7 @@ final class LightningIslandTemplate extends LightningBasinTemplate {
             return bridge;
         }
         if (layout.isLava(x, z) && !layout.isSea(x, z)) {
-            return y >= ground - 1 ? pick(BED, roll) : Blocks.STONE;
+            return y >= ground - 1 ? waterBed(x, z, Blocks.SAND, Blocks.CLAY, Blocks.GRAVEL, Blocks.DIRT) : Blocks.STONE;
         }
         if (layout.isLava(x, z)) {
             if (layout.isReef(x, z)) {
