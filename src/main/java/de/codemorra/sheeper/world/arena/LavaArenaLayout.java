@@ -91,6 +91,8 @@ final class LavaArenaLayout {
      */
     private static final int SHALLOW_SEA_WIDTH = 3;
     private static final int OPEN_SEA_DEPTH = 6;
+    /** Blocks an island's beach rises per column from the sea, gentler than other shores (test value). */
+    private static final double BEACH_RISE = 0.3;
     /** Blocks from the stairway's surface to its passage's roof: room for a jump. */
     private static final int PASSAGE_CLEARANCE = 5;
     /** Noise value above which the mountain overhangs a terrace column right in front of the cave's mouth. */
@@ -131,6 +133,8 @@ final class LavaArenaLayout {
      * rim around the cave; empty in other layouts.
      */
     private final boolean[][] headland;
+    /** The coast of an island without its range; null in other layouts. */
+    private final IslandCoast coast;
     private final LavaArenaForms forms;
     private final float[][] shore;
     private final float[][] craterShore;
@@ -200,6 +204,8 @@ final class LavaArenaLayout {
 
         SplittableRandom random = new SplittableRandom(seed ^ 0x3845adec1cfabe31L);
         double[] outline = lakeOutline(random);
+        // The island's levels rise from its beaches, so its coast comes first.
+        coast = isOpenIsland() ? new IslandCoast(this, seed) : null;
         // A valley's cave opens on the level of the floor in front of it.
         terraces = features.valleyWater() ? new ValleyTerraces(this) : null;
         int caveLevel = terraces != null ? terraces.caveLevel(shape) : 0;
@@ -458,6 +464,11 @@ final class LavaArenaLayout {
 
     private boolean isIsland() {
         return shape.variant() == LavaArenaVariant.ISLAND;
+    }
+
+    /** Returns the coast of an island without its range, or null in other layouts. */
+    IslandCoast coast() {
+        return coast;
     }
 
     /** Returns whether the layout is an island alone in the open sea, without its range and the sea's islands. */
@@ -1383,15 +1394,15 @@ final class LavaArenaLayout {
     }
 
     /**
-     * Returns each column's distance to the nearest land that is not the headland: the island's shore that visitors
-     * walk on, in front of which the sea lies shallow.
+     * Returns each column's distance to the nearest land of a beach: the island's shore that visitors walk on, in front
+     * of which the sea lies shallow. Before the headland and the cliffs it lies deep.
      */
     private float[][] distanceToBeach() {
         boolean[][] land = new boolean[width][width];
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 land[x][z] = shape.contains(x, z) && !sea[x][z] && !headland[x][z]
-                        && entrance.kind(x, z) == LavaArenaEntrance.OPEN;
+                        && entrance.kind(x, z) == LavaArenaEntrance.OPEN && !coast.isCliff(x, z);
             }
         }
         return distanceToNearest(land, true);
@@ -1709,8 +1720,11 @@ final class LavaArenaLayout {
         // their shore and are flush with it only at their exits, so visitors climb out at several places.
         int bank = Integer.MAX_VALUE;
         for (int offset = 0; offset < LAVA_LEVELS; offset++) {
-            if (shoreAtLevel[offset] != null) {
-                bank = Math.min(bank, LAVA_LEVEL + offset + (int) Math.floor(shoreAtLevel[offset][x][z] * 0.5));
+            // A cliff keeps its height up to the sea, which lies at the lowest level.
+            if (shoreAtLevel[offset] != null && !(offset == 0 && coast != null && coast.isCliff(x, z))) {
+                // An island's beach rises gently from its sea, the lowest level.
+                double rise = offset == 0 && coast != null ? BEACH_RISE : 0.5;
+                bank = Math.min(bank, LAVA_LEVEL + offset + (int) Math.floor(shoreAtLevel[offset][x][z] * rise));
             }
             if (stepAtLevel[offset] != null) {
                 bank = Math.min(bank, LAVA_LEVEL + offset + 1 + (int) Math.floor(stepAtLevel[offset][x][z] * 0.5));
@@ -1744,6 +1758,11 @@ final class LavaArenaLayout {
                 // The island's mountains on the portal side, also where they reach into the sea as an arm, or the
                 // cave's wall, also where it turns along a bay.
                 return sinkIntoFog(x, z, mountainHeight(x, z, floor, range));
+            }
+            if (coast != null && depth > 0 && coast.isCliff(x, z)) {
+                // A cliff's ground rises to its edge, which drops straight to the sea; the walkable ground evens out the
+                // rise from the floor in steps.
+                return Math.max(floor, coast.cliffTop(x, z));
             }
             // The shore sinks evenly from the floor to the sea, flush with its surface. Small bumps keep it from lying
             // flat; they grow towards the sea, so the basin floor keeps its own gentle relief. The ground beside the
