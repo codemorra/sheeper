@@ -552,19 +552,12 @@ public final class LightningSheeperConfig {
 
     public static final ForgeConfigSpec.IntValue WATER_PERCENT = BUILDER
             .comment("Share of a lightning arena's interior outside the central clearing that rivers and the lake",
-                    "cover together in the forest, island and void layouts, in percent; the sea around the island does",
-                    "not count. In the void layout a river may fall over the edge.",
-                    "0 disables them. The desert layout has its own share, arena.terrain.desertWaterPercent.",
+                    "cover together in every layout, in percent; the sea around the island and the quicksand around",
+                    "the desert do not count. In the desert they form oases; in the void layout a river may fall over",
+                    "the edge. 0 disables them.",
                     "New arenas capture this value when their layout is selected; the same arena code gives a",
                     "different landscape if this value differs.")
             .defineInRange("arena.terrain.waterPercent", 15, 0, LightningArenaSettings.MAX_WATER_PERCENT);
-
-    public static final ForgeConfigSpec.IntValue DESERT_WATER_PERCENT = BUILDER
-            .comment("Share of the desert layout's interior outside the central clearing that its oases' rivers and",
-                    "lake cover together, in percent; the quicksand around it does not count. 0 disables them.",
-                    "New arenas capture this value when their layout is selected; the same arena code gives a",
-                    "different landscape if this value differs.")
-            .defineInRange("arena.terrain.desertWaterPercent", 15, 0, LightningArenaSettings.MAX_WATER_PERCENT);
 
     public static final ForgeConfigSpec.BooleanValue FOREST_LAYOUT_ENABLED = BUILDER
             .comment("Whether new lightning arenas may use the forest layout: an alpine valley enclosed by mountains.",
@@ -611,16 +604,6 @@ public final class LightningSheeperConfig {
             layouts.add(LightningArenaVariant.VOID);
         }
         return layouts;
-    }
-
-    /**
-     * Returns the current water share for a new lightning arena of a layout.
-     *
-     * @param layout the arena's layout
-     * @return the share in percent
-     */
-    public static int waterPercent(LightningArenaVariant layout) {
-        return layout == LightningArenaVariant.DESERT ? DESERT_WATER_PERCENT.get() : WATER_PERCENT.get();
     }
 
     /** Returns the current area settings for new lightning arenas. */

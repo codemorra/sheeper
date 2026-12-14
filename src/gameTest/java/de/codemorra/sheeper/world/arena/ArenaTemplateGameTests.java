@@ -64,7 +64,7 @@ public final class ArenaTemplateGameTests {
      */
     private static void lightningLayouts(GameTestContext context, LightningArenaVariant variant) {
         int smallArea = ArenaSizeLimits.MIN_AREA;
-        int water = LightningSheeperConfig.waterPercent(variant);
+        int water = LightningSheeperConfig.WATER_PERCENT.get();
         var first = new LightningArenaSettings(variant, water).template(smallArea, 23);
         var same = new LightningArenaSettings(variant, water).template(smallArea, 23);
         var different = new LightningArenaSettings(variant, water).template(smallArea, 23 + (1L << 48));
