@@ -20,6 +20,8 @@ import de.codemorra.sheeper.config.SheeperClientConfig;
 import de.codemorra.sheeper.world.arena.ArenaEdge;
 import de.codemorra.sheeper.world.arena.ArenaBoundary;
 import de.codemorra.sheeper.world.arena.ArenaConfinement;
+import de.codemorra.sheeper.world.arena.LightningArenaVariant;
+import de.codemorra.sheeper.world.arena.LightningArenaWeather;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -73,6 +75,20 @@ public final class ArenaFogRenderer {
     /** Keeps the void's fog at full strength at every height beyond the edge. */
     private static final double UNFADED = 100000.0D;
     private static final double NOISE_WRAP = 4096.0D;
+    /** Full fog per block in the forest's ground mist (test value). */
+    private static final float MIST_DENSITY = 0.028F;
+    /** The forest's ground mist is full up to this far above the basin floor's height (test value). */
+    private static final double MIST_TOP_ABOVE_FLOOR = 1.0D;
+    /** Blocks above its full height over which the ground mist thins out to nothing (test value). */
+    private static final double MIST_RAMP = 5.0D;
+    /** The sea's and the quicksand's level below the arena's ceiling, where the edge fog takes their colour. */
+    private static final double SEA_BELOW_CEILING = 26.0D;
+    /** Blocks above the sea over which the edge fog turns from the sea's colour into the haze (test value). */
+    private static final double SEA_TINT_RAMP = 16.0D;
+    /** Factor per channel from the haze's colour to the island's edge fog at the sea: its blue (test values). */
+    private static final float[] SEA_TINT = { 0.32F, 0.47F, 0.75F };
+    /** Factor per channel from the haze's colour to the desert's edge fog at the quicksand: its brown (test values). */
+    private static final float[] QUICKSAND_TINT = { 0.45F, 0.38F, 0.3F };
 
     private static ShaderInstance shader;
     private static RenderTarget depthCopy;
@@ -210,7 +226,8 @@ public final class ArenaFogRenderer {
     private static boolean canRender(Minecraft minecraft, Camera camera) {
         ClientLevel level = minecraft.level;
         return level != null && shader != null && WaterArenaVisuals.canBlendFog(camera)
-                && (!ArenaBarrierFog.isEmpty() || edgeBoundary(level) != null || SheeperClientConfig.LIGHTNING_FOG_INTENSITY.get() > 0
+                && (!ArenaBarrierFog.isEmpty() || edgeBoundary(level) != null || mistBoundary(level) != null
+                        || SheeperClientConfig.LIGHTNING_FOG_INTENSITY.get() > 0
                         && !LightningWeatherVisuals.visibleArenas(level).isEmpty()
                         || SheeperClientConfig.WATER_FOG_INTENSITY.get() > 0
                                 && !WaterArenaVisuals.activeVolumes(level).isEmpty());
@@ -258,6 +275,7 @@ public final class ArenaFogRenderer {
                 }
             }
             drawEdge(frame);
+            drawMist(frame, time);
             drawBarriers(frame, time);
         } finally {
             RenderSystem.disableBlend();
@@ -276,11 +294,28 @@ public final class ArenaFogRenderer {
         ArenaEdge edge = boundary.edge();
         Vec3 camera = frame.camera();
         boolean dark = boundary.voidEdge();
-        float[] tint = dark ? VOID_EDGE_TINT : boundary.roofed() ? ROOFED_EDGE_TINT : LAVA_EDGE_TINT;
+        // A lightning arena's edge takes the haze's colour, which follows the layout and the weather.
+        float[] tint = dark ? VOID_EDGE_TINT : LightningArenaWeather.clientLayout() != null
+                ? ArenaDimensionEffects.fogColor() : boundary.roofed() ? ROOFED_EDGE_TINT : LAVA_EDGE_TINT;
         shader.getUniform("FogVolumeShape").set(2.0F);
         shader.getUniform("FogSwirl").set(0.0F);
         shader.getUniform("FogDensity").set(EDGE_DENSITY);
-        shader.getUniform("ArenaFogTint").set(tint[0], tint[1], tint[2], 1.0F);
+        // Under the clouds a lightning arena's edge darkens, apart from the sea's or quicksand's colour at its bottom.
+        float light = !dark && LightningArenaWeather.clientLayout() != null
+                ? LightningArenaWeatherVisuals.edgeLight(frame.level()) : 1;
+        shader.getUniform("ArenaFogTint").set(tint[0] * light, tint[1] * light, tint[2] * light, 1.0F);
+        LightningArenaVariant layout = LightningArenaWeather.clientLayout();
+        float[] low = layout == LightningArenaVariant.ISLAND ? SEA_TINT
+                : layout == LightningArenaVariant.DESERT ? QUICKSAND_TINT : null;
+        if (low != null) {
+            // At the sea or quicksand the fog continues its colour, turning quickly into the haze above it.
+            double sea = boundary.ceiling() - SEA_BELOW_CEILING - camera.y;
+            shader.getUniform("FogLowTint").set(Math.min(1, tint[0] * low[0]), Math.min(1, tint[1] * low[1]),
+                    Math.min(1, tint[2] * low[2]));
+            shader.getUniform("FogTintBlend").set((float) sea, (float) (sea + SEA_TINT_RAMP));
+        } else {
+            shader.getUniform("FogTintBlend").set(0.0F, 0.0F);
+        }
         shader.getUniform("FogCylinder").set((float) (edge.centerX() - camera.x), (float) (edge.centerZ() - camera.z),
                 0.0F);
         double[] radius = edge.coefficients();
@@ -302,6 +337,42 @@ public final class ArenaFogRenderer {
             shader.getUniform("FogLimits").set(0.0F, 0.0F, 0.0F, 0.0F);
         }
         drawScreenQuad();
+    }
+
+    /** Draws the forest's ground mist in the haze's colour; it gathers in the low parts of the valley. */
+    private static void drawMist(FogFrame frame, double time) {
+        ArenaBoundary boundary = mistBoundary(frame.level());
+        double intensity = SheeperClientConfig.LIGHTNING_HAZE_INTENSITY.get();
+        float mist = LightningArenaWeatherVisuals.groundMist(frame.level());
+        if (boundary == null || intensity <= 0 || mist <= 0) {
+            return;
+        }
+        Vec3 camera = frame.camera();
+        float[] tint = ArenaDimensionEffects.fogColor();
+        double floor = boundary.ceiling() - EDGE_FADE_BELOW_CEILING;
+        shader.getUniform("FogVolumeShape").set(3.0F);
+        shader.getUniform("FogSwirl").set(1.0F);
+        shader.getUniform("FogDensity").set((float) (MIST_DENSITY * intensity));
+        shader.getUniform("ArenaFogTint").set(tint[0], tint[1], tint[2], 1.0F);
+        shader.getUniform("FogTime").set((float) (time % BARRIER_TIME_WRAP / 20.0D));
+        shader.getUniform("NoiseOrigin").set((float) (camera.x % NOISE_WRAP), (float) (camera.y % NOISE_WRAP),
+                (float) (camera.z % NOISE_WRAP));
+        shader.getUniform("FogBoxMin").set((float) (boundary.minX() - camera.x),
+                (float) (boundary.originY() - camera.y), (float) (boundary.minZ() - camera.z));
+        shader.getUniform("FogBoxMax").set((float) (boundary.maxX() + 1 - camera.x),
+                (float) (floor + MIST_TOP_ABOVE_FLOOR + MIST_RAMP - camera.y), (float) (boundary.maxZ() + 1 - camera.z));
+        shader.getUniform("FogLimits").set((float) (floor + MIST_TOP_ABOVE_FLOOR - camera.y), (float) MIST_RAMP,
+                0.0F, 0.0F);
+        shader.getUniform("FogFade").set(mist, 0.0F);
+        drawScreenQuad();
+    }
+
+    /** Returns the boundary of the forest the player is in, whose valley has ground mist, or null elsewhere. */
+    @Nullable
+    private static ArenaBoundary mistBoundary(ClientLevel level) {
+        ArenaBoundary boundary = ArenaConfinement.clientBoundary();
+        return boundary != null && SheeperArenas.DIMENSION.equals(level.dimension())
+                && LightningArenaWeather.clientLayout() == LightningArenaVariant.FOREST ? boundary : null;
     }
 
     @Nullable

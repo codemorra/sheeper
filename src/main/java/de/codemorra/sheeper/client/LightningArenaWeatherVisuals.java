@@ -48,8 +48,18 @@ public final class LightningArenaWeatherVisuals {
     private static final float BLEND_PER_TICK = 1 / 200.0F;
     /** Horizontal distance from the camera within which rain is drawn; the haze hides anything farther. */
     private static final double RAIN_REACH = 48;
-    /** Height of the cloud cover's midline and the rain's top above the arena's floor level: the ceiling's. */
+    /** Height of the arena's floor level below its ceiling; the sky's snapshot is centred there. */
     private static final int FLOOR_BELOW_CEILING = 24;
+    /** Height of the forest's cloud cover above the ceiling: among its higher peaks (test value). */
+    private static final int FOREST_CLOUDS_ABOVE_CEILING = 28;
+    /** Height of the other layouts' cloud cover above the ceiling (test value). */
+    private static final int CLOUDS_ABOVE_CEILING = 8;
+    /** The desert's clouds: the storm's grey with a slight beige cast instead of its blue (test values). */
+    private static final float[] DESERT_CLOUD_COLOR = { 1.0F, 0.93F, 0.84F };
+    /** Share by which the cloud cover darkens the haze's colour in the fog at the arena's edge (test value). */
+    private static final float EDGE_CLOUD_SHADE = 0.45F;
+    /** Share of the forest's ground mist that the rain takes away; the wind takes the rest (test value). */
+    private static final float MIST_LOST_TO_RAIN = 0.6F;
     /** Share by which the cloud cover moves the skylight to the boss storm's darkness (test value). */
     private static final float CLOUD_SHADE = 0.55F;
     /** Share by which the sandstorm moves the skylight to the boss storm's darkness (test value). */
@@ -118,7 +128,7 @@ public final class LightningArenaWeatherVisuals {
             // Entering, leaving or changing arenas shows the new arena's weather at once instead of blending into it.
             weatherLevel = level;
             weatherBoundary = boundary;
-            sky = boundary == null || layout == null ? null : skyOver(boundary);
+            sky = boundary == null || layout == null ? null : skyOver(boundary, layout);
             clouds = target.clouds();
             rain = target.rain();
             sand = target.sand();
@@ -138,13 +148,15 @@ public final class LightningArenaWeatherVisuals {
         tickRain(level, camera, exposure);
     }
 
-    /** Covers the arena's footprint up to its edges, with the clouds at its ceiling. */
-    private static LightningWeatherPacket.Arena skyOver(ArenaBoundary boundary) {
+    /** Covers the arena's footprint up to its edges, with the clouds above its ceiling, in the forest at its peaks. */
+    private static LightningWeatherPacket.Arena skyOver(ArenaBoundary boundary, LightningArenaVariant layout) {
         int ceiling = boundary.ceiling();
         BlockPos center = new BlockPos((boundary.minX() + boundary.maxX()) >> 1, ceiling - FLOOR_BELOW_CEILING,
                 (boundary.minZ() + boundary.maxZ()) >> 1);
         double radius = (Math.min(boundary.maxX() - boundary.minX(), boundary.maxZ() - boundary.minZ()) + 1) / 2.0;
-        return new LightningWeatherPacket.Arena(center, radius, boundary.originY(), ceiling, 0, 0, 0, 0);
+        int clouds = ceiling + (layout == LightningArenaVariant.FOREST
+                ? FOREST_CLOUDS_ABOVE_CEILING : CLOUDS_ABOVE_CEILING);
+        return new LightningWeatherPacket.Arena(center, radius, boundary.originY(), clouds, 0, 0, 0, 0);
     }
 
     /** Splashes on the ground around the camera and the rain sound, both as strong as the rain. */
@@ -191,6 +203,19 @@ public final class LightningArenaWeatherVisuals {
         return atmosphere.lerp(OVERCAST, clouds).lerp(SANDSTORM, sand);
     }
 
+    /**
+     * Returns the factor by which the cloud cover darkens the upper fog at the arena's edge, from 1 without clouds; it
+     * comes on top of the haze's own darkening, so the edge comes nearer to the dark clouds above it.
+     */
+    static float edgeLight(ClientLevel level) {
+        return level == weatherLevel ? 1 - EDGE_CLOUD_SHADE * clouds : 1;
+    }
+
+    /** Returns the share of the forest's ground mist that the weather leaves: less in the rain, none in the wind. */
+    static float groundMist(ClientLevel level) {
+        return level == weatherLevel ? (1 - MIST_LOST_TO_RAIN * rain) * (1 - wind) : 1;
+    }
+
     static boolean hasEffects(ClientLevel level) {
         return level == weatherLevel && sky != null && (clouds > 0 || rain > 0);
     }
@@ -211,7 +236,9 @@ public final class LightningArenaWeatherVisuals {
         RenderSystem.setShaderColor(1, 1, 1, 1);
         buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         if (clouds > 0) {
-            LightningWeatherVisuals.drawClouds(buffer, sky, camera, time, clouds);
+            LightningWeatherVisuals.drawClouds(buffer, sky, camera, time, clouds,
+                    LightningArenaWeather.clientLayout() == LightningArenaVariant.DESERT
+                            ? DESERT_CLOUD_COLOR : LightningWeatherVisuals.STORM_CLOUD_COLOR);
         }
         Tesselator.getInstance().end();
         if (includeRain) {

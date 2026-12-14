@@ -201,6 +201,25 @@
       ]
     },
     {
+      "name": "FogLowTint",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "FogTintBlend",
+      "type": "float",
+      "count": 2,
+      "values": [
+        0,
+        0
+      ]
+    },
+    {
       "name": "FogFade",
       "type": "float",
       "count": 2,
