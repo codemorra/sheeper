@@ -1,7 +1,9 @@
 package de.codemorra.sheeper.world.arena;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
+import java.util.SplittableRandom;
 
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.util.ResourceLocations;
@@ -13,10 +15,14 @@ import net.minecraft.resources.ResourceLocation;
  */
 public enum LightningArenaVariant {
     /** An alpine valley enclosed by mountains, with a spruce forest around a clearing with a stone circle. */
-    FOREST("lightning_forest");
+    FOREST("lightning_forest"),
+    /** An island alone in the open sea that fades into fog, with the portal cave in a rock headland on its shore. */
+    ISLAND("lightning_island");
 
     // Keeps the lightning layouts apart from the lava layouts drawn from the same arena seed.
     private static final long ELEMENT_SALT = 0x7c3a91e5d24b6f08L;
+    // Keeps the layout draw independent of the other random choices made from the same seed.
+    private static final long LAYOUT_SALT = 0x3d6e8a1f52c9b047L;
 
     private final ResourceLocation templateId;
 
@@ -40,5 +46,19 @@ public enum LightningArenaVariant {
     /** Finds the layout of a saved template ID; empty for an unknown or former ID. */
     static Optional<LightningArenaVariant> byTemplateId(ResourceLocation id) {
         return Arrays.stream(values()).filter(variant -> variant.templateId.equals(id)).findFirst();
+    }
+
+    /**
+     * Chooses the layout of a new arena from its seed, so that the same arena code gives the same layout wherever the
+     * same layouts are enabled.
+     *
+     * @param enabled the enabled layouts; none falls back to {@link #FOREST}
+     */
+    public static LightningArenaVariant forSeed(long seed, List<LightningArenaVariant> enabled) {
+        List<LightningArenaVariant> choices = Arrays.stream(values()).filter(enabled::contains).toList();
+        if (choices.isEmpty()) {
+            return FOREST;
+        }
+        return choices.get(new SplittableRandom(seed ^ LAYOUT_SALT).nextInt(choices.size()));
     }
 }

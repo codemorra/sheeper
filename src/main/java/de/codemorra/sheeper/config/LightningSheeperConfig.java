@@ -1,9 +1,13 @@
 package de.codemorra.sheeper.config;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.world.arena.ArenaAreaSettings;
 import de.codemorra.sheeper.world.arena.ArenaSizeLimits;
 import de.codemorra.sheeper.world.arena.LightningArenaSettings;
+import de.codemorra.sheeper.world.arena.LightningArenaVariant;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -537,9 +541,33 @@ public final class LightningSheeperConfig {
                     "selected; the same arena code gives a different landscape if this value differs.")
             .defineInRange("arena.terrain.waterPercent", 15, 0, LightningArenaSettings.MAX_WATER_PERCENT);
 
+    public static final ForgeConfigSpec.BooleanValue FOREST_LAYOUT_ENABLED = BUILDER
+            .comment("Whether new lightning arenas may use the forest layout: an alpine valley enclosed by mountains.",
+                    "The layout is drawn from the arena seed among the enabled layouts, so the same arena code gives",
+                    "the same layout where the same layouts are enabled. If no layout is enabled, the forest layout",
+                    "is used. Changes apply to portals activated afterwards. Existing arenas keep their layout.")
+            .define("arena.layouts.forestEnabled", true);
+
+    public static final ForgeConfigSpec.BooleanValue ISLAND_LAYOUT_ENABLED = BUILDER
+            .comment("Whether new lightning arenas may use the island layout: an island alone in the open sea that",
+                    "fades into fog. Changes apply to portals activated afterwards. Existing arenas keep their layout.")
+            .define("arena.layouts.islandEnabled", true);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private LightningSheeperConfig() {
+    }
+
+    /** Returns the layouts that new lightning arenas may use; empty if all are disabled. */
+    public static List<LightningArenaVariant> enabledLayouts() {
+        List<LightningArenaVariant> layouts = new ArrayList<>();
+        if (FOREST_LAYOUT_ENABLED.get()) {
+            layouts.add(LightningArenaVariant.FOREST);
+        }
+        if (ISLAND_LAYOUT_ENABLED.get()) {
+            layouts.add(LightningArenaVariant.ISLAND);
+        }
+        return layouts;
     }
 
     /** Returns the current area settings for new lightning arenas. */
@@ -551,11 +579,20 @@ public final class LightningSheeperConfig {
     @SubscribeEvent
     public static void onLoad(ModConfigEvent.Loading event) {
         warnAboutInvertedAreaRange(event.getConfig());
+        warnAboutNoLayout(event.getConfig());
     }
 
     @SubscribeEvent
     public static void onReload(ModConfigEvent.Reloading event) {
         warnAboutInvertedAreaRange(event.getConfig());
+        warnAboutNoLayout(event.getConfig());
+    }
+
+    private static void warnAboutNoLayout(ModConfig config) {
+        if (config.getSpec() == SPEC && enabledLayouts().isEmpty()) {
+            SheeperMod.LOGGER.warn("{}: no lightning arena layout is enabled under arena.layouts; "
+                    + "new lightning arenas use the forest layout.", FILE_NAME);
+        }
     }
 
     private static void warnAboutInvertedAreaRange(ModConfig config) {

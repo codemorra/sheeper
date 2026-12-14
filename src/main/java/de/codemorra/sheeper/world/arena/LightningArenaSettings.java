@@ -37,15 +37,18 @@ public record LightningArenaSettings(LightningArenaVariant variant, int waterPer
     }
 
     @Override
-    public LightningArenaTemplate template(int area, long seed) {
-        return new LightningArenaTemplate(variant, area, waterPercent, seed);
+    public LightningBasinTemplate template(int area, long seed) {
+        return switch (variant) {
+            case FOREST -> new LightningArenaTemplate(variant, area, waterPercent, seed);
+            case ISLAND -> new LightningIslandTemplate(area, seed);
+        };
     }
 
     @Override
-    public LightningArenaTemplate newTemplate(int area, long seed) {
-        LightningArenaTemplate template = template(area, seed);
+    public LightningBasinTemplate newTemplate(int area, long seed) {
+        LightningBasinTemplate template = template(area, seed);
         if (template.waterShortfall() > 0) {
-            SheeperMod.LOGGER.warn("The forest valley could not hold {} water columns of the requested water share of "
+            SheeperMod.LOGGER.warn("The lightning arena could not hold {} water columns of the requested water share of "
                     + "{} percent in the arena with seed {}; the arena keeps less water.",
                     template.waterShortfall(), waterPercent, seed);
         }
