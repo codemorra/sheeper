@@ -69,6 +69,14 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
     /** Returns the portal type of the return portal in the cave. */
     protected abstract ArenaPortalBlock.Type portalType();
 
+    /**
+     * Returns whether a block of the layout belongs to the barrier: by default the cave's, behind its mouth. A layout
+     * that seals its arena elsewhere places its own barrier and returns false.
+     */
+    protected boolean isBarrier(int x, int y, int z) {
+        return layout.entrance().isBarrier(x, y, z);
+    }
+
     /** Returns the element whose colour the barrier at the cave's mouth shows. */
     protected abstract ArenaBarrierBlock.Element barrierElement();
 
@@ -332,7 +340,7 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
                     .setValue(ArenaPortalBlock.AXIS, entrance.portalAlongX() ? Direction.Axis.X : Direction.Axis.Z)
                     .setValue(ArenaPortalBlock.TYPE, portalType());
         }
-        if (entrance.isBarrier(x, y, z)) {
+        if (isBarrier(x, y, z)) {
             return ModBlocks.ARENA_BARRIER.get().defaultBlockState().setValue(ArenaBarrierBlock.ELEMENT,
                     barrierElement());
         }

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.SplittableRandom;
 
+import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.BaseCoralWallFanBlock;
@@ -42,7 +43,8 @@ import net.minecraft.world.level.block.state.properties.DripstoneThickness;
  * the water; pointed dripstone and glow berry vines hang from the vault, vines cover faces of rock and leaves crown the
  * holes' rims, all ending high enough above the water that nobody climbs out. The portal room is the basin's built hall
  * raised in the rock; a straight, weathered tunnel with stairs leads from its mouth down to a landing at an opening in
- * the wall at the waterline, marked by a torch on either side, the only way between land and water.
+ * the wall at the waterline, marked by a torch on either side, the only way between land and water; the barrier seals
+ * the tunnel one row of the landing in from the water.
  */
 final class WaterReefTemplate extends WaterArenaTemplate {
     /** The hall in the rock: stone bricks, partly mossy and cracked, with chiseled bands and andesite pillars. */
@@ -1424,6 +1426,12 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         return y > surface() ? rockAbove(x, y, z) : mountainRock(x, y, z).defaultBlockState();
     }
 
+    /** The hall stays open: the barrier seals the tunnel at the landing instead. */
+    @Override
+    protected boolean isBarrier(int x, int y, int z) {
+        return false;
+    }
+
     @Override
     public boolean protectsEntrance(int x, int y, int z) {
         return containsColumn(x, z) && (kind[x][z] == HALL_ROCK || kind[x][z] == TUNNEL);
@@ -1531,6 +1539,11 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         boolean inside = lateral >= TUNNEL_LEFT && lateral <= TUNNEL_RIGHT;
         boolean beside = lateral == TUNNEL_LEFT - 1 || lateral == TUNNEL_RIGHT + 1;
         if (inside && y > floor && y <= floor + TUNNEL_HEADROOM) {
+            if (axial == tunnelExit + 1) {
+                // Down at the water, one row of the landing in front of it: nobody on land is in the fight anyway.
+                return ModBlocks.ARENA_BARRIER.get().defaultBlockState().setValue(ArenaBarrierBlock.ELEMENT,
+                        barrierElement());
+            }
             return tunnelAir(x, y, z, floor, lateral, shape);
         }
         boolean landing = floor == surface();
