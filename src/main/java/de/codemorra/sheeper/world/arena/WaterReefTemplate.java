@@ -478,6 +478,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         raiseRing();
         raiseFormations(new SplittableRandom(generationSeed ^ 0x3c6ef372fe94f82bL));
         fillHollows();
+        rippleSand();
         markAprons();
         vent = new boolean[width][width];
         placeVents(ventPercent, new SplittableRandom(generationSeed ^ 0x7a1c5e3b9d24f681L));
@@ -667,7 +668,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
     /**
      * Sets the floor of every lagoon column: mostly near the depth, undulating at three feature sizes, with broad banks
      * rising from it and the floor rising towards the tunnel's opening; the clearing lies at the depth, its floor
-     * blending into the rest around the ring; sand fields carry ripples.
+     * blending into the rest around the ring.
      */
     private void shapeFloor(int depth) {
         int width = layout.width();
@@ -697,9 +698,6 @@ final class WaterReefTemplate extends WaterArenaTemplate {
                     deepestZ = z;
                 }
                 int sediment = surface - below;
-                if (isSandField(x, z) && ripple(x, z)) {
-                    sediment++;
-                }
                 bed[x][z] = (short) sediment;
                 top[x][z] = (short) sediment;
             }
@@ -849,6 +847,23 @@ final class WaterReefTemplate extends WaterArenaTemplate {
             for (int z = 0; z < width; z++) {
                 if (kind[x][z] == LAGOON_FLOOR) {
                     top[x][z] = (short) Math.max(top[x][z], extremeAround(raised, x, z, false));
+                }
+            }
+        }
+    }
+
+    /**
+     * Raises the crests of the sand ripples on the plain floor of the sand fields. It comes after the hollows are
+     * filled, which would otherwise fill the troughs, narrower than the fill radius, up to the crests: the floor would
+     * then lie a block above its depth and show no ripples.
+     */
+    private void rippleSand() {
+        int width = layout.width();
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (kind[x][z] == LAGOON_FLOOR && top[x][z] == bed[x][z] && isSandField(x, z) && ripple(x, z)) {
+                    bed[x][z]++;
+                    top[x][z]++;
                 }
             }
         }
