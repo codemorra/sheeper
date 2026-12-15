@@ -3,6 +3,7 @@ package de.codemorra.sheeper.event;
 import java.util.Optional;
 
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.item.ElementalCoreItem;
 import de.codemorra.sheeper.world.arena.ArenaCode;
@@ -35,7 +36,8 @@ public final class ElementalCoreAnvilEvents {
         String code = null;
         if (!name.isBlank()) {
             var parsed = ArenaCode.parse(name);
-            if (!parsed.isValid() || !ArenaConfig.allows(parsed.code())) {
+            boolean waterCore = ((ElementalCoreItem) core.getItem()).portalType() == ArenaPortalBlock.Type.WATER;
+            if (!parsed.isValid() || !ArenaConfig.allows(parsed.code()) || !parsed.code().fitsCore(waterCore)) {
                 rejectResult(event);
                 return;
             }
