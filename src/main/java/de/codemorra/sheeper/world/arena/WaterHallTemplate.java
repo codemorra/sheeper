@@ -771,8 +771,10 @@ final class WaterHallTemplate extends WaterArenaTemplate {
         byte columnKind = kind[x][z];
         if (columnKind == HALL_ROCK) {
             BlockState lifted = liftedBlock(x, y, z);
-            // The gallery's rock reaches at least up to the roof, so the hall stays closed around it.
-            return lifted.isAir() && y <= roofTop && !layout.entrance().isCaveAir(x, y - depth, z)
+            // The gallery's rock reaches at least up to the roof, so the hall stays closed around it, and fills what
+            // the lifting would flood where the layout's ground lies below the water's top.
+            boolean open = lifted.isAir() || lifted.equals(fluid());
+            return open && y <= roofTop && !layout.entrance().isCaveAir(x, y - depth, z)
                     && layout.entrance().portalAt(x, y - depth, z) == LavaArenaEntrance.NO_PORTAL
                     ? mountainRock(x, y, z).defaultBlockState() : lifted;
         }
