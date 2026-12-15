@@ -130,9 +130,8 @@ final class WaterReefTemplate extends WaterArenaTemplate {
     private static final double SWELL_SCALE = 6;
     private static final double ROUGHNESS = 1.2;
     private static final double ROUGHNESS_SCALE = 3;
-    /** The floor rises towards the tunnel's opening over this many columns beyond the margin (test values). */
-    private static final double ENTRANCE_MARGIN = 3;
-    private static final double ENTRANCE_SLOPE = 12;
+    /** Formations keep this far from the tunnel's opening, so the way into the lagoon stays open (test value). */
+    private static final double FORMATION_ENTRANCE_GAP = 15;
 
     /** The clearing in the middle: its radius as a share of the lagoon's, within these bounds (test values). */
     private static final double CLEARING_SHARE = 0.17;
@@ -184,11 +183,16 @@ final class WaterReefTemplate extends WaterArenaTemplate {
     private static final double RIPPLE_WAVELENGTH = 4.5;
     /**
      * Under the water the wall undulates by up to this many blocks into the rock and out into the lagoon, in broad
-     * hollows and bulges of this feature size; not near the tunnel's opening or a pillar (test values).
+     * hollows and bulges of this feature size; not near a pillar. Within the clearance of the tunnel's opening the
+     * relief starts below the landing's lining and grows to its full size over the ramp's depth and towards the
+     * clearance's edge, so the landing does not jut out as a ledge; coral grows there only from this deep below the
+     * surface on, so the opening itself stays clean (test values).
      */
     private static final double RELIEF = 3.5;
     private static final double RELIEF_SCALE = 7;
     private static final double RELIEF_CLEARANCE = 6;
+    private static final double OPENING_RELIEF_RAMP = 4;
+    private static final int OPENING_RELIEF_DEPTH = 4;
 
     /** Holes in the roof around the middle one: three from this area on, otherwise two (test value). */
     private static final int THREE_HOLES_FROM_AREA = 8000;
@@ -369,8 +373,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
     private static final int RIM_OVERHANG_PERCENT = 40;
     private static final int FLOWERING_PERCENT = 25;
 
-    /** What hangs from the vault over a lagoon column. */
-    private static final byte NO_HANG = 0;
+    /** What hangs from the vault over a lagoon column; 0, the arrays' default, for nothing. */
     private static final byte DRIPSTONE = 1;
     private static final byte STRAND = 2;
 
@@ -663,7 +666,6 @@ final class WaterReefTemplate extends WaterArenaTemplate {
                 double bank = 0.65 * layout.noise(201, x / BANK_SCALE, z / BANK_SCALE)
                         + 0.35 * layout.noise(202, x / DETAIL_SCALE, z / DETAIL_SCALE);
                 double rise = BANK_SHARE * smooth((bank - BANK_FROM) / BANK_RAMP);
-                rise = Math.max(rise, 1 - smooth((entranceDistance[x][z] - ENTRANCE_MARGIN) / ENTRANCE_SLOPE));
                 double open = depth - (depth - SHALLOW) * rise
                         - UNDULATION * layout.noise(203, x / UNDULATION_SCALE, z / UNDULATION_SCALE)
                         - SWELL * layout.noise(204, x / SWELL_SCALE, z / SWELL_SCALE)
@@ -769,7 +771,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
             int x = random.nextInt(width);
             int z = random.nextInt(width);
             if (kind[x][z] != LAGOON_FLOOR || rockDistance[x][z] < FORMATION_WALL_GAP + LUMP_SPREAD
-                    || entranceDistance[x][z] < ENTRANCE_MARGIN + ENTRANCE_SLOPE
+                    || entranceDistance[x][z] < FORMATION_ENTRANCE_GAP
                     || middleDistance(x, z) < clearing + RING_WIDTH + CLEARING_MARGIN + reach) {
                 continue;
             }
@@ -999,25 +1001,26 @@ final class WaterReefTemplate extends WaterArenaTemplate {
      */
     private boolean inCoralCluster(int x, int y, int z) {
         return y < surface() - 1 && middleDistance(x, z) >= clearing + RING_WIDTH + 1 + RING_SAND_WIDTH
-                && entranceDistance[x][z] >= RELIEF_CLEARANCE && layout.noise(305,
+                && awayFromOpening(x, y, z) && layout.noise(305,
                         (x + 0.5 * y) / CORAL_CLUSTER_SCALE, (z - 0.3 * y) / CORAL_CLUSTER_SCALE) > CORAL_CLUSTER_FROM;
     }
 
     /** Returns whether a block of the wall or a pillar lies at most two blocks behind its face. */
     private boolean nearFace(int x, int y, int z) {
-        double face = hasRelief(x, z) ? relief(x, y, z) : 0;
+        double face = hasRelief(x, y, z) ? relief(x, y, z) : 0;
         return face - rockDistance[x][z] < 2;
     }
 
     /** Returns whether a block of a wall column lies in one of its hollows, above the floor around it. */
     private boolean isHollow(int x, int y, int z) {
-        return kind[x][z] == SHELL && y < surface() && y > floorAround[x][z] && hasRelief(x, z)
+        return (kind[x][z] == SHELL || kind[x][z] == TUNNEL) && y < surface() && y > floorAround[x][z]
+                && hasRelief(x, y, z)
                 && rockDistance[x][z] >= relief(x, y, z);
     }
 
     /** Returns whether a block above a lagoon column's floor lies in a bulge of the wall. */
     private boolean isBulge(int x, int y, int z) {
-        return y <= surface() - ROCK_BELOW_SURFACE && hasRelief(x, z) && rockDistance[x][z] < relief(x, y, z);
+        return y <= surface() - ROCK_BELOW_SURFACE && hasRelief(x, y, z) && rockDistance[x][z] < relief(x, y, z);
     }
 
     /** Returns whether a block is rock of the wall, a pillar or a bulge, which corals grow on. */
@@ -1027,7 +1030,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
             return false;
         }
         byte columnKind = kind[x][z];
-        if (columnKind == SHELL || columnKind == PILLAR) {
+        if (columnKind == SHELL || columnKind == PILLAR || columnKind == TUNNEL && y < surface() - 1) {
             return y <= roofTop && !isHollow(x, y, z);
         }
         return columnKind == LAGOON_FLOOR && y > top[x][z] && isBulge(x, y, z);
@@ -1038,7 +1041,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
      * fan on a face, more often on coral; null elsewhere, near the surface, the tunnel's opening and the vents.
      */
     private BlockState wallGrowth(int x, int y, int z) {
-        if (y >= surface() - 1 || entranceDistance[x][z] < RELIEF_CLEARANCE || rockDistance[x][z] >= VENT_WALL_GAP) {
+        if (y >= surface() - 1 || !awayFromOpening(x, y, z) || rockDistance[x][z] >= VENT_WALL_GAP) {
             return null;
         }
         int coral = coralKind(x, y, z);
@@ -1106,7 +1109,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         int surface = surface();
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
-                if (kind[x][z] != SHELL || !hasRelief(x, z)
+                if (kind[x][z] != SHELL || !hasRelief(x, surface, z)
                         || layout.noise(340, x / INLET_SCALE, z / INLET_SCALE) <= INLET_FROM) {
                     continue;
                 }
@@ -1366,7 +1369,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 floorAround[x][z] = Short.MAX_VALUE;
-                if (kind[x][z] != SHELL || !hasRelief(x, z)) {
+                if (kind[x][z] != SHELL && kind[x][z] != TUNNEL || !reliefColumn(x, z)) {
                     continue;
                 }
                 short highest = Short.MIN_VALUE;
@@ -1406,16 +1409,35 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         double first = layout.noise(240, (x + 0.6 * y) / RELIEF_SCALE, (z - 0.4 * y) / RELIEF_SCALE);
         double second = layout.noise(241, (x - 0.5 * y) / RELIEF_SCALE, (z + 0.7 * y) / RELIEF_SCALE);
         // The mean of two noises clusters around the middle; the stretch lets the full relief appear.
-        return clamp(3.2 * ((first + second) / 2 - 0.5), -1, 1) * RELIEF;
+        return clamp(3.2 * ((first + second) / 2 - 0.5), -1, 1) * RELIEF * openingRamp(x, y, z);
+    }
+
+    /** Returns the share of the relief at a block: full away from the opening, growing below and around it. */
+    private double openingRamp(int x, int y, int z) {
+        double around = entranceDistance[x][z] / RELIEF_CLEARANCE;
+        if (around >= 1) {
+            return 1;
+        }
+        return Math.max(around, clamp((surface() - 1 - y) / OPENING_RELIEF_RAMP, 0, 1));
+    }
+
+    /** Returns whether a column lies near the face of the wall and away from the pillars, which stay smooth. */
+    private boolean reliefColumn(int x, int z) {
+        return Math.abs(rockDistance[x][z]) <= RELIEF + 1 && pillarDistance[x][z] > RELIEF + 1;
+    }
+
+    /** Returns whether the relief applies at a block: in a relief column, and near the opening only deep enough. */
+    private boolean hasRelief(int x, int y, int z) {
+        // Near the opening the relief starts below the landing's lining.
+        return reliefColumn(x, z) && (entranceDistance[x][z] >= RELIEF_CLEARANCE || y < surface() - 1);
     }
 
     /**
-     * Returns whether the relief applies at a column: near the face of the wall, away from the tunnel and the pillars,
-     * which stay smooth.
+     * Returns whether a block lies away from the tunnel's opening, where relief and coral would spoil it: far enough
+     * from the tunnel, or deep enough below the surface.
      */
-    private boolean hasRelief(int x, int z) {
-        return Math.abs(rockDistance[x][z]) <= RELIEF + 1 && entranceDistance[x][z] >= RELIEF_CLEARANCE
-                && pillarDistance[x][z] > RELIEF + 1;
+    private boolean awayFromOpening(int x, int y, int z) {
+        return entranceDistance[x][z] >= RELIEF_CLEARANCE || y <= surface() - OPENING_RELIEF_DEPTH;
     }
 
     private BlockState rockAbove(int x, int y, int z) {
@@ -1461,6 +1483,14 @@ final class WaterReefTemplate extends WaterArenaTemplate {
             return ModBlocks.AIR_VENT.get().defaultBlockState();
         }
         if (columnKind == TUNNEL) {
+            // Below the landing the tunnel's rock is wall like any other, with hollows and coral.
+            if (isHollow(x, y, z)) {
+                BlockState growth = wallGrowth(x, y, z);
+                return growth != null ? growth : fluid();
+            }
+            if (y <= surface() - OPENING_RELIEF_DEPTH && nearFace(x, y, z) && inCoralCluster(x, y, z)) {
+                return CORAL_BLOCKS[coralKind(x, y, z)].defaultBlockState();
+            }
             return tunnelBlock(x, y, z);
         }
         if (columnKind == SHELL || columnKind == PILLAR) {
