@@ -12,7 +12,7 @@ import java.util.SplittableRandom;
  * @param randomMaxBlocks the other inclusive bound of the random range in blocks
  */
 public record WaterDepthSettings(int depthBlocks, boolean randomEnabled, int randomMinBlocks, int randomMaxBlocks) {
-    public static final int MIN_DEPTH = 8;
+    public static final int MIN_DEPTH = 20;
     public static final int MAX_DEPTH = 32;
     // Keeps the depth draw independent of the area draw and the other random choices made from the same seed.
     private static final long DEPTH_SALT = 0x46b2e8d1c3a5f907L;
