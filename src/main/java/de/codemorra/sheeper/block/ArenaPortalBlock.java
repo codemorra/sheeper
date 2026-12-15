@@ -107,7 +107,8 @@ public final class ArenaPortalBlock extends Block {
     /** The element of the arena behind a portal; its arena element ID is what reservations and portal records store. */
     public enum Type implements StringRepresentable {
         LAVA,
-        LIGHTNING;
+        LIGHTNING,
+        WATER;
 
         private final ResourceLocation element = ResourceLocations.create(SheeperMod.MODID, getSerializedName());
 

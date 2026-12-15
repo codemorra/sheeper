@@ -93,7 +93,9 @@ public final class ArenaBarrierBlock extends BaseEntityBlock {
         NONE(0.86F, 0.86F, 0.84F),
         LAVA(0.95F, 0.38F, 0.08F),
         // Violet like the lightning portal's storm (test value).
-        LIGHTNING(0.62F, 0.48F, 0.96F);
+        LIGHTNING(0.62F, 0.48F, 0.96F),
+        // Blue-green like the water portal's surface (test value).
+        WATER(0.3F, 0.72F, 0.74F);
 
         private final float red;
         private final float green;

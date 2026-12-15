@@ -38,6 +38,10 @@ public class ModItems {
                     0xEF8FFF,
                     new Item.Properties().tab(ModCreativeTabs.SHEEPER)));
 
+    /** Opens water arenas; only from the Creative tab and commands until the regular Water Sheeper drops it. */
+    public static final RegistryObject<Item> WATER_CORE = ITEMS.register("water_core",
+            () -> new ElementalCoreItem(ArenaPortalBlock.Type.WATER, new Item.Properties().tab(ModCreativeTabs.SHEEPER)));
+
     public static final RegistryObject<ForgeSpawnEggItem> LAVA_SHEEPER_SPAWN_EGG = ITEMS.register("lava_sheeper_spawn_egg",
             () -> new ForgeSpawnEggItem(ModEntities.LAVA_SHEEPER, 0x39211C, 0xF57C23,
                     new Item.Properties().tab(ModCreativeTabs.SHEEPER)));

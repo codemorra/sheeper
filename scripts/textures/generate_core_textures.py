@@ -4,7 +4,7 @@
 Each core is an irregular stone in the element's colors with glowing veins in the
 element's pattern (branching cracks, waves, lightning) and small embedded flecks.
 Palettes and vein patterns of all elements stay here so later elements only need
-to be added to GENERATED. The water core follows with its element.
+to be added to GENERATED.
 
 Usage:
     python3 scripts/textures/generate_core_textures.py
@@ -19,7 +19,7 @@ from png_writer import encode_png
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DESTINATION = PROJECT_ROOT / "src/main/resources/assets/sheeper/textures/item"
-GENERATED = ("lava", "lightning")
+GENERATED = ("lava", "lightning", "water")
 
 SIZE = 16
 CENTER_X, CENTER_Y = 7.5, 7.85

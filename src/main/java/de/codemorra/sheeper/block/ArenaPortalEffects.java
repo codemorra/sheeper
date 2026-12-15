@@ -22,6 +22,9 @@ final class ArenaPortalEffects {
     private static final int SPARK_ODDS = 3;
     private static final int FLASH_ODDS = 400;
     private static final int CRACKLE_ODDS = 90;
+    private static final int BUBBLE_ODDS = 4;
+    private static final int WATER_SPLASH_ODDS = 12;
+    private static final int WATER_SOUND_ODDS = 100;
 
     private ArenaPortalEffects() {
     }
@@ -34,6 +37,7 @@ final class ArenaPortalEffects {
         switch (state.getValue(ArenaPortalBlock.TYPE)) {
             case LAVA -> animateLava(state, level, pos, random, x, z);
             case LIGHTNING -> animateLightning(level, pos, random, x, z);
+            case WATER -> animateWater(state, level, pos, random, x, z);
         }
     }
 
@@ -71,6 +75,27 @@ final class ArenaPortalEffects {
         if (random.nextInt(CRACKLE_ODDS) == 0) {
             level.playLocalSound(x, y, z, ModSounds.LIGHTNING_FAN_CRACKLE.get(), SoundSource.BLOCKS,
                     0.15F + random.nextFloat() * 0.1F, 1.2F + random.nextFloat() * 0.4F, false);
+        }
+    }
+
+    /** Bubbles popping off the surface, drips from its top edge, small splashes and a quiet bubbling. */
+    private static void animateWater(BlockState state, Level level, BlockPos pos, RandomSource random, double x,
+            double z) {
+        double y = pos.getY() + random.nextDouble();
+        if (random.nextInt(BUBBLE_ODDS) == 0) {
+            // Vanilla's rising bubble dies outside water, so the surface shows bubbles popping instead.
+            level.addParticle(ParticleTypes.BUBBLE_POP, x, y, z, 0.0D, 0.04D, 0.0D);
+        }
+        boolean topEdge = !level.getBlockState(pos.above()).is(state.getBlock());
+        if (topEdge && random.nextInt(DRIP_ODDS) == 0) {
+            level.addParticle(ParticleTypes.DRIPPING_WATER, x, pos.getY() + 0.95D, z, 0.0D, 0.0D, 0.0D);
+        }
+        if (random.nextInt(WATER_SPLASH_ODDS) == 0) {
+            level.addParticle(ParticleTypes.SPLASH, x, y, z, 0.0D, 0.0D, 0.0D);
+        }
+        if (random.nextInt(WATER_SOUND_ODDS) == 0) {
+            level.playLocalSound(x, y, z, SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, SoundSource.BLOCKS,
+                    0.3F + random.nextFloat() * 0.2F, 0.8F + random.nextFloat() * 0.3F, false);
         }
     }
 }
