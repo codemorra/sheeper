@@ -94,10 +94,16 @@ public final class ArenaFogRenderer {
     private static final double MIST_TOP_FADE = 6.0D;
     /** The level of the sea, quicksand or lava below the arena's ceiling, where the edge fog takes their colour. */
     private static final double SEA_BELOW_CEILING = 26.0D;
-    /** Blocks above the sea over which the edge fog turns from the sea's colour into the haze (test value). */
+    /** Blocks above the quicksand over which the edge fog turns from its colour into the haze (test value). */
     private static final double SEA_TINT_RAMP = 16.0D;
-    /** Factor per channel from the haze's colour to the island's edge fog at the sea: its blue (test values). */
-    private static final float[] SEA_TINT = { 0.32F, 0.47F, 0.75F };
+    /**
+     * The island's edge fog at the sea: its deep blue, darkening under the clouds like the haze, which it turns into
+     * upwards over these blocks, as the lava sea's glow does (test values).
+     */
+    private static final float[] ISLAND_SEA_TINT = { 0.1F, 0.22F, 0.42F };
+    private static final double ISLAND_TINT_RAMP = 30.0D;
+    /** A still water block's surface above its bottom. */
+    private static final double WATER_SURFACE = 8.0D / 9.0D;
     /** Factor per channel from the haze's colour to the desert's edge fog at the quicksand: its brown (test values). */
     private static final float[] QUICKSAND_TINT = { 0.45F, 0.38F, 0.3F };
     /** Shafts of daylight: their density, a pale, slightly cyan light, and how far below the surface they fade. */
@@ -114,13 +120,17 @@ public final class ArenaFogRenderer {
     private static ShaderInstance shader;
     private static RenderTarget depthCopy;
     private static boolean capturedDepth;
+    /** The scene's depth before the water is drawn, so the island's edge fog reaches through the sea to its floor. */
+    private static RenderTarget seaFloorCopy;
+    private static boolean capturedSeaFloor;
     private static FogFrame pendingOptiFineFrame;
     private static float terrainFogStart = Float.MAX_VALUE;
     private static float terrainFogEnd = Float.MAX_VALUE;
     private static FogShape terrainFogShape = FogShape.SPHERE;
 
     private record FogFrame(ClientLevel level, int depthTexture, Matrix4f inverse,
-            Vector4f eye, Vec3 camera, float partialTick, List<ArenaBarrierFog.Column> barriers) {
+            Vector4f eye, Vec3 camera, float partialTick, List<ArenaBarrierFog.Column> barriers,
+            int seaFloorTexture) {
     }
 
     private ArenaFogRenderer() {
@@ -138,6 +148,10 @@ public final class ArenaFogRenderer {
      */
     @SubscribeEvent
     public static void captureDepth(RenderLevelStageEvent event) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS) {
+            captureSeaFloor(event.getCamera());
+            return;
+        }
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             return;
         }
@@ -154,23 +168,56 @@ public final class ArenaFogRenderer {
         if (!main.useDepth) {
             return;
         }
+        depthCopy = copyDepth(depthCopy, main);
+        capturedDepth = true;
+    }
+
+    /**
+     * Copies the depth of the opaque and cut-out blocks before the translucent water writes its surface into it, while
+     * the player is on the island, whose clear sea would otherwise show its floor's end beyond the edge fog.
+     */
+    private static void captureSeaFloor(Camera camera) {
+        capturedSeaFloor = false;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (!canRender(minecraft, camera) || OptiFineShaderDepth.isActive() || !hasClearSea(minecraft.level)) {
+            return;
+        }
+        RenderTarget main = minecraft.getMainRenderTarget();
+        if (!main.useDepth) {
+            return;
+        }
+        seaFloorCopy = copyDepth(seaFloorCopy, main);
+        capturedSeaFloor = true;
+    }
+
+    /** Copies the main target's depth into a target of its size, created anew when its size changed; returns it. */
+    private static RenderTarget copyDepth(@Nullable RenderTarget copy, RenderTarget main) {
         int previousRead = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         int previousDraw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         try {
-            if (depthCopy == null || depthCopy.width != main.width || depthCopy.height != main.height
-                    || depthCopy.isStencilEnabled() != main.isStencilEnabled()) {
-                releaseDepth();
-                depthCopy = new TextureTarget(main.width, main.height, true, Minecraft.ON_OSX);
+            if (copy == null || copy.width != main.width || copy.height != main.height
+                    || copy.isStencilEnabled() != main.isStencilEnabled()) {
+                if (copy != null) {
+                    copy.destroyBuffers();
+                }
+                copy = new TextureTarget(main.width, main.height, true, Minecraft.ON_OSX);
                 if (main.isStencilEnabled()) {
-                    depthCopy.enableStencil();
+                    copy.enableStencil();
                 }
             }
-            depthCopy.copyDepthFrom(main);
-            capturedDepth = true;
+            copy.copyDepthFrom(main);
+            return copy;
         } finally {
             GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousRead);
             GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
         }
+    }
+
+    /** Returns whether the player is in a lightning island's arena, whose edge lies in a clear sea. */
+    private static boolean hasClearSea(ClientLevel level) {
+        ArenaBoundary boundary = edgeBoundary(level);
+        return boundary != null && !boundary.voidEdge()
+                && LightningArenaWeather.clientLayout() == LightningArenaVariant.ISLAND;
     }
 
     /**
@@ -191,6 +238,9 @@ public final class ArenaFogRenderer {
         }
         capturedDepth = false;
         int depthTexture = optiFine ? OptiFineShaderDepth.sceneTexture() : depthCopy.getDepthTextureId();
+        // Without a copy before the water, the fog ends at the sea's surface as before.
+        int seaFloorTexture = !optiFine && capturedSeaFloor ? seaFloorCopy.getDepthTextureId() : depthTexture;
+        capturedSeaFloor = false;
         if (depthTexture == 0) {
             return;
         }
@@ -208,7 +258,7 @@ public final class ArenaFogRenderer {
         }
         eye.mul(1.0F / eye.w());
         var frame = new FogFrame(minecraft.level, depthTexture, inverse, eye, camera.getPosition(),
-                event.getPartialTick(), ArenaBarrierFog.take());
+                event.getPartialTick(), ArenaBarrierFog.take(), seaFloorTexture);
         if (optiFine) {
             pendingOptiFineFrame = frame;
         } else {
@@ -259,6 +309,7 @@ public final class ArenaFogRenderer {
         shader.getUniform("InverseViewProjection").set(frame.inverse());
         shader.getUniform("RayOrigin").set(frame.eye().x(), frame.eye().y(), frame.eye().z());
         shader.setSampler("SceneDepth", frame.depthTexture());
+        shader.setSampler("SeaFloorDepth", frame.seaFloorTexture());
         ShaderInstance previous = RenderSystem.getShader();
         minecraft.getMainRenderTarget().bindWrite(false);
         RenderSystem.disableDepthTest();
@@ -324,20 +375,26 @@ public final class ArenaFogRenderer {
         shader.getUniform("FogVolumeShape").set(2.0F);
         shader.getUniform("FogSwirl").set(0.0F);
         shader.getUniform("FogDensity").set(EDGE_DENSITY);
-        // Under the clouds a lightning arena's edge darkens, apart from the sea's or quicksand's colour at its bottom.
+        // Under the clouds a lightning arena's edge darkens, apart from the quicksand's colour at its bottom.
         float light = !dark && LightningArenaWeather.clientLayout() != null
                 ? LightningArenaWeatherVisuals.edgeLight(frame.level()) : 1;
         shader.getUniform("ArenaFogTint").set(tint[0] * light, tint[1] * light, tint[2] * light, 1.0F);
         LightningArenaVariant layout = LightningArenaWeather.clientLayout();
-        float[] low = layout == LightningArenaVariant.ISLAND ? SEA_TINT
-                : layout == LightningArenaVariant.DESERT ? QUICKSAND_TINT : null;
         double sea = boundary.ceiling() - SEA_BELOW_CEILING - camera.y;
-        if (low != null) {
-            // At the sea or quicksand the fog continues its colour, turning quickly into the haze above it.
+        if (dark) {
+            shader.getUniform("FogTintBlend").set(0.0F, 0.0F);
+        } else if (layout == LightningArenaVariant.ISLAND) {
+            // Above the sea the fog keeps its deep blue, fading slowly into the sky.
+            shader.getUniform("FogLowTint").set(ISLAND_SEA_TINT[0] * light, ISLAND_SEA_TINT[1] * light,
+                    ISLAND_SEA_TINT[2] * light);
+            shader.getUniform("FogTintBlend").set((float) sea, (float) (sea + ISLAND_TINT_RAMP));
+        } else if (layout == LightningArenaVariant.DESERT) {
+            // At the quicksand the fog continues its colour, turning quickly into the haze above it.
+            float[] low = QUICKSAND_TINT;
             shader.getUniform("FogLowTint").set(Math.min(1, tint[0] * low[0]), Math.min(1, tint[1] * low[1]),
                     Math.min(1, tint[2] * low[2]));
             shader.getUniform("FogTintBlend").set((float) sea, (float) (sea + SEA_TINT_RAMP));
-        } else if (!dark && layout == null && !boundary.roofed()) {
+        } else if (layout == null && !boundary.roofed()) {
             // Above the lava the fog glows like it, fading slowly into the sky.
             shader.getUniform("FogLowTint").set(LAVA_GLOW_TINT[0], LAVA_GLOW_TINT[1], LAVA_GLOW_TINT[2]);
             shader.getUniform("FogTintBlend").set((float) sea, (float) (sea + LAVA_TINT_RAMP));
@@ -350,7 +407,10 @@ public final class ArenaFogRenderer {
         shader.getUniform("FogPolarA").set((float) radius[0], (float) radius[1], (float) radius[2], (float) radius[3]);
         shader.getUniform("FogPolarB").set((float) radius[4], (float) radius[5], (float) radius[6], (float) radius[7]);
         shader.getUniform("FogPolarC").set((float) radius[8], (float) edge.minRadius(), (float) edge.maxRadius());
-        shader.getUniform("FogHeights").set((float) (boundary.bottom() - 1 - camera.y), 0.0F);
+        float floor = (float) (boundary.bottom() - 1 - camera.y);
+        // The island's sea is clear: where the view ends on its surface, the fog goes on through it to its floor.
+        shader.getUniform("FogHeights").set(floor, layout == LightningArenaVariant.ISLAND && !dark
+                ? (float) (sea + WATER_SURFACE) : floor);
         shader.getUniform("FogRamp").set((float) ArenaEdge.FOG_RAMP);
         // Up to where the terrain ends the fog closes up completely.
         shader.getUniform("FogEnd").set((float) ArenaEdge.SEA_BEYOND_FOG);
@@ -527,7 +587,8 @@ public final class ArenaFogRenderer {
     /** Releases the temporary GPU target when leaving a world. */
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase == TickEvent.Phase.END && Minecraft.getInstance().level == null && depthCopy != null) {
+        if (event.phase == TickEvent.Phase.END && Minecraft.getInstance().level == null
+                && (depthCopy != null || seaFloorCopy != null)) {
             releaseDepth();
         }
     }
@@ -537,6 +598,11 @@ public final class ArenaFogRenderer {
             depthCopy.destroyBuffers();
             depthCopy = null;
         }
+        if (seaFloorCopy != null) {
+            seaFloorCopy.destroyBuffers();
+            seaFloorCopy = null;
+        }
         capturedDepth = false;
+        capturedSeaFloor = false;
     }
 }

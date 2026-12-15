@@ -1,6 +1,8 @@
 #version 150
 
 uniform sampler2D SceneDepth;
+// The scene's depth before the water is drawn; the same as SceneDepth where no sea is seen through.
+uniform sampler2D SeaFloorDepth;
 uniform mat4 InverseViewProjection;
 uniform vec3 RayOrigin;
 uniform vec3 FogCylinder;
@@ -14,7 +16,8 @@ uniform float FogDensity;
 // FogPolarA = (a0, a1, b1, a2), FogPolarB = (b2, a3, b3, a4), FogPolarC.x = b4; FogPolarC.yz bound the radius.
 // Between FogRamp and FogEnd beyond the curve the fog closes up completely, so the end of the terrain stays hidden.
 // If FogTintBlend.y > FogTintBlend.x, the fog takes FogLowTint below FogTintBlend.x and blends into ArenaFogTint up to
-// FogTintBlend.y.
+// FogTintBlend.y. If FogHeights.y > FogHeights.x, it is the height of a clear sea's surface: rays ending there go on
+// through the water to its floor in SeaFloorDepth, so the fog hides the sea floor's end.
 // 3: a ground mist in the box from FogBoxMin to FogBoxMax of strength FogFade.x, full below FogLimits.x and thinning
 // out to the share FogFade.y of it over FogLimits.y blocks above; from FogLimits.z it fades out to nothing over
 // FogLimits.w blocks, unless that ramp is 0. FogSwirl makes it drift unevenly.
@@ -52,6 +55,8 @@ const float EDGE_REACH = 48.0;
 const float END_DENSITY = 20.0;
 // How far rays are sampled when fog also closes in above and below.
 const float LIMIT_REACH = 256.0;
+// How far from a sea's surface a ray's end still counts as on it: less than to a block top just above the water.
+const float SURFACE_TOLERANCE = 0.05;
 const int LAYER_SAMPLES = 32;
 const int SHAFT_SAMPLES = 24;
 
@@ -221,6 +226,12 @@ void main() {
         // Clip to the band between the floor and the top of the fade.
         float low = 0.0;
         float high = distance;
+        if (FogHeights.y > FogHeights.x && ray.y < 0.0
+                && abs(RayOrigin.y + ray.y * distance - FogHeights.y) < SURFACE_TOLERANCE) {
+            vec4 floorPoint = InverseViewProjection
+                    * vec4(texCoord * 2.0 - 1.0, texture(SeaFloorDepth, texCoord).r * 2.0 - 1.0, 1.0);
+            high = max(high, length(floorPoint.xyz / floorPoint.w - RayOrigin));
+        }
         if (abs(ray.y) < 0.000001) {
             if (RayOrigin.y < FogHeights.x || RayOrigin.y > FogFade.y) discard;
         } else {
