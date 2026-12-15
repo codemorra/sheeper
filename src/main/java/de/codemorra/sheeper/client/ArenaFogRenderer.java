@@ -65,8 +65,12 @@ public final class ArenaFogRenderer {
     private static final double EDGE_FADE_BELOW_CEILING = 24.0D;
     /** The edge's fog has faded out completely this high above the arena's ceiling (test value). */
     private static final double EDGE_FADE_ABOVE_CEILING = 40.0D;
-    /** Dark red haze of a lava sea; fixed, because it hides where the world ends (test value). */
-    private static final float[] LAVA_EDGE_TINT = { 0.46F, 0.19F, 0.13F };
+    /**
+     * The open lava sea's edge fog at the lava: a glowing orange, which turns upwards into the sky's colour over these
+     * blocks, so the haze hides where the world ends (test values).
+     */
+    private static final float[] LAVA_GLOW_TINT = { 0.78F, 0.33F, 0.1F };
+    private static final double LAVA_TINT_RAMP = 30.0D;
     /** The lava sea's haze under the cave layout's rock ceiling, darker like the cave (test value). */
     private static final float[] ROOFED_EDGE_TINT = { 0.24F, 0.085F, 0.055F };
     /** Pitch black darkness around a plateau above the void: beyond its edge, above and below. */
@@ -88,7 +92,7 @@ public final class ArenaFogRenderer {
     private static final float MIST_TOP_SHARE = 0.3F;
     /** From there it fades out to nothing over these blocks, among the trees (test value). */
     private static final double MIST_TOP_FADE = 6.0D;
-    /** The sea's and the quicksand's level below the arena's ceiling, where the edge fog takes their colour. */
+    /** The level of the sea, quicksand or lava below the arena's ceiling, where the edge fog takes their colour. */
     private static final double SEA_BELOW_CEILING = 26.0D;
     /** Blocks above the sea over which the edge fog turns from the sea's colour into the haze (test value). */
     private static final double SEA_TINT_RAMP = 16.0D;
@@ -313,9 +317,10 @@ public final class ArenaFogRenderer {
         ArenaEdge edge = boundary.edge();
         Vec3 camera = frame.camera();
         boolean dark = boundary.voidEdge();
-        // A lightning arena's edge takes the haze's colour, which follows the layout and the weather.
-        float[] tint = dark ? VOID_EDGE_TINT : LightningArenaWeather.clientLayout() != null
-                ? ArenaDimensionEffects.fogColor() : boundary.roofed() ? ROOFED_EDGE_TINT : LAVA_EDGE_TINT;
+        // A lightning arena's or the open lava sea's edge takes the haze's colour, which follows the layout and the
+        // weather, and is the sky's colour.
+        float[] tint = dark ? VOID_EDGE_TINT : boundary.roofed() && LightningArenaWeather.clientLayout() == null
+                ? ROOFED_EDGE_TINT : ArenaDimensionEffects.fogColor();
         shader.getUniform("FogVolumeShape").set(2.0F);
         shader.getUniform("FogSwirl").set(0.0F);
         shader.getUniform("FogDensity").set(EDGE_DENSITY);
@@ -326,12 +331,16 @@ public final class ArenaFogRenderer {
         LightningArenaVariant layout = LightningArenaWeather.clientLayout();
         float[] low = layout == LightningArenaVariant.ISLAND ? SEA_TINT
                 : layout == LightningArenaVariant.DESERT ? QUICKSAND_TINT : null;
+        double sea = boundary.ceiling() - SEA_BELOW_CEILING - camera.y;
         if (low != null) {
             // At the sea or quicksand the fog continues its colour, turning quickly into the haze above it.
-            double sea = boundary.ceiling() - SEA_BELOW_CEILING - camera.y;
             shader.getUniform("FogLowTint").set(Math.min(1, tint[0] * low[0]), Math.min(1, tint[1] * low[1]),
                     Math.min(1, tint[2] * low[2]));
             shader.getUniform("FogTintBlend").set((float) sea, (float) (sea + SEA_TINT_RAMP));
+        } else if (!dark && layout == null && !boundary.roofed()) {
+            // Above the lava the fog glows like it, fading slowly into the sky.
+            shader.getUniform("FogLowTint").set(LAVA_GLOW_TINT[0], LAVA_GLOW_TINT[1], LAVA_GLOW_TINT[2]);
+            shader.getUniform("FogTintBlend").set((float) sea, (float) (sea + LAVA_TINT_RAMP));
         } else {
             shader.getUniform("FogTintBlend").set(0.0F, 0.0F);
         }
