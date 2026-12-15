@@ -92,7 +92,8 @@ public final class ArenaTravel {
         visit.putLong("Portal", reservation.portal().asLong());
         visit.putUUID("Arena", reservation.id());
         player.getPersistentData().put(VISIT, visit);
-        if (!teleport(player, arenas, arrival, placement.arrivalFacing().toYRot(), 0)) {
+        if (!teleport(player, arenas, arrival, placement.arrivalFacing().toYRot(), 0,
+                ArenaPortalBlock.Type.byElement(reservation.element()).orElse(null))) {
             player.getPersistentData().remove(VISIT);
         }
     }
@@ -146,7 +147,7 @@ public final class ArenaTravel {
             message(player, "no_safe_return");
             return false;
         }
-        if (!teleport(player, overworld, arrival, yaw, player.getXRot())) {
+        if (!teleport(player, overworld, arrival, yaw, player.getXRot(), portalType(player, anchor))) {
             return false;
         }
         player.getPersistentData().remove(VISIT);
@@ -321,7 +322,23 @@ public final class ArenaTravel {
                 && state.isFaceSturdy(level, floor, Direction.UP);
     }
 
-    private static boolean teleport(ServerPlayer player, ServerLevel level, Vec3 point, float yaw, float pitch) {
+    /** Returns the element of the arena behind an Overworld portal, or null once it has no reserved arena. */
+    @Nullable
+    private static ArenaPortalBlock.Type portalType(ServerPlayer player, @Nullable BlockPos anchor) {
+        ServerLevel arenas = player.getServer().getLevel(SheeperArenas.DIMENSION);
+        if (anchor == null || arenas == null) {
+            return null;
+        }
+        return ArenaSlots.get(arenas).reservationForPortal(anchor)
+                .flatMap(reservation -> ArenaPortalBlock.Type.byElement(reservation.element())).orElse(null);
+    }
+
+    /**
+     * @param type the element of the portal travelled through, whose sound plays at the arrival; null for a return
+     *        without a reserved arena, which sounds like the lava portal
+     */
+    private static boolean teleport(ServerPlayer player, ServerLevel level, Vec3 point, float yaw, float pitch,
+            @Nullable ArenaPortalBlock.Type type) {
         player.teleportTo(level, point.x, point.y, point.z, yaw, pitch);
         if (player.getLevel() != level) {
             return false;
@@ -332,7 +349,19 @@ public final class ArenaTravel {
         // Keeps a player who walks straight back into a portal from bouncing between the dimensions. The portal
         // block renews the cooldown while the player stays inside, so only a new step into it travels again.
         player.setPortalCooldown();
-        level.playSound(null, point.x, point.y, point.z, SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 0.6F, 0.5F);
+        playTravelSound(level, point, type == null ? ArenaPortalBlock.Type.LAVA : type);
         return true;
+    }
+
+    /** A dull whoosh of fire, a sharp crack of lightning, or a splash (test values). */
+    private static void playTravelSound(ServerLevel level, Vec3 point, ArenaPortalBlock.Type type) {
+        switch (type) {
+            case LAVA -> level.playSound(null, point.x, point.y, point.z, SoundEvents.FIRECHARGE_USE,
+                    SoundSource.PLAYERS, 0.6F, 0.5F);
+            case LIGHTNING -> level.playSound(null, point.x, point.y, point.z, SoundEvents.LIGHTNING_BOLT_IMPACT,
+                    SoundSource.PLAYERS, 0.5F, 1.3F);
+            case WATER -> level.playSound(null, point.x, point.y, point.z, SoundEvents.PLAYER_SPLASH_HIGH_SPEED,
+                    SoundSource.PLAYERS, 0.5F, 0.9F);
+        }
     }
 }
