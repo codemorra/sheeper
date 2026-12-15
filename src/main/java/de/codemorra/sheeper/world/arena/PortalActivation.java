@@ -101,7 +101,7 @@ public final class PortalActivation {
         Optional<String> storedCode = ElementalCoreItem.arenaCode(core);
         if (storedCode.isPresent()) {
             code = ArenaCode.parse(storedCode.get()).code();
-            if (code == null) {
+            if (code == null || !code.fitsCore(type == ArenaPortalBlock.Type.WATER)) {
                 return Status.INVALID_CODE;
             }
             if (!ArenaConfig.allows(code)) {
@@ -116,7 +116,8 @@ public final class PortalActivation {
             case LIGHTNING -> new LightningArenaSettings(LightningArenaVariant.forSeed(seed,
                     LightningSheeperConfig.enabledLayouts()), LightningSheeperConfig.WATER_PERCENT.get());
             case WATER -> new WaterArenaSettings(WaterArenaVariant.forSeed(seed, WaterSheeperConfig.enabledLayouts()),
-                    WaterSheeperConfig.depthSettings().depthFor(seed));
+                    code != null && code.depth().isPresent() ? code.depth().getAsInt()
+                            : WaterSheeperConfig.depthSettings().depthFor(seed));
         };
         ArenaAreaSettings areas = switch (type) {
             case LAVA -> LavaSheeperConfig.areaSettings();

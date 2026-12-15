@@ -1,10 +1,14 @@
 package de.codemorra.sheeper.client;
 
+import java.util.OptionalInt;
+
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.item.ElementalCoreItem;
 import de.codemorra.sheeper.world.arena.ArenaCode;
 import de.codemorra.sheeper.world.arena.ArenaSizeLimits;
+import de.codemorra.sheeper.world.arena.WaterDepthSettings;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiComponent;
@@ -47,13 +51,15 @@ public final class AnvilArenaCodeHint {
         String name = screen.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast)
                 .findFirst().map(box -> effectiveName(core, box.getValue())).orElse("");
         ArenaCode.Result result = ArenaCode.parse(name);
+        boolean waterCore = ((ElementalCoreItem) core.getItem()).portalType() == ArenaPortalBlock.Type.WATER;
         Font font = Minecraft.getInstance().font;
         // Long texts wrap and grow upwards, so the last line always stays next to the window.
-        var lines = font.split(describe(result), screen.width - 2 * SCREEN_MARGIN);
+        var lines = font.split(describe(result, waterCore), screen.width - 2 * SCREEN_MARGIN);
         int bottomY = (screen.height - WINDOW_HEIGHT) / 2 - GAP_ABOVE_WINDOW;
         int y = Math.max(MIN_Y, bottomY - (lines.size() - 1) * font.lineHeight);
         for (var line : lines) {
-            GuiComponent.drawCenteredString(event.getPoseStack(), font, line, screen.width / 2, y, color(result));
+            GuiComponent.drawCenteredString(event.getPoseStack(), font, line, screen.width / 2, y,
+                    color(result, waterCore));
             y += font.lineHeight;
         }
     }
@@ -63,28 +69,47 @@ public final class AnvilArenaCodeHint {
         return !core.hasCustomHoverName() && fieldText.equals(core.getHoverName().getString()) ? "" : fieldText;
     }
 
-    private static Component describe(ArenaCode.Result result) {
-        if (result.isValid() && !ArenaConfig.allows(result.code())) {
-            return Component.translatable("gui.sheeper.arena_code.area_disabled");
-        }
+    /** Describes the text as an arena code for the core: only water cores take a depth after a second {@code @}. */
+    private static Component describe(ArenaCode.Result result, boolean waterCore) {
         if (result.isValid()) {
             ArenaCode code = result.code();
-            Component area = code.area().isPresent() ? Component.literal(Integer.toString(code.area().getAsInt()))
-                    : Component.translatable("gui.sheeper.arena_code.area_from_server");
-            return Component.translatable("gui.sheeper.arena_code.valid", code.seed(), area);
+            if (!code.fitsCore(waterCore)) {
+                return Component.translatable("gui.sheeper.arena_code.depth_not_water");
+            }
+            if (!ArenaConfig.allows(code)) {
+                return Component.translatable("gui.sheeper.arena_code.area_disabled");
+            }
+            Component area = fromCodeOrServer(code.area());
+            return waterCore
+                    ? Component.translatable("gui.sheeper.arena_code.valid_water", code.seed(), area,
+                            fromCodeOrServer(code.depth()))
+                    : Component.translatable("gui.sheeper.arena_code.valid", code.seed(), area);
         }
         return switch (result.problem()) {
-            case BLANK -> Component.translatable("gui.sheeper.arena_code.help");
-            case MULTIPLE_AT_SIGNS -> Component.translatable("gui.sheeper.arena_code.problem.multiple_at_signs");
+            case BLANK -> Component.translatable(waterCore ? "gui.sheeper.arena_code.help_water"
+                    : "gui.sheeper.arena_code.help");
+            case TOO_MANY_AT_SIGNS -> Component.translatable(waterCore
+                    ? "gui.sheeper.arena_code.problem.too_many_at_signs"
+                    : "gui.sheeper.arena_code.problem.multiple_at_signs");
             case MISSING_SEED -> Component.translatable("gui.sheeper.arena_code.problem.missing_seed");
             case MISSING_AREA, AREA_NOT_A_NUMBER, AREA_OUT_OF_RANGE -> Component.translatable(
                     "gui.sheeper.arena_code.problem.area", ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
+            case MISSING_DEPTH, DEPTH_NOT_A_NUMBER, DEPTH_OUT_OF_RANGE -> waterCore
+                    ? Component.translatable("gui.sheeper.arena_code.problem.depth", WaterDepthSettings.MIN_DEPTH,
+                            WaterDepthSettings.MAX_DEPTH)
+                    : Component.translatable("gui.sheeper.arena_code.problem.multiple_at_signs");
         };
     }
 
-    private static int color(ArenaCode.Result result) {
+    private static Component fromCodeOrServer(OptionalInt value) {
+        return value.isPresent() ? Component.literal(Integer.toString(value.getAsInt()))
+                : Component.translatable("gui.sheeper.arena_code.area_from_server");
+    }
+
+    private static int color(ArenaCode.Result result, boolean waterCore) {
         if (result.isValid()) {
-            return ArenaConfig.allows(result.code()) ? VALID_COLOR : PROBLEM_COLOR;
+            return ArenaConfig.allows(result.code()) && result.code().fitsCore(waterCore) ? VALID_COLOR
+                    : PROBLEM_COLOR;
         }
         return result.problem() == ArenaCode.Problem.BLANK ? HELP_COLOR : PROBLEM_COLOR;
     }
