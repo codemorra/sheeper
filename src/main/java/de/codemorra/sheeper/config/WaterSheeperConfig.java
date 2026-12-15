@@ -1,8 +1,21 @@
 package de.codemorra.sheeper.config;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.world.arena.ArenaAreaSettings;
+import de.codemorra.sheeper.world.arena.ArenaSizeLimits;
+import de.codemorra.sheeper.world.arena.WaterArenaVariant;
+import de.codemorra.sheeper.world.arena.WaterDepthSettings;
 import net.minecraftforge.common.ForgeConfigSpec;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.fml.event.config.ModConfigEvent;
 
 /** World-specific water boss and arena settings. */
+@Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class WaterSheeperConfig {
     public static final String FILE_NAME = "sheeper/water.toml";
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
@@ -405,8 +418,124 @@ public final class WaterSheeperConfig {
                     "Limited to half the arena radius. Reaching the ring releases affected players; 0 disables protection.")
             .defineInRange("boss.attacks.maelstrom.safeOuterWidthBlocks", 8.0, 0.0, 32.0);
 
+    public static final ForgeConfigSpec.IntValue TARGET_AREA = BUILDER
+            .comment("Approximate horizontal area of the water arena's fight zone in blocks squared.",
+                    "Used while arena.randomAreaEnabled is false. An arena code with an area takes precedence.",
+                    "New arenas capture this area when their layout is selected.")
+            .defineInRange("arena.targetArea", 10000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
+
+    public static final ForgeConfigSpec.BooleanValue RANDOM_AREA_ENABLED = BUILDER
+            .comment("Whether each new water arena draws its area from arena.randomMinArea to arena.randomMaxArea",
+                    "instead of using arena.targetArea. The area is drawn from the arena seed, so the arena code",
+                    "reproduces it. An arena code with an area takes precedence.",
+                    "Changes apply to portals activated afterwards. Existing arenas keep their area.")
+            .define("arena.randomAreaEnabled", false);
+
+    public static final ForgeConfigSpec.IntValue RANDOM_MIN_AREA = BUILDER
+            .comment("Smallest randomly drawn water arena area in blocks squared, inclusive.",
+                    "Must not exceed arena.randomMaxArea; otherwise the range between both values is used and a warning is logged.",
+                    "Changes apply to portals activated afterwards.")
+            .defineInRange("arena.randomMinArea", 5000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
+
+    public static final ForgeConfigSpec.IntValue RANDOM_MAX_AREA = BUILDER
+            .comment("Largest randomly drawn water arena area in blocks squared, inclusive.",
+                    "Equal minimum and maximum always give that area. Changes apply to portals activated afterwards.")
+            .defineInRange("arena.randomMaxArea", 15000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
+
+    public static final ForgeConfigSpec.IntValue WATER_DEPTH = BUILDER
+            .comment("Blocks from the water arena's surface down to the deepest point of the floor where the fight",
+                    "takes place. Not the same as arena.depthBlocks, which belongs to the water boss's own arena.",
+                    "Used while arena.randomWaterDepthEnabled is false.",
+                    "New arenas capture this depth when their layout is selected. Existing arenas keep their depth.")
+            .defineInRange("arena.waterDepthBlocks", 24, WaterDepthSettings.MIN_DEPTH, WaterDepthSettings.MAX_DEPTH);
+
+    public static final ForgeConfigSpec.BooleanValue RANDOM_WATER_DEPTH_ENABLED = BUILDER
+            .comment("Whether each new water arena draws its depth from arena.randomMinWaterDepthBlocks to",
+                    "arena.randomMaxWaterDepthBlocks instead of using arena.waterDepthBlocks. The depth is drawn from",
+                    "the arena seed, so the same seed reproduces it.",
+                    "Changes apply to portals activated afterwards. Existing arenas keep their depth.")
+            .define("arena.randomWaterDepthEnabled", false);
+
+    public static final ForgeConfigSpec.IntValue RANDOM_MIN_WATER_DEPTH = BUILDER
+            .comment("Smallest randomly drawn water arena depth in blocks, inclusive.",
+                    "Must not exceed arena.randomMaxWaterDepthBlocks; otherwise the range between both values is used",
+                    "and a warning is logged. Changes apply to portals activated afterwards.")
+            .defineInRange("arena.randomMinWaterDepthBlocks", 8, WaterDepthSettings.MIN_DEPTH,
+                    WaterDepthSettings.MAX_DEPTH);
+
+    public static final ForgeConfigSpec.IntValue RANDOM_MAX_WATER_DEPTH = BUILDER
+            .comment("Largest randomly drawn water arena depth in blocks, inclusive.",
+                    "Equal minimum and maximum always give that depth. Changes apply to portals activated afterwards.")
+            .defineInRange("arena.randomMaxWaterDepthBlocks", 32, WaterDepthSettings.MIN_DEPTH,
+                    WaterDepthSettings.MAX_DEPTH);
+
+    public static final ForgeConfigSpec.BooleanValue REEF_LAYOUT_ENABLED = BUILDER
+            .comment("Whether new water arenas may use the reef layout: a reef lagoon in a closed rock shell whose",
+                    "vaulted roof curves in from the walls and a few pillars, open only in a few holes. The layout",
+                    "is drawn from the arena seed among the enabled layouts, so the same arena code gives the same",
+                    "layout where the same layouts are enabled. If no layout is",
+                    "enabled, the reef layout is used. Changes apply to portals activated afterwards. Existing arenas",
+                    "keep their layout.")
+            .define("arena.layouts.reefEnabled", true);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private WaterSheeperConfig() {
+    }
+
+    /** Returns the layouts that new water arenas may use; empty if all are disabled. */
+    public static List<WaterArenaVariant> enabledLayouts() {
+        List<WaterArenaVariant> layouts = new ArrayList<>();
+        if (REEF_LAYOUT_ENABLED.get()) {
+            layouts.add(WaterArenaVariant.REEF);
+        }
+        return layouts;
+    }
+
+    /** Returns the current area settings for new water arenas. */
+    public static ArenaAreaSettings areaSettings() {
+        return new ArenaAreaSettings(TARGET_AREA.get(), RANDOM_AREA_ENABLED.get(), RANDOM_MIN_AREA.get(),
+                RANDOM_MAX_AREA.get());
+    }
+
+    /** Returns the current depth settings for new water arenas. */
+    public static WaterDepthSettings depthSettings() {
+        return new WaterDepthSettings(WATER_DEPTH.get(), RANDOM_WATER_DEPTH_ENABLED.get(),
+                RANDOM_MIN_WATER_DEPTH.get(), RANDOM_MAX_WATER_DEPTH.get());
+    }
+
+    @SubscribeEvent
+    public static void onLoad(ModConfigEvent.Loading event) {
+        warnAboutInvertedRanges(event.getConfig());
+        warnAboutNoLayout(event.getConfig());
+    }
+
+    @SubscribeEvent
+    public static void onReload(ModConfigEvent.Reloading event) {
+        warnAboutInvertedRanges(event.getConfig());
+        warnAboutNoLayout(event.getConfig());
+    }
+
+    private static void warnAboutNoLayout(ModConfig config) {
+        if (config.getSpec() == SPEC && enabledLayouts().isEmpty()) {
+            SheeperMod.LOGGER.warn("{}: no water arena layout is enabled under arena.layouts; "
+                    + "new water arenas use the reef layout.", FILE_NAME);
+        }
+    }
+
+    private static void warnAboutInvertedRanges(ModConfig config) {
+        if (config.getSpec() != SPEC) {
+            return;
+        }
+        if (RANDOM_MIN_AREA.get() > RANDOM_MAX_AREA.get()) {
+            SheeperMod.LOGGER.warn("{}: arena.randomMinArea {} exceeds arena.randomMaxArea {}; "
+                    + "random water arena areas use the range between both values.", FILE_NAME,
+                    RANDOM_MIN_AREA.get(), RANDOM_MAX_AREA.get());
+        }
+        if (RANDOM_MIN_WATER_DEPTH.get() > RANDOM_MAX_WATER_DEPTH.get()) {
+            SheeperMod.LOGGER.warn("{}: arena.randomMinWaterDepthBlocks {} exceeds arena.randomMaxWaterDepthBlocks {}; "
+                    + "random water arena depths use the range between both values.", FILE_NAME,
+                    RANDOM_MIN_WATER_DEPTH.get(), RANDOM_MAX_WATER_DEPTH.get());
+        }
     }
 }

@@ -14,6 +14,7 @@ import de.codemorra.sheeper.block.SheeperWoolBlock;
 import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.config.LightningSheeperConfig;
+import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.item.ElementalCoreItem;
 import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
@@ -108,23 +109,19 @@ public final class PortalActivation {
             }
         }
 
-        if (type == ArenaPortalBlock.Type.WATER) {
-            // No water arena template exists yet.
-            return Status.UNAVAILABLE;
-        }
-
         long seed = code != null ? code.seed() : level.getRandom().nextLong();
         ArenaSettings settings = switch (type) {
             case LAVA -> new LavaArenaSettings(LavaArenaVariant.forSeed(seed, LavaSheeperConfig.enabledLayouts()),
                     LavaSheeperConfig.terrain());
             case LIGHTNING -> new LightningArenaSettings(LightningArenaVariant.forSeed(seed,
                     LightningSheeperConfig.enabledLayouts()), LightningSheeperConfig.WATER_PERCENT.get());
-            case WATER -> throw new IllegalStateException("No water arena template");
+            case WATER -> new WaterArenaSettings(WaterArenaVariant.forSeed(seed, WaterSheeperConfig.enabledLayouts()),
+                    WaterSheeperConfig.depthSettings().depthFor(seed));
         };
         ArenaAreaSettings areas = switch (type) {
             case LAVA -> LavaSheeperConfig.areaSettings();
             case LIGHTNING -> LightningSheeperConfig.areaSettings();
-            case WATER -> throw new IllegalStateException("No water arena template");
+            case WATER -> WaterSheeperConfig.areaSettings();
         };
         int area = code != null && code.area().isPresent() ? code.area().getAsInt() : areas.areaFor(seed);
         ArenaSlots.Reservation reservation;
