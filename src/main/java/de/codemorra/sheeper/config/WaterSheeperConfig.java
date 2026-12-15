@@ -447,7 +447,7 @@ public final class WaterSheeperConfig {
                     "takes place. Not the same as arena.depthBlocks, which belongs to the water boss's own arena.",
                     "Used while arena.randomWaterDepthEnabled is false. An arena code with a depth takes precedence.",
                     "New arenas capture this depth when their layout is selected. Existing arenas keep their depth.")
-            .defineInRange("arena.waterDepthBlocks", 24, WaterDepthSettings.MIN_DEPTH, WaterDepthSettings.MAX_DEPTH);
+            .defineInRange("arena.waterDepthBlocks", 26, WaterDepthSettings.MIN_DEPTH, WaterDepthSettings.MAX_DEPTH);
 
     public static final ForgeConfigSpec.BooleanValue RANDOM_WATER_DEPTH_ENABLED = BUILDER
             .comment("Whether each new water arena draws its depth from arena.randomMinWaterDepthBlocks to",
@@ -460,7 +460,7 @@ public final class WaterSheeperConfig {
             .comment("Smallest randomly drawn water arena depth in blocks, inclusive.",
                     "Must not exceed arena.randomMaxWaterDepthBlocks; otherwise the range between both values is used",
                     "and a warning is logged. Changes apply to portals activated afterwards.")
-            .defineInRange("arena.randomMinWaterDepthBlocks", 8, WaterDepthSettings.MIN_DEPTH,
+            .defineInRange("arena.randomMinWaterDepthBlocks", 20, WaterDepthSettings.MIN_DEPTH,
                     WaterDepthSettings.MAX_DEPTH);
 
     public static final ForgeConfigSpec.IntValue RANDOM_MAX_WATER_DEPTH = BUILDER
