@@ -1,5 +1,7 @@
 package de.codemorra.sheeper.client;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Matrix4f;
 import com.mojang.math.Vector3f;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.config.SheeperClientConfig;
@@ -55,6 +57,14 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
 
     @Override
     public boolean isFoggyAt(int x, int z) {
+        return false;
+    }
+
+    /** Draws the lightning arenas' sun or glow; the dimension has no sky of its own beyond the fog's colour. */
+    @Override
+    public boolean renderSky(ClientLevel level, int ticks, float partialTick, PoseStack poseStack, Camera camera,
+            Matrix4f projectionMatrix, boolean isFoggy, Runnable setupFog) {
+        ArenaSky.render(level, poseStack, camera);
         return false;
     }
 

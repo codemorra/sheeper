@@ -216,6 +216,11 @@ public final class LightningArenaWeatherVisuals {
         return level == weatherLevel ? (1 - MIST_LOST_TO_RAIN * rain) * (1 - wind) : 1;
     }
 
+    /** Returns the share of the sky left clear, from 1 when sunny to 0 under the full cloud cover or sandstorm. */
+    static float clearSky(ClientLevel level) {
+        return level == weatherLevel ? (1 - clouds) * (1 - sand) : 0;
+    }
+
     /** Returns how far the weather has turned from sunny, from 0 to 1: the strongest of rain, sandstorm and wind. */
     static float storminess(ClientLevel level) {
         return level == weatherLevel ? Math.max(rain, Math.max(sand, wind)) : 0;

@@ -37,12 +37,18 @@ public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, d
     public static final ArenaAtmosphere LAVA_ROOFED = new ArenaAtmosphere(new Vec3(1.0, 0.5, 0.33),
             new Vec3(1.0, 0.84, 0.66), 1, 0.5, 0.2);
 
-    /** Forest and island: a clear, slightly bluish haze in neutral light (test values). */
-    public static final ArenaAtmosphere LIGHTNING_CLEAR = new ArenaAtmosphere(new Vec3(0.84, 0.92, 1.0), WHITE, 0.3, 1,
-            AMBIENT_LIGHT);
-    /** Desert: a warm, sandy haze, darker than the sky's light, in slightly warm light (test values). */
-    public static final ArenaAtmosphere LIGHTNING_DESERT = new ArenaAtmosphere(new Vec3(1.0, 0.86, 0.66),
-            new Vec3(1.0, 0.97, 0.92), 0.45, 0.72, AMBIENT_LIGHT);
+    /**
+     * Forest: a clear, slightly bluish haze in neutral light, a little brighter than the dimension's usual light, as on
+     * a bright day under a thin cloud cover (test values).
+     */
+    public static final ArenaAtmosphere LIGHTNING_FOREST = new ArenaAtmosphere(new Vec3(0.86, 0.92, 1.0), WHITE, 0.3,
+            1.05, 0.33);
+    /** Island: a clear, light blue sky and thin haze in the full, slightly warm daylight of a sunny day (test values). */
+    public static final ArenaAtmosphere LIGHTNING_ISLAND = new ArenaAtmosphere(new Vec3(0.82, 0.92, 1.0),
+            new Vec3(1.0, 0.99, 0.95), 0.2, 1.15, 0.42);
+    /** Desert: a warm, sandy haze and a bright, slightly warm light (test values). */
+    public static final ArenaAtmosphere LIGHTNING_DESERT = new ArenaAtmosphere(new Vec3(1.0, 0.88, 0.7),
+            new Vec3(1.0, 0.97, 0.92), 0.45, 0.9, 0.34);
     /** Void: the lava void's pitch black haze, which hides the world's end, in a cool, slightly dimmer light. */
     public static final ArenaAtmosphere LIGHTNING_VOID = new ArenaAtmosphere(WHITE, new Vec3(0.9, 0.93, 0.98), 1, 0,
             0.24);
@@ -66,7 +72,8 @@ public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, d
     /** Returns the atmosphere of a lightning arena's layout, before its weather. */
     public static ArenaAtmosphere lightning(LightningArenaVariant layout) {
         return switch (layout) {
-            case FOREST, ISLAND -> LIGHTNING_CLEAR;
+            case FOREST -> LIGHTNING_FOREST;
+            case ISLAND -> LIGHTNING_ISLAND;
             case DESERT -> LIGHTNING_DESERT;
             case VOID -> LIGHTNING_VOID;
         };
