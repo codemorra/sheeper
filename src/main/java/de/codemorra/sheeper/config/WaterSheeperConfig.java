@@ -501,6 +501,13 @@ public final class WaterSheeperConfig {
                     "layout.")
             .define("arena.layouts.hallEnabled", true);
 
+    public static final ForgeConfigSpec.BooleanValue GROTTO_LAYOUT_ENABLED = BUILDER
+            .comment("Whether new water arenas may use the grotto layout: a flooded, closed cave of chambers under a",
+                    "rock ceiling hanging into the water, with pillars, dripstone and a few domes of air, lit only by",
+                    "glow lichen, sea pickles, sea lanterns and glow berries. Drawn from the arena seed like the other",
+                    "layouts. Changes apply to portals activated afterwards. Existing arenas keep their layout.")
+            .define("arena.layouts.grottoEnabled", true);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private WaterSheeperConfig() {
@@ -514,6 +521,9 @@ public final class WaterSheeperConfig {
         }
         if (HALL_LAYOUT_ENABLED.get()) {
             layouts.add(WaterArenaVariant.HALL);
+        }
+        if (GROTTO_LAYOUT_ENABLED.get()) {
+            layouts.add(WaterArenaVariant.GROTTO);
         }
         return layouts;
     }

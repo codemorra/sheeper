@@ -23,7 +23,13 @@ public enum WaterArenaVariant {
      * water with a few broken pockets of air, a sunken fountain ring in the middle; the gallery behind one short side
      * lies halfway down the water, reached through a dry opening in the wall, one block of land before its barrier.
      */
-    HALL("water_hall");
+    HALL("water_hall"),
+    /**
+     * A flooded, closed cave of chambers under a rock ceiling hanging into the water, with pillars, dripstone, a few
+     * domes of air and a ring of boulders and dripstone around the middle, lit only by glowing blocks; the gallery
+     * behind it lies halfway down the water, reached through a dry opening in the cave wall before its barrier.
+     */
+    GROTTO("water_grotto");
 
     // Keeps the water layouts apart from the lava and lightning layouts drawn from the same arena seed.
     private static final long ELEMENT_SALT = 0x51e0c7a93f2d68b4L;
