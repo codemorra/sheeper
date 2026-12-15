@@ -33,8 +33,8 @@ import net.minecraft.world.level.block.state.properties.DripstoneThickness;
  * of calcite. In the middle a clearing at full depth lies inside a gapped ring of boulders and dripstone. Light comes
  * only from glow lichen in patches on the rock, groups of sea pickles and glow berries in the domes. Air vents lie
  * buried under open floor, spread evenly. The basin's raised portal hall, built as a rough grotto, lies behind the
- * passage, its floor halfway down the water: a dry opening one block deep in the cave wall, framed by glow lichen,
- * leads to its barrier, so swimmers step out of the water onto land before it.
+ * passage, its floor halfway down the water: a dry opening one block deep in the cave wall, framed by sea lanterns
+ * and glow lichen, leads to its barrier, so swimmers step out of the water onto land before it.
  */
 final class WaterGrottoTemplate extends WaterArenaTemplate {
     /** The portal hall as a rough grotto: rock and cobblestone with bands of dripstone, a stone floor. */
@@ -896,13 +896,21 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
     }
 
     /**
-     * Returns a block of the cave wall in the portal hall's mouth: air where the mouth leads through it, else rock.
+     * Returns a block of the cave wall in the portal hall's mouth: air where the mouth leads through it, sea lanterns
+     * framing the opening all around, marking the way out (D151), else rock.
      */
     private BlockState passageBlock(int x, int y, int z) {
         int lateral = lateral(x, z);
         if (isOpening(lateral, y)) {
             // Dry, so players step out of the water onto land before the barrier slows them (as in D145).
             return Blocks.AIR.defaultBlockState();
+        }
+        for (int dl = -1; dl <= 1; dl++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                if (isOpening(lateral + dl, y + dy)) {
+                    return Blocks.SEA_LANTERN.defaultBlockState();
+                }
+            }
         }
         return mountainRock(x, y, z).defaultBlockState();
     }

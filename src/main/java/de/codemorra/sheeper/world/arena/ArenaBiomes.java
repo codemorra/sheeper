@@ -20,13 +20,16 @@ public final class ArenaBiomes {
     public static final ResourceKey<Biome> LAVA_CAVE = key("lava_arena_cave");
     /** The cave layout under its rock ceiling: grey ash and a duller rumble. */
     public static final ResourceKey<Biome> LAVA_ROOFED = key("lava_arena_roofed");
-    /** The void layout's plateau: hardly any ash; the silence the lightning void shares comes from the client. */
+    /**
+     * The void layout's plateau: a thin dark violet ash rain, as on the lightning void's plateau; the silence both voids
+     * share comes from the client.
+     */
     public static final ResourceKey<Biome> LAVA_VOID = key("lava_arena_void");
     /** The lightning arena's alpine valley: sunny, with the sounds of an ordinary forest. */
     public static final ResourceKey<Biome> LIGHTNING = key("lightning_arena");
     /**
-     * The lightning arena's devastated plateau above the void: grass with a dark brownish tone, dark foliage and dark
-     * water (test values).
+     * The lightning arena's devastated plateau above the void: grass with a dark brownish tone, dark foliage, dark
+     * water (test values) and the dark violet ash rain of the lava void.
      */
     public static final ResourceKey<Biome> LIGHTNING_VOID = key("lightning_arena_void");
     /** The water arena's reef: clear blue-green water, as in a warm ocean (test values). */

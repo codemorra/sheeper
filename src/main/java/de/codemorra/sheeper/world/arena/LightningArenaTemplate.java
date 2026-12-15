@@ -202,8 +202,8 @@ final class LightningArenaTemplate extends LightningStoneHallTemplate {
 
     /**
      * Bridges with their railings and torches, the spruces and fallen logs, the stone circle on the clearing, small
-     * stones on the valley floor outside the clearing, plants and flowers on the grass, mushrooms on the podzol under the
-     * spruces, lily pads on the lake, seagrass in the lake and rivers.
+     * stones on the valley floor outside the clearing, plants and flowers on the grass, also on and around the portal
+     * cave, mushrooms on the podzol under the spruces, lily pads on the lake, seagrass in the lake and rivers.
      */
     @Override
     protected BlockState decoration(int x, int y, int z, int ground) {
@@ -238,6 +238,9 @@ final class LightningArenaTemplate extends LightningStoneHallTemplate {
         if (water.isWater(x, z)) {
             return seagrass(x, y, z, ground);
         }
+        if (y > ground && y <= ground + 2 && isEntranceGrass(x, z, ground)) {
+            return plant(x, y, z, ground, false, true, FLOWERS);
+        }
         if (y <= ground || y > ground + 2 || layout.entranceAt(x, z) != LavaArenaEntrance.OPEN
                 || layout.mountainDepth(x, z) > 0 || layout.isLava(x, z) || water.isDeck(x, z)) {
             return null;
@@ -257,6 +260,17 @@ final class LightningArenaTemplate extends LightningStoneHallTemplate {
         return top == Blocks.GRASS_BLOCK ? plant(x, y, z, ground, isClearing(x, z), true, FLOWERS) : null;
     }
 
+
+    /**
+     * Returns whether a column on and around the portal cave holds grass, which grows plants and flowers as the valley
+     * does; the terrace, its landings and the bare rock hold none.
+     */
+    private boolean isEntranceGrass(int x, int z, int ground) {
+        byte entrance = layout.entranceAt(x, z);
+        boolean aroundCave = layout.isCaveHill(x, z) || entrance == LavaArenaEntrance.CAVE
+                || entrance == LavaArenaEntrance.CAVE_ROCK;
+        return aroundCave && solid(x, ground, z, ground) == Blocks.GRASS_BLOCK;
+    }
 
     /** Returns a brown or red mushroom on a podzol column under the leaves, or null. */
     private BlockState mushroom(int x, int z) {

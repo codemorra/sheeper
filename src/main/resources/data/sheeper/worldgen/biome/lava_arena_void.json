@@ -9,7 +9,7 @@
     "water_fog_color": 329011,
     "particle": {
       "options": {
-        "type": "minecraft:white_ash"
+        "type": "sheeper:void_ash"
       },
       "probability": 0.006
     }

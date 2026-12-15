@@ -8,7 +8,13 @@
     "water_color": 2833994,
     "water_fog_color": 659480,
     "grass_color": 7236159,
-    "foliage_color": 4147754
+    "foliage_color": 4147754,
+    "particle": {
+      "options": {
+        "type": "sheeper:void_ash"
+      },
+      "probability": 0.006
+    }
   },
   "spawners": {},
   "spawn_costs": {},
