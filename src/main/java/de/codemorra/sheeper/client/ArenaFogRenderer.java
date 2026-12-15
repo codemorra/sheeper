@@ -18,6 +18,7 @@ import com.mojang.math.Vector4f;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.config.SheeperClientConfig;
 import de.codemorra.sheeper.world.arena.ArenaEdge;
+import de.codemorra.sheeper.world.arena.ArenaLightShaft;
 import de.codemorra.sheeper.world.arena.ArenaBoundary;
 import de.codemorra.sheeper.world.arena.ArenaConfinement;
 import de.codemorra.sheeper.world.arena.LightningArenaVariant;
@@ -89,6 +90,16 @@ public final class ArenaFogRenderer {
     private static final float[] SEA_TINT = { 0.32F, 0.47F, 0.75F };
     /** Factor per channel from the haze's colour to the desert's edge fog at the quicksand: its brown (test values). */
     private static final float[] QUICKSAND_TINT = { 0.45F, 0.38F, 0.3F };
+    /** Shafts of daylight: their density, a pale, slightly cyan light, and how far below the surface they fade. */
+    private static final float SHAFT_DENSITY = 0.06F;
+    private static final float[] SHAFT_TINT = { 0.86F, 1.0F, 0.94F };
+    private static final double SHAFT_FADE_DEPTH = 18.0D;
+    /**
+     * The light falls this far from the vertical, towards this direction from east to south, as on an afternoon; one
+     * direction for every shaft, so they all fall in parallel (test values).
+     */
+    private static final double SHAFT_TILT = Math.toRadians(18.0D);
+    private static final double SHAFT_AZIMUTH = Math.toRadians(20.0D);
 
     private static ShaderInstance shader;
     private static RenderTarget depthCopy;
@@ -227,6 +238,7 @@ public final class ArenaFogRenderer {
         ClientLevel level = minecraft.level;
         return level != null && shader != null && WaterArenaVisuals.canBlendFog(camera)
                 && (!ArenaBarrierFog.isEmpty() || edgeBoundary(level) != null || mistBoundary(level) != null
+                        || !lightShafts(level).isEmpty()
                         || SheeperClientConfig.LIGHTNING_FOG_INTENSITY.get() > 0
                         && !LightningWeatherVisuals.visibleArenas(level).isEmpty()
                         || SheeperClientConfig.WATER_FOG_INTENSITY.get() > 0
@@ -276,6 +288,7 @@ public final class ArenaFogRenderer {
             }
             drawEdge(frame);
             drawMist(frame, time);
+            drawLightShafts(frame, time);
             drawBarriers(frame, time);
         } finally {
             RenderSystem.disableBlend();
@@ -365,6 +378,40 @@ public final class ArenaFogRenderer {
                 0.0F, 0.0F);
         shader.getUniform("FogFade").set(mist, 0.0F);
         drawScreenQuad();
+    }
+
+    /** Draws the shafts of daylight through the roof of the arena the player is in, in streaks drifting slowly. */
+    private static void drawLightShafts(FogFrame frame, double time) {
+        List<ArenaLightShaft> shafts = lightShafts(frame.level());
+        double intensity = SheeperClientConfig.WATER_HAZE_INTENSITY.get();
+        if (shafts.isEmpty() || intensity <= 0) {
+            return;
+        }
+        Vec3 camera = frame.camera();
+        double shift = Math.tan(SHAFT_TILT);
+        // Without a terrain fog the shafts stay visible as far as they reach.
+        boolean fogged = terrainFogEnd > terrainFogStart && terrainFogEnd < Float.MAX_VALUE;
+        shader.getUniform("FogVolumeShape").set(4.0F);
+        shader.getUniform("FogSwirl").set(1.0F);
+        shader.getUniform("FogDensity").set((float) (SHAFT_DENSITY * intensity));
+        shader.getUniform("ArenaFogTint").set(SHAFT_TINT[0], SHAFT_TINT[1], SHAFT_TINT[2], 1.0F);
+        shader.getUniform("FogTime").set((float) (time % BARRIER_TIME_WRAP / 20.0D));
+        shader.getUniform("FogBoxMax").set((float) SHAFT_FADE_DEPTH, 0.0F, 0.0F);
+        shader.getUniform("FogLimits").set(fogged ? terrainFogStart : (float) UNFADED,
+                fogged ? terrainFogEnd : (float) (UNFADED + 1), 0.0F, 0.0F);
+        for (ArenaLightShaft shaft : shafts) {
+            shader.getUniform("FogCylinder").set((float) (shaft.x() - camera.x), (float) (shaft.z() - camera.z),
+                    (float) shaft.radius());
+            shader.getUniform("FogHeights").set((float) (shaft.bottom() - camera.y), (float) (shaft.top() - camera.y));
+            shader.getUniform("FogBoxMin").set((float) (shift * Math.cos(SHAFT_AZIMUTH)),
+                    (float) (shift * Math.sin(SHAFT_AZIMUTH)), (float) (shaft.surface() - camera.y));
+            drawScreenQuad();
+        }
+    }
+
+    /** Returns the light shafts of the arena the player is in, or none outside the arena dimension. */
+    private static List<ArenaLightShaft> lightShafts(ClientLevel level) {
+        return SheeperArenas.DIMENSION.equals(level.dimension()) ? ArenaLightShaft.client() : List.of();
     }
 
     /** Returns the boundary of the forest the player is in, whose valley has ground mist, or null elsewhere. */

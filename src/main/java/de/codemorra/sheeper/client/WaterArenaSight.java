@@ -47,7 +47,10 @@ public final class WaterArenaSight {
         event.setCanceled(true);
     }
 
-    /** Lights the fog's colour as vanilla does at full water vision: the biome's water fog colour at its brightest. */
+    /**
+     * Lights the fog's colour as vanilla does at full water vision: the biome's water fog colour at its brightest, then
+     * darkened as the layout's atmosphere darkens its haze.
+     */
     @SubscribeEvent
     public static void applyColor(ViewportEvent.ComputeFogColor event) {
         Camera camera = event.getCamera();
@@ -63,9 +66,10 @@ public final class WaterArenaSight {
         if (brightest <= 0) {
             return;
         }
-        event.setRed(red / brightest);
-        event.setGreen(green / brightest);
-        event.setBlue(blue / brightest);
+        float light = (float) ArenaDimensionEffects.fogLight() / brightest;
+        event.setRed(red * light);
+        event.setGreen(green * light);
+        event.setBlue(blue * light);
     }
 
     /** Returns whether the camera is in the water of a water arena, without blindness or darkness. */
@@ -79,6 +83,6 @@ public final class WaterArenaSight {
                 && (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS))) {
             return false;
         }
-        return level.getBiome(new BlockPos(camera.getPosition())).is(ArenaBiomes.WATER);
+        return ArenaBiomes.isWater(level.getBiome(new BlockPos(camera.getPosition())));
     }
 }
