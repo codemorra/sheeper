@@ -11,16 +11,20 @@ import de.codemorra.sheeper.world.arena.ArenaConfinement;
 import de.codemorra.sheeper.world.arena.LightningArenaVariant;
 import de.codemorra.sheeper.world.arena.LightningArenaWeather;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
@@ -31,7 +35,8 @@ import net.minecraftforge.fml.common.Mod;
  * The soundscape of the arena the camera is in, from vanilla sounds only: quiet loops that follow the listener and
  * single sounds now and then around the camera, in the ambient sound category, quieter in the portal cave. Lava
  * arenas take theirs from their biomes, apart from the void; the lightning layouts share one biome, so theirs come
- * from here, and fade as the weather takes over. The void sounds the same for lava and lightning.
+ * from here, and fade as the weather takes over. The void sounds the same for lava and lightning. Water arenas sound
+ * by layout under the water, alike above it, and only of muffled water in the portal room.
  */
 @Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public final class ArenaAmbience {
@@ -54,8 +59,16 @@ public final class ArenaAmbience {
             double distance) {
     }
 
-    private record Soundscape(List<Loop> loops, List<Addition> additions) {
+    /**
+     * The loops and single sounds of an arena or a part of it, and the loops that only the portal cave plays, in
+     * place of the rest that it mutes.
+     */
+    private record Soundscape(List<Loop> loops, List<Addition> additions, List<Loop> caveLoops) {
         static final Soundscape NONE = new Soundscape(List.of(), List.of());
+
+        Soundscape(List<Loop> loops, List<Addition> additions) {
+            this(loops, additions, List.of());
+        }
     }
 
     // Test values throughout.
@@ -75,6 +88,26 @@ public final class ArenaAmbience {
     private static final Soundscape VOID = new Soundscape(List.of(),
             List.of(new Addition(SoundEvents.AMBIENT_CAVE, 0.0025F, 0.5F, 0.9F, 0.15F, 10)));
 
+    /** Water arenas: in the portal room only the water's muffled rush, as heard through the rock. */
+    private static final List<Loop> WATER_CAVE = List.of(new Loop(SoundEvents.AMBIENT_UNDERWATER_LOOP, 0.12F, 0.6F));
+    /** Above the water of every layout: drops falling into it and water lapping at the walls. */
+    private static final List<Addition> ABOVE_WATER = List.of(
+            new Addition(SoundEvents.POINTED_DRIPSTONE_DRIP_WATER_INTO_CAULDRON, 0.015F, 0.3F, 1.0F, 0.2F, 10),
+            new Addition(SoundEvents.WATER_AMBIENT, 0.02F, 0.2F, 0.8F, 0.15F, 10));
+    /** Reef under water: a soft ripple of the current, on top of vanilla's underwater sounds. */
+    private static final Soundscape REEF_UNDER = new Soundscape(List.of(),
+            List.of(new Addition(SoundEvents.WATER_AMBIENT, 0.01F, 0.25F, 0.6F, 0.1F, 8)), WATER_CAVE);
+    /** Reef above the water: the wind through the roof's holes. */
+    private static final Soundscape REEF_ABOVE = new Soundscape(
+            List.of(new Loop(SoundEvents.ELYTRA_FLYING, 0.04F, 0.45F)), ABOVE_WATER, WATER_CAVE);
+    /** Sunken hall under water: a metal groan now and then. */
+    private static final Soundscape HALL_UNDER = new Soundscape(List.of(),
+            List.of(new Addition(SoundEvents.IRON_DOOR_CLOSE, 0.0015F, 0.2F, 0.5F, 0.1F, 10)), WATER_CAVE);
+    /** Grotto under water: a hollow rumble now and then. */
+    private static final Soundscape GROTTO_UNDER = new Soundscape(List.of(),
+            List.of(new Addition(SoundEvents.AMBIENT_CAVE, 0.0015F, 0.35F, 0.5F, 0.1F, 10)), WATER_CAVE);
+    private static final Soundscape WATER_ABOVE = new Soundscape(List.of(), ABOVE_WATER, WATER_CAVE);
+
     private static final Map<Loop, LoopSound> PLAYING = new HashMap<>();
 
     private ArenaAmbience() {
@@ -89,33 +122,47 @@ public final class ArenaAmbience {
         ClientLevel level = minecraft.level;
         Soundscape soundscape = Soundscape.NONE;
         float strength = 0;
-        Vec3 camera = minecraft.gameRenderer.getMainCamera().getPosition();
+        float inCave = 0;
+        Camera camera = minecraft.gameRenderer.getMainCamera();
+        Vec3 position = camera.getPosition();
         if (level != null && SheeperArenas.DIMENSION.equals(level.dimension())
                 && ArenaConfinement.clientBoundary() != null) {
             LightningArenaVariant layout = LightningArenaWeather.clientLayout();
+            Holder<Biome> biome = level.getBiome(new BlockPos(position));
             if (layout != null) {
                 soundscape = lightning(layout);
                 strength = 1 - STORM_MASK * LightningArenaWeatherVisuals.storminess(level);
-            } else if (level.getBiome(new BlockPos(camera)).is(ArenaBiomes.LAVA_VOID)) {
+            } else if (biome.is(ArenaBiomes.LAVA_VOID)) {
                 soundscape = VOID;
                 strength = 1;
+            } else if (ArenaBiomes.isWater(biome)) {
+                soundscape = water(biome, camera.getFluidInCamera() == FogType.WATER);
+                strength = 1;
             }
-            strength *= caveShare(camera);
+            inCave = inCave(position);
+            strength *= 1 - (1 - CAVE_SHARE) * inCave;
         }
-        updateLoops(minecraft, soundscape, strength);
+        updateLoops(minecraft, soundscape, strength, inCave);
         if (level != null && strength > 0) {
-            playAdditions(level, camera, soundscape, strength);
+            playAdditions(level, position, soundscape, strength);
         }
     }
 
-    /** Returns the share of the soundscape left at the camera: less inside the portal cave, fading in at its mouth. */
-    private static float caveShare(Vec3 camera) {
+    /** Returns how far the camera is inside the portal cave: 1 inside, fading to 0 over the fade beyond its box. */
+    private static float inCave(Vec3 camera) {
         ArenaCave cave = ArenaCave.client();
-        if (cave == null) {
-            return 1;
+        return cave == null ? 0 : (float) (1 - Math.min(1, cave.distanceTo(camera) / CAVE_FADE));
+    }
+
+    /** Returns the water layout's soundscape under or above the water; the biome tells the layout. */
+    private static Soundscape water(Holder<Biome> biome, boolean underWater) {
+        if (biome.is(ArenaBiomes.WATER)) {
+            return underWater ? REEF_UNDER : REEF_ABOVE;
         }
-        double outside = Math.min(1, cave.distanceTo(camera) / CAVE_FADE);
-        return (float) (CAVE_SHARE + (1 - CAVE_SHARE) * outside);
+        if (!underWater) {
+            return WATER_ABOVE;
+        }
+        return biome.is(ArenaBiomes.WATER_HALL) ? HALL_UNDER : GROTTO_UNDER;
     }
 
     private static Soundscape lightning(LightningArenaVariant layout) {
@@ -127,23 +174,32 @@ public final class ArenaAmbience {
         };
     }
 
-    /** Fades the soundscape's loops to their volume and every other loop out, starting loops that are missing. */
-    private static void updateLoops(Minecraft minecraft, Soundscape soundscape, float strength) {
+    /**
+     * Fades the soundscape's loops to their volume, its cave loops as far as the camera is in the cave, and every
+     * other loop out, starting loops that are missing.
+     */
+    private static void updateLoops(Minecraft minecraft, Soundscape soundscape, float strength, float inCave) {
         PLAYING.values().removeIf(sound -> sound.isStopped() || !minecraft.getSoundManager().isActive(sound));
         for (LoopSound sound : PLAYING.values()) {
             sound.targetVolume = 0;
         }
         for (Loop loop : soundscape.loops()) {
-            float volume = loop.volume() * strength;
-            LoopSound sound = PLAYING.get(loop);
-            if (sound == null && volume > 0.005F) {
-                sound = new LoopSound(loop);
-                PLAYING.put(loop, sound);
-                minecraft.getSoundManager().play(sound);
-            }
-            if (sound != null) {
-                sound.targetVolume = volume;
-            }
+            play(minecraft, loop, loop.volume() * strength);
+        }
+        for (Loop loop : soundscape.caveLoops()) {
+            play(minecraft, loop, loop.volume() * inCave);
+        }
+    }
+
+    private static void play(Minecraft minecraft, Loop loop, float volume) {
+        LoopSound sound = PLAYING.get(loop);
+        if (sound == null && volume > 0.005F) {
+            sound = new LoopSound(loop);
+            PLAYING.put(loop, sound);
+            minecraft.getSoundManager().play(sound);
+        }
+        if (sound != null) {
+            sound.targetVolume = volume;
         }
     }
 
