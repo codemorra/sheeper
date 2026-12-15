@@ -17,7 +17,13 @@ public enum WaterArenaVariant {
      * A reef lagoon in a closed rock shell with a vaulted roof curving in from the wall and two or three pillars, open in a
      * few holes, around a clearing in a ring of reef rock; a stair tunnel leads down from the raised portal hall.
      */
-    REEF("water_reef");
+    REEF("water_reef"),
+    /**
+     * A flooded, ruined hall of stone bricks, calcite and aged copper: pillars on a grid of bays under a ceiling on the
+     * water with a few broken pockets of air, a sunken fountain ring in the middle; the gallery behind one short side
+     * lies halfway down the water, reached through a dry opening in the wall, one block of land before its barrier.
+     */
+    HALL("water_hall");
 
     // Keeps the water layouts apart from the lava and lightning layouts drawn from the same arena seed.
     private static final long ELEMENT_SALT = 0x51e0c7a93f2d68b4L;

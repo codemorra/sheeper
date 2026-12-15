@@ -493,6 +493,14 @@ public final class WaterSheeperConfig {
                     "keep their layout.")
             .define("arena.layouts.reefEnabled", true);
 
+    public static final ForgeConfigSpec.BooleanValue HALL_LAYOUT_ENABLED = BUILDER
+            .comment("Whether new water arenas may use the sunken hall layout: a flooded, ruined hall of pillars under",
+                    "a ceiling on the water with a few broken pockets of air and a sunken fountain ring in the middle,",
+                    "left through an opening in the wall at the portal's end. Drawn from the arena seed like",
+                    "the other layouts. Changes apply to portals activated afterwards. Existing arenas keep their",
+                    "layout.")
+            .define("arena.layouts.hallEnabled", true);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private WaterSheeperConfig() {
@@ -503,6 +511,9 @@ public final class WaterSheeperConfig {
         List<WaterArenaVariant> layouts = new ArrayList<>();
         if (REEF_LAYOUT_ENABLED.get()) {
             layouts.add(WaterArenaVariant.REEF);
+        }
+        if (HALL_LAYOUT_ENABLED.get()) {
+            layouts.add(WaterArenaVariant.HALL);
         }
         return layouts;
     }
