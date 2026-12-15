@@ -117,7 +117,7 @@ public final class ArenaTemplateGameTests {
         context.pass();
     }
 
-    private static long terrainSignature(BasinArenaTemplate template) {
+    static long terrainSignature(BasinArenaTemplate template) {
         long signature = 31 + template.size().getX();
         for (int x = 0; x < template.size().getX(); x++) {
             for (int z = 0; z < template.size().getZ(); z++) {
@@ -177,7 +177,7 @@ public final class ArenaTemplateGameTests {
      * Returns the standing positions per column: feet in two free blocks above a safe solid block. The cave lies below
      * the mountain's surface, so every column can hold several.
      */
-    private static boolean[][][] standing(BasinArenaTemplate template) {
+    static boolean[][][] standing(BasinArenaTemplate template) {
         int width = template.size().getX();
         int top = template.size().getY() - 1;
         boolean[][][] standing = new boolean[width][width][top + 1];
