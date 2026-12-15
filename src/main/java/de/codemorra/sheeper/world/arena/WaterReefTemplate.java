@@ -9,13 +9,19 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.BaseCoralWallFanBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CaveVines;
+import net.minecraft.world.level.block.GrowingPlantHeadBlock;
 import net.minecraft.world.level.block.KelpBlock;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.SeaPickleBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.TallSeagrassBlock;
+import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.WallTorchBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.DripstoneThickness;
 
 /**
  * The water arena's reef layout: a lagoon inside a closed shell of rock on the outline of the shared basin, lifted by
@@ -27,14 +33,16 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
  * enclosed by a low ring of reef rock with a few gaps, leaves the water clear for the boss. The rest of the floor lies
  * mostly near the arena's depth, undulating at several sizes, with broad banks and rock formations on aprons of gravel
  * and sand, in broad fields of sand and gravel with patches of clay; hollows too narrow to swim into are filled. Air
- * vents lie buried on the bedrock under open sediment, as many as their density asks for. Groves of kelp grow on the
- * deeper floor, seagrass meadows and sparse seagrass on the sediment; the ring is crowned with coral, corals, fans and
- * sea pickles, while small clusters of coral blocks spread over rock and sediment everywhere else, with corals on them,
- * on the formations and on the ledges, and fans on the faces of the wall and the pillars; nothing reaches the surface
- * or fills the clearing. The
- * portal room is the basin's built hall raised in the rock; a straight, weathered tunnel with stairs leads from its
- * mouth down to a landing at an opening in the wall at the waterline, marked by a torch on either side, the only way
- * between land and water.
+ * vents lie buried on the bedrock under open sediment, as many as their density asks for, spread evenly and out of the
+ * kelp groves while there is room. Groves of kelp grow on the deeper floor, seagrass meadows and sparse seagrass on the
+ * sediment; the ring is crowned with coral, corals, fans and sea pickles, while small clusters of coral blocks spread
+ * over rock and sediment everywhere else, with corals on them, on the formations and on the ledges, and fans on the
+ * faces of the wall and the pillars; nothing reaches the surface or fills the clearing. Above the water, inlets reach
+ * from hollows of the wall up through the surface, and niches with moss and plants open in the wall out of reach from
+ * the water; pointed dripstone and glow berry vines hang from the vault, vines cover faces of rock and leaves crown the
+ * holes' rims, all ending high enough above the water that nobody climbs out. The portal room is the basin's built hall
+ * raised in the rock; a straight, weathered tunnel with stairs leads from its mouth down to a landing at an opening in
+ * the wall at the waterline, marked by a torch on either side, the only way between land and water.
  */
 final class WaterReefTemplate extends WaterArenaTemplate {
     /** The hall in the rock: stone bricks, partly mossy and cracked, with chiseled bands and andesite pillars. */
@@ -215,6 +223,13 @@ final class WaterReefTemplate extends WaterArenaTemplate {
      */
     private static final double VENT_SPACING = 8;
     private static final double VENT_WALL_GAP = RELIEF + 2;
+    /**
+     * Each vent takes the spot farthest from the others among this many random candidates, so the vents spread evenly;
+     * they keep out of the kelp groves and this margin of their noise around them while there is room elsewhere (test
+     * values).
+     */
+    private static final int VENT_CANDIDATES = 24;
+    private static final double VENT_GROVE_MARGIN = 0.1;
 
     /** Decoration on a lagoon column's top. */
     private static final byte NO_DECOR = 0;
@@ -283,6 +298,80 @@ final class WaterReefTemplate extends WaterArenaTemplate {
     private static final double RING_SAND_WIDTH = 3;
     private static final int SAND_PICKLE_PER_MILLE = 4;
 
+    /**
+     * Nothing hangs lower than this many blocks above the water's top block, so no vine is in reach from the water
+     * (D144).
+     */
+    private static final int HANG_ABOVE_WATER = 5;
+    /**
+     * Inlets: where their noise exceeds the value over a hollow of the wall that is open just below the surface, the
+     * hollow reaches up through the surface into the wall, this many blocks plus up to the span (test values).
+     */
+    private static final double INLET_SCALE = 6;
+    private static final double INLET_FROM = 0.62;
+    private static final int INLET_HEIGHT = 3;
+    private static final int INLET_HEIGHT_SPAN = 3;
+    /**
+     * Niches in the wall above the water: where their noise exceeds the value, up to this deep, their floor at least
+     * this high above the water's top block plus up to the wander, so nobody reaches it from the water (D144), this
+     * high plus up to the span; only where the vault in front leaves an opening of at least this many blocks above the
+     * floor, and away from the tunnel (test values).
+     */
+    private static final double NICHE_SCALE = 5;
+    private static final double NICHE_FROM = 0.65;
+    private static final double NICHE_DEPTH = 3;
+    private static final int NICHE_ABOVE_WATER = 3;
+    private static final int NICHE_FLOOR_WANDER = 2;
+    private static final int NICHE_HEIGHT = 3;
+    private static final int NICHE_HEIGHT_SPAN = 2;
+    private static final int NICHE_OPENING = 2;
+    private static final double NICHE_ENTRANCE_GAP = 10;
+    /**
+     * In a niche: plants on this share of its floor, glow berry vines on this share of its ceiling, a few spore
+     * blossoms (test values).
+     */
+    private static final int NICHE_PLANT_PERCENT = 50;
+    private static final int NICHE_STRAND_PERCENT = 30;
+    private static final int NICHE_BLOSSOM_PERCENT = 6;
+    /**
+     * Under the vault: pointed dripstone in groups where its noise exceeds the value, on this share of their columns, up
+     * to this long; glow berry vines where theirs does, more often around the holes, up to this long; this share of
+     * their blocks bears berries (test values).
+     */
+    private static final double DRIPSTONE_SCALE = 7;
+    private static final double DRIPSTONE_FROM = 0.62;
+    private static final int DRIPSTONE_PERCENT = 35;
+    private static final int DRIPSTONE_MAX = 4;
+    private static final double STRAND_SCALE = 9;
+    private static final double STRAND_FROM = 0.6;
+    private static final int STRAND_PERCENT = 25;
+    private static final int HOLE_STRAND_PERCENT = 40;
+    private static final double HOLE_STRAND_REACH = 3;
+    private static final int STRAND_MAX = 7;
+    private static final int BERRY_PERCENT = 15;
+    /**
+     * Vines cover faces of rock above the water in patches where their noise exceeds the value, more of them around the
+     * holes, down to at most the wander above the lowest hanging height (test values).
+     */
+    private static final double VINE_SCALE = 5;
+    private static final double VINE_FROM = 0.6;
+    private static final double HOLE_VINE_FROM = 0.4;
+    private static final int VINE_BOTTOM_WANDER = 6;
+    /**
+     * The holes' rims are crowned with leaves on this share of the roof within this distance of a hole's edge, and
+     * leaves hang over the edge into the hole, a share of them flowering (test values).
+     */
+    private static final double RIM_LEAF_WIDTH = 2.5;
+    private static final int RIM_LEAF_PERCENT = 60;
+    private static final double RIM_OVERHANG = 1.5;
+    private static final int RIM_OVERHANG_PERCENT = 40;
+    private static final int FLOWERING_PERCENT = 25;
+
+    /** What hangs from the vault over a lagoon column. */
+    private static final byte NO_HANG = 0;
+    private static final byte DRIPSTONE = 1;
+    private static final byte STRAND = 2;
+
     private record Circle(double x, double z, double radius) {
     }
 
@@ -317,6 +406,15 @@ final class WaterReefTemplate extends WaterArenaTemplate {
     /** The decoration on each lagoon column's top, and for kelp the y of its tip. */
     private final byte[][] decor;
     private final short[][] kelpTip;
+    /** For wall columns with an inlet, the y of its top; 0 elsewhere. */
+    private final short[][] inletTop;
+    /** For wall columns with a niche, the y of its floor block and of its highest air; 0 elsewhere. */
+    private final short[][] nicheFloor;
+    private final short[][] nicheTop;
+    /** For lagoon columns, what hangs from the vault and how long, and the distance to the nearest hole's edge. */
+    private final byte[][] hang;
+    private final byte[][] hangLength;
+    private final float[][] holeEdge;
 
     /**
      * @param area the interior's target area
@@ -333,7 +431,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         double lagoonRadius = Math.sqrt(layout.shape().area() / Math.PI);
         middle = layout.shape().center() + 0.5;
         clearing = clamp(CLEARING_SHARE * lagoonRadius, MIN_CLEARING, MAX_CLEARING);
-        tunnelExit = (int) Math.floor(layout.shape().entranceRim()) + 1;
+        tunnelExit = tunnelExit(layout.shape());
         roofTop = depth + ArenaBoundary.CEILING + ROOF_ABOVE_CEILING;
         kind = new byte[width][width];
         top = new short[width][width];
@@ -376,6 +474,36 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         decorate();
         shapeRoof();
         markFloorAround();
+        inletTop = new short[width][width];
+        nicheFloor = new short[width][width];
+        nicheTop = new short[width][width];
+        carveInlets();
+        carveNiches();
+        hang = new byte[width][width];
+        hangLength = new byte[width][width];
+        holeEdge = new float[width][width];
+        decorateVault();
+    }
+
+    /**
+     * Returns the first row of the lagoon beyond the tunnel: past the rim on the entrance's axis and, where the rim bends
+     * outwards beside the axis, on until every lane of the tunnel opens into the lagoon, so no rock blocks the opening.
+     */
+    private static int tunnelExit(ArenaShape shape) {
+        int exit = (int) Math.floor(shape.entranceRim()) + 1;
+        while (exit > 0 && !opensIntoLagoon(shape, exit - 1)) {
+            exit--;
+        }
+        return exit;
+    }
+
+    private static boolean opensIntoLagoon(ArenaShape shape, int axial) {
+        for (int lateral = TUNNEL_LEFT; lateral <= TUNNEL_RIGHT; lateral++) {
+            if (shape.distanceToRim(shape.columnX(axial, lateral), shape.columnZ(axial, lateral)) < 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static double clamp(double value, double min, double max) {
@@ -729,31 +857,64 @@ final class WaterReefTemplate extends WaterArenaTemplate {
     }
 
     /**
-     * Places air vents under open sediment by their density: as many as the density asks for the lagoon's area, each at
-     * a random spot that keeps its distances; where the floor offers no room, fewer.
+     * Places air vents under open sediment by their density: as many as the density asks for the lagoon's area, spread
+     * evenly, each at the spot farthest from the others among a few random candidates, outside the kelp groves while
+     * there is room elsewhere; where the floor offers no room, fewer.
      */
     private void placeVents(int percent, SplittableRandom random) {
         int width = layout.width();
         int wanted = Math.round(layout.shape().area() * percent / 100f / WaterArenaAir.AREA_PER_VENT_AT_FULL_DENSITY);
-        List<int[]> spots = new ArrayList<>();
+        List<int[]> open = new ArrayList<>();
+        List<int[]> all = new ArrayList<>();
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 if (kind[x][z] == LAGOON_FLOOR && top[x][z] == bed[x][z] && rockDistance[x][z] >= VENT_WALL_GAP
                         && middleDistance(x, z) >= clearing + RING_WIDTH + 2) {
-                    spots.add(new int[] { x, z });
+                    all.add(new int[] { x, z });
+                    if (kelpGroveNoise(x, z) <= KELP_FOREST_FROM - VENT_GROVE_MARGIN) {
+                        open.add(new int[] { x, z });
+                    }
                 }
             }
         }
         List<int[]> placed = new ArrayList<>();
-        for (int attempt = 0; attempt < wanted * 20 && placed.size() < wanted && !spots.isEmpty(); attempt++) {
+        while (placed.size() < wanted) {
+            int[] spot = farthestCandidate(open, placed, random);
+            if (spot == null) {
+                spot = farthestCandidate(all, placed, random);
+            }
+            if (spot == null) {
+                return;
+            }
+            placed.add(spot);
+            vent[spot[0]][spot[1]] = true;
+        }
+    }
+
+    /**
+     * Returns the candidate farthest from the placed vents among a few random spots, or null if none keeps the vents'
+     * spacing.
+     */
+    private static int[] farthestCandidate(List<int[]> spots, List<int[]> placed, SplittableRandom random) {
+        int[] best = null;
+        double bestDistance = VENT_SPACING;
+        for (int i = 0; i < VENT_CANDIDATES && !spots.isEmpty(); i++) {
             int[] spot = spots.get(random.nextInt(spots.size()));
-            boolean apart = placed.stream()
-                    .allMatch(other -> Math.hypot(other[0] - spot[0], other[1] - spot[1]) >= VENT_SPACING);
-            if (apart) {
-                placed.add(spot);
-                vent[spot[0]][spot[1]] = true;
+            double nearest = Double.MAX_VALUE;
+            for (int[] other : placed) {
+                nearest = Math.min(nearest, Math.hypot(other[0] - spot[0], other[1] - spot[1]));
+            }
+            if (nearest >= bestDistance) {
+                best = spot;
+                bestDistance = nearest;
             }
         }
+        return best;
+    }
+
+    /** The noise of the kelp groves: they grow where it exceeds {@link #KELP_FOREST_FROM}. */
+    private double kelpGroveNoise(int x, int z) {
+        return layout.noise(300, x / KELP_FOREST_SCALE, z / KELP_FOREST_SCALE);
     }
 
     /**
@@ -804,7 +965,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
                 }
                 if (water >= KELP_MIN_DEPTH && fromMiddle >= ringOuter + KELP_CLEARING_GAP
                         && entranceDistance[x][z] >= KELP_ENTRANCE_GAP
-                        && layout.noise(300, x / KELP_FOREST_SCALE, z / KELP_FOREST_SCALE) > KELP_FOREST_FROM) {
+                        && kelpGroveNoise(x, z) > KELP_FOREST_FROM) {
                     if (roll < KELP_PERCENT) {
                         double share = KELP_HEIGHT_SHARE + KELP_HEIGHT_WANDER * layout.noise(301, x / 3.0, z / 3.0);
                         int height = (int) Math.min(water - KELP_BELOW_SURFACE, Math.max(2, Math.round(water * share)));
@@ -932,6 +1093,228 @@ final class WaterReefTemplate extends WaterArenaTemplate {
                 return null;
             }
         }
+    }
+
+    /**
+     * Lets hollows of the wall that are open just below the surface reach up through it into the rock where the inlets'
+     * noise allows: water up to the surface, air above it, so their floor is water and nobody climbs out there.
+     */
+    private void carveInlets() {
+        int width = layout.width();
+        int surface = surface();
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (kind[x][z] != SHELL || !hasRelief(x, z)
+                        || layout.noise(340, x / INLET_SCALE, z / INLET_SCALE) <= INLET_FROM) {
+                    continue;
+                }
+                boolean open = true;
+                for (int y = surface - ROCK_BELOW_SURFACE; y < surface && open; y++) {
+                    open = isHollow(x, y, z);
+                }
+                if (open) {
+                    inletTop[x][z] = (short) (surface + INLET_HEIGHT
+                            + Math.round(INLET_HEIGHT_SPAN * layout.noise(341, x / 4.0, z / 4.0)));
+                }
+            }
+        }
+    }
+
+    /**
+     * Carves niches into the wall above the water where their noise allows, their floor out of reach from the water,
+     * wherever the vault in front of them leaves them open.
+     */
+    private void carveNiches() {
+        int width = layout.width();
+        int surface = surface();
+        int reach = (int) Math.ceil(NICHE_DEPTH) + 1;
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (kind[x][z] != SHELL || inletTop[x][z] != 0 || rockDistance[x][z] >= 0
+                        || rockDistance[x][z] < -NICHE_DEPTH || entranceDistance[x][z] < NICHE_ENTRANCE_GAP
+                        || layout.noise(342, x / NICHE_SCALE, z / NICHE_SCALE) <= NICHE_FROM) {
+                    continue;
+                }
+                int floor = surface + NICHE_ABOVE_WATER
+                        + (int) Math.round(NICHE_FLOOR_WANDER * layout.noise(343, x / 8.0, z / 8.0));
+                int ceiling = Math.min(roofTop - 1,
+                        floor + NICHE_HEIGHT + (int) Math.round(NICHE_HEIGHT_SPAN * layout.noise(344, x / 4.0, z / 4.0)));
+                int opening = Integer.MIN_VALUE;
+                for (int dx = -reach; dx <= reach; dx++) {
+                    for (int dz = -reach; dz <= reach; dz++) {
+                        int nx = x + dx;
+                        int nz = z + dz;
+                        if (nx >= 0 && nz >= 0 && nx < width && nz < width && kind[nx][nz] == LAGOON_FLOOR) {
+                            opening = Math.max(opening, Math.min(underside[nx][nz], roofTop + 1));
+                        }
+                    }
+                }
+                if (opening - 1 >= floor + NICHE_OPENING && ceiling > floor + 1) {
+                    nicheFloor[x][z] = (short) floor;
+                    nicheTop[x][z] = (short) ceiling;
+                }
+            }
+        }
+    }
+
+    /**
+     * Chooses what hangs from the vault over each lagoon column: pointed dripstone in groups, glow berry vines, more
+     * of them around the holes; never lower than the lowest hanging height, nor near the tunnel's opening.
+     */
+    private void decorateVault() {
+        int width = layout.width();
+        int lowest = surface() + HANG_ABOVE_WATER;
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (kind[x][z] != LAGOON_FLOOR) {
+                    continue;
+                }
+                holeEdge[x][z] = (float) holeDistance(x, z);
+                int room = underside[x][z] - lowest;
+                if (underside[x][z] == Short.MAX_VALUE || room <= 0
+                        || entranceDistance[x][z] < OPENING_CLEARANCE + 2) {
+                    continue;
+                }
+                long roll = layout.hash(x, z, 350);
+                int percent = (int) Math.floorMod(roll, 100);
+                int length = 1 + (int) Math.floorMod(roll >> 8, 64);
+                if (layout.noise(351, x / DRIPSTONE_SCALE, z / DRIPSTONE_SCALE) > DRIPSTONE_FROM
+                        && percent < DRIPSTONE_PERCENT) {
+                    hang[x][z] = DRIPSTONE;
+                    hangLength[x][z] = (byte) Math.min(room, 1 + length % DRIPSTONE_MAX);
+                } else if (holeEdge[x][z] < HOLE_STRAND_REACH ? percent < HOLE_STRAND_PERCENT
+                        : layout.noise(352, x / STRAND_SCALE, z / STRAND_SCALE) > STRAND_FROM
+                                && percent < STRAND_PERCENT) {
+                    hang[x][z] = STRAND;
+                    hangLength[x][z] = (byte) Math.min(room, 1 + length % STRAND_MAX);
+                }
+            }
+        }
+    }
+
+    /** Returns whether a block above the water is rock that vines can hang on: of the wall, a pillar or the vault. */
+    private boolean isRockAbove(int x, int y, int z) {
+        int width = layout.width();
+        if (x < 0 || z < 0 || x >= width || z >= width || y > roofTop) {
+            return false;
+        }
+        return switch (kind[x][z]) {
+            case SHELL -> !(y <= inletTop[x][z]) && !(y > nicheFloor[x][z] && y <= nicheTop[x][z]);
+            case PILLAR -> true;
+            case LAGOON_FLOOR -> y >= underside[x][z];
+            default -> false;
+        };
+    }
+
+    /** Returns an inlet's water or air, a niche's floor, plants or air in a wall column, or null for its rock. */
+    private BlockState wallOpening(int x, int y, int z) {
+        if (inletTop[x][z] != 0 && y >= surface() && y <= inletTop[x][z]) {
+            return y == surface() ? fluid() : Blocks.AIR.defaultBlockState();
+        }
+        int floor = nicheFloor[x][z];
+        if (floor == 0 || y < floor || y > nicheTop[x][z]) {
+            return null;
+        }
+        if (y == floor) {
+            return Blocks.MOSS_BLOCK.defaultBlockState();
+        }
+        BlockState growth = nicheGrowth(x, y, z, floor, nicheTop[x][z]);
+        return growth != null ? growth : Blocks.AIR.defaultBlockState();
+    }
+
+    /** Returns a plant on a niche's floor or what hangs from its ceiling, or null. */
+    private BlockState nicheGrowth(int x, int y, int z, int floor, int ceiling) {
+        long roll = layout.hash(x, z, 360);
+        if (y == floor + 1) {
+            int plant = (int) Math.floorMod(roll, 100);
+            if (plant >= NICHE_PLANT_PERCENT) {
+                return null;
+            }
+            Block[] plants = { Blocks.MOSS_CARPET, Blocks.MOSS_CARPET, Blocks.FERN, Blocks.GRASS, Blocks.GRASS,
+                    Blocks.AZALEA, Blocks.FLOWERING_AZALEA };
+            return plants[plant % plants.length].defaultBlockState();
+        }
+        long hangRoll = layout.hash(x, z, 361);
+        int longest = ceiling - floor - 2;
+        if (longest > 0 && Math.floorMod(hangRoll, 100) < NICHE_STRAND_PERCENT) {
+            int length = 1 + (int) Math.floorMod(hangRoll >> 8, longest);
+            return y > ceiling - length ? glowBerries(x, y, z, y == ceiling - length + 1) : null;
+        }
+        return y == ceiling && Math.floorMod(hangRoll >> 16, 100) < NICHE_BLOSSOM_PERCENT
+                ? Blocks.SPORE_BLOSSOM.defaultBlockState() : null;
+    }
+
+    /** A block of glow berry vines, fully grown so it never reaches lower, now and then bearing berries. */
+    private BlockState glowBerries(int x, int y, int z, boolean end) {
+        boolean berries = Math.floorMod(layout.hash(x ^ (y << 20), z, 362), 100) < BERRY_PERCENT;
+        return end ? Blocks.CAVE_VINES.defaultBlockState().setValue(GrowingPlantHeadBlock.AGE,
+                GrowingPlantHeadBlock.MAX_AGE).setValue(CaveVines.BERRIES, berries)
+                : Blocks.CAVE_VINES_PLANT.defaultBlockState().setValue(CaveVines.BERRIES, berries);
+    }
+
+    /**
+     * Returns the growth in the air of a lagoon column above the water: dripstone or glow berry vines hanging from the
+     * vault, leaves on and over the holes' rims, vines on faces of rock; null for plain air.
+     */
+    private BlockState growthAbove(int x, int y, int z) {
+        boolean hole = underside[x][z] == Short.MAX_VALUE;
+        if (y > roofTop) {
+            return hole ? null : rimLeaves(x, y, z);
+        }
+        int length = hangLength[x][z];
+        if (!hole && length > 0 && y >= underside[x][z] - length) {
+            int fromTop = underside[x][z] - 1 - y;
+            return hang[x][z] == DRIPSTONE ? dripstone(fromTop, length)
+                    : glowBerries(x, y, z, fromTop == length - 1);
+        }
+        if (hole && y >= roofTop - 1 && holeEdge[x][z] > -RIM_OVERHANG
+                && Math.floorMod(layout.hash(x ^ (y << 20), z, 370), 100) < RIM_OVERHANG_PERCENT) {
+            return leaves(x, y, z);
+        }
+        if (entranceDistance[x][z] < OPENING_CLEARANCE + 2) {
+            return null;
+        }
+        int bottom = surface() + HANG_ABOVE_WATER
+                + (int) Math.round(VINE_BOTTOM_WANDER * layout.noise(354, x / 3.0, z / 3.0));
+        double from = hole || holeEdge[x][z] < HOLE_STRAND_REACH ? HOLE_VINE_FROM : VINE_FROM;
+        if (y < bottom || layout.noise(353, x / VINE_SCALE, z / VINE_SCALE) <= from) {
+            return null;
+        }
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            if (isRockAbove(x + side.getStepX(), y, z + side.getStepZ())) {
+                return Blocks.VINE.defaultBlockState().setValue(VineBlock.getPropertyForFace(side), true);
+            }
+        }
+        return null;
+    }
+
+    /** Returns a block of pointed dripstone, counted from its root under the vault, tapering to its tip. */
+    private static BlockState dripstone(int fromTop, int length) {
+        DripstoneThickness thickness = fromTop == length - 1 ? DripstoneThickness.TIP
+                : fromTop == length - 2 ? DripstoneThickness.FRUSTUM
+                : fromTop == 0 ? DripstoneThickness.BASE : DripstoneThickness.MIDDLE;
+        return Blocks.POINTED_DRIPSTONE.defaultBlockState()
+                .setValue(PointedDripstoneBlock.TIP_DIRECTION, Direction.DOWN)
+                .setValue(PointedDripstoneBlock.THICKNESS, thickness);
+    }
+
+    /** Returns leaves crowning a hole's rim on the roof, a few heaped on others, or null. */
+    private BlockState rimLeaves(int x, int y, int z) {
+        if (holeEdge[x][z] >= RIM_LEAF_WIDTH || y > roofTop + 2) {
+            return null;
+        }
+        boolean placed = Math.floorMod(layout.hash(x ^ (y << 20), z, 371), 100) < RIM_LEAF_PERCENT;
+        if (y == roofTop + 1) {
+            return placed ? leaves(x, y, z) : null;
+        }
+        return placed && holeEdge[x][z] < 1 && rimLeaves(x, y - 1, z) != null ? leaves(x, y, z) : null;
+    }
+
+    /** Persistent azalea leaves, a share of them flowering. */
+    private BlockState leaves(int x, int y, int z) {
+        Block leaves = Math.floorMod(layout.hash(x ^ (y << 20), z, 372), 100) < FLOWERING_PERCENT
+                ? Blocks.FLOWERING_AZALEA_LEAVES : Blocks.AZALEA_LEAVES;
+        return leaves.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
     }
 
     /** Records each column's distance to rock rising from the floor, the wall or a pillar, for the aprons. */
@@ -1077,6 +1460,10 @@ final class WaterReefTemplate extends WaterArenaTemplate {
                 BlockState growth = wallGrowth(x, y, z);
                 return growth != null ? growth : fluid();
             }
+            BlockState opening = columnKind == SHELL ? wallOpening(x, y, z) : null;
+            if (opening != null) {
+                return opening;
+            }
             if (y > roofTop) {
                 return Blocks.AIR.defaultBlockState();
             }
@@ -1101,7 +1488,13 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         if (isOpeningTorch(x, y, z)) {
             return openingTorch();
         }
-        return y >= underside[x][z] && y <= roofTop ? rockAbove(x, y, z) : Blocks.AIR.defaultBlockState();
+        if (y >= underside[x][z] && y <= roofTop) {
+            // Dripstone grows from a patch of dripstone block in the vault now and then.
+            return y == underside[x][z] && hang[x][z] == DRIPSTONE && Math.floorMod(layout.hash(x, z, 355), 2) == 0
+                    ? Blocks.DRIPSTONE_BLOCK.defaultBlockState() : rockAbove(x, y, z);
+        }
+        BlockState growth = growthAbove(x, y, z);
+        return growth != null ? growth : Blocks.AIR.defaultBlockState();
     }
 
     /**
