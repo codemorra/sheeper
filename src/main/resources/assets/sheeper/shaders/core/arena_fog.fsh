@@ -15,8 +15,9 @@ uniform float FogDensity;
 // Between FogRamp and FogEnd beyond the curve the fog closes up completely, so the end of the terrain stays hidden.
 // If FogTintBlend.y > FogTintBlend.x, the fog takes FogLowTint below FogTintBlend.x and blends into ArenaFogTint up to
 // FogTintBlend.y.
-// 3: a ground mist in the box from FogBoxMin to FogBoxMax of strength FogFade.x, full below FogLimits.x and gone
-// FogLimits.y blocks above it; FogSwirl makes it drift unevenly.
+// 3: a ground mist in the box from FogBoxMin to FogBoxMax of strength FogFade.x, full below FogLimits.x and thinning
+// out to the share FogFade.y of it over FogLimits.y blocks above; from FogLimits.z it fades out to nothing over
+// FogLimits.w blocks, unless that ramp is 0. FogSwirl makes it drift unevenly.
 // 4: a shaft of light: a horizontal disc of radius FogCylinder.z around FogCylinder.xy at FogHeights.y, shifted by
 // FogBoxMin.xy per block it falls, from FogHeights.y down to FogHeights.x. It is densest along its axis; above the
 // water's surface at FogBoxMin.z it stays even, below it fades over FogBoxMax.x blocks. The terrain's fog hides it
@@ -203,7 +204,10 @@ void main() {
         float optical = 0.0;
         for (int i = 0; i < LAYER_SAMPLES; i++) {
             vec3 position = RayOrigin + ray * (low + (float(i) + jitter) * stepLength);
-            float fog = FogFade.x * (1.0 - smoothstep(FogLimits.x, FogLimits.x + FogLimits.y, position.y));
+            float fog = FogFade.x * mix(1.0, FogFade.y, smoothstep(FogLimits.x, FogLimits.x + FogLimits.y, position.y));
+            if (FogLimits.w > 0.0) {
+                fog *= 1.0 - smoothstep(FogLimits.z, FogLimits.z + FogLimits.w, position.y);
+            }
             if (FogSwirl > 0.0) {
                 fog *= mix(1.0, banks(position + NoiseOrigin), FogSwirl);
             }

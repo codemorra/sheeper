@@ -80,8 +80,14 @@ public final class ArenaFogRenderer {
     private static final float MIST_DENSITY = 0.028F;
     /** The forest's ground mist is full up to this far above the basin floor's height (test value). */
     private static final double MIST_TOP_ABOVE_FLOOR = 1.0D;
-    /** Blocks above its full height over which the ground mist thins out to nothing (test value). */
-    private static final double MIST_RAMP = 5.0D;
+    /**
+     * Above its full height, the ground mist thins out over these blocks to this share, which it keeps over the
+     * valley's highest level, a head's height above its ground (test values).
+     */
+    private static final double MIST_RAMP = 6.0D;
+    private static final float MIST_TOP_SHARE = 0.3F;
+    /** From there it fades out to nothing over these blocks, among the trees (test value). */
+    private static final double MIST_TOP_FADE = 6.0D;
     /** The sea's and the quicksand's level below the arena's ceiling, where the edge fog takes their colour. */
     private static final double SEA_BELOW_CEILING = 26.0D;
     /** Blocks above the sea over which the edge fog turns from the sea's colour into the haze (test value). */
@@ -352,7 +358,10 @@ public final class ArenaFogRenderer {
         drawScreenQuad();
     }
 
-    /** Draws the forest's ground mist in the haze's colour; it gathers in the low parts of the valley. */
+    /**
+     * Draws the forest's ground mist in the haze's colour: densest in the low parts of the valley, thin on its highest
+     * level.
+     */
     private static void drawMist(FogFrame frame, double time) {
         ArenaBoundary boundary = mistBoundary(frame.level());
         double intensity = SheeperClientConfig.LIGHTNING_HAZE_INTENSITY.get();
@@ -372,11 +381,12 @@ public final class ArenaFogRenderer {
                 (float) (camera.z % NOISE_WRAP));
         shader.getUniform("FogBoxMin").set((float) (boundary.minX() - camera.x),
                 (float) (boundary.originY() - camera.y), (float) (boundary.minZ() - camera.z));
+        double thinned = floor + MIST_TOP_ABOVE_FLOOR + MIST_RAMP;
         shader.getUniform("FogBoxMax").set((float) (boundary.maxX() + 1 - camera.x),
-                (float) (floor + MIST_TOP_ABOVE_FLOOR + MIST_RAMP - camera.y), (float) (boundary.maxZ() + 1 - camera.z));
+                (float) (thinned + MIST_TOP_FADE - camera.y), (float) (boundary.maxZ() + 1 - camera.z));
         shader.getUniform("FogLimits").set((float) (floor + MIST_TOP_ABOVE_FLOOR - camera.y), (float) MIST_RAMP,
-                0.0F, 0.0F);
-        shader.getUniform("FogFade").set(mist, 0.0F);
+                (float) (thinned - camera.y), (float) MIST_TOP_FADE);
+        shader.getUniform("FogFade").set(mist, MIST_TOP_SHARE);
         drawScreenQuad();
     }
 
