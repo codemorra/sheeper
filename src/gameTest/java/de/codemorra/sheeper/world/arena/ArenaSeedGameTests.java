@@ -62,12 +62,12 @@ public final class ArenaSeedGameTests {
         context.pass();
     }
 
-    private static int run(TestPlayer player) {
+    static int run(TestPlayer player) {
         return player.getServer().getCommands().performPrefixedCommand(player.createCommandSourceStack(), "sheeper seed");
     }
 
     /** Collects the translatable parts of messages, including their siblings, in order. */
-    private static List<TranslatableContents> translatables(List<Component> messages) {
+    static List<TranslatableContents> translatables(List<Component> messages) {
         List<TranslatableContents> found = new ArrayList<>();
         messages.forEach(message -> collect(message, found));
         return found;
@@ -84,7 +84,7 @@ public final class ArenaSeedGameTests {
         return lines.stream().filter(line -> line.getKey().equals(key)).findFirst().orElse(null);
     }
 
-    private static Object argument(List<TranslatableContents> lines, String key) {
+    static Object argument(List<TranslatableContents> lines, String key) {
         TranslatableContents line = find(lines, key);
         return line == null || line.getArgs().length == 0 ? null : line.getArgs()[0];
     }
