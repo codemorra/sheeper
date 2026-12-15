@@ -1,0 +1,81 @@
+package de.codemorra.sheeper.client;
+
+import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.world.arena.ArenaBiomes;
+import de.codemorra.sheeper.world.arena.SheeperArenas;
+import com.mojang.blaze3d.shaders.FogShape;
+import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.material.FogType;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ViewportEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+/**
+ * The sight under water in the water arenas of the arena dimension: every player sees equally far from the moment the
+ * camera submerges, as vanilla does only after its slow build-up of water vision, and the fog takes the colour that
+ * vanilla reaches at full water vision. Blindness and darkness keep their own fog.
+ */
+@Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
+public final class WaterArenaSight {
+    /** How far the fog lets players see under water, in blocks; fixed, so the fight is the same for everyone. */
+    private static final float SIGHT = 64.0F;
+    /** Vanilla's underwater fog starts behind the camera. */
+    private static final float FOG_START = -8.0F;
+
+    private WaterArenaSight() {
+    }
+
+    @SubscribeEvent
+    public static void applySight(ViewportEvent.RenderFog event) {
+        if (!isUnderWaterInArena(event.getCamera())) {
+            return;
+        }
+        float renderDistance = Minecraft.getInstance().gameRenderer.getRenderDistance();
+        event.setNearPlaneDistance(FOG_START);
+        event.setFarPlaneDistance(Math.min(SIGHT, renderDistance));
+        // Like vanilla, a fog reaching past the render distance follows the render distance's cylinder.
+        event.setFogShape(SIGHT > renderDistance ? FogShape.CYLINDER : FogShape.SPHERE);
+        event.setCanceled(true);
+    }
+
+    /** Lights the fog's colour as vanilla does at full water vision: the biome's water fog colour at its brightest. */
+    @SubscribeEvent
+    public static void applyColor(ViewportEvent.ComputeFogColor event) {
+        Camera camera = event.getCamera();
+        if (!isUnderWaterInArena(camera)) {
+            return;
+        }
+        ClientLevel level = Minecraft.getInstance().level;
+        int color = level.getBiome(new BlockPos(camera.getPosition())).value().getWaterFogColor();
+        float red = (color >> 16 & 255) / 255.0F;
+        float green = (color >> 8 & 255) / 255.0F;
+        float blue = (color & 255) / 255.0F;
+        float brightest = Math.max(red, Math.max(green, blue));
+        if (brightest <= 0) {
+            return;
+        }
+        event.setRed(red / brightest);
+        event.setGreen(green / brightest);
+        event.setBlue(blue / brightest);
+    }
+
+    /** Returns whether the camera is in the water of a water arena, without blindness or darkness. */
+    private static boolean isUnderWaterInArena(Camera camera) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null || camera.getFluidInCamera() != FogType.WATER
+                || !SheeperArenas.DIMENSION.equals(level.dimension())) {
+            return false;
+        }
+        if (camera.getEntity() instanceof LivingEntity living
+                && (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS))) {
+            return false;
+        }
+        return level.getBiome(new BlockPos(camera.getPosition())).is(ArenaBiomes.WATER);
+    }
+}
