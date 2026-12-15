@@ -6,11 +6,16 @@ import java.util.SplittableRandom;
 
 import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.BaseCoralWallFanBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.KelpBlock;
+import net.minecraft.world.level.block.SeaPickleBlock;
 import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.TallSeagrassBlock;
 import net.minecraft.world.level.block.WallTorchBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 /**
  * The water arena's reef layout: a lagoon inside a closed shell of rock on the outline of the shared basin, lifted by
@@ -22,7 +27,11 @@ import net.minecraft.world.level.block.state.BlockState;
  * enclosed by a low ring of reef rock with a few gaps, leaves the water clear for the boss. The rest of the floor lies
  * mostly near the arena's depth, undulating at several sizes, with broad banks and rock formations on aprons of gravel
  * and sand, in broad fields of sand and gravel with patches of clay; hollows too narrow to swim into are filled. Air
- * vents lie buried on the bedrock under open sediment, as many as their density asks for. The
+ * vents lie buried on the bedrock under open sediment, as many as their density asks for. Groves of kelp grow on the
+ * deeper floor, seagrass meadows and sparse seagrass on the sediment; the ring is crowned with coral, corals, fans and
+ * sea pickles, while small clusters of coral blocks spread over rock and sediment everywhere else, with corals on them,
+ * on the formations and on the ledges, and fans on the faces of the wall and the pillars; nothing reaches the surface
+ * or fills the clearing. The
  * portal room is the basin's built hall raised in the rock; a straight, weathered tunnel with stairs leads from its
  * mouth down to a landing at an opening in the wall at the waterline, marked by a torch on either side, the only way
  * between land and water.
@@ -207,6 +216,73 @@ final class WaterReefTemplate extends WaterArenaTemplate {
     private static final double VENT_SPACING = 8;
     private static final double VENT_WALL_GAP = RELIEF + 2;
 
+    /** Decoration on a lagoon column's top. */
+    private static final byte NO_DECOR = 0;
+    private static final byte KELP = 1;
+    private static final byte SEAGRASS = 2;
+    private static final byte TALL_SEAGRASS = 3;
+    private static final byte CORAL = 4;
+    private static final byte CORAL_FAN = 5;
+    private static final byte PICKLES = 6;
+    /** The five living coral kinds: plant, fan and block of each, chosen in broad patches. */
+    private static final Block[] CORAL_PLANTS = { Blocks.TUBE_CORAL, Blocks.BRAIN_CORAL, Blocks.BUBBLE_CORAL,
+            Blocks.FIRE_CORAL, Blocks.HORN_CORAL };
+    private static final Block[] CORAL_FANS = { Blocks.TUBE_CORAL_FAN, Blocks.BRAIN_CORAL_FAN,
+            Blocks.BUBBLE_CORAL_FAN, Blocks.FIRE_CORAL_FAN, Blocks.HORN_CORAL_FAN };
+    private static final Block[] CORAL_WALL_FANS = { Blocks.TUBE_CORAL_WALL_FAN, Blocks.BRAIN_CORAL_WALL_FAN,
+            Blocks.BUBBLE_CORAL_WALL_FAN, Blocks.FIRE_CORAL_WALL_FAN, Blocks.HORN_CORAL_WALL_FAN };
+    private static final Block[] CORAL_BLOCKS = { Blocks.TUBE_CORAL_BLOCK, Blocks.BRAIN_CORAL_BLOCK,
+            Blocks.BUBBLE_CORAL_BLOCK, Blocks.FIRE_CORAL_BLOCK, Blocks.HORN_CORAL_BLOCK };
+    /**
+     * Kelp forests grow where their noise exceeds the value, on floor at least this deep, on this share of their
+     * columns, as high as this share of the water above the floor plus up to the wander; their tips stay at least this
+     * far below the surface, and the forests keep away from the clearing and the tunnel's opening (test values).
+     */
+    private static final double KELP_FOREST_SCALE = 9;
+    private static final double KELP_FOREST_FROM = 0.6;
+    private static final int KELP_MIN_DEPTH = 6;
+    private static final int KELP_PERCENT = 44;
+    private static final double KELP_HEIGHT_SHARE = 0.25;
+    private static final double KELP_HEIGHT_WANDER = 0.7;
+    private static final int KELP_BELOW_SURFACE = 2;
+    private static final double KELP_CLEARING_GAP = 6;
+    private static final double KELP_ENTRANCE_GAP = 10;
+    /**
+     * Seagrass meadows: where their noise exceeds the value, on this share of their columns, a few tall; between them
+     * sparse seagrass on this share (test values).
+     */
+    private static final double SEAGRASS_FROM = 0.4;
+    private static final int SEAGRASS_PERCENT = 45;
+    private static final int TALL_SEAGRASS_PERCENT = 12;
+    private static final int SPARSE_SEAGRASS_PERCENT = 8;
+    /** In the clearing only sparse seagrass, so the boss's floor stays open (test value). */
+    private static final int CLEARING_SEAGRASS_PERCENT = 6;
+    /** The ring's top is coral on this share; corals and fans grow on the ring and on formations (test values). */
+    private static final double RING_CORAL_FROM = 0.3;
+    private static final int RING_GROWTH_PERCENT = 45;
+    private static final int FORMATION_CORAL_PERCENT = 30;
+    /**
+     * Beyond the ring, coral blocks gather in small clusters on the faces of rock and sediment under the water where
+     * their noise exceeds the value; corals grow on this share of a cluster's top, sea pickles on the next share (test
+     * values).
+     */
+    private static final double CORAL_CLUSTER_SCALE = 3;
+    private static final double CORAL_CLUSTER_FROM = 0.72;
+    private static final int CLUSTER_GROWTH_PERCENT = 50;
+    private static final int CLUSTER_PICKLE_PERCENT = 8;
+    /**
+     * The wall, the pillars and the bulges carry fans on this share of their faces, more on coral, and corals on this
+     * share of their ledges (test values).
+     */
+    private static final int WALL_FAN_PERCENT = 5;
+    private static final int CORAL_WALL_FAN_PERCENT = 30;
+    private static final int LEDGE_CORAL_PERCENT = 20;
+    /** Sea pickles: on the ring, on the sand around it and, rarely, elsewhere on the sand (test values). */
+    private static final int RING_PICKLE_PERCENT = 10;
+    private static final int RING_SAND_PICKLE_PERCENT = 6;
+    private static final double RING_SAND_WIDTH = 3;
+    private static final int SAND_PICKLE_PER_MILLE = 4;
+
     private record Circle(double x, double z, double radius) {
     }
 
@@ -238,6 +314,9 @@ final class WaterReefTemplate extends WaterArenaTemplate {
     private final int roofTop;
     /** The lagoon columns with an air vent buried on the bedrock under their floor. */
     private final boolean[][] vent;
+    /** The decoration on each lagoon column's top, and for kelp the y of its tip. */
+    private final byte[][] decor;
+    private final short[][] kelpTip;
 
     /**
      * @param area the interior's target area
@@ -292,6 +371,9 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         markAprons();
         vent = new boolean[width][width];
         placeVents(ventPercent, new SplittableRandom(generationSeed ^ 0x7a1c5e3b9d24f681L));
+        decor = new byte[width][width];
+        kelpTip = new short[width][width];
+        decorate();
         shapeRoof();
         markFloorAround();
     }
@@ -674,6 +756,184 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         }
     }
 
+    /**
+     * Chooses each lagoon column's decoration: corals, fans and a few sea pickles on coral clusters; corals and fans
+     * on the ring and on formations; sea pickles on and around the ring; groves of kelp on deeper floor away from the
+     * clearing and the tunnel's opening; seagrass meadows and sparse seagrass on the open sediment, only sparse in the
+     * clearing. Nothing reaches the surface, and the vents' columns stay free.
+     */
+    private void decorate() {
+        int width = layout.width();
+        int surface = surface();
+        double ringOuter = clearing + RING_WIDTH + 1;
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (kind[x][z] != LAGOON_FLOOR || vent[x][z]) {
+                    continue;
+                }
+                int water = surface - top[x][z];
+                int roll = Math.floorMod(layout.hash(x, z, 310), 100);
+                double fromMiddle = middleDistance(x, z);
+                if (inCoralCluster(x, top[x][z], z)) {
+                    if (roll < CLUSTER_GROWTH_PERCENT) {
+                        decor[x][z] = roll % 2 == 0 ? CORAL : CORAL_FAN;
+                    } else if (roll < CLUSTER_GROWTH_PERCENT + CLUSTER_PICKLE_PERCENT) {
+                        decor[x][z] = PICKLES;
+                    }
+                    continue;
+                }
+                boolean rock = top[x][z] > bed[x][z];
+                if (rock) {
+                    boolean ring = fromMiddle < ringOuter && !inFoot(x, z);
+                    if (ring && roll < RING_GROWTH_PERCENT) {
+                        decor[x][z] = roll % 2 == 0 ? CORAL : CORAL_FAN;
+                    } else if (ring && roll < RING_GROWTH_PERCENT + RING_PICKLE_PERCENT) {
+                        decor[x][z] = PICKLES;
+                    } else if (!ring && roll < FORMATION_CORAL_PERCENT && water > 2) {
+                        decor[x][z] = roll % 2 == 0 ? CORAL : CORAL_FAN;
+                    }
+                    continue;
+                }
+                if (inClearing(x, z)) {
+                    decor[x][z] = roll < CLEARING_SEAGRASS_PERCENT ? SEAGRASS : NO_DECOR;
+                    continue;
+                }
+                if (fromMiddle < ringOuter + RING_SAND_WIDTH && roll < RING_SAND_PICKLE_PERCENT) {
+                    decor[x][z] = PICKLES;
+                    continue;
+                }
+                if (water >= KELP_MIN_DEPTH && fromMiddle >= ringOuter + KELP_CLEARING_GAP
+                        && entranceDistance[x][z] >= KELP_ENTRANCE_GAP
+                        && layout.noise(300, x / KELP_FOREST_SCALE, z / KELP_FOREST_SCALE) > KELP_FOREST_FROM) {
+                    if (roll < KELP_PERCENT) {
+                        double share = KELP_HEIGHT_SHARE + KELP_HEIGHT_WANDER * layout.noise(301, x / 3.0, z / 3.0);
+                        int height = (int) Math.min(water - KELP_BELOW_SURFACE, Math.max(2, Math.round(water * share)));
+                        decor[x][z] = KELP;
+                        kelpTip[x][z] = (short) (top[x][z] + height);
+                    }
+                    continue;
+                }
+                if (layout.noise(302, x / 8.0, z / 8.0) > SEAGRASS_FROM && roll < SEAGRASS_PERCENT) {
+                    decor[x][z] = roll < TALL_SEAGRASS_PERCENT && water >= 3 ? TALL_SEAGRASS : SEAGRASS;
+                } else if (roll < SPARSE_SEAGRASS_PERCENT) {
+                    decor[x][z] = SEAGRASS;
+                } else if (Math.floorMod(layout.hash(x, z, 311), 1000) < SAND_PICKLE_PER_MILLE) {
+                    decor[x][z] = PICKLES;
+                }
+            }
+        }
+    }
+
+    /** Returns the coral kind at a block, in broad patches. */
+    private int coralKind(int x, int y, int z) {
+        double value = layout.noise(303, (x + 0.5 * y) / 6.0, (z - 0.3 * y) / 6.0);
+        return (int) Math.min(CORAL_PLANTS.length - 1, value * CORAL_PLANTS.length);
+    }
+
+    /**
+     * Returns whether a block of rock or sediment lies in one of the small coral clusters: under the water, beyond the
+     * ring and the sand around it, which keep their own coral, and away from the tunnel's opening.
+     */
+    private boolean inCoralCluster(int x, int y, int z) {
+        return y < surface() - 1 && middleDistance(x, z) >= clearing + RING_WIDTH + 1 + RING_SAND_WIDTH
+                && entranceDistance[x][z] >= RELIEF_CLEARANCE && layout.noise(305,
+                        (x + 0.5 * y) / CORAL_CLUSTER_SCALE, (z - 0.3 * y) / CORAL_CLUSTER_SCALE) > CORAL_CLUSTER_FROM;
+    }
+
+    /** Returns whether a block of the wall or a pillar lies at most two blocks behind its face. */
+    private boolean nearFace(int x, int y, int z) {
+        double face = hasRelief(x, z) ? relief(x, y, z) : 0;
+        return face - rockDistance[x][z] < 2;
+    }
+
+    /** Returns whether a block of a wall column lies in one of its hollows, above the floor around it. */
+    private boolean isHollow(int x, int y, int z) {
+        return kind[x][z] == SHELL && y < surface() && y > floorAround[x][z] && hasRelief(x, z)
+                && rockDistance[x][z] >= relief(x, y, z);
+    }
+
+    /** Returns whether a block above a lagoon column's floor lies in a bulge of the wall. */
+    private boolean isBulge(int x, int y, int z) {
+        return y <= surface() - ROCK_BELOW_SURFACE && hasRelief(x, z) && rockDistance[x][z] < relief(x, y, z);
+    }
+
+    /** Returns whether a block is rock of the wall, a pillar or a bulge, which corals grow on. */
+    private boolean isWallRock(int x, int y, int z) {
+        int width = layout.width();
+        if (x < 0 || z < 0 || x >= width || z >= width || y <= 0) {
+            return false;
+        }
+        byte columnKind = kind[x][z];
+        if (columnKind == SHELL || columnKind == PILLAR) {
+            return y <= roofTop && !isHollow(x, y, z);
+        }
+        return columnKind == LAGOON_FLOOR && y > top[x][z] && isBulge(x, y, z);
+    }
+
+    /**
+     * Returns the growth on the wall, the pillars and the bulges at a block of water: a coral or a fan on a ledge, or a
+     * fan on a face, more often on coral; null elsewhere, near the surface, the tunnel's opening and the vents.
+     */
+    private BlockState wallGrowth(int x, int y, int z) {
+        if (y >= surface() - 1 || entranceDistance[x][z] < RELIEF_CLEARANCE || rockDistance[x][z] >= VENT_WALL_GAP) {
+            return null;
+        }
+        int coral = coralKind(x, y, z);
+        int roll = Math.floorMod(layout.hash(x ^ (y << 20), z, 313), 100);
+        if (isWallRock(x, y - 1, z) && roll < LEDGE_CORAL_PERCENT) {
+            return (roll % 2 == 0 ? CORAL_PLANTS[coral] : CORAL_FANS[coral]).defaultBlockState();
+        }
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            int nx = x + side.getStepX();
+            int nz = z + side.getStepZ();
+            if (!isWallRock(nx, y, nz)) {
+                continue;
+            }
+            int sideRoll = Math.floorMod(layout.hash(x ^ (y << 20), z, 314 + side.get2DDataValue()), 100);
+            if (sideRoll < (inCoralCluster(nx, y, nz) ? CORAL_WALL_FAN_PERCENT : WALL_FAN_PERCENT)) {
+                // A wall fan faces away from the block it hangs on.
+                return CORAL_WALL_FANS[coral].defaultBlockState().setValue(BaseCoralWallFanBlock.FACING,
+                        side.getOpposite());
+            }
+        }
+        return null;
+    }
+
+    /** Returns the decoration above a lagoon column's top, or null where there is none at that height. */
+    private BlockState decorationAt(int x, int y, int z) {
+        int above = y - top[x][z];
+        switch (decor[x][z]) {
+            case KELP -> {
+                if (y < kelpTip[x][z]) {
+                    return Blocks.KELP_PLANT.defaultBlockState();
+                }
+                // Fully grown, so it never grows up to the surface.
+                return y == kelpTip[x][z] ? Blocks.KELP.defaultBlockState().setValue(KelpBlock.AGE, KelpBlock.MAX_AGE)
+                        : null;
+            }
+            case SEAGRASS -> {
+                return above == 1 ? Blocks.SEAGRASS.defaultBlockState() : null;
+            }
+            case TALL_SEAGRASS -> {
+                return above > 2 ? null : Blocks.TALL_SEAGRASS.defaultBlockState().setValue(TallSeagrassBlock.HALF,
+                        above == 1 ? DoubleBlockHalf.LOWER : DoubleBlockHalf.UPPER);
+            }
+            case CORAL -> {
+                return above == 1 ? CORAL_PLANTS[coralKind(x, y, z)].defaultBlockState() : null;
+            }
+            case CORAL_FAN -> {
+                return above == 1 ? CORAL_FANS[coralKind(x, y, z)].defaultBlockState() : null;
+            }
+            case PICKLES -> {
+                return above == 1 ? Blocks.SEA_PICKLE.defaultBlockState().setValue(SeaPickleBlock.PICKLES,
+                        1 + Math.floorMod(layout.hash(x, z, 312), SeaPickleBlock.MAX_PICKLES)) : null;
+            }
+            default -> {
+                return null;
+            }
+        }
+    }
+
     /** Records each column's distance to rock rising from the floor, the wall or a pillar, for the aprons. */
     private void markAprons() {
         int width = layout.width();
@@ -813,20 +1073,30 @@ final class WaterReefTemplate extends WaterArenaTemplate {
             return tunnelBlock(x, y, z);
         }
         if (columnKind == SHELL || columnKind == PILLAR) {
-            if (columnKind == SHELL && y < surface() && y > floorAround[x][z] && hasRelief(x, z)
-                    && rockDistance[x][z] >= relief(x, y, z)) {
-                // A hollow in the wall, above the floor around it.
-                return fluid();
+            if (isHollow(x, y, z)) {
+                BlockState growth = wallGrowth(x, y, z);
+                return growth != null ? growth : fluid();
             }
-            return y > roofTop ? Blocks.AIR.defaultBlockState() : rockAt(x, y, z);
+            if (y > roofTop) {
+                return Blocks.AIR.defaultBlockState();
+            }
+            return nearFace(x, y, z) && inCoralCluster(x, y, z) ? CORAL_BLOCKS[coralKind(x, y, z)].defaultBlockState()
+                    : rockAt(x, y, z);
         }
         if (y <= top[x][z]) {
             return floor(x, y, z).defaultBlockState();
         }
         if (y <= surface()) {
             // Bulges end below the surface like the formations, so nobody stands on them with the head out of the water.
-            return y <= surface() - ROCK_BELOW_SURFACE && hasRelief(x, z) && rockDistance[x][z] < relief(x, y, z)
-                    ? mountainRock(x, y, z).defaultBlockState() : fluid();
+            if (isBulge(x, y, z)) {
+                return (inCoralCluster(x, y, z) ? CORAL_BLOCKS[coralKind(x, y, z)] : mountainRock(x, y, z))
+                        .defaultBlockState();
+            }
+            BlockState decoration = y < surface() ? decorationAt(x, y, z) : null;
+            if (decoration == null) {
+                decoration = wallGrowth(x, y, z);
+            }
+            return decoration != null ? decoration : fluid();
         }
         if (isOpeningTorch(x, y, z)) {
             return openingTorch();
@@ -943,13 +1213,18 @@ final class WaterReefTemplate extends WaterArenaTemplate {
      * sediment, then rock.
      */
     private Block floor(int x, int y, int z) {
+        if (y >= top[x][z] - 1 && inCoralCluster(x, y, z)) {
+            return CORAL_BLOCKS[coralKind(x, y, z)];
+        }
         int sediment = bed[x][z];
         if (y > sediment) {
             if (inFoot(x, z)) {
                 return mountainRock(x, y, z);
             }
             if (middleDistance(x, z) < clearing + RING_WIDTH + 1) {
-                return patch(RING_ROCK, 221, x, y, z);
+                // The ring's top is living coral in broad patches.
+                return y == top[x][z] && layout.noise(304, x / 4.0, z / 4.0) > RING_CORAL_FROM
+                        ? CORAL_BLOCKS[coralKind(x, y, z)] : patch(RING_ROCK, 221, x, y, z);
             }
             Block[] rock = REEF_ROCK[(int) Math.min(REEF_ROCK.length - 1,
                     layout.noise(220, x / 25.0, z / 25.0) * REEF_ROCK.length)];
