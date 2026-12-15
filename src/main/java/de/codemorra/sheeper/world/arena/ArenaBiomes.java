@@ -28,6 +28,8 @@ public final class ArenaBiomes {
      * water (test values).
      */
     public static final ResourceKey<Biome> LIGHTNING_VOID = key("lightning_arena_void");
+    /** The water arena: clear blue-green water, as in a warm ocean (test values). */
+    public static final ResourceKey<Biome> WATER = key("water_arena");
 
     private ArenaBiomes() {
     }

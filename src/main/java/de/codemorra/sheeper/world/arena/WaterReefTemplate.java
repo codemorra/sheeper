@@ -1,0 +1,997 @@
+package de.codemorra.sheeper.world.arena;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.SplittableRandom;
+
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.WallTorchBlock;
+import net.minecraft.world.level.block.state.BlockState;
+
+/**
+ * The water arena's reef layout: a lagoon inside a closed shell of rock on the outline of the shared basin, lifted by
+ * the arena's depth. A vaulted roof curves in from the shell's wall and from two or three pillars standing in the
+ * water, so the roof stays open only in three or four holes: one over the middle and the others between the pillars.
+ * Nothing lies beyond the shell, which rises above the arena's ceiling everywhere, so nobody climbs or looks out. Under
+ * the water the wall undulates in broad hollows and bulges, while the pillars stay smooth; wall and pillars sweep out
+ * into the floor in a rising foot, so rock and floor meet as if cast in one piece. In the middle a sandy clearing,
+ * enclosed by a low ring of reef rock with a few gaps, leaves the water clear for the boss. The rest of the floor lies
+ * mostly near the arena's depth, undulating at several sizes, with broad banks and rock formations on aprons of gravel
+ * and sand, in broad fields of sand and gravel with patches of clay; hollows too narrow to swim into are filled. The
+ * portal room is the basin's built hall raised in the rock; a straight, weathered tunnel with stairs leads from its
+ * mouth down to a landing at an opening in the wall at the waterline, marked by a torch on either side, the only way
+ * between land and water.
+ */
+final class WaterReefTemplate extends WaterArenaTemplate {
+    /** The hall in the rock: stone bricks, partly mossy and cracked, with chiseled bands and andesite pillars. */
+    static final PortalHallStyle HALL = new PortalHallStyle(
+            new Block[] { Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS,
+                    Blocks.MOSSY_STONE_BRICKS, Blocks.CRACKED_STONE_BRICKS },
+            Blocks.CHISELED_STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS, Blocks.STONE,
+            Blocks.STONE_BRICKS, Blocks.POLISHED_ANDESITE.defaultBlockState(), Blocks.WALL_TORCH, Blocks.LANTERN,
+            Blocks.MOSSY_COBBLESTONE_SLAB);
+    /** The basin's outline with its portal hall raised in the rock; only the hall and the outline are used. */
+    private static final BasinFeatures LAGOON = new BasinFeatures(false, false, true, false, true, false, false, true);
+
+    private static final Block[] ROCK = { Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.ANDESITE, Blocks.ANDESITE,
+            Blocks.TUFF };
+    /** The shell, the pillars and the roof above the water: rock with moss. */
+    private static final Block[] ROCK_ABOVE = { Blocks.STONE, Blocks.STONE, Blocks.ANDESITE, Blocks.ANDESITE,
+            Blocks.MOSSY_COBBLESTONE, Blocks.TUFF };
+    /** The rock of the formations, by zone. */
+    private static final Block[][] REEF_ROCK = {
+            { Blocks.STONE, Blocks.STONE, Blocks.ANDESITE, Blocks.COBBLESTONE, Blocks.MOSSY_COBBLESTONE },
+            { Blocks.DIORITE, Blocks.DIORITE, Blocks.CALCITE, Blocks.STONE, Blocks.ANDESITE },
+            { Blocks.GRANITE, Blocks.GRANITE, Blocks.STONE, Blocks.ANDESITE, Blocks.COBBLESTONE },
+            { Blocks.TUFF, Blocks.TUFF, Blocks.ANDESITE, Blocks.STONE, Blocks.MOSSY_COBBLESTONE } };
+    /** The pale rock of the ring around the clearing. */
+    private static final Block[] RING_ROCK = { Blocks.CALCITE, Blocks.CALCITE, Blocks.DIORITE, Blocks.DIORITE,
+            Blocks.STONE };
+    /** The tunnel's weathered masonry. */
+    private static final Block[] TUNNEL_BRICKS = { Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.STONE_BRICKS,
+            Blocks.MOSSY_STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS, Blocks.CRACKED_STONE_BRICKS,
+            Blocks.CRACKED_STONE_BRICKS, Blocks.MOSSY_COBBLESTONE };
+
+    private static final byte OUTSIDE = 0;
+    /** The portal hall and its rock, placed by the layout as they are. */
+    private static final byte HALL_ROCK = 1;
+    /** The tunnel from the hall's mouth down to the water and its rock. */
+    private static final byte TUNNEL = 2;
+    private static final byte SHELL = 3;
+    private static final byte PILLAR = 4;
+    private static final byte LAGOON_FLOOR = 5;
+
+    /** The shell is this many columns thick beyond the rim and around the hall and the tunnel (test values). */
+    private static final int SHELL_WIDTH = 7;
+    private static final int ENTRANCE_SHELL = 3;
+    /** The roof's top lies this far above the arena's ceiling; at the holes' edges it is this thick. */
+    private static final int ROOF_ABOVE_CEILING = 3;
+    private static final int ROOF_LIP = 2;
+
+    /** The tunnel's air spans these lateral positions, as wide as the hall's mouth, and is this high (test value). */
+    private static final int TUNNEL_LEFT = -1;
+    private static final int TUNNEL_RIGHT = 2;
+    private static final int TUNNEL_HEADROOM = 5;
+    /** Rock around the tunnel's air, beside it. */
+    private static final int TUNNEL_ROCK = 2;
+    /** A wall torch hangs in the tunnel every this many rows, this high above its floor; some have gone out. */
+    private static final int TUNNEL_TORCH_STEP = 4;
+    private static final int TUNNEL_TORCH_HEIGHT = 3;
+    private static final int MISSING_TORCH_PERCENT = 35;
+    /**
+     * Shares of the tunnel's masonry that have fallen out, leaving a niche in its walls and ceiling or baring the rock
+     * (test values).
+     */
+    private static final int NICHE_PERCENT = 8;
+    private static final int BARE_ROCK_PERCENT = 12;
+    /** Shares of the stairs in the tunnel's outer lanes that are missing or broken down to a slab (test values). */
+    private static final int MISSING_STAIR_PERCENT = 12;
+    private static final int BROKEN_STAIR_PERCENT = 15;
+
+    /** The reef's floor lies this many blocks below the surface where it is shallowest (test value). */
+    private static final int SHALLOW = 3;
+    /**
+     * Most of the floor lies near the depth; broad banks rise from it where their noise at two feature sizes exceeds the
+     * value, by up to this share of the depth above the shallowest floor (test values).
+     */
+    private static final double BANK_SCALE = 30;
+    private static final double DETAIL_SCALE = 14;
+    private static final double BANK_FROM = 0.55;
+    private static final double BANK_RAMP = 0.3;
+    private static final double BANK_SHARE = 0.7;
+    /** The floor undulates at three feature sizes by up to these many blocks, so no part of it lies flat (test values). */
+    private static final double UNDULATION = 5;
+    private static final double UNDULATION_SCALE = 16;
+    private static final double SWELL = 2;
+    private static final double SWELL_SCALE = 6;
+    private static final double ROUGHNESS = 1.2;
+    private static final double ROUGHNESS_SCALE = 3;
+    /** The floor rises towards the tunnel's opening over this many columns beyond the margin (test values). */
+    private static final double ENTRANCE_MARGIN = 3;
+    private static final double ENTRANCE_SLOPE = 12;
+
+    /** The clearing in the middle: its radius as a share of the lagoon's, within these bounds (test values). */
+    private static final double CLEARING_SHARE = 0.17;
+    private static final double MIN_CLEARING = 9;
+    private static final double MAX_CLEARING = 12;
+    /** The ring around the clearing: this wide, this high plus up to the span, with gaps this wide (test values). */
+    private static final double RING_WIDTH = 4;
+    private static final int RING_HEIGHT = 2;
+    private static final int RING_HEIGHT_SPAN = 2;
+    private static final int RING_GAPS = 3;
+    private static final double RING_GAP_WIDTH = 6;
+    /** The floor around the ring blends into the rest of the floor over this many columns (test value). */
+    private static final double CLEARING_BLEND = 10;
+    /** Pillars and formations keep this distance from the ring (test value). */
+    private static final double CLEARING_MARGIN = 4;
+
+    /** Rock formations: one per this much area, of a few lumps around their middle (test values). */
+    private static final int AREA_PER_FORMATION = 900;
+    private static final int LUMPS = 2;
+    private static final int LUMPS_SPAN = 3;
+    private static final double LUMP_SPREAD = 5;
+    private static final int LUMP_RADIUS = 2;
+    private static final int LUMP_RADIUS_SPAN = 3;
+    private static final int LUMP_HEIGHT = 3;
+    private static final int LUMP_HEIGHT_SPAN = 7;
+    /** Formations keep this distance from the wall and the pillars, beyond their foot, so no narrow gap opens. */
+    private static final double FORMATION_WALL_GAP = 8;
+    /** Gravel lies this close around rock on the floor plus up to the wander, then sand (test values). */
+    private static final double GRAVEL_APRON = 1.5;
+    private static final double GRAVEL_APRON_WANDER = 2;
+    private static final double SAND_APRON = 5;
+    /**
+     * Formations, the ring, the foot and bulges end this many blocks below the surface, so nobody stands on them with the head out
+     * of the water.
+     */
+    private static final int ROCK_BELOW_SURFACE = 2;
+    /** Hollows in the floor narrower than about twice this radius plus one are filled, so they hide nobody. */
+    private static final int FILL_RADIUS = 2;
+    /**
+     * The wall and the pillars sweep out into the floor in a foot of their rock, this many columns wide and up to this
+     * high plus the wander at the face, in a concave curve (test values).
+     */
+    private static final double FOOT_WIDTH = 6;
+    private static final double FOOT_HEIGHT = 5;
+    private static final double FOOT_WANDER = 2;
+    /** The share of the floor's broad fields that are sand rather than gravel (test value). */
+    private static final double SAND_FIELDS = 0.62;
+    /** Sand ripples in the sand fields: a raised block every this many columns (test value). */
+    private static final double RIPPLE_WAVELENGTH = 4.5;
+    /**
+     * Under the water the wall undulates by up to this many blocks into the rock and out into the lagoon, in broad
+     * hollows and bulges of this feature size; not near the tunnel's opening or a pillar (test values).
+     */
+    private static final double RELIEF = 3.5;
+    private static final double RELIEF_SCALE = 7;
+    private static final double RELIEF_CLEARANCE = 6;
+
+    /** Holes in the roof around the middle one: three from this area on, otherwise two (test value). */
+    private static final int THREE_HOLES_FROM_AREA = 8000;
+    /** The outer holes' radius as a share of the lagoon's, within these bounds (test values). */
+    private static final double HOLE_SHARE = 0.12;
+    private static final double MIN_HOLE = 5;
+    private static final double MAX_HOLE = 9;
+    /** Roof remains between the holes and between a hole and the wall at least this wide (test values). */
+    private static final double HOLE_GAP = 5;
+    private static final double HOLE_RIM_GAP = 6;
+    /** The pillars' radius as a share of the lagoon's, within these bounds (test values). */
+    private static final double PILLAR_SHARE = 0.09;
+    private static final double MIN_PILLAR = 3.5;
+    private static final double MAX_PILLAR = 7;
+    /** Pillars keep these distances from the wall, the holes and the tunnel's opening (test values). */
+    private static final double PILLAR_RIM_GAP = 6;
+    private static final double PILLAR_HOLE_GAP = 3;
+    private static final double PILLAR_ENTRANCE_GAP = 12;
+    /** The directions of the holes and pillars around the middle wander by up to this angle (test value). */
+    private static final double ANGLE_WANDER = Math.toRadians(15);
+    /**
+     * The vault starts this high above the water at the wall and the pillars, plus up to the wander, and rises steeply
+     * at first and ever flatter towards the holes' edges, by this power of its share of the way (test values).
+     */
+    private static final int VAULT_START = 4;
+    private static final double VAULT_START_WANDER = 4;
+    private static final double VAULT_CURVE = 0.5;
+    private static final double UNDERSIDE_JAG = 1.5;
+    /** The vault stays above the tunnel's opening within this distance of it. */
+    private static final double OPENING_CLEARANCE = 5;
+
+    private record Circle(double x, double z, double radius) {
+    }
+
+    private final byte[][] kind;
+    /** The y of each lagoon column's highest solid block, in template coordinates. */
+    private final short[][] top;
+    /** The y of each lagoon column's sediment top; rock of a formation, the ring or the foot lies above it. */
+    private final short[][] bed;
+    /** The lowest y of the roof over each lagoon column, or {@link Short#MAX_VALUE} under a hole. */
+    private final short[][] underside;
+    /**
+     * For wall columns near the water, the highest floor of the lagoon around them: their hollows lie above it, so wall
+     * and floor always meet.
+     */
+    private final short[][] floorAround;
+    /** Each column's distance to the nearest face of the wall or a pillar: negative inside the rock. */
+    private final float[][] rockDistance;
+    /** Each column's distance to the nearest pillar's face: negative inside a pillar. */
+    private final float[][] pillarDistance;
+    private final float[][] entranceDistance;
+    /** Each lagoon column's distance to the nearest rock rising from the floor, the wall or a pillar. */
+    private float[][] apronDistance;
+    private final List<Circle> pillars = new ArrayList<>();
+    private final List<Circle> holes = new ArrayList<>();
+    private final double[] ringGaps = new double[RING_GAPS];
+    private final double middle;
+    private final double clearing;
+    private final int tunnelExit;
+    private final int roofTop;
+
+    /**
+     * @param area the interior's target area
+     * @param depth blocks from the water surface down to the deepest point of the reef's floor
+     * @param seed the arena seed
+     */
+    WaterReefTemplate(int area, int depth, long seed) {
+        super(WaterArenaVariant.REEF.templateId(), new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, area,
+                new LavaTerrain(LavaArenaLimits.MIN_CRATER_LAKE_PERCENT, 0, false, false, false, 0),
+                WaterArenaVariant.REEF.generationSeed(seed), LAGOON), depth, LavaArenaLayout.FLOOR);
+        long generationSeed = WaterArenaVariant.REEF.generationSeed(seed);
+        int width = layout.width();
+        double lagoonRadius = Math.sqrt(layout.shape().area() / Math.PI);
+        middle = layout.shape().center() + 0.5;
+        clearing = clamp(CLEARING_SHARE * lagoonRadius, MIN_CLEARING, MAX_CLEARING);
+        tunnelExit = (int) Math.floor(layout.shape().entranceRim()) + 1;
+        roofTop = depth + ArenaBoundary.CEILING + ROOF_ABOVE_CEILING;
+        kind = new byte[width][width];
+        top = new short[width][width];
+        bed = new short[width][width];
+        underside = new short[width][width];
+        floorAround = new short[width][width];
+        rockDistance = new float[width][width];
+        pillarDistance = new float[width][width];
+        boolean[][] entrance = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                byte hall = layout.entranceAt(x, z);
+                // The tunnel cuts through the rock that rounds off the hall's mouth.
+                kind[x][z] = hall == LavaArenaEntrance.CAVE ? HALL_ROCK : isTunnelColumn(x, z) ? TUNNEL
+                        : hall == LavaArenaEntrance.CAVE_ROCK ? HALL_ROCK : OUTSIDE;
+                entrance[x][z] = kind[x][z] != OUTSIDE;
+            }
+        }
+        entranceDistance = LavaArenaLayout.distanceToNearest(entrance, true);
+        placeHolesAndPillars(new SplittableRandom(generationSeed ^ 0x6c8e9cf570932bd5L), lagoonRadius);
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                pillarDistance[x][z] = (float) pillarDistance(x, z);
+                rockDistance[x][z] = (float) Math.min(layout.shape().distanceToRim(x, z), pillarDistance[x][z]);
+                if (kind[x][z] == OUTSIDE) {
+                    kind[x][z] = classify(x, z);
+                }
+            }
+        }
+        shapeFloor(depth);
+        raiseFoot();
+        raiseRing();
+        raiseFormations(new SplittableRandom(generationSeed ^ 0x3c6ef372fe94f82bL));
+        fillHollows();
+        markAprons();
+        shapeRoof();
+        markFloorAround();
+    }
+
+    private static double clamp(double value, double min, double max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private byte classify(int x, int z) {
+        if (!layout.shape().contains(x, z)) {
+            return OUTSIDE;
+        }
+        if (layout.isInterior(x, z)) {
+            return pillarDistance[x][z] < 0 ? PILLAR : LAGOON_FLOOR;
+        }
+        return -layout.shape().distanceToRim(x, z) <= SHELL_WIDTH || entranceDistance[x][z] <= ENTRANCE_SHELL ? SHELL
+                : OUTSIDE;
+    }
+
+    /** Returns whether a column belongs to the tunnel: its air and the rock beside it, from the hall's mouth to the rim. */
+    private boolean isTunnelColumn(int x, int z) {
+        int axial = layout.shape().axial(x, z);
+        int lateral = layout.shape().lateral(x, z);
+        return axial >= tunnelExit && axial < layout.entrance().mouth() && lateral >= TUNNEL_LEFT - TUNNEL_ROCK
+                && lateral <= TUNNEL_RIGHT + TUNNEL_ROCK;
+    }
+
+    /**
+     * Returns the y of the tunnel's floor block in a row, in template coordinates: from the hall's floor level one
+     * block lower per row down to the water's level, then level.
+     */
+    private int tunnelFloor(int axial) {
+        int row = layout.entrance().mouth() - 1 - axial;
+        return Math.max(LavaArenaLayout.FLOOR, layout.entrance().caveFloor() - row) + depth;
+    }
+
+    /**
+     * Places a hole over the middle and two or three holes around it, one in front of the tunnel's opening and the
+     * others evenly spaced, and a pillar between each two neighboring outer holes. A hole or pillar that finds no room
+     * between the clearing and the wall is left out.
+     */
+    private void placeHolesAndPillars(SplittableRandom random, double lagoonRadius) {
+        ArenaShape shape = layout.shape();
+        double towardsEntrance = Math.atan2(shape.outZ(), shape.outX());
+        holes.add(new Circle(middle, middle, clearing - 1));
+        int count = shape.area() >= THREE_HOLES_FROM_AREA ? 3 : 2;
+        double holeRadius = clamp(HOLE_SHARE * lagoonRadius, MIN_HOLE, MAX_HOLE);
+        double pillarRadius = clamp(PILLAR_SHARE * lagoonRadius, MIN_PILLAR, MAX_PILLAR);
+        List<Circle> outer = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            double angle = towardsEntrance + 2 * Math.PI * i / count + wander(random);
+            Circle hole = fit(angle, holeRadius, clearing - 1 + holeRadius + HOLE_GAP, HOLE_RIM_GAP, 0, List.of());
+            if (hole != null) {
+                outer.add(hole);
+            }
+        }
+        holes.addAll(outer);
+        double ringOuter = clearing + RING_WIDTH;
+        for (int i = 0; i < count; i++) {
+            double angle = towardsEntrance + 2 * Math.PI * (i + 0.5) / count + wander(random);
+            Circle pillar = fit(angle, pillarRadius, ringOuter + CLEARING_MARGIN + pillarRadius, PILLAR_RIM_GAP,
+                    PILLAR_ENTRANCE_GAP, holes);
+            if (pillar != null) {
+                pillars.add(pillar);
+            }
+        }
+        for (int i = 0; i < RING_GAPS; i++) {
+            ringGaps[i] = 2 * Math.PI * (i + 0.3 * random.nextDouble()) / RING_GAPS + random.nextDouble();
+        }
+    }
+
+    private static double wander(SplittableRandom random) {
+        return (random.nextDouble() * 2 - 1) * ANGLE_WANDER;
+    }
+
+    /**
+     * Returns a circle in a direction from the middle, halfway along the stretch where it keeps its distances from the
+     * wall, the tunnel's opening and the given circles, starting no nearer the middle than the given distance; or
+     * {@code null} where there is no such stretch.
+     */
+    private Circle fit(double angle, double radius, double nearest, double rimGap, double entranceGap,
+            List<Circle> others) {
+        double dx = Math.cos(angle);
+        double dz = Math.sin(angle);
+        double farthest = -1;
+        for (double along = nearest; along < layout.width(); along++) {
+            double x = middle + dx * along;
+            double z = middle + dz * along;
+            if (!fits(x, z, radius, rimGap, entranceGap, others)) {
+                break;
+            }
+            farthest = along;
+        }
+        if (farthest < 0) {
+            return null;
+        }
+        double along = (nearest + farthest) / 2;
+        return new Circle(middle + dx * along, middle + dz * along, radius);
+    }
+
+    private boolean fits(double x, double z, double radius, double rimGap, double entranceGap, List<Circle> others) {
+        int cx = (int) Math.floor(x);
+        int cz = (int) Math.floor(z);
+        if (cx < 0 || cz < 0 || cx >= layout.width() || cz >= layout.width() || !layout.isInterior(cx, cz)
+                || layout.shape().distanceToRim(cx, cz) < radius + rimGap
+                || entranceDistance[cx][cz] < radius + entranceGap) {
+            return false;
+        }
+        for (Circle other : others) {
+            if (Math.hypot(x - other.x, z - other.z) < radius + other.radius + PILLAR_HOLE_GAP) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Returns a column's distance to the nearest pillar's ragged edge: negative inside a pillar. */
+    private double pillarDistance(int x, int z) {
+        double nearest = Double.POSITIVE_INFINITY;
+        for (Circle pillar : pillars) {
+            double ragged = pillar.radius * (0.9 + 0.2 * layout.noise(250, x / 7.0, z / 7.0));
+            nearest = Math.min(nearest, Math.hypot(x + 0.5 - pillar.x, z + 0.5 - pillar.z) - ragged);
+        }
+        return nearest;
+    }
+
+    /** Returns a column's distance to the nearest hole's ragged edge: negative under a hole. */
+    private double holeDistance(int x, int z) {
+        double nearest = Double.POSITIVE_INFINITY;
+        for (Circle hole : holes) {
+            double ragged = hole.radius * (0.85 + 0.3 * layout.noise(260, x / 5.0, z / 5.0));
+            nearest = Math.min(nearest, Math.hypot(x + 0.5 - hole.x, z + 0.5 - hole.z) - ragged);
+        }
+        return nearest;
+    }
+
+    private double middleDistance(int x, int z) {
+        return Math.hypot(x + 0.5 - middle, z + 0.5 - middle);
+    }
+
+    /**
+     * Sets the floor of every lagoon column: mostly near the depth, undulating at three feature sizes, with broad banks
+     * rising from it and the floor rising towards the tunnel's opening; the clearing lies at the depth, its floor
+     * blending into the rest around the ring; sand fields carry ripples.
+     */
+    private void shapeFloor(int depth) {
+        int width = layout.width();
+        int surface = surface();
+        int deepest = 0;
+        int deepestX = -1;
+        int deepestZ = -1;
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (kind[x][z] != LAGOON_FLOOR) {
+                    continue;
+                }
+                double bank = 0.65 * layout.noise(201, x / BANK_SCALE, z / BANK_SCALE)
+                        + 0.35 * layout.noise(202, x / DETAIL_SCALE, z / DETAIL_SCALE);
+                double rise = BANK_SHARE * smooth((bank - BANK_FROM) / BANK_RAMP);
+                rise = Math.max(rise, 1 - smooth((entranceDistance[x][z] - ENTRANCE_MARGIN) / ENTRANCE_SLOPE));
+                double open = depth - (depth - SHALLOW) * rise
+                        - UNDULATION * layout.noise(203, x / UNDULATION_SCALE, z / UNDULATION_SCALE)
+                        - SWELL * layout.noise(204, x / SWELL_SCALE, z / SWELL_SCALE)
+                        - ROUGHNESS * layout.noise(205, x / ROUGHNESS_SCALE, z / ROUGHNESS_SCALE);
+                double sandy = depth - (layout.noise(206, x / 6.0, z / 6.0) > 0.65 ? 1 : 0);
+                double blend = smooth((middleDistance(x, z) - clearing - RING_WIDTH) / CLEARING_BLEND);
+                double blocks = sandy + (open - sandy) * blend;
+                int below = (int) Math.round(clamp(blocks, SHALLOW, depth));
+                if (below > deepest) {
+                    deepest = below;
+                    deepestX = x;
+                    deepestZ = z;
+                }
+                int sediment = surface - below;
+                if (isSandField(x, z) && ripple(x, z)) {
+                    sediment++;
+                }
+                bed[x][z] = (short) sediment;
+                top[x][z] = (short) sediment;
+            }
+        }
+        if (deepestX >= 0 && deepest < depth) {
+            // The deepest point reaches the depth exactly, whatever the rounding makes of it.
+            bed[deepestX][deepestZ] = (short) (surface - depth);
+            top[deepestX][deepestZ] = bed[deepestX][deepestZ];
+        }
+    }
+
+    /**
+     * Raises the foot of the wall and the pillars: their rock sweeps out into the floor in a concave curve, highest at
+     * the face, so that rock and floor meet without an edge.
+     */
+    private void raiseFoot() {
+        int width = layout.width();
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                double share = rockDistance[x][z] / FOOT_WIDTH;
+                if (kind[x][z] != LAGOON_FLOOR || share >= 1) {
+                    continue;
+                }
+                double height = FOOT_HEIGHT + FOOT_WANDER * layout.noise(282, x / 6.0, z / 6.0);
+                raise(x, z, (int) Math.round(height * (1 - share) * (1 - share)));
+            }
+        }
+    }
+
+    /** Returns whether a column belongs to the foot of the wall or a pillar. */
+    private boolean inFoot(int x, int z) {
+        return rockDistance[x][z] < FOOT_WIDTH;
+    }
+
+    /** Returns whether a column lies in the clearing's sand, inside the ring. */
+    private boolean inClearing(int x, int z) {
+        return middleDistance(x, z) < clearing;
+    }
+
+    /** Raises the low ring of reef rock around the clearing, rounded across and broken by a few gaps. */
+    private void raiseRing() {
+        int width = layout.width();
+        double gapHalfAngle = RING_GAP_WIDTH / 2 / (clearing + RING_WIDTH / 2);
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (kind[x][z] != LAGOON_FLOOR) {
+                    continue;
+                }
+                double ragged = middleDistance(x, z) + 1.5 * (layout.noise(270, x / 5.0, z / 5.0) - 0.5);
+                double across = (ragged - clearing) / RING_WIDTH;
+                if (across <= 0 || across >= 1 || inRingGap(x, z, gapHalfAngle)) {
+                    continue;
+                }
+                double height = (RING_HEIGHT + RING_HEIGHT_SPAN * layout.noise(271, x / 3.0, z / 3.0))
+                        * Math.sin(Math.PI * across);
+                raise(x, z, (int) Math.round(height));
+            }
+        }
+    }
+
+    private boolean inRingGap(int x, int z, double halfAngle) {
+        double angle = Math.atan2(z + 0.5 - middle, x + 0.5 - middle);
+        for (double gap : ringGaps) {
+            double apart = Math.abs(Math.IEEEremainder(angle - gap, 2 * Math.PI));
+            if (apart < halfAngle) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Raises a column's rock above its sediment by a height, ending below the surface. */
+    private void raise(int x, int z, int height) {
+        top[x][z] = (short) Math.max(top[x][z], Math.min(surface() - ROCK_BELOW_SURFACE, bed[x][z] + height));
+    }
+
+    /**
+     * Raises rock formations of a few lumps each, rounded or steep, away from the wall, the pillars, the clearing and
+     * the tunnel's opening.
+     */
+    private void raiseFormations(SplittableRandom random) {
+        int width = layout.width();
+        int wanted = layout.shape().area() / AREA_PER_FORMATION;
+        int reach = (int) Math.ceil(LUMP_SPREAD) + LUMP_RADIUS + LUMP_RADIUS_SPAN + 1;
+        for (int attempt = 0, count = 0; attempt < wanted * 20 && count < wanted; attempt++) {
+            int x = random.nextInt(width);
+            int z = random.nextInt(width);
+            if (kind[x][z] != LAGOON_FLOOR || rockDistance[x][z] < FORMATION_WALL_GAP + LUMP_SPREAD
+                    || entranceDistance[x][z] < ENTRANCE_MARGIN + ENTRANCE_SLOPE
+                    || middleDistance(x, z) < clearing + RING_WIDTH + CLEARING_MARGIN + reach) {
+                continue;
+            }
+            count++;
+            int lumps = LUMPS + random.nextInt(LUMPS_SPAN + 1);
+            for (int i = 0; i < lumps; i++) {
+                double angle = random.nextDouble() * 2 * Math.PI;
+                double spread = i == 0 ? 0 : LUMP_SPREAD * (0.4 + 0.6 * random.nextDouble());
+                double lumpX = x + 0.5 + Math.cos(angle) * spread;
+                double lumpZ = z + 0.5 + Math.sin(angle) * spread;
+                double radius = LUMP_RADIUS + random.nextInt(LUMP_RADIUS_SPAN + 1);
+                int height = LUMP_HEIGHT + random.nextInt(LUMP_HEIGHT_SPAN + 1);
+                boolean steep = random.nextInt(3) == 0;
+                raiseLump(lumpX, lumpZ, radius, height, steep);
+            }
+        }
+    }
+
+    private void raiseLump(double lumpX, double lumpZ, double radius, int height, boolean steep) {
+        int width = layout.width();
+        int reach = (int) Math.ceil(radius * 1.2) + 1;
+        int cx = (int) Math.floor(lumpX);
+        int cz = (int) Math.floor(lumpZ);
+        for (int x = cx - reach; x <= cx + reach; x++) {
+            for (int z = cz - reach; z <= cz + reach; z++) {
+                if (x < 0 || z < 0 || x >= width || z >= width || kind[x][z] != LAGOON_FLOOR
+                        || rockDistance[x][z] < FORMATION_WALL_GAP) {
+                    continue;
+                }
+                double edge = radius * (0.8 + 0.4 * layout.noise(280, x / 2.5, z / 2.5));
+                double share = Math.hypot(x + 0.5 - lumpX, z + 0.5 - lumpZ) / edge;
+                if (share >= 1) {
+                    continue;
+                }
+                double profile = steep ? Math.pow(1 - share, 0.6) : Math.sqrt(1 - share * share);
+                double jag = layout.noise(281, x / 2.0, z / 2.0) - 0.5;
+                raise(x, z, Math.max(1, (int) Math.round(height * profile + jag)));
+            }
+        }
+    }
+
+    /**
+     * Fills every hollow of the floor narrower than the fill radius allows by a closing of the floor's height: each
+     * column first takes the highest top around it, then the lowest of those. Broad hollows and the open floor keep
+     * their height; the filled part of a gap between rocks becomes rock.
+     */
+    private void fillHollows() {
+        int width = layout.width();
+        short[][] raised = new short[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (kind[x][z] == LAGOON_FLOOR) {
+                    raised[x][z] = extremeAround(top, x, z, true);
+                }
+            }
+        }
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (kind[x][z] == LAGOON_FLOOR) {
+                    top[x][z] = (short) Math.max(top[x][z], extremeAround(raised, x, z, false));
+                }
+            }
+        }
+    }
+
+    /** Returns the highest or lowest value of the lagoon columns within the fill radius of a column. */
+    private short extremeAround(short[][] heights, int x, int z, boolean highest) {
+        int width = layout.width();
+        short extreme = heights[x][z];
+        for (int dx = -FILL_RADIUS; dx <= FILL_RADIUS; dx++) {
+            for (int dz = -FILL_RADIUS; dz <= FILL_RADIUS; dz++) {
+                int nx = x + dx;
+                int nz = z + dz;
+                if (nx < 0 || nz < 0 || nx >= width || nz >= width || kind[nx][nz] != LAGOON_FLOOR) {
+                    continue;
+                }
+                extreme = highest ? (short) Math.max(extreme, heights[nx][nz])
+                        : (short) Math.min(extreme, heights[nx][nz]);
+            }
+        }
+        return extreme;
+    }
+
+    private static double smooth(double t) {
+        double clamped = clamp(t, 0, 1);
+        return clamped * clamped * (3 - 2 * clamped);
+    }
+
+    /** Records each column's distance to rock rising from the floor, the wall or a pillar, for the aprons. */
+    private void markAprons() {
+        int width = layout.width();
+        boolean[][] rock = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                rock[x][z] = kind[x][z] != LAGOON_FLOOR || top[x][z] > bed[x][z];
+            }
+        }
+        apronDistance = LavaArenaLayout.distanceToNearest(rock, true);
+    }
+
+    /**
+     * Sets the roof's underside over every lagoon column: a vault starting a few blocks above the water at the wall and
+     * at the pillars, rising steeply there and ever flatter by its share of the way to the nearest hole's edge, where it
+     * thins out to the lip.
+     */
+    private void shapeRoof() {
+        int width = layout.width();
+        int highest = roofTop - ROOF_LIP;
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                underside[x][z] = Short.MAX_VALUE;
+                double toHole = holeDistance(x, z);
+                if (kind[x][z] != LAGOON_FLOOR || toHole <= 0) {
+                    continue;
+                }
+                double toRock = Math.max(0, rockDistance[x][z]);
+                double start = surface() + VAULT_START + VAULT_START_WANDER * layout.noise(230, x / 9.0, z / 9.0);
+                double share = Math.pow(toRock / (toRock + toHole), VAULT_CURVE);
+                double jag = UNDERSIDE_JAG * (layout.noise(232, x / 3.0, z / 3.0) - 0.5);
+                double lowest = surface() + VAULT_START;
+                if (entranceDistance[x][z] < OPENING_CLEARANCE) {
+                    lowest = surface() + TUNNEL_HEADROOM + 1;
+                }
+                underside[x][z] = (short) Math.max(lowest, Math.round(start + (highest - start) * share + jag));
+            }
+        }
+    }
+
+    /** Records, for wall columns near the water, the highest floor of the lagoon columns around them. */
+    private void markFloorAround() {
+        int width = layout.width();
+        int reach = (int) Math.ceil(RELIEF) + 2;
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                floorAround[x][z] = Short.MAX_VALUE;
+                if (kind[x][z] != SHELL || !hasRelief(x, z)) {
+                    continue;
+                }
+                short highest = Short.MIN_VALUE;
+                for (int dx = -reach; dx <= reach; dx++) {
+                    for (int dz = -reach; dz <= reach; dz++) {
+                        int nx = x + dx;
+                        int nz = z + dz;
+                        if (nx >= 0 && nz >= 0 && nx < width && nz < width && kind[nx][nz] == LAGOON_FLOOR) {
+                            highest = (short) Math.max(highest, top[nx][nz]);
+                        }
+                    }
+                }
+                if (highest != Short.MIN_VALUE) {
+                    floorAround[x][z] = highest;
+                }
+            }
+        }
+    }
+
+    private boolean isSandField(int x, int z) {
+        return inClearing(x, z) || layout.noise(210, x / 40.0, z / 40.0) < SAND_FIELDS;
+    }
+
+    /** Returns whether a column lies on the crest of a sand ripple, running across the lagoon in a slow curve. */
+    private boolean ripple(int x, int z) {
+        double angle = Math.PI * layout.noise(211, x / 60.0, z / 60.0);
+        double along = x * Math.cos(angle) + z * Math.sin(angle);
+        return Math.sin(2 * Math.PI * along / RIPPLE_WAVELENGTH) > 0.55;
+    }
+
+    /**
+     * Returns how far the face of the wall lies from its plain outline at a block under the water: negative
+     * in a hollow reaching into the rock, positive in a bulge out into the lagoon. Two slanted layers of noise give it
+     * broad, irregular shapes in all three directions.
+     */
+    private double relief(int x, int y, int z) {
+        double first = layout.noise(240, (x + 0.6 * y) / RELIEF_SCALE, (z - 0.4 * y) / RELIEF_SCALE);
+        double second = layout.noise(241, (x - 0.5 * y) / RELIEF_SCALE, (z + 0.7 * y) / RELIEF_SCALE);
+        // The mean of two noises clusters around the middle; the stretch lets the full relief appear.
+        return clamp(3.2 * ((first + second) / 2 - 0.5), -1, 1) * RELIEF;
+    }
+
+    /**
+     * Returns whether the relief applies at a column: near the face of the wall, away from the tunnel and the pillars,
+     * which stay smooth.
+     */
+    private boolean hasRelief(int x, int z) {
+        return Math.abs(rockDistance[x][z]) <= RELIEF + 1 && entranceDistance[x][z] >= RELIEF_CLEARANCE
+                && pillarDistance[x][z] > RELIEF + 1;
+    }
+
+    private BlockState rockAbove(int x, int y, int z) {
+        return patch(ROCK_ABOVE, 224, x, y, z).defaultBlockState();
+    }
+
+    private BlockState rockAt(int x, int y, int z) {
+        return y > surface() ? rockAbove(x, y, z) : mountainRock(x, y, z).defaultBlockState();
+    }
+
+    @Override
+    public boolean protectsEntrance(int x, int y, int z) {
+        return containsColumn(x, z) && (kind[x][z] == HALL_ROCK || kind[x][z] == TUNNEL);
+    }
+
+    @Override
+    public BlockState blockAt(int x, int y, int z) {
+        if (!containsColumn(x, z)) {
+            return Blocks.AIR.defaultBlockState();
+        }
+        byte columnKind = kind[x][z];
+        if (columnKind == OUTSIDE) {
+            return Blocks.AIR.defaultBlockState();
+        }
+        if (columnKind == HALL_ROCK) {
+            BlockState lifted = liftedBlock(x, y, z);
+            // The hall's rock reaches at least up to the roof, so the shell stays closed around it.
+            return lifted.isAir() && y <= roofTop && !layout.entrance().isCaveAir(x, y - depth, z)
+                    && layout.entrance().portalAt(x, y - depth, z) == LavaArenaEntrance.NO_PORTAL
+                    ? rockAbove(x, y, z) : lifted;
+        }
+        if (y == 0) {
+            return Blocks.BEDROCK.defaultBlockState();
+        }
+        if (columnKind == TUNNEL) {
+            return tunnelBlock(x, y, z);
+        }
+        if (columnKind == SHELL || columnKind == PILLAR) {
+            if (columnKind == SHELL && y < surface() && y > floorAround[x][z] && hasRelief(x, z)
+                    && rockDistance[x][z] >= relief(x, y, z)) {
+                // A hollow in the wall, above the floor around it.
+                return fluid();
+            }
+            return y > roofTop ? Blocks.AIR.defaultBlockState() : rockAt(x, y, z);
+        }
+        if (y <= top[x][z]) {
+            return floor(x, y, z).defaultBlockState();
+        }
+        if (y <= surface()) {
+            // Bulges end below the surface like the formations, so nobody stands on them with the head out of the water.
+            return y <= surface() - ROCK_BELOW_SURFACE && hasRelief(x, z) && rockDistance[x][z] < relief(x, y, z)
+                    ? mountainRock(x, y, z).defaultBlockState() : fluid();
+        }
+        if (isOpeningTorch(x, y, z)) {
+            return openingTorch();
+        }
+        return y >= underside[x][z] && y <= roofTop ? rockAbove(x, y, z) : Blocks.AIR.defaultBlockState();
+    }
+
+    /**
+     * Returns whether a block holds one of the torches marking the tunnel's opening: on the wall on either side of it,
+     * as high above the landing as the torches inside.
+     */
+    private boolean isOpeningTorch(int x, int y, int z) {
+        ArenaShape shape = layout.shape();
+        int lateral = shape.lateral(x, z);
+        return y == surface() + TUNNEL_TORCH_HEIGHT && shape.axial(x, z) == tunnelExit - 1
+                && (lateral == TUNNEL_LEFT - 1 || lateral == TUNNEL_RIGHT + 1);
+    }
+
+    /** A torch on the wall around the opening, facing away from it into the lagoon. */
+    private BlockState openingTorch() {
+        ArenaShape shape = layout.shape();
+        return Blocks.WALL_TORCH.defaultBlockState().setValue(WallTorchBlock.FACING,
+                Direction.fromNormal(-shape.outX(), 0, -shape.outZ()));
+    }
+
+    /**
+     * Returns a block of the tunnel: weathered masonry around air as wide as the hall's mouth, over a straight stairway
+     * descending from the hall's floor level to the water's level and a landing from there to the opening in the wall;
+     * some bricks, stairs and torches are missing or broken.
+     */
+    private BlockState tunnelBlock(int x, int y, int z) {
+        if (y > roofTop) {
+            return Blocks.AIR.defaultBlockState();
+        }
+        ArenaShape shape = layout.shape();
+        int axial = shape.axial(x, z);
+        int lateral = shape.lateral(x, z);
+        int floor = tunnelFloor(axial);
+        boolean inside = lateral >= TUNNEL_LEFT && lateral <= TUNNEL_RIGHT;
+        boolean beside = lateral == TUNNEL_LEFT - 1 || lateral == TUNNEL_RIGHT + 1;
+        if (inside && y > floor && y <= floor + TUNNEL_HEADROOM) {
+            return tunnelAir(x, y, z, floor, lateral, shape);
+        }
+        boolean landing = floor == surface();
+        if (inside && y == floor) {
+            return landing ? tunnelBrick(x, y, z) : tunnelStep(x, y, z, axial, lateral, shape);
+        }
+        boolean ceiling = inside && y == floor + TUNNEL_HEADROOM + 1;
+        boolean wall = beside && y > floor && y <= floor + TUNNEL_HEADROOM + 1;
+        if (ceiling || wall) {
+            // Niches open in the walls and the ceiling, never behind a torch's place.
+            boolean holdsTorch = wall && y == floor + TUNNEL_TORCH_HEIGHT;
+            return holdsTorch ? tunnelBrick(x, y, z) : tunnelLining(x, y, z);
+        }
+        boolean lining = inside && y == floor - 1 || beside && (y == floor || y == floor - 1);
+        return lining ? tunnelBrick(x, y, z) : rockAt(x, y, z);
+    }
+
+    /** Returns the masonry of the tunnel's walls and ceiling, now and then fallen out into a niche. */
+    private BlockState tunnelLining(int x, int y, int z) {
+        long roll = layout.hash(x ^ (y << 20), z, 293);
+        return Math.floorMod(roll, 100) < NICHE_PERCENT ? Blocks.AIR.defaultBlockState() : tunnelBrick(x, y, z);
+    }
+
+    private BlockState tunnelAir(int x, int y, int z, int floor, int lateral, ArenaShape shape) {
+        int row = layout.entrance().mouth() - 1 - shape.axial(x, z);
+        if (Math.floorMod(row, TUNNEL_TORCH_STEP) == 1 && y == floor + TUNNEL_TORCH_HEIGHT
+                && (lateral == TUNNEL_LEFT || lateral == TUNNEL_RIGHT)
+                && Math.floorMod(layout.hash(row, lateral, 290), 100) >= MISSING_TORCH_PERCENT) {
+            // Facing away from the side wall it hangs on, into the tunnel.
+            int sign = lateral == TUNNEL_LEFT ? 1 : -1;
+            Direction facing = Direction.fromNormal(-shape.outZ() * sign, 0, shape.outX() * sign);
+            return Blocks.WALL_TORCH.defaultBlockState().setValue(WallTorchBlock.FACING, facing);
+        }
+        return Blocks.AIR.defaultBlockState();
+    }
+
+    /**
+     * Returns a step of the stairway, ascending towards the hall: in the two middle lanes always a whole stair, in the
+     * outer lanes now and then a slab or nothing, so the way up never needs a jump.
+     */
+    private BlockState tunnelStep(int x, int y, int z, int axial, int lateral, ArenaShape shape) {
+        long roll = Math.floorMod(layout.hash(x ^ (y << 20), z, 291), 100);
+        boolean outer = lateral == TUNNEL_LEFT || lateral == TUNNEL_RIGHT;
+        if (outer && roll < MISSING_STAIR_PERCENT) {
+            return Blocks.AIR.defaultBlockState();
+        }
+        if (outer && roll < MISSING_STAIR_PERCENT + BROKEN_STAIR_PERCENT) {
+            return (roll % 2 == 0 ? Blocks.STONE_BRICK_SLAB : Blocks.MOSSY_STONE_BRICK_SLAB).defaultBlockState();
+        }
+        Block stairs = roll % 3 == 0 ? Blocks.MOSSY_STONE_BRICK_STAIRS : Blocks.STONE_BRICK_STAIRS;
+        return stairs.defaultBlockState().setValue(StairBlock.FACING,
+                Direction.fromNormal(shape.outX(), 0, shape.outZ()));
+    }
+
+    /** Returns the tunnel's weathered masonry, with the rock behind it where a brick has fallen out. */
+    private BlockState tunnelBrick(int x, int y, int z) {
+        long roll = layout.hash(x ^ (y << 20), z, 292);
+        return Math.floorMod(roll, 100) < BARE_ROCK_PERCENT ? rockAt(x, y, z)
+                : pick(TUNNEL_BRICKS, roll >> 8).defaultBlockState();
+    }
+
+    /**
+     * Returns a block from a palette by a slanted noise, so that each kind of block forms patches of several blocks
+     * instead of single scattered blocks.
+     */
+    private Block patch(Block[] palette, int salt, int x, int y, int z) {
+        double value = layout.noise(salt, (x + 0.5 * y) / 4.0, (z - 0.3 * y) / 4.0);
+        return palette[(int) Math.min(palette.length - 1, value * palette.length)];
+    }
+
+    /**
+     * Returns a lagoon column's block at or below its top: rock above the sediment (the foot in the wall's rock), then
+     * sediment, then rock.
+     */
+    private Block floor(int x, int y, int z) {
+        int sediment = bed[x][z];
+        if (y > sediment) {
+            if (inFoot(x, z)) {
+                return mountainRock(x, y, z);
+            }
+            if (middleDistance(x, z) < clearing + RING_WIDTH + 1) {
+                return patch(RING_ROCK, 221, x, y, z);
+            }
+            Block[] rock = REEF_ROCK[(int) Math.min(REEF_ROCK.length - 1,
+                    layout.noise(220, x / 25.0, z / 25.0) * REEF_ROCK.length)];
+            return patch(rock, 222, x, y, z);
+        }
+        if (y < sediment - 2) {
+            return mountainRock(x, y, z);
+        }
+        Block surfaceBlock = sedimentTop(x, z);
+        if (y < sediment) {
+            return surfaceBlock == Blocks.CLAY ? Blocks.CLAY : surfaceBlock == Blocks.GRAVEL ? Blocks.GRAVEL
+                    : Blocks.SAND;
+        }
+        return surfaceBlock;
+    }
+
+    /**
+     * Returns the top block of a column's sediment, like the sea floor elsewhere: broad fields of sand and gravel with
+     * patches of gravel and clay, a band of gravel close around rock with a wandering edge and sand beyond it.
+     */
+    private Block sedimentTop(int x, int z) {
+        if (inClearing(x, z)) {
+            return Blocks.SAND;
+        }
+        double apron = apronDistance[x][z];
+        if (apron <= GRAVEL_APRON + GRAVEL_APRON_WANDER * layout.noise(213, x / 6.0, z / 6.0)) {
+            return Blocks.GRAVEL;
+        }
+        if (apron <= SAND_APRON) {
+            return Blocks.SAND;
+        }
+        if (layout.noise(215, x / 9.0, z / 9.0) > 0.8) {
+            return Blocks.CLAY;
+        }
+        if (layout.noise(214, x / 12.0, z / 12.0) > 0.78) {
+            return Blocks.GRAVEL;
+        }
+        return isSandField(x, z) ? Blocks.SAND : Blocks.GRAVEL;
+    }
+
+    @Override
+    protected Block portalFrame() {
+        return Blocks.MOSSY_STONE_BRICKS;
+    }
+
+    @Override
+    protected Block portalFrame(int x, int y, int z) {
+        return isPortalCorner(x, y, z) ? Blocks.CHISELED_STONE_BRICKS : portalFrame();
+    }
+
+    @Override
+    protected Block stairs() {
+        return Blocks.STONE_BRICK_STAIRS;
+    }
+
+    @Override
+    protected Block railingWall() {
+        return Blocks.MOSSY_STONE_BRICK_WALL;
+    }
+
+    @Override
+    protected Block mountainRock(int x, int y, int z) {
+        return patch(ROCK, 223, x, y, z);
+    }
+
+    @Override
+    protected Block fallRoof(int x, int y, int z) {
+        return mountainRock(x, y, z);
+    }
+
+    /** The hall's rock, in the layout's coordinates: its masonry where it touches the hall's air, rock elsewhere. */
+    @Override
+    protected Block solid(int x, int y, int z, int ground) {
+        Block hall = hallRock(HALL, x, y, z);
+        if (hall != null) {
+            return hall;
+        }
+        return y > LavaArenaLayout.FLOOR ? patch(ROCK_ABOVE, 224, x, y, z) : mountainRock(x, y, z);
+    }
+
+    @Override
+    protected BlockState caveAir(int x, int y, int z) {
+        return hallAir(HALL, x, y, z);
+    }
+
+    @Override
+    protected BlockState decoration(int x, int y, int z, int ground) {
+        return null;
+    }
+}

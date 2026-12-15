@@ -1,0 +1,64 @@
+package de.codemorra.sheeper.world.arena;
+
+import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.util.ResourceLocations;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+import java.util.SplittableRandom;
+import net.minecraft.resources.ResourceLocation;
+
+/**
+ * The layouts of the water arena: each a complete flooded arena with its own interior, edge and portal room. Each
+ * layout is its own template, so a reservation keeps the layout it was built with.
+ */
+public enum WaterArenaVariant {
+    /**
+     * A reef lagoon in a closed rock shell with a vaulted roof curving in from the wall and two or three pillars, open in a
+     * few holes, around a clearing in a ring of reef rock; a stair tunnel leads down from the raised portal hall.
+     */
+    REEF("water_reef");
+
+    // Keeps the water layouts apart from the lava and lightning layouts drawn from the same arena seed.
+    private static final long ELEMENT_SALT = 0x51e0c7a93f2d68b4L;
+    // Keeps the layout draw independent of the other random choices made from the same seed.
+    private static final long LAYOUT_SALT = 0x6a94d3e17b0c25f8L;
+
+    private final ResourceLocation templateId;
+
+    WaterArenaVariant(String path) {
+        templateId = ResourceLocations.create(SheeperMod.MODID, path);
+    }
+
+    /**
+     * Returns the seed from which this layout generates an arena, so the same arena seed gives a different arena in
+     * each layout and in each element. The salt follows the declaration order, so new layouts go at the end.
+     */
+    long generationSeed(long seed) {
+        return seed ^ ELEMENT_SALT ^ ordinal() * 0x9e3779b97f4a7c15L;
+    }
+
+    /** Returns the template ID that a reservation of this layout stores. */
+    ResourceLocation templateId() {
+        return templateId;
+    }
+
+    /** Finds the layout of a saved template ID; empty for an unknown or former ID. */
+    static Optional<WaterArenaVariant> byTemplateId(ResourceLocation id) {
+        return Arrays.stream(values()).filter(variant -> variant.templateId.equals(id)).findFirst();
+    }
+
+    /**
+     * Chooses the layout of a new arena from its seed, so that the same arena code gives the same layout wherever the
+     * same layouts are enabled.
+     *
+     * @param enabled the enabled layouts; none falls back to {@link #REEF}
+     */
+    public static WaterArenaVariant forSeed(long seed, List<WaterArenaVariant> enabled) {
+        List<WaterArenaVariant> choices = Arrays.stream(values()).filter(enabled::contains).toList();
+        if (choices.isEmpty()) {
+            return REEF;
+        }
+        return choices.get(new SplittableRandom(seed ^ LAYOUT_SALT).nextInt(choices.size()));
+    }
+}

@@ -45,6 +45,9 @@ public interface ArenaSettings {
         if (LightningArenaSettings.ELEMENT.equals(element)) {
             return LightningArenaSettings.load(template, tag);
         }
+        if (WaterArenaSettings.ELEMENT.equals(element)) {
+            return WaterArenaSettings.load(template, tag);
+        }
         throw new IllegalArgumentException("Unknown arena element " + element);
     }
 }
