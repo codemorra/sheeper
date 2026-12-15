@@ -104,8 +104,11 @@ public final class ArenaFogRenderer {
     private static final double ISLAND_TINT_RAMP = 30.0D;
     /** A still water block's surface above its bottom. */
     private static final double WATER_SURFACE = 8.0D / 9.0D;
-    /** Factor per channel from the haze's colour to the desert's edge fog at the quicksand: its brown (test values). */
-    private static final float[] QUICKSAND_TINT = { 0.45F, 0.38F, 0.3F };
+    /**
+     * The desert's edge fog at the quicksand: its dull olive brown as it lies in the haze, darkening under the clouds
+     * like the haze (test values).
+     */
+    private static final float[] QUICKSAND_TINT = { 0.33F, 0.27F, 0.17F };
     /** Shafts of daylight: their density, a pale, slightly cyan light, and how far below the surface they fade. */
     private static final float SHAFT_DENSITY = 0.06F;
     private static final float[] SHAFT_TINT = { 0.86F, 1.0F, 0.94F };
@@ -375,7 +378,7 @@ public final class ArenaFogRenderer {
         shader.getUniform("FogVolumeShape").set(2.0F);
         shader.getUniform("FogSwirl").set(0.0F);
         shader.getUniform("FogDensity").set(EDGE_DENSITY);
-        // Under the clouds a lightning arena's edge darkens, apart from the quicksand's colour at its bottom.
+        // Under the clouds a lightning arena's edge darkens, with the sea's or quicksand's colour at its bottom.
         float light = !dark && LightningArenaWeather.clientLayout() != null
                 ? LightningArenaWeatherVisuals.edgeLight(frame.level()) : 1;
         shader.getUniform("ArenaFogTint").set(tint[0] * light, tint[1] * light, tint[2] * light, 1.0F);
@@ -390,9 +393,8 @@ public final class ArenaFogRenderer {
             shader.getUniform("FogTintBlend").set((float) sea, (float) (sea + ISLAND_TINT_RAMP));
         } else if (layout == LightningArenaVariant.DESERT) {
             // At the quicksand the fog continues its colour, turning quickly into the haze above it.
-            float[] low = QUICKSAND_TINT;
-            shader.getUniform("FogLowTint").set(Math.min(1, tint[0] * low[0]), Math.min(1, tint[1] * low[1]),
-                    Math.min(1, tint[2] * low[2]));
+            shader.getUniform("FogLowTint").set(QUICKSAND_TINT[0] * light, QUICKSAND_TINT[1] * light,
+                    QUICKSAND_TINT[2] * light);
             shader.getUniform("FogTintBlend").set((float) sea, (float) (sea + SEA_TINT_RAMP));
         } else if (layout == null && !boundary.roofed()) {
             // Above the lava the fog glows like it, fading slowly into the sky.
