@@ -41,6 +41,7 @@ public record WaterArenaSettings(WaterArenaVariant variant, int depth, int ventP
     public WaterArenaTemplate template(int area, long seed) {
         return switch (variant) {
             case REEF -> new WaterReefTemplate(area, depth, ventPercent, seed);
+            case HALL -> new WaterHallTemplate(area, depth, ventPercent, seed);
         };
     }
 
