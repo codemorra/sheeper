@@ -26,7 +26,7 @@ public final class WaterArenaSettingsGameTests {
 
     private static void surviveReload(GameTestContext context) {
         ServerLevel arenas = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
-        WaterArenaSettings settings = new WaterArenaSettings(WaterArenaVariant.REEF, 23);
+        WaterArenaSettings settings = new WaterArenaSettings(WaterArenaVariant.REEF, 23, 35);
         var reservation = ArenaSlots.get(arenas).reserve(arenas, context.pos(5, 1, 5), settings,
                 ArenaSizeLimits.MIN_AREA, 17, "").orElseThrow();
 
@@ -49,7 +49,7 @@ public final class WaterArenaSettingsGameTests {
         // Entered without area and depth, so the report must add both as the arena was created.
         ArenaCode code = ArenaCode.parse("Reef").code();
         var reservation = ArenaSlots.get(arenas).reserve(arenas, context.pos(5, 1, 5),
-                new WaterArenaSettings(WaterArenaVariant.REEF, 23), ArenaSizeLimits.MIN_AREA, code.seed(),
+                new WaterArenaSettings(WaterArenaVariant.REEF, 23, 0), ArenaSizeLimits.MIN_AREA, code.seed(),
                 code.canonical()).orElseThrow();
         TestPlayer visitor = context.player(arenas, Vec3.atBottomCenterOf(reservation.origin().offset(
                 reservation.settings().template(reservation.targetArea(), code.seed()).arrival())));

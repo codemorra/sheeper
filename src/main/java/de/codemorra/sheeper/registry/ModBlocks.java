@@ -1,6 +1,7 @@
 package de.codemorra.sheeper.registry;
 
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.block.AirVentBlock;
 import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.block.GeyserBlock;
@@ -44,6 +45,10 @@ public class ModBlocks {
     // No item: only lava arena templates place geysers. Arena protection keeps them, like the floor around them.
     public static final RegistryObject<GeyserBlock> GEYSER = BLOCKS.register("geyser",
             () -> new GeyserBlock(BlockBehaviour.Properties.copy(Blocks.BASALT).noLootTable()));
+
+    // No item: only water arena templates place air vents, buried under the floor. Unlike sand it does not fall.
+    public static final RegistryObject<AirVentBlock> AIR_VENT = BLOCKS.register("air_vent",
+            () -> new AirVentBlock(BlockBehaviour.Properties.copy(Blocks.SAND).noLootTable()));
 
     // Placed by lightning arena templates; the items exist only in the Creative tab, for testing. Quicksand never
     // suffocates; a sunken player's view is covered by QuicksandScreenOverlay, which also covers a slab's half.
