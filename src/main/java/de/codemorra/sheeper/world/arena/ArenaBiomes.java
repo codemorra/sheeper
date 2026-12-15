@@ -2,6 +2,7 @@ package de.codemorra.sheeper.world.arena;
 
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.util.ResourceLocations;
+import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.resources.ResourceKey;
@@ -28,10 +29,19 @@ public final class ArenaBiomes {
      * water (test values).
      */
     public static final ResourceKey<Biome> LIGHTNING_VOID = key("lightning_arena_void");
-    /** The water arena: clear blue-green water, as in a warm ocean (test values). */
+    /** The water arena's reef: clear blue-green water, as in a warm ocean (test values). */
     public static final ResourceKey<Biome> WATER = key("water_arena");
+    /** The water arena's sunken hall: dimmer, greenish water (test values). */
+    public static final ResourceKey<Biome> WATER_HALL = key("water_arena_hall");
+    /** The water arena's grotto: dark blue water, lit only by its glowing blocks (test values). */
+    public static final ResourceKey<Biome> WATER_GROTTO = key("water_arena_grotto");
 
     private ArenaBiomes() {
+    }
+
+    /** Returns whether a biome belongs to a water arena, in any of its layouts. */
+    public static boolean isWater(Holder<Biome> biome) {
+        return biome.is(WATER) || biome.is(WATER_HALL) || biome.is(WATER_GROTTO);
     }
 
     private static ResourceKey<Biome> key(String path) {

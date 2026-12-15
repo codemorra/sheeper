@@ -47,6 +47,22 @@ public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, d
     public static final ArenaAtmosphere LIGHTNING_VOID = new ArenaAtmosphere(WHITE, new Vec3(0.9, 0.93, 0.98), 1, 0,
             0.24);
 
+    /**
+     * Reef: a clear blue-green haze over the water, a mist in the air under the roof and around its holes, in slightly
+     * cool light (test values).
+     */
+    public static final ArenaAtmosphere WATER_REEF = new ArenaAtmosphere(new Vec3(0.72, 0.96, 1.0),
+            new Vec3(0.92, 1.0, 1.0), 1.2, 1, AMBIENT_LIGHT);
+    /** Sunken hall: a dimmer, greenish haze and light, a little less ambient light (test values). */
+    public static final ArenaAtmosphere WATER_HALL = new ArenaAtmosphere(new Vec3(0.66, 0.9, 0.76),
+            new Vec3(0.88, 0.97, 0.9), 1.2, 0.7, 0.24);
+    /**
+     * Grotto: dark, with a deep blue haze and little ambient light, so its glowing blocks stand out; the fog under
+     * water darkens with the haze (test values).
+     */
+    public static final ArenaAtmosphere WATER_GROTTO = new ArenaAtmosphere(new Vec3(0.5, 0.72, 0.9),
+            new Vec3(0.84, 0.92, 1.0), 1.4, 0.4, 0.18);
+
     /** Returns the atmosphere of a lightning arena's layout, before its weather. */
     public static ArenaAtmosphere lightning(LightningArenaVariant layout) {
         return switch (layout) {
@@ -71,6 +87,15 @@ public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, d
         }
         if (biome.is(ArenaBiomes.LAVA_VOID)) {
             return LAVA_VOID;
+        }
+        if (biome.is(ArenaBiomes.WATER)) {
+            return WATER_REEF;
+        }
+        if (biome.is(ArenaBiomes.WATER_HALL)) {
+            return WATER_HALL;
+        }
+        if (biome.is(ArenaBiomes.WATER_GROTTO)) {
+            return WATER_GROTTO;
         }
         return biome.is(ArenaBiomes.LAVA_CAVE) ? LAVA_CAVE : NEUTRAL;
     }

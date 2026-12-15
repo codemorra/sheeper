@@ -1,5 +1,7 @@
 package de.codemorra.sheeper.world.arena;
 
+import java.util.List;
+
 import javax.annotation.Nullable;
 
 import net.minecraft.core.BlockPos;
@@ -46,6 +48,11 @@ public final class ArenaPlacement {
     @Nullable
     public LightningArenaVariant lightningLayout() {
         return LightningArenaVariant.byTemplateId(template.id()).orElse(null);
+    }
+
+    /** Returns the shafts of daylight through this arena's roof, for the client to draw. */
+    public List<ArenaLightShaft> lightShafts() {
+        return template.lightShafts(origin);
     }
 
     /** Returns the invisible bounds that enclose players and Sheeper mobs in this arena. */

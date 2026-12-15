@@ -1,5 +1,7 @@
 package de.codemorra.sheeper.world.arena;
 
+import java.util.List;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
@@ -53,6 +55,11 @@ interface ArenaTemplate {
 
     /** Returns the invisible planes that enclose players and Sheeper mobs once the template is placed at the origin. */
     ArenaBoundary boundary(BlockPos origin);
+
+    /** Returns the shafts of daylight through the roof once the template is placed at the origin; none by default. */
+    default List<ArenaLightShaft> lightShafts(BlockPos origin) {
+        return List.of();
+    }
 
     /**
      * Returns whether Sheeper mobs may stand on a column, in template coordinates; true unless the template borders

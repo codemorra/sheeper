@@ -17,6 +17,10 @@ uniform float FogDensity;
 // FogTintBlend.y.
 // 3: a ground mist in the box from FogBoxMin to FogBoxMax of strength FogFade.x, full below FogLimits.x and gone
 // FogLimits.y blocks above it; FogSwirl makes it drift unevenly.
+// 4: a shaft of light: a horizontal disc of radius FogCylinder.z around FogCylinder.xy at FogHeights.y, shifted by
+// FogBoxMin.xy per block it falls, from FogHeights.y down to FogHeights.x. It is densest along its axis; above the
+// water's surface at FogBoxMin.z it stays even, below it fades over FogBoxMax.x blocks. The terrain's fog hides it
+// from FogLimits.x to FogLimits.y blocks away. FogSwirl splits it into streaks along the light that drift slowly.
 uniform float FogVolumeShape;
 uniform vec4 FogPolarA;
 uniform vec4 FogPolarB;
@@ -48,6 +52,7 @@ const float END_DENSITY = 20.0;
 // How far rays are sampled when fog also closes in above and below.
 const float LIMIT_REACH = 256.0;
 const int LAYER_SAMPLES = 32;
+const int SHAFT_SAMPLES = 24;
 
 float hash(vec3 p) {
     p = fract(p * 0.3183099 + 0.1);
@@ -113,6 +118,12 @@ vec2 boxSpan(vec3 ray) {
     return vec2(max(max(low.x, low.y), low.z), min(min(high.x, high.y), high.z));
 }
 
+// Relative brightness of the streaks across a shaft of light, constant along it; averages about 1.
+float streaks(vec2 across) {
+    float n = 0.65 * noise(vec3(across * 0.55, FogTime * 0.25)) + 0.35 * noise(vec3(across * 1.4 + 7.0, FogTime * 0.5));
+    return 0.15 + 2.8 * n * n;
+}
+
 // Relative density of large, slowly drifting banks; averages about 1.
 float banks(vec3 p) {
     vec3 q = p * vec3(0.08, 0.25, 0.08) + vec3(FogTime * 0.03, 0.0, FogTime * 0.02);
@@ -130,7 +141,59 @@ void main() {
     float enter = 0.0;
     float exit = distance;
 
-    if (FogVolumeShape > 2.5) {
+    if (FogVolumeShape > 3.5) {
+        vec2 shift = FogBoxMin.xy;
+        float top = FogHeights.y;
+        // Shifted back along the light, every point of the shaft lies in the disc at its top; so does the ray.
+        vec2 origin = RayOrigin.xz - FogCylinder.xy - shift * (top - RayOrigin.y);
+        vec2 direction = ray.xz + shift * ray.y;
+        float low = 0.0;
+        float high = distance;
+        float a = dot(direction, direction);
+        float c = dot(origin, origin) - FogCylinder.z * FogCylinder.z;
+        if (a < 0.000001) {
+            if (c > 0.0) discard;
+        } else {
+            float b = dot(origin, direction);
+            float discriminant = b * b - a * c;
+            if (discriminant < 0.0) discard;
+            float root = sqrt(discriminant);
+            low = max(low, (-b - root) / a);
+            high = min(high, (-b + root) / a);
+        }
+        if (abs(ray.y) < 0.000001) {
+            if (RayOrigin.y < FogHeights.x || RayOrigin.y > FogHeights.y) discard;
+        } else {
+            vec2 vertical = (FogHeights - RayOrigin.y) / ray.y;
+            low = max(low, min(vertical.x, vertical.y));
+            high = min(high, max(vertical.x, vertical.y));
+        }
+        high = min(high, FogLimits.y);
+        if (high <= low) discard;
+        float stepLength = (high - low) / float(SHAFT_SAMPLES);
+        float jitter = hash(vec3(texCoord * 4096.0, 13.0));
+        float optical = 0.0;
+        for (int i = 0; i < SHAFT_SAMPLES; i++) {
+            float along = low + (float(i) + jitter) * stepLength;
+            vec3 position = RayOrigin + ray * along;
+            vec2 across = position.xz - FogCylinder.xy - shift * (top - position.y);
+            float edge = 1.0 - min(1.0, dot(across, across) / (FogCylinder.z * FogCylinder.z));
+            float light = edge * edge;
+            float below = FogBoxMin.z - position.y;
+            if (below > 0.0) {
+                light *= exp(-below / FogBoxMax.x);
+            }
+            if (FogSwirl > 0.0) {
+                light *= mix(1.0, streaks(across), FogSwirl);
+            }
+            light *= 1.0 - smoothstep(FogLimits.x, FogLimits.y, along);
+            optical += stepLength * light;
+        }
+        if (optical <= 0.0) discard;
+        float opacity = 1.0 - exp(-optical * FogDensity);
+        fragColor = vec4(ArenaFogTint.rgb, opacity * ArenaFogTint.a);
+        return;
+    } else if (FogVolumeShape > 2.5) {
         vec2 span = boxSpan(ray);
         float low = max(0.0, span.x);
         float high = min(min(distance, span.y), LIMIT_REACH);

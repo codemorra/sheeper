@@ -97,6 +97,16 @@ public final class SheeperClientConfig {
             .comment("Density multiplier for water arena fog. Higher values make it denser. 0 hides it.")
             .defineInRange("arenas.water.fog.densityMultiplier", 1.0, 0.0, 3.0);
 
+    public static final ForgeConfigSpec.DoubleValue WATER_HAZE_INTENSITY = BUILDER
+            .comment("Density multiplier for the haze in the air of the water arenas' layouts. Higher values make it",
+                    "denser. 0 hides it; the fog under water stays.")
+            .defineInRange("arenas.water.fog.hazeDensityMultiplier", 1.0, 0.0, 3.0);
+
+    public static final ForgeConfigSpec.DoubleValue WATER_TINT_STRENGTH = BUILDER
+            .comment("Strength multiplier for the light and haze colour of the water arenas' layouts. 0 keeps neutral",
+                    "colours; the colour of the water and of its fog comes from the layout's biome.")
+            .defineInRange("arenas.water.tint.strengthMultiplier", 1.0, 0.0, 2.0);
+
     /** Local lava arena presentation; ash and ambient sounds follow the vanilla particle and sound settings. */
     public static final ForgeConfigSpec.DoubleValue LAVA_FOG_INTENSITY = BUILDER
             .comment("Density multiplier for the haze in lava arenas. Higher values make it denser. 0 hides it.")

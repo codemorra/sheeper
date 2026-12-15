@@ -1,10 +1,13 @@
 package de.codemorra.sheeper.network;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Supplier;
 
 import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.world.arena.ArenaEdge;
+import de.codemorra.sheeper.world.arena.ArenaLightShaft;
 import de.codemorra.sheeper.world.arena.ArenaProtection;
 import de.codemorra.sheeper.world.arena.ArenaBoundary;
 import de.codemorra.sheeper.world.arena.ArenaConfinement;
@@ -16,14 +19,16 @@ import net.minecraftforge.network.NetworkEvent;
 
 /**
  * Tells a player which arena bounds enclose them, so the client can predict collisions with them and draw the
- * fog of the arena's edge, and the arena's weather stage with the layout that decides how it looks.
+ * fog of the arena's edge, the arena's weather stage with the layout that decides how it looks, and the shafts of
+ * daylight through its roof.
  *
  * @param boundary the enclosing bounds, or null outside every arena
  * @param weather the enclosing arena's weather stage; sunny outside every arena and in arenas without weather
  * @param layout the enclosing lightning arena's layout, or null outside every lightning arena
+ * @param shafts the shafts of daylight through the enclosing arena's roof; none outside every arena
  */
 public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningArenaWeather weather,
-        @Nullable LightningArenaVariant layout) {
+        @Nullable LightningArenaVariant layout, List<ArenaLightShaft> shafts) {
     /** Limits the footprint a client accepts; arena footprints are far smaller. */
     private static final int MAX_SPAN = 4096;
 
@@ -37,14 +42,23 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningAre
         if (placement == null) {
             placement = ArenaProtection.voidPlacementAround(player.getLevel(), player.blockPosition());
         }
-        return placement == null ? new ArenaBoundaryPacket(null, LightningArenaWeather.SUNNY, null)
+        return placement == null ? new ArenaBoundaryPacket(null, LightningArenaWeather.SUNNY, null, List.of())
                 : new ArenaBoundaryPacket(placement.boundary(), ArenaProtection.weather(player.getLevel(), placement),
-                        placement.lightningLayout());
+                        placement.lightningLayout(), placement.lightShafts());
     }
 
     public void encode(FriendlyByteBuf buffer) {
         buffer.writeByte(weather.ordinal());
         buffer.writeByte(layout == null ? 0 : layout.ordinal() + 1);
+        buffer.writeByte(shafts.size());
+        for (ArenaLightShaft shaft : shafts) {
+            buffer.writeDouble(shaft.x());
+            buffer.writeDouble(shaft.z());
+            buffer.writeDouble(shaft.radius());
+            buffer.writeDouble(shaft.top());
+            buffer.writeDouble(shaft.surface());
+            buffer.writeDouble(shaft.bottom());
+        }
         buffer.writeBoolean(boundary != null);
         if (boundary != null) {
             buffer.writeInt(boundary.minX());
@@ -76,8 +90,18 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningAre
             throw new IllegalArgumentException("Invalid lightning arena layout: " + layoutIndex);
         }
         LightningArenaVariant layout = layoutIndex == 0 ? null : layouts[layoutIndex - 1];
+        int shaftCount = buffer.readByte();
+        if (shaftCount < 0 || shaftCount > ArenaLightShaft.MAX_COUNT) {
+            throw new IllegalArgumentException("Invalid light shaft count: " + shaftCount);
+        }
+        List<ArenaLightShaft> shafts = new ArrayList<>(shaftCount);
+        for (int i = 0; i < shaftCount; i++) {
+            // The shaft rejects non-finite values, implausible radii and shafts without height.
+            shafts.add(new ArenaLightShaft(buffer.readDouble(), buffer.readDouble(), buffer.readDouble(),
+                    buffer.readDouble(), buffer.readDouble(), buffer.readDouble()));
+        }
         if (!buffer.readBoolean()) {
-            return new ArenaBoundaryPacket(null, weather, layout);
+            return new ArenaBoundaryPacket(null, weather, layout, List.copyOf(shafts));
         }
         int minX = buffer.readInt();
         int minZ = buffer.readInt();
@@ -108,12 +132,13 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningAre
         if (spanX < 0 || spanZ < 0 || spanX > MAX_SPAN || spanZ > MAX_SPAN || boundary.ceiling() <= boundary.bottom()) {
             throw new IllegalArgumentException("Invalid arena boundary: " + boundary);
         }
-        return new ArenaBoundaryPacket(boundary, weather, layout);
+        return new ArenaBoundaryPacket(boundary, weather, layout, List.copyOf(shafts));
     }
 
     public void handle(Supplier<NetworkEvent.Context> context) {
         context.get().setPacketHandled(true);
         ArenaConfinement.receive(boundary);
         LightningArenaWeather.receive(weather, layout);
+        ArenaLightShaft.receive(shafts);
     }
 }

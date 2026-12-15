@@ -35,7 +35,7 @@ public final class WaterArenaAir {
         Level level = player.level;
         return SheeperArenas.DIMENSION.equals(level.dimension())
                 && player.getEyeInFluidType() == ForgeMod.WATER_TYPE.get()
-                && level.getBiome(new BlockPos(player.getEyePosition())).is(ArenaBiomes.WATER);
+                && ArenaBiomes.isWater(level.getBiome(new BlockPos(player.getEyePosition())));
     }
 
     /**

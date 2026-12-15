@@ -5,7 +5,6 @@ import de.codemorra.sheeper.block.ArenaPortalBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -18,18 +17,20 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 abstract class WaterArenaTemplate extends BasinArenaTemplate {
     protected final int depth;
+    private final ResourceKey<Biome> biome;
     private final int waterLevel;
     private final Vec3i size;
 
     /**
-     * @param id the template ID that a reservation of this layout stores
+     * @param variant the layout, whose template ID a reservation stores and whose biome its arenas get
      * @param layout the data stage to place, lifted by the depth
      * @param depth blocks from the water surface down to the deepest point of the floor where the fight takes place
      * @param waterLevel the basin's level, in its own coordinates, that becomes the water surface
      */
-    WaterArenaTemplate(ResourceLocation id, LavaArenaLayout layout, int depth, int waterLevel) {
-        super(id, layout);
+    WaterArenaTemplate(WaterArenaVariant variant, LavaArenaLayout layout, int depth, int waterLevel) {
+        super(variant.templateId(), layout);
         this.depth = depth;
+        biome = variant.biome();
         this.waterLevel = waterLevel;
         size = new Vec3i(layout.width(), HEIGHT + depth, layout.width());
     }
@@ -99,6 +100,6 @@ abstract class WaterArenaTemplate extends BasinArenaTemplate {
 
     @Override
     public ResourceKey<Biome> biomeAt(int x, int y, int z) {
-        return ArenaBiomes.WATER;
+        return biome;
     }
 }

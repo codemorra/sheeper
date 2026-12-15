@@ -6,6 +6,7 @@ import java.util.SplittableRandom;
 
 import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.registry.ModBlocks;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.BaseCoralWallFanBlock;
 import net.minecraft.world.level.block.Block;
@@ -377,6 +378,12 @@ final class WaterReefTemplate extends WaterArenaTemplate {
     private static final byte DRIPSTONE = 1;
     private static final byte STRAND = 2;
 
+    /**
+     * Daylight falls through each hole in a shaft this share of the hole's radius, so its soft edge stays within the
+     * hole's ragged rim (test value).
+     */
+    private static final double SHAFT_SHARE = 0.85;
+
     private record Circle(double x, double z, double radius) {
     }
 
@@ -428,7 +435,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
      * @param seed the arena seed
      */
     WaterReefTemplate(int area, int depth, int ventPercent, long seed) {
-        super(WaterArenaVariant.REEF.templateId(), new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, area,
+        super(WaterArenaVariant.REEF, new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, area,
                 new LavaTerrain(LavaArenaLimits.MIN_CRATER_LAKE_PERCENT, 0, false, false, false, 0),
                 WaterArenaVariant.REEF.generationSeed(seed), LAGOON), depth, LavaArenaLayout.FLOOR);
         long generationSeed = WaterArenaVariant.REEF.generationSeed(seed);
@@ -541,6 +548,16 @@ final class WaterReefTemplate extends WaterArenaTemplate {
     private int tunnelFloor(int axial) {
         int row = layout.entrance().mouth() - 1 - axial;
         return Math.max(LavaArenaLayout.FLOOR, layout.entrance().caveFloor() - row) + depth;
+    }
+
+    @Override
+    public List<ArenaLightShaft> lightShafts(BlockPos origin) {
+        // From the roof's top down to below the deepest floor; the terrain hides what lies behind it.
+        double top = origin.getY() + roofTop + 1;
+        double surface = origin.getY() + surface() + 1;
+        double bottom = origin.getY() + surface() - depth - 1;
+        return holes.stream().map(hole -> new ArenaLightShaft(origin.getX() + hole.x(), origin.getZ() + hole.z(),
+                hole.radius() * SHAFT_SHARE, top, surface, bottom)).toList();
     }
 
     /**

@@ -4,6 +4,7 @@ import com.mojang.math.Vector3f;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.config.SheeperClientConfig;
 import de.codemorra.sheeper.world.arena.ArenaAtmosphere;
+import de.codemorra.sheeper.world.arena.ArenaBiomes;
 import de.codemorra.sheeper.world.arena.ArenaBoundary;
 import de.codemorra.sheeper.world.arena.ArenaConfinement;
 import de.codemorra.sheeper.world.arena.LightningArenaVariant;
@@ -15,6 +16,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.FogRenderer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
@@ -84,9 +86,8 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
         boolean inArenas = level != null && SheeperArenas.DIMENSION.equals(level.dimension());
-        ArenaAtmosphere target = inArenas
-                ? SheeperArenas.atmosphereAt(level, minecraft.gameRenderer.getMainCamera().getBlockPosition())
-                : ArenaAtmosphere.NEUTRAL;
+        BlockPos camera = minecraft.gameRenderer.getMainCamera().getBlockPosition();
+        ArenaAtmosphere target = inArenas ? SheeperArenas.atmosphereAt(level, camera) : ArenaAtmosphere.NEUTRAL;
         ArenaBoundary boundary = ArenaConfinement.clientBoundary();
         LightningArenaVariant layout = inArenas && boundary != null ? LightningArenaWeather.clientLayout() : null;
         if (layout != null) {
@@ -100,11 +101,16 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
             target = ArenaAtmosphere.LAVA_ROOFED;
         }
         target = LightningArenaWeatherVisuals.weathered(target);
-        target = layout != null
-                ? configured(target, SheeperClientConfig.LIGHTNING_TINT_STRENGTH.get(),
-                        SheeperClientConfig.LIGHTNING_HAZE_INTENSITY.get())
-                : configured(target, SheeperClientConfig.LAVA_TINT_STRENGTH.get(),
-                        SheeperClientConfig.LAVA_FOG_INTENSITY.get());
+        if (layout != null) {
+            target = configured(target, SheeperClientConfig.LIGHTNING_TINT_STRENGTH.get(),
+                    SheeperClientConfig.LIGHTNING_HAZE_INTENSITY.get());
+        } else if (inArenas && ArenaBiomes.isWater(level.getBiome(camera))) {
+            target = configured(target, SheeperClientConfig.WATER_TINT_STRENGTH.get(),
+                    SheeperClientConfig.WATER_HAZE_INTENSITY.get());
+        } else {
+            target = configured(target, SheeperClientConfig.LAVA_TINT_STRENGTH.get(),
+                    SheeperClientConfig.LAVA_FOG_INTENSITY.get());
+        }
         // A new level is entered through a loading screen, so it starts with its own atmosphere.
         atmosphere = level == atmosphereLevel ? atmosphere.lerp(target, ATMOSPHERE_BLEND) : target;
         atmosphereLevel = level;
@@ -159,6 +165,11 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
         event.setGreen(light * (float) tint.y);
         event.setBlue(light * (float) tint.z);
         fogColor = new float[] { event.getRed(), event.getGreen(), event.getBlue() };
+    }
+
+    /** Returns the current atmosphere's factor on the fog colour, so the fog under water darkens with the haze. */
+    static double fogLight() {
+        return atmosphere.fogLight();
     }
 
     /** Returns the arena dimension's fog colour of the last frame, so fog volumes blend into the haze. */
