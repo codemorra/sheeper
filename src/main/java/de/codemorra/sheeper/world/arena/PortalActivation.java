@@ -38,6 +38,9 @@ public final class PortalActivation {
     private static final int FLAMES_PER_OPENING_BLOCK = 4;
     private static final double FLAME_RISE_SPEED = 0.12D;
     private static final int SPARKS_PER_OPENING_BLOCK = 6;
+    private static final int SPLASH_RING_POINTS = 24;
+    private static final double SPLASH_RING_RADIUS = 2.2D;
+    private static final int BUBBLES_PER_OPENING_BLOCK = 5;
 
     /** The result of an activation attempt; every value except {@link #ACTIVATED} leaves the world and the core unchanged. */
     public enum Status {
@@ -105,16 +108,23 @@ public final class PortalActivation {
             }
         }
 
+        if (type == ArenaPortalBlock.Type.WATER) {
+            // No water arena template exists yet.
+            return Status.UNAVAILABLE;
+        }
+
         long seed = code != null ? code.seed() : level.getRandom().nextLong();
         ArenaSettings settings = switch (type) {
             case LAVA -> new LavaArenaSettings(LavaArenaVariant.forSeed(seed, LavaSheeperConfig.enabledLayouts()),
                     LavaSheeperConfig.terrain());
             case LIGHTNING -> new LightningArenaSettings(LightningArenaVariant.forSeed(seed,
                     LightningSheeperConfig.enabledLayouts()), LightningSheeperConfig.WATER_PERCENT.get());
+            case WATER -> throw new IllegalStateException("No water arena template");
         };
         ArenaAreaSettings areas = switch (type) {
             case LAVA -> LavaSheeperConfig.areaSettings();
             case LIGHTNING -> LightningSheeperConfig.areaSettings();
+            case WATER -> throw new IllegalStateException("No water arena template");
         };
         int area = code != null && code.area().isPresent() ? code.area().getAsInt() : areas.areaFor(seed);
         ArenaSlots.Reservation reservation;
@@ -235,6 +245,7 @@ public final class PortalActivation {
         switch (type) {
             case LAVA -> playLavaEffect(level, frame, center);
             case LIGHTNING -> playLightningEffect(level, frame, center);
+            case WATER -> playWaterEffect(level, frame, center);
         }
     }
 
@@ -268,6 +279,26 @@ public final class PortalActivation {
             level.sendParticles(ParticleTypes.ELECTRIC_SPARK, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D,
                     SPARKS_PER_OPENING_BLOCK, 0.35D, 0.45D, 0.35D, 0.4D);
         }
+    }
+
+    /** A ring of splashes around the opening in the frame's plane, bubbles popping in the opening and a splash. */
+    private static void playWaterEffect(ServerLevel level, PortalFrame frame, Vec3 center) {
+        for (int point = 0; point < SPLASH_RING_POINTS; point++) {
+            double angle = Math.PI * 2 * point / SPLASH_RING_POINTS;
+            double along = Math.cos(angle) * SPLASH_RING_RADIUS;
+            double up = Math.sin(angle) * SPLASH_RING_RADIUS;
+            level.sendParticles(ParticleTypes.SPLASH, center.x + (frame.axis() == Direction.Axis.X ? along : 0.0D),
+                    center.y + up, center.z + (frame.axis() == Direction.Axis.Z ? along : 0.0D), 3, 0.1D, 0.1D, 0.1D,
+                    0.0D);
+        }
+        for (BlockPos pos : frame.openingBlocks()) {
+            level.sendParticles(ParticleTypes.BUBBLE_POP, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D,
+                    BUBBLES_PER_OPENING_BLOCK, 0.35D, 0.45D, 0.35D, 0.02D);
+        }
+        level.playSound(null, center.x, center.y, center.z, SoundEvents.PLAYER_SPLASH_HIGH_SPEED, SoundSource.BLOCKS,
+                1.0F, 0.9F);
+        level.playSound(null, center.x, center.y, center.z, SoundEvents.BUBBLE_COLUMN_UPWARDS_INSIDE,
+                SoundSource.BLOCKS, 1.0F, 1.0F);
     }
 
     /** The frame a click selects, or why none does. */
