@@ -26,6 +26,7 @@ import de.codemorra.sheeper.client.particle.WaterArenaBoundaryParticle;
 import de.codemorra.sheeper.client.particle.WaterMineParticle;
 import de.codemorra.sheeper.client.particle.WaterMineWaveParticle;
 import de.codemorra.sheeper.client.particle.LightningSurfaceSparkParticle;
+import de.codemorra.sheeper.client.particle.VoidAshParticle;
 import de.codemorra.sheeper.registry.ModParticles;
 import de.codemorra.sheeper.util.ResourceLocations;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
@@ -100,6 +101,7 @@ public class ClientModEvents {
         event.register(ModParticles.WATER_ARENA_FLOOR.get(), WaterArenaBoundaryParticle.Provider::new);
         event.register(ModParticles.WATER_ARENA_SIDE.get(), WaterArenaBoundaryParticle.Provider::new);
         event.register(ModParticles.LIGHTNING_SURFACE_SPARK.get(), LightningSurfaceSparkParticle.Provider::new);
+        event.register(ModParticles.VOID_ASH.get(), VoidAshParticle.Provider::new);
     }
 
     /**

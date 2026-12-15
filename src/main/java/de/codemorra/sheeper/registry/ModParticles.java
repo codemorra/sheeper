@@ -56,6 +56,10 @@ public final class ModParticles {
     public static final RegistryObject<SimpleParticleType> LIGHTNING_SURFACE_SPARK = PARTICLES.register(
             "lightning_surface_spark", () -> new SimpleParticleType(false));
 
+    /** The dark violet ash drifting through both void arenas, carried by their biomes. */
+    public static final RegistryObject<SimpleParticleType> VOID_ASH = PARTICLES.register("void_ash",
+            () -> new SimpleParticleType(false));
+
     private ModParticles() {
     }
 
