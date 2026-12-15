@@ -1,0 +1,79 @@
+package de.codemorra.sheeper.block;
+
+import de.codemorra.sheeper.registry.ModBlockEntities;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+
+/**
+ * Draws an air vent's column of rising bubbles on the client: from the floor above the buried vent up through the
+ * water. It keeps no state worth saving; the column is measured again now and then, as nothing in an arena changes it.
+ */
+public final class AirVentBlockEntity extends BlockEntity {
+    /** The column is drawn only while a player is this close, in blocks. */
+    private static final double VISIBLE_DISTANCE = 48;
+    /** The floor and the water above the vent are searched this many blocks up, again after this many ticks. */
+    private static final int MAX_REACH = 96;
+    private static final int MEASURE_INTERVAL = 40;
+
+    /** The y of the column's lowest water block and its height; no column while the height is 0. */
+    private int columnBottom;
+    private int columnHeight;
+    private int untilMeasure;
+
+    public AirVentBlockEntity(BlockPos pos, BlockState state) {
+        super(ModBlockEntities.AIR_VENT.get(), pos, state);
+    }
+
+    static void clientTick(Level level, BlockPos pos, BlockState state, AirVentBlockEntity vent) {
+        vent.tickClient(level, pos);
+    }
+
+    private void tickClient(Level level, BlockPos pos) {
+        if (level.getNearestPlayer(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, VISIBLE_DISTANCE,
+                false) == null) {
+            return;
+        }
+        if (--untilMeasure <= 0) {
+            untilMeasure = MEASURE_INTERVAL;
+            measure(level, pos);
+        }
+        if (columnHeight == 0) {
+            return;
+        }
+        RandomSource random = level.getRandom();
+        double x = pos.getX() + 0.5;
+        double z = pos.getZ() + 0.5;
+        for (int i = 0; i < 2; i++) {
+            level.addParticle(ParticleTypes.BUBBLE_COLUMN_UP, x + (random.nextDouble() - 0.5) * 0.6,
+                    columnBottom + random.nextDouble() * columnHeight, z + (random.nextDouble() - 0.5) * 0.6, 0, 0.04,
+                    0);
+        }
+        level.addParticle(ParticleTypes.BUBBLE, x + (random.nextDouble() - 0.5) * 0.4, columnBottom + 0.05,
+                z + (random.nextDouble() - 0.5) * 0.4, 0, 0.1, 0);
+        if (random.nextInt(200) == 0) {
+            level.playLocalSound(x, columnBottom + 0.5, z, SoundEvents.BUBBLE_COLUMN_UPWARDS_AMBIENT,
+                    SoundSource.BLOCKS, 0.6F, 0.9F + random.nextFloat() * 0.2F, false);
+        }
+    }
+
+    /** Finds the first water above the vent, which lies on the floor, and how far the water reaches up from there. */
+    private void measure(Level level, BlockPos pos) {
+        columnHeight = 0;
+        int up = 1;
+        while (up < MAX_REACH && !level.getFluidState(pos.above(up)).is(FluidTags.WATER)) {
+            up++;
+        }
+        columnBottom = pos.getY() + up;
+        while (up < MAX_REACH && level.getFluidState(pos.above(up)).is(FluidTags.WATER)) {
+            columnHeight++;
+            up++;
+        }
+    }
+}

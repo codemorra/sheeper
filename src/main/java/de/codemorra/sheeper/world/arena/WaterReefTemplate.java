@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.SplittableRandom;
 
+import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -20,7 +21,8 @@ import net.minecraft.world.level.block.state.BlockState;
  * into the floor in a rising foot, so rock and floor meet as if cast in one piece. In the middle a sandy clearing,
  * enclosed by a low ring of reef rock with a few gaps, leaves the water clear for the boss. The rest of the floor lies
  * mostly near the arena's depth, undulating at several sizes, with broad banks and rock formations on aprons of gravel
- * and sand, in broad fields of sand and gravel with patches of clay; hollows too narrow to swim into are filled. The
+ * and sand, in broad fields of sand and gravel with patches of clay; hollows too narrow to swim into are filled. Air
+ * vents lie buried on the bedrock under open sediment, as many as their density asks for. The
  * portal room is the basin's built hall raised in the rock; a straight, weathered tunnel with stairs leads from its
  * mouth down to a landing at an opening in the wall at the waterline, marked by a torch on either side, the only way
  * between land and water.
@@ -198,6 +200,12 @@ final class WaterReefTemplate extends WaterArenaTemplate {
     private static final double UNDERSIDE_JAG = 1.5;
     /** The vault stays above the tunnel's opening within this distance of it. */
     private static final double OPENING_CLEARANCE = 5;
+    /**
+     * Air vents keep this distance from each other and lie under open sediment at least this far from the wall and the
+     * pillars, whose bulges would cover their columns, outside the clearing and its ring (test values).
+     */
+    private static final double VENT_SPACING = 8;
+    private static final double VENT_WALL_GAP = RELIEF + 2;
 
     private record Circle(double x, double z, double radius) {
     }
@@ -228,13 +236,16 @@ final class WaterReefTemplate extends WaterArenaTemplate {
     private final double clearing;
     private final int tunnelExit;
     private final int roofTop;
+    /** The lagoon columns with an air vent buried on the bedrock under their floor. */
+    private final boolean[][] vent;
 
     /**
      * @param area the interior's target area
      * @param depth blocks from the water surface down to the deepest point of the reef's floor
+     * @param ventPercent the air vent density in percent of the highest sensible density
      * @param seed the arena seed
      */
-    WaterReefTemplate(int area, int depth, long seed) {
+    WaterReefTemplate(int area, int depth, int ventPercent, long seed) {
         super(WaterArenaVariant.REEF.templateId(), new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, area,
                 new LavaTerrain(LavaArenaLimits.MIN_CRATER_LAKE_PERCENT, 0, false, false, false, 0),
                 WaterArenaVariant.REEF.generationSeed(seed), LAGOON), depth, LavaArenaLayout.FLOOR);
@@ -279,6 +290,8 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         raiseFormations(new SplittableRandom(generationSeed ^ 0x3c6ef372fe94f82bL));
         fillHollows();
         markAprons();
+        vent = new boolean[width][width];
+        placeVents(ventPercent, new SplittableRandom(generationSeed ^ 0x7a1c5e3b9d24f681L));
         shapeRoof();
         markFloorAround();
     }
@@ -633,6 +646,34 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         return clamped * clamped * (3 - 2 * clamped);
     }
 
+    /**
+     * Places air vents under open sediment by their density: as many as the density asks for the lagoon's area, each at
+     * a random spot that keeps its distances; where the floor offers no room, fewer.
+     */
+    private void placeVents(int percent, SplittableRandom random) {
+        int width = layout.width();
+        int wanted = Math.round(layout.shape().area() * percent / 100f / WaterArenaAir.AREA_PER_VENT_AT_FULL_DENSITY);
+        List<int[]> spots = new ArrayList<>();
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (kind[x][z] == LAGOON_FLOOR && top[x][z] == bed[x][z] && rockDistance[x][z] >= VENT_WALL_GAP
+                        && middleDistance(x, z) >= clearing + RING_WIDTH + 2) {
+                    spots.add(new int[] { x, z });
+                }
+            }
+        }
+        List<int[]> placed = new ArrayList<>();
+        for (int attempt = 0; attempt < wanted * 20 && placed.size() < wanted && !spots.isEmpty(); attempt++) {
+            int[] spot = spots.get(random.nextInt(spots.size()));
+            boolean apart = placed.stream()
+                    .allMatch(other -> Math.hypot(other[0] - spot[0], other[1] - spot[1]) >= VENT_SPACING);
+            if (apart) {
+                placed.add(spot);
+                vent[spot[0]][spot[1]] = true;
+            }
+        }
+    }
+
     /** Records each column's distance to rock rising from the floor, the wall or a pillar, for the aprons. */
     private void markAprons() {
         int width = layout.width();
@@ -763,6 +804,10 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         }
         if (y == 0) {
             return Blocks.BEDROCK.defaultBlockState();
+        }
+        if (y == 1 && columnKind == LAGOON_FLOOR && vent[x][z]) {
+            // Buried on the bedrock, so nobody sees it; its bubbles rise from the floor above it.
+            return ModBlocks.AIR_VENT.get().defaultBlockState();
         }
         if (columnKind == TUNNEL) {
             return tunnelBlock(x, y, z);

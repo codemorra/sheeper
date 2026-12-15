@@ -8,6 +8,7 @@ import de.codemorra.sheeper.config.SheeperConfig;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.world.WaterArenaData.AirColumn;
 import de.codemorra.sheeper.world.WaterArenaData.AirState;
+import de.codemorra.sheeper.world.arena.WaterArenaAir;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -186,8 +187,14 @@ public final class ArenaWater {
         }
     }
 
-    /** Throttles the vanilla result so Respiration and drowning damage keep their normal behavior. */
+    /**
+     * Throttles the vanilla result so Respiration and drowning damage keep their normal behavior; in the water arenas
+     * of the arena dimension {@link WaterArenaAir} decides instead.
+     */
     public static int adjustAirLoss(int vanilla, LivingEntity entity) {
+        if (entity instanceof Player arenaPlayer && WaterArenaAir.applies(arenaPlayer)) {
+            return WaterArenaAir.airAfterLoss(vanilla, arenaPlayer);
+        }
         if (!(entity instanceof Player player) || !supportsSwimming(player)
                 || player.getEyeInFluidType() != ForgeMod.WATER_TYPE.get()) {
             return vanilla;
@@ -218,8 +225,14 @@ public final class ArenaWater {
         return vanilla;
     }
 
-    /** Adds a small upward acceleration after water drag without replacing input or knockback. */
+    /**
+     * Adds a small upward acceleration after water drag without replacing input or knockback; in the water arenas of
+     * the arena dimension above air vents instead of fountains ({@link WaterArenaAir}).
+     */
     public static Vec3 applyAirFountainLift(Vec3 movement, LivingEntity entity) {
+        if (entity instanceof Player arenaPlayer && WaterArenaAir.applies(arenaPlayer)) {
+            return WaterArenaAir.lifted(movement, arenaPlayer);
+        }
         if (!(entity instanceof Player player) || !supportsSwimming(player) || player.getAbilities().flying
                 || player.isPassenger() || !player.isInWater() || player.isInLava()
                 || player.getEyeInFluidType() != ForgeMod.WATER_TYPE.get() || movement.y >= 0.04) {

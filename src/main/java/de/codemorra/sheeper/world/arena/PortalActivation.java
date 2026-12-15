@@ -117,7 +117,8 @@ public final class PortalActivation {
                     LightningSheeperConfig.enabledLayouts()), LightningSheeperConfig.WATER_PERCENT.get());
             case WATER -> new WaterArenaSettings(WaterArenaVariant.forSeed(seed, WaterSheeperConfig.enabledLayouts()),
                     code != null && code.depth().isPresent() ? code.depth().getAsInt()
-                            : WaterSheeperConfig.depthSettings().depthFor(seed));
+                            : WaterSheeperConfig.depthSettings().depthFor(seed),
+                    WaterSheeperConfig.AIR_VENT_DENSITY.get());
         };
         ArenaAreaSettings areas = switch (type) {
             case LAVA -> LavaSheeperConfig.areaSettings();

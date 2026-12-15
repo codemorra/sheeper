@@ -7,6 +7,7 @@ import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.world.arena.ArenaAreaSettings;
 import de.codemorra.sheeper.world.arena.ArenaSizeLimits;
 import de.codemorra.sheeper.world.arena.WaterArenaVariant;
+import de.codemorra.sheeper.world.arena.WaterArenaAir;
 import de.codemorra.sheeper.world.arena.WaterDepthSettings;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -468,6 +469,20 @@ public final class WaterSheeperConfig {
                     "Equal minimum and maximum always give that depth. Changes apply to portals activated afterwards.")
             .defineInRange("arena.randomMaxWaterDepthBlocks", 32, WaterDepthSettings.MIN_DEPTH,
                     WaterDepthSettings.MAX_DEPTH);
+
+    public static final ForgeConfigSpec.IntValue AIR_VENT_DENSITY = BUILDER
+            .comment("How many air vents new water arenas get, in percent of the highest sensible density",
+                    "(one vent per " + WaterArenaAir.AREA_PER_VENT_AT_FULL_DENSITY + " blocks squared of floor). 0 places no vents;",
+                    "where the floor offers no room, fewer vents are placed. A player in the water column above a vent",
+                    "regains air and rises gently. New arenas capture this value; existing arenas keep their vents.")
+            .defineInRange("arena.environment.airVents.densityPercent", 50, 0, 100);
+
+    public static final ForgeConfigSpec.DoubleValue AIR_SUPPLY_SECONDS = BUILDER
+            .comment("Seconds a full air bar lasts under water in a water arena without breathing bonuses; vanilla",
+                    "lasts 15 seconds. Respiration and drowning damage keep working as usual. Not the same as",
+                    "arena.environment.air.durationSeconds, which belongs to the water boss's own arena.",
+                    "Changes apply at once.")
+            .defineInRange("arena.environment.airSupplySeconds", 40.0, 15.0, 120.0);
 
     public static final ForgeConfigSpec.BooleanValue REEF_LAYOUT_ENABLED = BUILDER
             .comment("Whether new water arenas may use the reef layout: a reef lagoon in a closed rock shell whose",
