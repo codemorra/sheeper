@@ -1,5 +1,6 @@
 package de.codemorra.sheeper.block;
 
+import de.codemorra.sheeper.client.WaterArenaSight;
 import de.codemorra.sheeper.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -7,6 +8,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -16,8 +18,8 @@ import net.minecraft.world.level.block.state.BlockState;
  * water. It keeps no state worth saving; the column is measured again now and then, as nothing in an arena changes it.
  */
 public final class AirVentBlockEntity extends BlockEntity {
-    /** The column is drawn only while a player is this close, in blocks. */
-    private static final double VISIBLE_DISTANCE = 48;
+    /** The column is drawn while a player is as close to any part of it as the water arena's fog lets players see. */
+    private static final double VISIBLE_DISTANCE = WaterArenaSight.SIGHT;
     /** The floor and the water above the vent are searched this many blocks up, again after this many ticks. */
     private static final int MAX_REACH = 96;
     private static final int MEASURE_INTERVAL = 40;
@@ -36,31 +38,42 @@ public final class AirVentBlockEntity extends BlockEntity {
     }
 
     private void tickClient(Level level, BlockPos pos) {
-        if (level.getNearestPlayer(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, VISIBLE_DISTANCE,
-                false) == null) {
-            return;
-        }
         if (--untilMeasure <= 0) {
             untilMeasure = MEASURE_INTERVAL;
             measure(level, pos);
         }
-        if (columnHeight == 0) {
+        double x = pos.getX() + 0.5;
+        double z = pos.getZ() + 0.5;
+        if (columnHeight == 0 || !isSeen(level, x, z)) {
             return;
         }
         RandomSource random = level.getRandom();
-        double x = pos.getX() + 0.5;
-        double z = pos.getZ() + 0.5;
         for (int i = 0; i < 2; i++) {
-            level.addParticle(ParticleTypes.BUBBLE_COLUMN_UP, x + (random.nextDouble() - 0.5) * 0.6,
+            // Forced past the 32 blocks beyond which the game drops ordinary particles, so only the fog hides them.
+            level.addParticle(ParticleTypes.BUBBLE_COLUMN_UP, true, x + (random.nextDouble() - 0.5) * 0.6,
                     columnBottom + random.nextDouble() * columnHeight, z + (random.nextDouble() - 0.5) * 0.6, 0, 0.04,
                     0);
         }
-        level.addParticle(ParticleTypes.BUBBLE, x + (random.nextDouble() - 0.5) * 0.4, columnBottom + 0.05,
+        level.addParticle(ParticleTypes.BUBBLE, true, x + (random.nextDouble() - 0.5) * 0.4, columnBottom + 0.05,
                 z + (random.nextDouble() - 0.5) * 0.4, 0, 0.1, 0);
         if (random.nextInt(200) == 0) {
             level.playLocalSound(x, columnBottom + 0.5, z, SoundEvents.BUBBLE_COLUMN_UPWARDS_AMBIENT,
                     SoundSource.BLOCKS, 0.6F, 0.9F + random.nextFloat() * 0.2F, false);
         }
+    }
+
+    /** Returns whether a player is within sight of any part of the column. */
+    private boolean isSeen(Level level, double x, double z) {
+        for (Player player : level.players()) {
+            double dy = Math.max(0, Math.max(columnBottom - player.getEyeY(),
+                    player.getEyeY() - (columnBottom + columnHeight)));
+            double dx = player.getX() - x;
+            double dz = player.getZ() - z;
+            if (dx * dx + dy * dy + dz * dz <= VISIBLE_DISTANCE * VISIBLE_DISTANCE) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Finds the first water above the vent, which lies on the floor, and how far the water reaches up from there. */

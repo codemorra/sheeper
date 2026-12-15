@@ -23,8 +23,11 @@ import net.minecraftforge.fml.common.Mod;
  */
 @Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public final class WaterArenaSight {
-    /** How far the fog lets players see under water, in blocks; fixed, so the fight is the same for everyone. */
-    private static final float SIGHT = 64.0F;
+    /**
+     * How far the fog lets players see under water, in blocks; fixed, so the fight is the same for everyone. A
+     * compile-time constant, so common code may use it without loading this client class.
+     */
+    public static final float SIGHT = 64.0F;
     /** Vanilla's underwater fog starts behind the camera. */
     private static final float FOG_START = -8.0F;
 
