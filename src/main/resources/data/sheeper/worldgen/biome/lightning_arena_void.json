@@ -8,13 +8,7 @@
     "water_color": 2833994,
     "water_fog_color": 659480,
     "grass_color": 7236159,
-    "foliage_color": 4147754,
-    "mood_sound": {
-      "sound": "minecraft:ambient.cave",
-      "tick_delay": 6000,
-      "block_search_extent": 8,
-      "offset": 2.0
-    }
+    "foliage_color": 4147754
   },
   "spawners": {},
   "spawn_costs": {},

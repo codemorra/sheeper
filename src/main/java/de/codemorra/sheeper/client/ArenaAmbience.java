@@ -1,0 +1,191 @@
+package de.codemorra.sheeper.client;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.world.arena.ArenaBiomes;
+import de.codemorra.sheeper.world.arena.ArenaCave;
+import de.codemorra.sheeper.world.arena.ArenaConfinement;
+import de.codemorra.sheeper.world.arena.LightningArenaVariant;
+import de.codemorra.sheeper.world.arena.LightningArenaWeather;
+import de.codemorra.sheeper.world.arena.SheeperArenas;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.core.BlockPos;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+/**
+ * The soundscape of the arena the camera is in, from vanilla sounds only: quiet loops that follow the listener and
+ * single sounds now and then around the camera, in the ambient sound category, quieter in the portal cave. Lava
+ * arenas take theirs from their biomes, apart from the void; the lightning layouts share one biome, so theirs come
+ * from here, and fade as the weather takes over. The void sounds the same for lava and lightning.
+ */
+@Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
+public final class ArenaAmbience {
+    /** Share of the soundscape that the full weather masks, so rain, wind and thunder carry the storm. */
+    private static final float STORM_MASK = 0.7F;
+    /** Share of the soundscape left in the portal cave, reached over this many blocks into it (test values). */
+    private static final float CAVE_SHARE = 0.3F;
+    private static final double CAVE_FADE = 4;
+
+    /** A sound played over and over, at this volume and pitch. */
+    private record Loop(SoundEvent sound, float volume, float pitch) {
+    }
+
+    /**
+     * A sound played now and then: with this chance per tick, at this volume, at a pitch up to the spread around its
+     * own, within this horizontal distance of the camera. Sounds up to full volume fade out 16 blocks away, so the
+     * distance stays well below that.
+     */
+    private record Addition(SoundEvent sound, float chance, float volume, float pitch, float pitchSpread,
+            double distance) {
+    }
+
+    private record Soundscape(List<Loop> loops, List<Addition> additions) {
+        static final Soundscape NONE = new Soundscape(List.of(), List.of());
+    }
+
+    // Test values throughout.
+    /** Forest: a light breeze; no birds, as vanilla has none. */
+    private static final Soundscape FOREST = new Soundscape(
+            List.of(new Loop(SoundEvents.ELYTRA_FLYING, 0.05F, 0.4F)), List.of());
+    /** Island: a sea breeze. */
+    private static final Soundscape ISLAND = new Soundscape(
+            List.of(new Loop(SoundEvents.ELYTRA_FLYING, 0.07F, 0.5F)), List.of());
+    /** Desert: a dry, steady wind. */
+    private static final Soundscape DESERT = new Soundscape(
+            List.of(new Loop(SoundEvents.ELYTRA_FLYING, 0.1F, 0.6F)), List.of());
+    /**
+     * Void, of lava and lightning alike: silence, without the element's own sounds, broken now and then by an eerie
+     * cave sound; the weather stages bring their own sounds.
+     */
+    private static final Soundscape VOID = new Soundscape(List.of(),
+            List.of(new Addition(SoundEvents.AMBIENT_CAVE, 0.0025F, 0.5F, 0.9F, 0.15F, 10)));
+
+    private static final Map<Loop, LoopSound> PLAYING = new HashMap<>();
+
+    private ArenaAmbience() {
+    }
+
+    @SubscribeEvent
+    public static void tick(TickEvent.ClientTickEvent event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (event.phase != TickEvent.Phase.END || minecraft.isPaused()) {
+            return;
+        }
+        ClientLevel level = minecraft.level;
+        Soundscape soundscape = Soundscape.NONE;
+        float strength = 0;
+        Vec3 camera = minecraft.gameRenderer.getMainCamera().getPosition();
+        if (level != null && SheeperArenas.DIMENSION.equals(level.dimension())
+                && ArenaConfinement.clientBoundary() != null) {
+            LightningArenaVariant layout = LightningArenaWeather.clientLayout();
+            if (layout != null) {
+                soundscape = lightning(layout);
+                strength = 1 - STORM_MASK * LightningArenaWeatherVisuals.storminess(level);
+            } else if (level.getBiome(new BlockPos(camera)).is(ArenaBiomes.LAVA_VOID)) {
+                soundscape = VOID;
+                strength = 1;
+            }
+            strength *= caveShare(camera);
+        }
+        updateLoops(minecraft, soundscape, strength);
+        if (level != null && strength > 0) {
+            playAdditions(level, camera, soundscape, strength);
+        }
+    }
+
+    /** Returns the share of the soundscape left at the camera: less inside the portal cave, fading in at its mouth. */
+    private static float caveShare(Vec3 camera) {
+        ArenaCave cave = ArenaCave.client();
+        if (cave == null) {
+            return 1;
+        }
+        double outside = Math.min(1, cave.distanceTo(camera) / CAVE_FADE);
+        return (float) (CAVE_SHARE + (1 - CAVE_SHARE) * outside);
+    }
+
+    private static Soundscape lightning(LightningArenaVariant layout) {
+        return switch (layout) {
+            case FOREST -> FOREST;
+            case ISLAND -> ISLAND;
+            case DESERT -> DESERT;
+            case VOID -> VOID;
+        };
+    }
+
+    /** Fades the soundscape's loops to their volume and every other loop out, starting loops that are missing. */
+    private static void updateLoops(Minecraft minecraft, Soundscape soundscape, float strength) {
+        PLAYING.values().removeIf(sound -> sound.isStopped() || !minecraft.getSoundManager().isActive(sound));
+        for (LoopSound sound : PLAYING.values()) {
+            sound.targetVolume = 0;
+        }
+        for (Loop loop : soundscape.loops()) {
+            float volume = loop.volume() * strength;
+            LoopSound sound = PLAYING.get(loop);
+            if (sound == null && volume > 0.005F) {
+                sound = new LoopSound(loop);
+                PLAYING.put(loop, sound);
+                minecraft.getSoundManager().play(sound);
+            }
+            if (sound != null) {
+                sound.targetVolume = volume;
+            }
+        }
+    }
+
+    private static void playAdditions(ClientLevel level, Vec3 camera, Soundscape soundscape, float strength) {
+        RandomSource random = level.random;
+        for (Addition addition : soundscape.additions()) {
+            if (random.nextFloat() >= addition.chance()) {
+                continue;
+            }
+            double angle = random.nextDouble() * Math.PI * 2;
+            double distance = random.nextDouble() * addition.distance();
+            float pitch = addition.pitch() + (random.nextFloat() * 2 - 1) * addition.pitchSpread();
+            level.playLocalSound(camera.x + Math.cos(angle) * distance, camera.y + random.nextInt(5) - 2,
+                    camera.z + Math.sin(angle) * distance, addition.sound(), SoundSource.AMBIENT,
+                    addition.volume() * strength, pitch, false);
+        }
+    }
+
+    /** A loop that follows the listener and glides to its target volume, stopping once silent. */
+    private static final class LoopSound extends AbstractTickableSoundInstance {
+        private float targetVolume;
+
+        private LoopSound(Loop loop) {
+            super(loop.sound(), SoundSource.AMBIENT, RandomSource.create());
+            looping = true;
+            relative = true;
+            volume = 0;
+            pitch = loop.pitch();
+            attenuation = SoundInstance.Attenuation.NONE;
+        }
+
+        @Override
+        public boolean canStartSilent() {
+            return true;
+        }
+
+        @Override
+        public void tick() {
+            volume = Mth.lerp(0.05F, volume, targetVolume);
+            if (targetVolume == 0 && volume < 0.002F) {
+                stop();
+            }
+        }
+    }
+}
