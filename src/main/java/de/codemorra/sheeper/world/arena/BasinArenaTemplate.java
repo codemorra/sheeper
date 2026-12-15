@@ -285,6 +285,32 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
         return layout.shape().isInsideShell(x, z);
     }
 
+    /** The portal hall's columns, from its floor up to its roof, wherever the template places its arrival. */
+    @Override
+    public ArenaCave portalCave(BlockPos origin) {
+        int minX = Integer.MAX_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        for (int x = 0; x < layout.width(); x++) {
+            for (int z = 0; z < layout.width(); z++) {
+                if (layout.entranceAt(x, z) == LavaArenaEntrance.CAVE) {
+                    minX = Math.min(minX, x);
+                    minZ = Math.min(minZ, z);
+                    maxX = Math.max(maxX, x);
+                    maxZ = Math.max(maxZ, z);
+                }
+            }
+        }
+        if (maxX < minX) {
+            return null;
+        }
+        int floor = arrival().getY() - 1;
+        return new ArenaCave(origin.getX() + minX, origin.getY() + floor, origin.getZ() + minZ, origin.getX() + maxX,
+                origin.getY() + floor + LavaArenaEntrance.ROOF_TOP - LavaArenaEntrance.CAVE_FLOOR,
+                origin.getZ() + maxZ);
+    }
+
     @Override
     public ArenaBoundary boundary(BlockPos origin) {
         ArenaEdge edge = layout.shape().edge();

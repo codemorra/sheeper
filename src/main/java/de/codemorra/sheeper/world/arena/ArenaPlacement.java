@@ -22,6 +22,10 @@ public final class ArenaPlacement {
     private final BlockPos origin;
     private final BoundingBox bounds;
     private final ArenaBoundary boundary;
+    // Scanned once on first use: the boundary packet asks for it every tick.
+    @Nullable
+    private ArenaCave cave;
+    private boolean caveKnown;
 
     ArenaPlacement(ArenaTemplate template, BlockPos origin) {
         this.template = template;
@@ -48,6 +52,16 @@ public final class ArenaPlacement {
     @Nullable
     public LightningArenaVariant lightningLayout() {
         return LightningArenaVariant.byTemplateId(template.id()).orElse(null);
+    }
+
+    /** Returns the box around this arena's portal cave, for the client to play it quieter; null without one. */
+    @Nullable
+    public ArenaCave portalCave() {
+        if (!caveKnown) {
+            cave = template.portalCave(origin);
+            caveKnown = true;
+        }
+        return cave;
     }
 
     /** Returns the shafts of daylight through this arena's roof, for the client to draw. */
