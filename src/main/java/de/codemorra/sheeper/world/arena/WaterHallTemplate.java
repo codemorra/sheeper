@@ -22,16 +22,16 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
  * The water arena's sunken hall layout (D146): a flooded ruin of stone bricks, calcite and copper in its aged variants,
  * a rectangle aligned with the portal's axis and centred on the basin's centre. Pillars stand on a grid of bays and
  * pilasters where its lines meet the walls. The decorated ceiling lies right on the water: calcite ribs over the grid's
- * lines, coffers framed in copper with a copper medallion; in a few bays it has broken up into a pocket of air. In the
- * middle a clearing without pillars holds a sunken fountain: a low, gapped ring wall with a copper edge around a mosaic
- * floor, a few corals on it. Some pillars have fallen: a stump stands on the floor, a remnant hangs from the ceiling and
- * the shaft lies beside them among rubble. Stones are missing in walls and pillars, the floor of tiles has broken open
- * one or two levels deep, drifts of sand and gravel and loose slabs and stairs lie about; sparse seagrass, a few groves
- * of kelp, sea pickles and corals on the rubble; sea lanterns glow in some pillars and pilasters. Air vents lie buried
- * under the floor, spread evenly. The basin's raised portal hall lies behind the near short side, its floor halfway
- * down the water, its mouth the end wall of the middle bay at that end: a dry opening framed in copper, marked by a
- * copper mosaic between four lit pillars: the water ends at the wall's face, and swimmers step out of it onto the
- * opening's dry floor, one block before the hall's barrier.
+ * lines, coffers framed in copper with a copper medallion; in a fifth of the bays it has broken up into a pocket of
+ * air. In the middle a clearing without pillars holds a sunken fountain: a low, gapped ring wall with a copper edge
+ * around a mosaic floor, a few corals on it. Some pillars have fallen: a stump stands on the floor, a remnant hangs
+ * from the ceiling and the shaft lies beside them among rubble. Stones are missing in walls and pillars, the floor of
+ * tiles has broken open one or two levels deep, drifts of sand and gravel and loose slabs and stairs lie about; sparse
+ * seagrass, a few groves of kelp, sea pickles and corals on the rubble; sea lanterns glow in some pillars and
+ * pilasters. Air vents lie buried under the floor, spread evenly. The basin's raised portal hall lies behind the near
+ * short side, its floor halfway down the water, its mouth the end wall of the middle bay at that end: a dry opening
+ * framed in copper, marked by a copper mosaic between four lit pillars: the water ends at the wall's face, and swimmers
+ * step out of it onto the opening's dry floor, one block before the hall's barrier.
  */
 final class WaterHallTemplate extends WaterArenaTemplate {
     /** Copper aged to its later stages, mostly oxidized. */
@@ -140,10 +140,10 @@ final class WaterHallTemplate extends WaterArenaTemplate {
     private static final double BROKEN_ONE_FROM = 0.58;
     private static final double BROKEN_TWO_FROM = 0.72;
     /**
-     * One pocket of air where the ceiling has broken up per this much area, at least two, with this radius plus up to
-     * the span, up to this high (test values).
+     * The ceiling has broken up into a pocket of air in this share of the bays, with this radius plus up to the span,
+     * up to this high (test values).
      */
-    private static final int AREA_PER_POCKET = 2500;
+    private static final int POCKET_PERCENT = 20;
     private static final double POCKET_RADIUS = 2;
     private static final double POCKET_RADIUS_SPAN = 1.5;
     private static final int POCKET_HEIGHT = 4;
@@ -326,7 +326,7 @@ final class WaterHallTemplate extends WaterArenaTemplate {
         vent = new boolean[width][width];
         placePillars(random);
         breakFloor();
-        planPockets(random, area);
+        planPockets(random);
         shapeCeiling();
         coverFloor(random);
         placeVents(ventPercent, new SplittableRandom(generationSeed ^ 0x7a1c5e3b9d24f681L));
@@ -479,20 +479,26 @@ final class WaterHallTemplate extends WaterArenaTemplate {
         }
     }
 
-    /** Plans the pockets of air where the ceiling has broken up: in bays apart from each other and from the exit. */
-    private void planPockets(SplittableRandom random, int area) {
-        int wanted = Math.max(2, Math.round(area / (float) AREA_PER_POCKET));
-        for (int attempt = 0; attempt < wanted * 20 && pockets.size() < wanted; attempt++) {
-            int i = random.nextInt(axialLines.length - 1);
-            int j = random.nextInt(lateralLines.length - 1);
-            int axial = (axialLines[i] + axialLines[i + 1]) / 2;
-            int lateral = (lateralLines[j] + lateralLines[j + 1]) / 2;
-            double radius = POCKET_RADIUS + random.nextDouble() * POCKET_RADIUS_SPAN;
-            boolean apart = pockets.stream()
-                    .allMatch(pocket -> Math.hypot(pocket.axial - axial, pocket.lateral - lateral) >= BAY);
-            if (apart && exitDistance(axial, lateral) >= 2 * BAY) {
-                pockets.add(new Pocket(axial, lateral, radius));
+    /**
+     * Plans the pockets of air where the ceiling has broken up: in a share of all bays, drawn at random among those
+     * away from the exit, so fewer where the exit leaves too few.
+     */
+    private void planPockets(SplittableRandom random) {
+        int bays = (axialLines.length - 1) * (lateralLines.length - 1);
+        List<int[]> candidates = new ArrayList<>();
+        for (int i = 0; i < axialLines.length - 1; i++) {
+            for (int j = 0; j < lateralLines.length - 1; j++) {
+                int axial = (axialLines[i] + axialLines[i + 1]) / 2;
+                int lateral = (lateralLines[j] + lateralLines[j + 1]) / 2;
+                if (exitDistance(axial, lateral) >= 2 * BAY) {
+                    candidates.add(new int[] { axial, lateral });
+                }
             }
+        }
+        int wanted = Math.min(candidates.size(), Math.round(bays * POCKET_PERCENT / 100f));
+        for (int n = 0; n < wanted; n++) {
+            int[] bay = candidates.remove(random.nextInt(candidates.size()));
+            pockets.add(new Pocket(bay[0], bay[1], POCKET_RADIUS + random.nextDouble() * POCKET_RADIUS_SPAN));
         }
     }
 
@@ -663,8 +669,8 @@ final class WaterHallTemplate extends WaterArenaTemplate {
     /**
      * Chooses what grows or lies on each interior column's top: corals and sea pickles on the fountain's ring, corals,
      * sea pickles and loose pieces on rubble and shafts, seagrass and loose pieces on the floor and the drifts, a few
-     * groves of kelp, only sparse seagrass in the clearing and none on the exit's mosaic; never near the surface, nor over a
-     * vent.
+     * groves of kelp, only sparse seagrass in the clearing and none on the exit's mosaic; never near the surface, nor
+     * over a vent.
      */
     private void grow() {
         int width = layout.width();
@@ -809,7 +815,9 @@ final class WaterHallTemplate extends WaterArenaTemplate {
         return wallBlock(x, y, z);
     }
 
-    /** Returns whether the portal hall's mouth has air at this lateral position and height; the opening continues it. */
+    /**
+     * Returns whether the portal hall's mouth has air at this lateral position and height; the opening continues it.
+     */
     private boolean isOpening(int lateral, int y) {
         ArenaShape shape = layout.shape();
         int mouth = layout.entrance().mouth();
@@ -974,8 +982,8 @@ final class WaterHallTemplate extends WaterArenaTemplate {
     }
 
     /**
-     * Returns the ceiling's block: on its face calcite ribs over the grid's lines, chiseled where they cross, coffers of
-     * masonry framed in copper with a copper medallion in the middle; broken rock in the pockets; rock above.
+     * Returns the ceiling's block: on its face calcite ribs over the grid's lines, chiseled where they cross, coffers
+     * of masonry framed in copper with a copper medallion in the middle; broken rock in the pockets; rock above.
      */
     private Block ceilingBlock(int x, int y, int z, int ceiling) {
         if (y > ceiling) {
@@ -1158,7 +1166,9 @@ final class WaterHallTemplate extends WaterArenaTemplate {
         return mountainRock(x, y, z);
     }
 
-    /** The gallery's rock, in the layout's coordinates: its masonry where it touches the gallery's air, rock elsewhere. */
+    /**
+     * The gallery's rock, in the layout's coordinates: its masonry where it touches the gallery's air, rock elsewhere.
+     */
     @Override
     protected Block solid(int x, int y, int z, int ground) {
         Block hall = hallRock(GALLERY, x, y, z);
