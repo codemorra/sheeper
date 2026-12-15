@@ -87,6 +87,22 @@ Quicksand has no collision: whoever steps in sinks to its bed and walks on it sl
 
 A lightning arena has a weather stage that only changes its look and sound. New arenas are sunny, and the stage is saved with the arena. Operators standing in a lightning arena can see its stage with `/sheeper arena weather` and set it with `/sheeper arena weather <sunny|darkened|rain|wind|storm>`; each change blends in over about ten seconds. Each stage adds to the ones before: `darkened` brings a cloud cover, darker light, and denser haze; `rain` adds rain; `wind` adds the sound of wind; `storm` adds harmless lightning with thunder outside the playable area (on the forest's peaks, in the desert's quicksand, and into the void). In the desert, a sandstorm haze replaces the rain; in the void, `darkened` and `rain` look sunny. Each layout has its own haze, from bluish in the forest and on the island to sandy in the desert and pitch black in the void, and a ground mist gathers in the forest's valley. `arenas.lightning.fog.hazeDensityMultiplier` and `arenas.lightning.tint.strengthMultiplier` in `config/sheeper-client.toml` adjust them locally.
 
+### Water arena
+
+A Water Core (`sheeper:water_core`) opens a water arena through the same wool portal as the Lava Core. For now the core is only available in the Sheeper tab of the Creative inventory and by command, for example `/give @s sheeper:water_core`. The portal turns into a translucent blue-green surface with a splash of water and bubbles. The portal's protection and collapse, `/sheeper seed`, and `/sheeper arena return` work as for the lava arena; area and layout settings live under `[arena]` in `<world>/serverconfig/sheeper/water.toml` with the same meaning as in `lava.toml`.
+
+A water arena is flooded with real water down to its depth: `arena.waterDepthBlocks` sets the blocks from the surface down to the deepest point of the floor (20–32, default 26). With `arena.randomWaterDepthEnabled`, each new arena draws its depth from `arena.randomMinWaterDepthBlocks` to `arena.randomMaxWaterDepthBlocks` (default 20–32). Arena codes on a Water Core may add the depth after the area, for example `Riff@12000@24`; a code's area and depth take precedence over the random mode, which takes precedence over the fixed values. `arena.codeAreaEnabled` in `arenas.toml` allows or refuses area and depth together, and Lava and Lightning Cores refuse a code with a depth. In a water arena, `/sheeper seed` always shows the code with area and depth.
+
+Each water arena is one of three closed layouts, drawn from the seed among those enabled with `arena.layouts.reefEnabled`, `hallEnabled`, and `grottoEnabled` (all on by default; if none is, the reef is used):
+
+- **Reef**: a lagoon in a rock shell under a vaulted roof on a few pillars, open to the sky in a few holes, with corals, kelp, and seagrass around a sandy clearing in a low ring of reef rock. A stone-brick tunnel leads down from the portal hall to a landing at the water.
+- **Sunken hall**: a flooded ruin of stone bricks, calcite, and aged copper, with pillars on a grid of bays, fallen pillars, a few pockets of air under the ceiling, and a sunken fountain ring in the middle. The portal hall lies halfway down the water behind a dry opening in the end wall.
+- **Grotto**: a flooded cave of chambers under a rock ceiling that hangs into the water, with pillars, dripstone, a few domes of air, and a ring of boulders and dripstone around the middle, lit only by glow lichen, sea pickles, and glow berries. The portal hall lies halfway down the water behind a dry opening in the cave wall.
+
+Nobody can climb out of the water except by the way to the portal; the fog veil lies one block of dry ground before the water. Under water every player sees 64 blocks from the moment of diving in. A full air bar lasts `arena.environment.airSupplySeconds` under water (default 40, vanilla 15; applies at once). Air vents buried in the floor send up a constant column of bubbles: a player in it regains air quickly and rises gently. `arena.environment.airVents.densityPercent` sets how many vents new arenas get (default 50; `0` places none, `100` one per 300 blocks² of floor, fewer where the floor offers no room).
+
+The reef is clear and blue-green, with shafts of daylight falling through the roof's holes; the sunken hall is dimmer and greenish; the grotto is dark. `arenas.water.fog.hazeDensityMultiplier` (the haze in the air and the shafts of light) and `arenas.water.tint.strengthMultiplier` (light and haze colour) in `config/sheeper-client.toml` adjust them locally.
+
 ### Shared arena rules
 
 Water and Lightning both build a local arena. An opening wave pushes players outward without dealing damage. The sides slow players crossing in either direction, and the arena recedes after defeat.
@@ -131,7 +147,7 @@ Water and Lightning both build a local arena. An opening wave pushes players out
 | `<world>/serverconfig/sheeper/general.toml` | Regular Sheeper, spawning, breeding, wool, carpets, and mutton |
 | `<world>/serverconfig/sheeper/arenas.toml` | Rules shared by all arenas, such as whether arena codes may set the area |
 | `<world>/serverconfig/sheeper/lava.toml` | Lava Sheeper, lava arena area, layouts, lava forms, and geysers |
-| `<world>/serverconfig/sheeper/water.toml` | Water boss settings, arena rules, attacks, and their enable switches |
+| `<world>/serverconfig/sheeper/water.toml` | Water boss settings, arena rules, attacks, and their enable switches; water arena area, depth, layouts, air vents, and air supply |
 | `<world>/serverconfig/sheeper/lightning.toml` | Lightning boss settings, attacks, and their enable switches; lightning arena area, layouts, water share, and quicksand |
 | `config/sheeper-client.toml` | Local fog, visuals, particles, and sound volumes |
 
