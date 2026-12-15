@@ -1015,12 +1015,14 @@ final class WaterHallTemplate extends WaterArenaTemplate {
         }
         Pillar standing = index == 0 ? null : pillars.get(index - 1);
         boolean fallen = standing != null && standing.fallen;
-        if (fallen && y > floor + standing.stump && y <= surface() - standing.remnant) {
-            return null;
-        }
         int axial = axial(x, z);
         int lateral = lateral(x, z);
         boolean core = standing != null && axial == standing.axial && lateral == standing.lateral;
+        int stumpTop = fallen ? stumpTop(standing, x, z, axial, lateral) : 0;
+        int remnantBottom = fallen ? remnantBottom(standing, x, z, axial, lateral) : 0;
+        if (fallen && y > stumpTop && y < remnantBottom) {
+            return null;
+        }
         if (y == floor + 1) {
             return Blocks.CHISELED_STONE_BRICKS.defaultBlockState();
         }
@@ -1030,7 +1032,7 @@ final class WaterHallTemplate extends WaterArenaTemplate {
         if (y == surface() - 1) {
             return Blocks.POLISHED_ANDESITE.defaultBlockState();
         }
-        if (fallen && (y == floor + standing.stump || y == surface() - standing.remnant + 1)) {
+        if (fallen && (y == stumpTop || y == remnantBottom)) {
             return Blocks.CRACKED_STONE_BRICKS.defaultBlockState();
         }
         if (y == floor + depth / 2 && hasLantern(standing, axial, lateral)) {
@@ -1038,6 +1040,27 @@ final class WaterHallTemplate extends WaterArenaTemplate {
         }
         // The core stays whole, so no pillar is hollowed through.
         return core ? patch(MASONRY, 420, x, y, z).defaultBlockState() : weathered(x, y, z, 421);
+    }
+
+    /**
+     * Returns how ragged a fallen pillar broke at one of its columns: up to two blocks lower or one higher than its
+     * break, higher at the core and lower at the corners, so the break is never flat.
+     */
+    private int breakJag(Pillar fallen, int x, int z, int axial, int lateral, int salt) {
+        int offAxial = Math.abs(axial - fallen.axial);
+        int offLateral = Math.abs(lateral - fallen.lateral);
+        int shape = offAxial + offLateral == 0 ? 1 : offAxial + offLateral == 2 ? -1 : 0;
+        return (int) Math.floorMod(layout.hash(x, z, salt), 4) - 2 + shape;
+    }
+
+    /** Returns the top of a fallen pillar's stump at one of its columns, at least its base. */
+    private int stumpTop(Pillar fallen, int x, int z, int axial, int lateral) {
+        return Math.max(floor + 1, floor + fallen.stump + breakJag(fallen, x, z, axial, lateral, 427));
+    }
+
+    /** Returns the bottom of a fallen pillar's remnant under the ceiling at one of its columns, at most its capital. */
+    private int remnantBottom(Pillar fallen, int x, int z, int axial, int lateral) {
+        return Math.min(surface(), surface() - fallen.remnant + 1 - breakJag(fallen, x, z, axial, lateral, 428));
     }
 
     /**
