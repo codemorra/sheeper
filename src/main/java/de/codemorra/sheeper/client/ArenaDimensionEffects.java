@@ -43,6 +43,8 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
     /** Blended over time, so crossing into or out of an arena or its cave never switches colours abruptly. */
     private static ArenaAtmosphere atmosphere = ArenaAtmosphere.NEUTRAL;
     private static ClientLevel atmosphereLevel;
+    /** How far the atmosphere has blended into a rainbow layout's, so the rainbow sky fades in and out with it. */
+    private static float rainbow;
     /** The last computed fog colour; fog volumes take it, so they show the same weather and layout as the haze. */
     private static float[] fogColor = { 0.5F, 0.5F, 0.5F };
 
@@ -60,11 +62,14 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
         return false;
     }
 
-    /** Draws the lightning arenas' sun or glow; the dimension has no sky of its own beyond the fog's colour. */
+    /**
+     * Draws the rainbow layouts' sky and the lightning arenas' sun or glow; the dimension has no sky of its own beyond
+     * the fog's colour.
+     */
     @Override
     public boolean renderSky(ClientLevel level, int ticks, float partialTick, PoseStack poseStack, Camera camera,
             Matrix4f projectionMatrix, boolean isFoggy, Runnable setupFog) {
-        ArenaSky.render(level, poseStack, camera);
+        ArenaSky.render(level, poseStack, camera, partialTick);
         return false;
     }
 
@@ -110,6 +115,10 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
             // Under the cave layout's rock ceiling, also past its edge, the arena is darker outside the portal cave.
             target = ArenaAtmosphere.LAVA_ROOFED;
         }
+        boolean rainbowTarget = target == ArenaAtmosphere.RAINBOW;
+        if (rainbowTarget) {
+            target = ArenaRainbow.animated(target, level);
+        }
         target = LightningArenaWeatherVisuals.weathered(target);
         if (layout != null) {
             target = configured(target, SheeperClientConfig.LIGHTNING_TINT_STRENGTH.get(),
@@ -123,6 +132,9 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
         }
         // A new level is entered through a loading screen, so it starts with its own atmosphere.
         atmosphere = level == atmosphereLevel ? atmosphere.lerp(target, ATMOSPHERE_BLEND) : target;
+        float rainbowShare = rainbowTarget ? 1 : 0;
+        rainbow = level == atmosphereLevel ? rainbow + (rainbowShare - rainbow) * (float) ATMOSPHERE_BLEND
+                : rainbowShare;
         atmosphereLevel = level;
     }
 
@@ -175,6 +187,11 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
         event.setGreen(light * (float) tint.y);
         event.setBlue(light * (float) tint.z);
         fogColor = new float[] { event.getRed(), event.getGreen(), event.getBlue() };
+    }
+
+    /** Returns how far the atmosphere has blended into a rainbow layout's, from 0 outside them to 1. */
+    static float rainbow() {
+        return rainbow;
     }
 
     /** Returns the current atmosphere's factor on the fog colour, so the fog under water darkens with the haze. */

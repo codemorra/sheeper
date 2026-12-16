@@ -31,6 +31,8 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
     private static final int HALL_BAND_STEP = 4;
     /** Share of a built hall's floor of cracked blocks, in percent (test value). */
     private static final int HALL_CRACKED_FLOOR_PERCENT = 25;
+    /** Salt of the colour seed of a hall in the {@link PortalHallStyle#RAINBOW rainbow} style. */
+    private static final int HALL_COLOR_SALT = 1114;
     /**
      * A built hall's pillars stand against its side walls every this many rows, the first one row in front of the
      * portal's row; wall torches hang on their inner faces this high above the floor.
@@ -161,8 +163,8 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
             if (y < caveFloor) {
                 return style.belowFloor();
             }
-            return Math.floorMod(layout.hash(x, z, 112), 100) < HALL_CRACKED_FLOOR_PERCENT ? style.crackedFloor()
-                    : style.floor();
+            return style.floor(layout.hash(0, 0, HALL_COLOR_SALT), x, y, z,
+                    Math.floorMod(layout.hash(x, z, 112), 100) < HALL_CRACKED_FLOOR_PERCENT);
         }
         if (kind != LavaArenaEntrance.CAVE && kind != LavaArenaEntrance.CAVE_ROCK) {
             return null;
@@ -176,7 +178,7 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
         if (Math.floorMod(y - caveFloor, HALL_BAND_STEP) == HALL_BAND_STEP - 1) {
             return style.band();
         }
-        return pick(style.masonry(), layout.hash(x ^ (y << 20), z, 21));
+        return style.wall(y - caveFloor, layout.hash(x ^ (y << 20), z, 21));
     }
 
     /**

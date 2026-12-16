@@ -38,13 +38,27 @@ public final class ArenaBiomes {
     public static final ResourceKey<Biome> WATER_HALL = key("water_arena_hall");
     /** The water arena's grotto: dark blue water, lit only by its glowing blocks (test values). */
     public static final ResourceKey<Biome> WATER_GROTTO = key("water_arena_grotto");
+    /**
+     * The lava arena's rainbow layout: no biome sounds, as the rainbow layouts share theirs from the client; the
+     * client animates the sky and haze of all three.
+     */
+    public static final ResourceKey<Biome> LAVA_RAINBOW = key("lava_arena_rainbow");
+    /** The lightning arena's rainbow layout: bright blue water, with rain for the weather stages (test values). */
+    public static final ResourceKey<Biome> LIGHTNING_RAINBOW = key("lightning_arena_rainbow");
+    /** The water arena's rainbow layout: water a little more colourful than the grotto's (test values). */
+    public static final ResourceKey<Biome> WATER_RAINBOW = key("water_arena_rainbow");
 
     private ArenaBiomes() {
     }
 
     /** Returns whether a biome belongs to a water arena, in any of its layouts. */
     public static boolean isWater(Holder<Biome> biome) {
-        return biome.is(WATER) || biome.is(WATER_HALL) || biome.is(WATER_GROTTO);
+        return biome.is(WATER) || biome.is(WATER_HALL) || biome.is(WATER_GROTTO) || biome.is(WATER_RAINBOW);
+    }
+
+    /** Returns whether a biome belongs to a rainbow layout, of any element. */
+    public static boolean isRainbow(Holder<Biome> biome) {
+        return biome.is(LAVA_RAINBOW) || biome.is(LIGHTNING_RAINBOW) || biome.is(WATER_RAINBOW);
     }
 
     private static ResourceKey<Biome> key(String path) {

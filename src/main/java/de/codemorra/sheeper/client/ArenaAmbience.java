@@ -35,8 +35,9 @@ import net.minecraftforge.fml.common.Mod;
  * The soundscape of the arena the camera is in, from vanilla sounds only: quiet loops that follow the listener and
  * single sounds now and then around the camera, in the ambient sound category, quieter in the portal cave. Lava
  * arenas take theirs from their biomes, apart from the void; the lightning layouts share one biome, so theirs come
- * from here, and fade as the weather takes over. The void sounds the same for lava and lightning. Water arenas sound
- * by layout under the water, alike above it, and only of muffled water in the portal room.
+ * from here, and fade as the weather takes over. The void sounds the same for lava and lightning, and so do the
+ * rainbow layouts for all three elements. Water arenas sound by layout under the water, alike above it, and only of
+ * muffled water in the portal room.
  */
 @Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public final class ArenaAmbience {
@@ -88,6 +89,12 @@ public final class ArenaAmbience {
     private static final Soundscape VOID = new Soundscape(List.of(),
             List.of(new Addition(SoundEvents.AMBIENT_CAVE, 0.0025F, 0.5F, 0.9F, 0.15F, 10)));
 
+    /**
+     * The rainbow layouts of every element share one soundscape, which the weather masks in the lightning arena's; it
+     * is silent until its sounds are chosen.
+     */
+    private static final Soundscape RAINBOW = Soundscape.NONE;
+
     /** Water arenas: in the portal room only the water's muffled rush, as heard through the rock. */
     private static final List<Loop> WATER_CAVE = List.of(new Loop(SoundEvents.AMBIENT_UNDERWATER_LOOP, 0.12F, 0.6F));
     /** Above the water of every layout: drops falling into it and water lapping at the walls. */
@@ -129,7 +136,10 @@ public final class ArenaAmbience {
                 && ArenaConfinement.clientBoundary() != null) {
             LightningArenaVariant layout = LightningArenaWeather.clientLayout();
             Holder<Biome> biome = level.getBiome(new BlockPos(position));
-            if (layout != null) {
+            if (ArenaBiomes.isRainbow(biome)) {
+                soundscape = RAINBOW;
+                strength = layout == null ? 1 : 1 - STORM_MASK * LightningArenaWeatherVisuals.storminess(level);
+            } else if (layout != null) {
                 soundscape = lightning(layout);
                 strength = 1 - STORM_MASK * LightningArenaWeatherVisuals.storminess(level);
             } else if (biome.is(ArenaBiomes.LAVA_VOID)) {

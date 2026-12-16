@@ -69,6 +69,12 @@ public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, d
     public static final ArenaAtmosphere WATER_GROTTO = new ArenaAtmosphere(new Vec3(0.5, 0.72, 0.9),
             new Vec3(0.84, 0.92, 1.0), 1.4, 0.4, 0.18);
 
+    /**
+     * Rainbow layouts of every element: a thin haze in bright, neutral light; the client gives the haze its rainbow
+     * colour, so the fog tint here stays white (test values).
+     */
+    public static final ArenaAtmosphere RAINBOW = new ArenaAtmosphere(WHITE, WHITE, 0.3, 1.1, 0.36);
+
     /** Returns the atmosphere of a lightning arena's layout, before its weather. */
     public static ArenaAtmosphere lightning(LightningArenaVariant layout) {
         return switch (layout) {
@@ -103,6 +109,9 @@ public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, d
         }
         if (biome.is(ArenaBiomes.WATER_GROTTO)) {
             return WATER_GROTTO;
+        }
+        if (ArenaBiomes.isRainbow(biome)) {
+            return RAINBOW;
         }
         return biome.is(ArenaBiomes.LAVA_CAVE) ? LAVA_CAVE : NEUTRAL;
     }
