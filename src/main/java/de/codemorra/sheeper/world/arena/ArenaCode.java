@@ -144,19 +144,31 @@ public record ArenaCode(ArenaPortalBlock.Type element, String seedText, int area
      * @throws IllegalArgumentException if the other code belongs to another element
      */
     public int changes(ArenaCode other) {
+        return changedPositions(other).size();
+    }
+
+    /**
+     * Returns the positions of the full code in which another code of the same element differs from this one:
+     * 0 seed, 1 area, 2 layout, then the element values in the code's order.
+     *
+     * @param other the other code
+     * @return the changed positions in ascending order
+     * @throws IllegalArgumentException if the other code belongs to another element
+     */
+    public List<Integer> changedPositions(ArenaCode other) {
         if (other.element != element) {
             throw new IllegalArgumentException("Cannot compare a " + element + " code with a " + other.element
                     + " code");
         }
         String[] mine = text().split(SEPARATOR, -1);
         String[] theirs = other.text().split(SEPARATOR, -1);
-        int changes = 0;
+        List<Integer> changed = new ArrayList<>();
         for (int position = 0; position < mine.length; position++) {
             if (!mine[position].equals(theirs[position])) {
-                changes++;
+                changed.add(position);
             }
         }
-        return changes;
+        return changed;
     }
 
     private static String forms(LavaValues lava) {
