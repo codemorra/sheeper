@@ -9,7 +9,10 @@ import de.codemorra.sheeper.config.LightningSheeperConfig;
 import de.codemorra.sheeper.item.ElementalCoreItem;
 import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.registry.ModItems;
+import de.codemorra.sheeper.world.arena.ArenaLayoutDraw;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
+import de.codemorra.sheeper.world.arena.LavaArenaSettings;
+import de.codemorra.sheeper.world.arena.LavaArenaVariant;
 import de.codemorra.sheeper.world.arena.PortalActivation;
 import de.codemorra.sheeper.world.arena.PortalFrame;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
@@ -38,6 +41,8 @@ final class LavaPortalActivationGameTests {
                 LavaPortalActivationGameTests::rejectsCodeAreaWhenDisabled));
         tests.add(new SheeperGameTests.Scenario("portal_activation_follows_the_core_element",
                 LavaPortalActivationGameTests::followsCoreElement));
+        tests.add(new SheeperGameTests.Scenario("portal_activation_draws_with_the_special_share",
+                LavaPortalActivationGameTests::drawsWithTheSpecialShare));
     }
 
     /** Right-clicks through the real interaction path. */
@@ -211,5 +216,40 @@ final class LavaPortalActivationGameTests {
         context.expect(reservation != null && reservation.seed() == "Vulkan".hashCode() && reservation.targetArea() == 2500,
                 "The text seed must be reserved with the configured area: " + reservation);
         context.pass();
+    }
+
+    /**
+     * The special share and its switch reach the draw at activation: all specials at 100 %, none at 0 %, and with the
+     * switch off a seed that the ungrouped draw gives to the special layout gets it even at 0 %.
+     */
+    private static void drawsWithTheSpecialShare(GameTestContext context) {
+        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        context.set(LavaSheeperConfig.VOID_LAYOUT_ENABLED, true);
+        List<LavaArenaVariant> enabled = List.of(LavaArenaVariant.MOUNTAINS, LavaArenaVariant.VOID);
+        long seed = 0;
+        while (LavaArenaVariant.forSeed(seed, enabled, ArenaLayoutDraw.WITHOUT_GROUPS) != LavaArenaVariant.VOID) {
+            seed++;
+        }
+        TestPlayer player = context.player(10, 1, 10);
+
+        context.set(ArenaConfig.SPECIAL_LAYOUT_PERCENT, 100);
+        expectLayout(context, player, frame(context, Direction.Axis.X, 3, 3), seed, LavaArenaVariant.VOID,
+                "at a special share of 100 %");
+        context.set(ArenaConfig.SPECIAL_LAYOUT_PERCENT, 0);
+        expectLayout(context, player, frame(context, Direction.Axis.X, 9, 3), seed, LavaArenaVariant.MOUNTAINS,
+                "at a special share of 0 %");
+        context.set(ArenaConfig.SPECIAL_SHARE_ENABLED, false);
+        expectLayout(context, player, frame(context, Direction.Axis.X, 15, 3), seed, LavaArenaVariant.VOID,
+                "with the special share switched off");
+        context.pass();
+    }
+
+    private static void expectLayout(GameTestContext context, TestPlayer player, PortalFrame frame, long seed,
+            LavaArenaVariant expected, String description) {
+        use(player, core(1, Long.toString(seed)), frame.ringBlocks().get(1), Direction.NORTH);
+        var reservation = slots(context).reservationForPortal(frame.anchor()).orElse(null);
+        context.expect(reservation != null && reservation.seed() == seed
+                && reservation.settings() instanceof LavaArenaSettings lava && lava.variant() == expected,
+                "Seed " + seed + " must draw " + expected + " " + description + ": " + reservation);
     }
 }
