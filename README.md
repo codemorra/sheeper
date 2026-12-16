@@ -59,7 +59,7 @@ The layout is drawn from the seed among those enabled with `arena.layouts.mounta
 - `arena.terrain.craterLakePercent`: share of the floor covered by the crater lake (default 5).
 - `arena.terrain.lavaPercent`: share of the remaining floor covered by side lakes, rivers with rock bridges, and puddles (default 15, `0` disables them).
 - `arena.terrain.lakesEnabled`, `riversEnabled`, `puddlesEnabled`: which of these forms may appear. Rivers run along a mountain wall, so they appear only in the mountains and along the cave's wall; elsewhere the other forms take their share.
-- `arena.environment.geysers.areaPerGeyser`: floor area in blocks² per geyser (default 250, at least 100; fewer where the floor offers no room).
+- `arena.environment.geysers.densityPercent`: how many geysers, in percent of the densest spacing of one per 100 blocks² of floor (default 40, one per 250 blocks²; `0` places none; fewer where the floor offers no room).
 
 New arenas capture these values; the same arena code gives a different landscape if they differ.
 
