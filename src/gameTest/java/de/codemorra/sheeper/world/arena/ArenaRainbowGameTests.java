@@ -44,6 +44,8 @@ public final class ArenaRainbowGameTests {
                 ArenaRainbowGameTests::biomes));
         tests.add(new SheeperGameTests.Scenario("lava_rainbow_builds_with_wool_and_its_fixtures",
                 ArenaRainbowGameTests::lavaRainbowBlocks).in(GameTestGroup.LAVA));
+        tests.add(new SheeperGameTests.Scenario("water_rainbow_builds_with_wool_and_its_fixtures",
+                ArenaRainbowGameTests::waterRainbowBlocks).in(GameTestGroup.WATER));
     }
 
     private static void bands(GameTestContext context) {
@@ -136,6 +138,68 @@ public final class ArenaRainbowGameTests {
             context.expect(hall.size() >= 3, "The portal hall must be colourful, held " + hall.size() + " wool blocks");
             context.expect(frame.size() >= 2 && frame.stream().allMatch(ArenaRainbowGameTests::isWool),
                     "The portal frame must be wool of several colours, was " + frame);
+        }
+        context.pass();
+    }
+
+    /**
+     * The water rainbow builds the grotto of wool alone besides its water, its glowing blocks and the portal's
+     * fixtures: no seagrass, kelp or pointed dripstone; its dripping forms end in wool walls, its portal hall is
+     * colourful, its frame lies in the colour patches, its barrier is the white one and the whole arena lies in its
+     * biome.
+     */
+    private static void waterRainbowBlocks(GameTestContext context) {
+        for (long seed : new long[] { 23, 42 }) {
+            WaterArenaTemplate template = new WaterArenaSettings(WaterArenaVariant.RAINBOW, 26, 50)
+                    .template(ArenaSizeLimits.MIN_AREA, seed);
+            // Besides its wool; looked up here, once the blocks are registered.
+            Set<Block> fixtures = Set.of(Blocks.AIR, Blocks.WATER, Blocks.BEDROCK, Blocks.SEA_LANTERN,
+                    Blocks.GLOW_LICHEN, Blocks.CAVE_VINES, Blocks.CAVE_VINES_PLANT, Blocks.SEA_PICKLE, Blocks.TORCH,
+                    Blocks.WALL_TORCH, Blocks.LANTERN, Blocks.CHAIN, ModBlocks.AIR_VENT.get(),
+                    ModBlocks.ARENA_PORTAL.get());
+            Set<String> foreign = new TreeSet<>();
+            Set<Block> hall = new HashSet<>();
+            int frame = 0;
+            int walls = 0;
+            int lichen = 0;
+            int width = template.size().getX();
+            for (int x = 0; x < width; x++) {
+                for (int z = 0; z < width; z++) {
+                    if (!template.containsColumn(x, z)) {
+                        continue;
+                    }
+                    byte kind = template.layout.entranceAt(x, z);
+                    for (int y = 0; y < template.size().getY(); y++) {
+                        BlockState state = template.blockAt(x, y, z);
+                        if (state.is(ModBlocks.ARENA_BARRIER.get())) {
+                            context.expect(state.getValue(ArenaBarrierBlock.ELEMENT) == ArenaBarrierBlock.Element.RAINBOW,
+                                    "The rainbow's barrier must be its white one");
+                        } else if (!isWool(state.getBlock()) && !fixtures.contains(state.getBlock())) {
+                            foreign.add(ForgeRegistries.BLOCKS.getKey(state.getBlock()).toString());
+                        }
+                        walls += state.getBlock() instanceof ArenaWoolWallBlock ? 1 : 0;
+                        lichen += state.is(Blocks.GLOW_LICHEN) ? 1 : 0;
+                        int layoutY = y - template.depth();
+                        if (template.layout.entrance().portalAt(x, layoutY, z) == LavaArenaEntrance.PORTAL_FRAME) {
+                            frame++;
+                            // A frame may lie within a single patch, so its colour is checked block by block.
+                            context.expect(state.is(template.rainbowWool(x, layoutY, z)),
+                                    "The portal frame must be the wool of its colour patch, was " + state);
+                        } else if ((kind == LavaArenaEntrance.CAVE || kind == LavaArenaEntrance.CAVE_ROCK)
+                                && template.touchesCaveAir(x, layoutY, z) && isWool(state.getBlock())) {
+                            hall.add(state.getBlock());
+                        }
+                        context.expect(template.biomeAt(x, y, z).equals(ArenaBiomes.WATER_RAINBOW),
+                                "The water rainbow must lie in its biome");
+                    }
+                }
+            }
+            String name = "The water rainbow (seed " + seed + ")";
+            context.expect(foreign.isEmpty(), name + " must not place " + foreign);
+            context.expect(walls > 0, name + " must end its dripping forms in wool walls");
+            context.expect(lichen > 0, name + " must keep its glow lichen");
+            context.expect(hall.size() >= 3, "The portal hall must be colourful, held " + hall.size() + " wool blocks");
+            context.expect(frame > 0, name + " must hold a portal frame to check");
         }
         context.pass();
     }

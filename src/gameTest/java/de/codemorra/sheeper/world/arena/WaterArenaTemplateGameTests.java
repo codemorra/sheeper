@@ -27,6 +27,8 @@ public final class WaterArenaTemplateGameTests {
                 context -> layouts(context, WaterArenaVariant.HALL)));
         tests.add(new SheeperGameTests.Scenario("seeded_water_grotto_scales_and_repeats",
                 context -> layouts(context, WaterArenaVariant.GROTTO)));
+        tests.add(new SheeperGameTests.Scenario("seeded_water_rainbow_scales_and_repeats",
+                context -> layouts(context, WaterArenaVariant.RAINBOW)));
         tests.add(new SheeperGameTests.Scenario("water_layout_draw_keeps_to_the_enabled_layouts",
                 WaterArenaTemplateGameTests::layoutDraw));
     }
