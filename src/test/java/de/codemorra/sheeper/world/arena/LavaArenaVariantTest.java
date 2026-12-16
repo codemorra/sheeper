@@ -11,14 +11,15 @@ import de.codemorra.sheeper.util.ResourceLocations;
 import org.junit.jupiter.api.Test;
 
 class LavaArenaVariantTest {
+    private static final int SPECIAL = ArenaLayoutDraw.DEFAULT_SPECIAL_PERCENT;
     private static final List<LavaArenaVariant> ALL = List.of(LavaArenaVariant.values());
 
     @Test
     void theSeedChoosesTheSameLayoutEveryTimeAndUsesEveryEnabledLayout() {
         Set<LavaArenaVariant> chosen = EnumSet.noneOf(LavaArenaVariant.class);
         for (long seed = -32; seed < 32; seed++) {
-            LavaArenaVariant variant = LavaArenaVariant.forSeed(seed, ALL);
-            assertEquals(variant, LavaArenaVariant.forSeed(seed, ALL), "seed " + seed);
+            LavaArenaVariant variant = LavaArenaVariant.forSeed(seed, ALL, SPECIAL);
+            assertEquals(variant, LavaArenaVariant.forSeed(seed, ALL, SPECIAL), "seed " + seed);
             chosen.add(variant);
         }
         assertEquals(EnumSet.copyOf(ALL), chosen);
@@ -27,11 +28,15 @@ class LavaArenaVariantTest {
     @Test
     void onlyEnabledLayoutsAreChosenAndNoneFallsBackToTheMountains() {
         for (long seed : new long[] { 0, 7, Long.MIN_VALUE, Long.MAX_VALUE }) {
-            assertEquals(LavaArenaVariant.ISLAND, LavaArenaVariant.forSeed(seed, List.of(LavaArenaVariant.ISLAND)));
-            assertEquals(LavaArenaVariant.VOID, LavaArenaVariant.forSeed(seed, List.of(LavaArenaVariant.VOID)));
-            assertEquals(LavaArenaVariant.CAVE, LavaArenaVariant.forSeed(seed, List.of(LavaArenaVariant.CAVE)));
-            assertEquals(LavaArenaVariant.MOUNTAINS, LavaArenaVariant.forSeed(seed, List.of(LavaArenaVariant.MOUNTAINS)));
-            assertEquals(LavaArenaVariant.MOUNTAINS, LavaArenaVariant.forSeed(seed, List.of()));
+            assertEquals(LavaArenaVariant.ISLAND,
+                    LavaArenaVariant.forSeed(seed, List.of(LavaArenaVariant.ISLAND), SPECIAL));
+            assertEquals(LavaArenaVariant.VOID,
+                    LavaArenaVariant.forSeed(seed, List.of(LavaArenaVariant.VOID), SPECIAL));
+            assertEquals(LavaArenaVariant.CAVE,
+                    LavaArenaVariant.forSeed(seed, List.of(LavaArenaVariant.CAVE), SPECIAL));
+            assertEquals(LavaArenaVariant.MOUNTAINS,
+                    LavaArenaVariant.forSeed(seed, List.of(LavaArenaVariant.MOUNTAINS), SPECIAL));
+            assertEquals(LavaArenaVariant.MOUNTAINS, LavaArenaVariant.forSeed(seed, List.of(), SPECIAL));
         }
     }
 
