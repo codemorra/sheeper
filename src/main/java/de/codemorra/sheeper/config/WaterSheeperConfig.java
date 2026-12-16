@@ -508,6 +508,12 @@ public final class WaterSheeperConfig {
                     "layouts. Changes apply to portals activated afterwards. Existing arenas keep their layout.")
             .define("arena.layouts.grottoEnabled", true);
 
+    public static final ForgeConfigSpec.BooleanValue RAINBOW_LAYOUT_ENABLED = BUILDER
+            .comment("Whether new water arenas may use the rainbow layout: the grotto in coloured wool, without",
+                    "seagrass or kelp, in bluer water under a rainbow sky. Drawn from the arena seed like the other",
+                    "layouts. Changes apply to portals activated afterwards. Existing arenas keep their layout.")
+            .define("arena.layouts.rainbowEnabled", true);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private WaterSheeperConfig() {
@@ -524,6 +530,9 @@ public final class WaterSheeperConfig {
         }
         if (GROTTO_LAYOUT_ENABLED.get()) {
             layouts.add(WaterArenaVariant.GROTTO);
+        }
+        if (RAINBOW_LAYOUT_ENABLED.get()) {
+            layouts.add(WaterArenaVariant.RAINBOW);
         }
         return layouts;
     }

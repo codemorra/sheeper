@@ -8,8 +8,10 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.material.FogType;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ViewportEvent;
@@ -49,7 +51,7 @@ public final class WaterArenaSight {
 
     /**
      * Lights the fog's colour as vanilla does at full water vision: the biome's water fog colour at its brightest, then
-     * darkened as the layout's atmosphere darkens its haze.
+     * darkened as the layout's atmosphere darkens its haze. The rainbow layout's fog runs through the rainbow instead.
      */
     @SubscribeEvent
     public static void applyColor(ViewportEvent.ComputeFogColor event) {
@@ -58,7 +60,9 @@ public final class WaterArenaSight {
             return;
         }
         ClientLevel level = Minecraft.getInstance().level;
-        int color = level.getBiome(new BlockPos(camera.getPosition())).value().getWaterFogColor();
+        Holder<Biome> biome = level.getBiome(new BlockPos(camera.getPosition()));
+        int color = biome.is(ArenaBiomes.WATER_RAINBOW) ? ArenaRainbow.waterFog(level)
+                : biome.value().getWaterFogColor();
         float red = (color >> 16 & 255) / 255.0F;
         float green = (color >> 8 & 255) / 255.0F;
         float blue = (color & 255) / 255.0F;

@@ -36,7 +36,7 @@ import net.minecraft.world.level.block.state.properties.DripstoneThickness;
  * passage, its floor halfway down the water: a dry opening one block deep in the cave wall, framed by sea lanterns
  * and glow lichen, leads to its barrier, so swimmers step out of the water onto land before it.
  */
-final class WaterGrottoTemplate extends WaterArenaTemplate {
+class WaterGrottoTemplate extends WaterArenaTemplate {
     /** The portal hall as a rough grotto: rock and cobblestone with bands of dripstone, a stone floor. */
     static final PortalHallStyle GROTTO = new PortalHallStyle(
             new Block[] { Blocks.STONE, Blocks.STONE, Blocks.ANDESITE, Blocks.TUFF, Blocks.COBBLESTONE,
@@ -232,12 +232,23 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
      * @param seed the arena seed
      */
     WaterGrottoTemplate(int area, int depth, int ventPercent, long seed) {
+        this(WaterArenaVariant.GROTTO, area, depth, ventPercent, seed);
+    }
+
+    /**
+     * @param variant the layout built on the grotto's cave, which gives its template ID, biome and generation seed
+     * @param area the interior's target area
+     * @param depth blocks from the water surface down to the deepest point of the cave's floor
+     * @param ventPercent the air vent density in percent of the highest sensible density
+     * @param seed the arena seed
+     */
+    protected WaterGrottoTemplate(WaterArenaVariant variant, int area, int depth, int ventPercent, long seed) {
         // The raised portal hall's floor lies halfway down the water, so swimmers leave the water through its mouth.
-        super(WaterArenaVariant.GROTTO, new LavaArenaLayout(WaterArenaVariant.GROTTO.skeleton(), area,
+        super(variant, new LavaArenaLayout(variant.skeleton(), area,
                 new LavaTerrain(LavaArenaLimits.MIN_CRATER_LAKE_PERCENT, 0, false, false, false, 0),
-                WaterArenaVariant.GROTTO.generationSeed(seed), WaterArenaVariant.GROTTO.features()), depth,
+                variant.generationSeed(seed), variant.features()), depth,
                 LavaArenaEntrance.CAVE_FLOOR + depth / 2);
-        long generationSeed = WaterArenaVariant.GROTTO.generationSeed(seed);
+        long generationSeed = variant.generationSeed(seed);
         SplittableRandom random = new SplittableRandom(generationSeed ^ 0x3c6ef372fe94f82bL);
         LavaArenaEntrance entrance = layout.entrance();
         int width = layout.width();
@@ -967,13 +978,16 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
             return floorBlock(x, y, z).defaultBlockState();
         }
         if (y <= groundTop[x][z]) {
-            return pick(BOULDER, layout.hash(x ^ (y << 20), z, 506)).defaultBlockState();
+            return boulder(x, y, z, y - floor - 1).defaultBlockState();
         }
-        if (y >= underside[x][z] || isPillar(x, y, z)) {
+        if (y >= underside[x][z]) {
             if (y == underside[x][z] && stalactite[x][z] > 0) {
-                return Blocks.DRIPSTONE_BLOCK.defaultBlockState();
+                return stalactiteRoot(x, y, z).defaultBlockState();
             }
             return mountainRock(x, y, z).defaultBlockState();
+        }
+        if (isPillar(x, y, z)) {
+            return pillar(x, y, z, y - groundTop[x][z] - 1).defaultBlockState();
         }
         boolean water = y <= surface();
         BlockState decoration = decorationAt(x, y, z, water);
@@ -983,8 +997,36 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
         return water ? fluid() : Blocks.AIR.defaultBlockState();
     }
 
+    /**
+     * Returns a block of a boulder or loose rock on the floor.
+     *
+     * @param up blocks above the floor's top block, from 0
+     */
+    protected Block boulder(int x, int y, int z, int up) {
+        return pick(BOULDER, layout.hash(x ^ (y << 20), z, 506));
+    }
+
+    /** Returns the ceiling's block from which a stalactite hangs. */
+    protected Block stalactiteRoot(int x, int y, int z) {
+        return Blocks.DRIPSTONE_BLOCK;
+    }
+
+    /**
+     * Returns a block of a pillar between the ground and the ceiling.
+     *
+     * @param up blocks above the column's ground, from 0
+     */
+    protected Block pillar(int x, int y, int z, int up) {
+        return mountainRock(x, y, z);
+    }
+
+    /** Returns whether seagrass and kelp grow in the cave. */
+    protected boolean hasPlants() {
+        return true;
+    }
+
     /** Returns the floor's top block: gravel in the clearing, rock on outcrops, patches of sediment elsewhere. */
-    private Block floorBlock(int x, int y, int z) {
+    protected Block floorBlock(int x, int y, int z) {
         if (outcrop[x][z]) {
             return mountainRock(x, y, z);
         }
@@ -1016,7 +1058,7 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
         if (pickles[x][z] > 0 && y == groundTop[x][z] + 1) {
             return Blocks.SEA_PICKLE.defaultBlockState().setValue(SeaPickleBlock.PICKLES, (int) pickles[x][z]);
         }
-        BlockState grown = water ? growthAt(x, y, z) : null;
+        BlockState grown = water && hasPlants() ? growthAt(x, y, z) : null;
         return grown != null ? grown : lichen(x, y, z, water);
     }
 
@@ -1040,8 +1082,11 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
                 : Blocks.KELP.defaultBlockState().setValue(KelpBlock.AGE, KelpBlock.MAX_AGE);
     }
 
-    /** Returns a block of pointed dripstone, counted from its root, tapering to its tip; waterlogged under water. */
-    private static BlockState dripstone(Direction tip, int fromRoot, int length, boolean water) {
+    /**
+     * Returns a block of a stalactite or stalagmite: pointed dripstone, counted from its root, tapering to its tip;
+     * waterlogged under water.
+     */
+    protected BlockState dripstone(Direction tip, int fromRoot, int length, boolean water) {
         DripstoneThickness thickness = fromRoot == length - 1 ? DripstoneThickness.TIP
                 : fromRoot == length - 2 ? DripstoneThickness.FRUSTUM
                 : fromRoot == 0 ? DripstoneThickness.BASE : DripstoneThickness.MIDDLE;
@@ -1144,17 +1189,22 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
     /** The grotto's rock, in the layout's coordinates: its masonry where it touches the hall's air, rock elsewhere. */
     @Override
     protected Block solid(int x, int y, int z, int ground) {
-        Block hall = hallRock(GROTTO, x, y, z);
+        Block hall = hallRock(hallStyle(), x, y, z);
         return hall != null ? hall : mountainRock(x, y, z);
     }
 
     @Override
     protected BlockState caveAir(int x, int y, int z) {
-        return hallAir(GROTTO, x, y, z);
+        return hallAir(hallStyle(), x, y, z);
     }
 
     @Override
     protected BlockState decoration(int x, int y, int z, int ground) {
         return null;
+    }
+
+    /** Returns the portal hall's masonry. */
+    protected PortalHallStyle hallStyle() {
+        return GROTTO;
     }
 }

@@ -43,6 +43,7 @@ public record WaterArenaSettings(WaterArenaVariant variant, int depth, int ventP
             case REEF -> new WaterReefTemplate(area, depth, ventPercent, seed);
             case HALL -> new WaterHallTemplate(area, depth, ventPercent, seed);
             case GROTTO -> new WaterGrottoTemplate(area, depth, ventPercent, seed);
+            case RAINBOW -> new WaterRainbowTemplate(area, depth, ventPercent, seed);
         };
     }
 
