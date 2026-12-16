@@ -64,7 +64,7 @@ final class WaterPortalActivationGameTests {
         PortalFrame random = LavaPortalActivationGameTests.frame(context, Direction.Axis.X, 9, 3);
         PortalFrame fixed = LavaPortalActivationGameTests.frame(context, Direction.Axis.X, 15, 3);
 
-        WaterArenaSettings fromCode = activate(context, player, coded, "Reef@2500@22", "A core with a depth code");
+        WaterArenaSettings fromCode = activate(context, player, coded, "Reef@2500@reef@22", "A core with a depth code");
         context.expect(fromCode.depth() == 22 && fromCode.variant() == WaterArenaVariant.REEF,
                 "The depth of the code must win over the depth range: " + fromCode);
         WaterArenaSettings drawn = activate(context, player, random, "Reef", "A core whose code has no depth");

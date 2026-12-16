@@ -5,21 +5,32 @@ import java.util.List;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
+import de.codemorra.sheeper.config.LightningSheeperConfig;
+import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.item.ElementalCoreItem;
 import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.registry.ModItems;
 import de.codemorra.sheeper.world.arena.ArenaCode;
 import de.codemorra.sheeper.world.arena.ArenaCodes;
 import de.codemorra.sheeper.world.arena.ArenaLayoutDraw;
+import de.codemorra.sheeper.world.arena.ArenaSettings;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.LavaArenaSettings;
+import de.codemorra.sheeper.world.arena.LavaArenaLimits;
 import de.codemorra.sheeper.world.arena.LavaArenaVariant;
+import de.codemorra.sheeper.world.arena.LavaTerrain;
+import de.codemorra.sheeper.world.arena.LightningArenaSettings;
+import de.codemorra.sheeper.world.arena.LightningArenaVariant;
 import de.codemorra.sheeper.world.arena.PortalActivation;
 import de.codemorra.sheeper.world.arena.PortalFrame;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
+import de.codemorra.sheeper.world.arena.WaterArenaSettings;
+import de.codemorra.sheeper.world.arena.WaterArenaVariant;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
@@ -42,6 +53,10 @@ final class LavaPortalActivationGameTests {
                 LavaPortalActivationGameTests::followsCoreElement));
         tests.add(new SheeperGameTests.Scenario("portal_activation_draws_with_the_special_share",
                 LavaPortalActivationGameTests::drawsWithTheSpecialShare));
+        tests.add(new SheeperGameTests.Scenario("portal_activation_reserves_the_core_values",
+                LavaPortalActivationGameTests::reservesTheCoreValues));
+        tests.add(new SheeperGameTests.Scenario("portal_activation_refuses_cores_the_server_does_not_allow",
+                LavaPortalActivationGameTests::refusesCoresTheServerDoesNotAllow));
     }
 
     /** Right-clicks through the real interaction path. */
@@ -72,9 +87,21 @@ final class LavaPortalActivationGameTests {
         return core;
     }
 
-    /** Reads a code text of an element, filling the positions it leaves out with the config's defaults. */
+    /** Returns a single core of any element carrying a code. */
+    static ItemStack core(Item item, String code) {
+        ItemStack core = new ItemStack(item);
+        ElementalCoreItem.setArenaCode(core, code(((ElementalCoreItem) item).portalType(), code));
+        return core;
+    }
+
+    /** Reads a valid code text of an element, filling the positions it leaves out with the config's defaults. */
     static ArenaCode code(ArenaPortalBlock.Type element, String text) {
-        return ArenaCode.parse(text, ArenaCodes.defaults(element, "0"), ArenaCodes.layoutTokens(element)).code();
+        ArenaCode.Result result = ArenaCode.parse(text, ArenaCodes.defaults(element, "0"),
+                ArenaCodes.layoutTokens(element));
+        if (!result.isValid()) {
+            throw new IllegalArgumentException("Invalid test code " + text + ": " + result.problem());
+        }
+        return result.code();
     }
 
     static ArenaSlots slots(GameTestContext context) {
@@ -174,7 +201,9 @@ final class LavaPortalActivationGameTests {
                 PortalActivation.Status.INVALID_FRAME, "a frame with a plain wool block");
         expectRefused(context, player, core, blocked, blocked.ringBlocks().get(1), Direction.NORTH,
                 PortalActivation.Status.BLOCKED_OPENING, "a frame with a blocked opening");
-        ItemStack invalidCode = core(1, "5@100");
+        // Stored values beyond the bounds, as a command could write them.
+        ItemStack invalidCode = core(1, "5");
+        invalidCode.getTag().getCompound("ArenaCode").putInt("Area", 100);
         expectRefused(context, player, invalidCode, badCode, badCode.ringBlocks().get(1), Direction.EAST,
                 PortalActivation.Status.INVALID_CODE, "a core with an invalid code");
         // The shared column belongs to two valid frames; only a side facing one opening decides.
@@ -203,37 +232,116 @@ final class LavaPortalActivationGameTests {
     }
 
     /**
-     * The special share and its switch reach the draw at activation: all specials at 100 %, none at 0 %, and with the
-     * switch off a seed that the ungrouped draw gives to the special layout gets it even at 0 %.
+     * The special share and its switch reach the draw of a core that leaves the layout open: all specials at 100 %,
+     * none at 0 %, and with the switch off a value that the ungrouped draw gives to the special layout gets it even
+     * at 0 %. Activation takes the value apart from the seed, so the draw is checked with a chosen value.
      */
     private static void drawsWithTheSpecialShare(GameTestContext context) {
-        context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
         context.set(LavaSheeperConfig.VOID_LAYOUT_ENABLED, true);
         List<LavaArenaVariant> enabled = List.of(LavaArenaVariant.MOUNTAINS, LavaArenaVariant.VOID);
-        long seed = 0;
-        while (LavaArenaVariant.forSeed(seed, enabled, ArenaLayoutDraw.WITHOUT_GROUPS) != LavaArenaVariant.VOID) {
-            seed++;
+        long draw = 0;
+        while (LavaArenaVariant.forSeed(draw, enabled, ArenaLayoutDraw.WITHOUT_GROUPS) != LavaArenaVariant.VOID) {
+            draw++;
         }
-        TestPlayer player = context.player(10, 1, 10);
+        ArenaCode open = code(ArenaPortalBlock.Type.LAVA, "Vulkan");
 
         context.set(ArenaConfig.SPECIAL_LAYOUT_PERCENT, 100);
-        expectLayout(context, player, frame(context, Direction.Axis.X, 3, 3), seed, LavaArenaVariant.VOID,
-                "at a special share of 100 %");
+        expectLayout(context, open, draw, LavaArenaVariant.VOID, "at a special share of 100 %");
         context.set(ArenaConfig.SPECIAL_LAYOUT_PERCENT, 0);
-        expectLayout(context, player, frame(context, Direction.Axis.X, 9, 3), seed, LavaArenaVariant.MOUNTAINS,
-                "at a special share of 0 %");
+        expectLayout(context, open, draw, LavaArenaVariant.MOUNTAINS, "at a special share of 0 %");
         context.set(ArenaConfig.SPECIAL_SHARE_ENABLED, false);
-        expectLayout(context, player, frame(context, Direction.Axis.X, 15, 3), seed, LavaArenaVariant.VOID,
-                "with the special share switched off");
+        expectLayout(context, open, draw, LavaArenaVariant.VOID, "with the special share switched off");
         context.pass();
     }
 
-    private static void expectLayout(GameTestContext context, TestPlayer player, PortalFrame frame, long seed,
-            LavaArenaVariant expected, String description) {
-        use(player, core(1, Long.toString(seed)), frame.ringBlocks().get(1), Direction.NORTH);
+    private static void expectLayout(GameTestContext context, ArenaCode code, long draw, LavaArenaVariant expected,
+            String description) {
+        var settings = ArenaCodes.settings(code, draw);
+        context.expect(settings instanceof LavaArenaSettings lava && lava.variant() == expected,
+                "The value " + draw + " must draw " + expected + " " + description + ": " + settings);
+    }
+
+    /** A configured core of each element reserves exactly its values and is used up. */
+    private static void reservesTheCoreValues(GameTestContext context) {
+        context.set(LavaSheeperConfig.CAVE_LAYOUT_ENABLED, true);
+        context.set(LightningSheeperConfig.DESERT_LAYOUT_ENABLED, true);
+        context.set(WaterSheeperConfig.GROTTO_LAYOUT_ENABLED, true);
+        TestPlayer player = context.player(10, 1, 18);
+
+        PortalFrame lavaFrame = frame(context, Direction.Axis.X, 2, 2);
+        ItemStack lavaCore = core(1, "Vulkan@2500@cave@20@10@r@60");
+        expectReserved(context, player, lavaCore, lavaFrame, "Vulkan".hashCode(),
+                new LavaArenaSettings(LavaArenaVariant.CAVE,
+                        new LavaTerrain(10, 20, false, true, false, LavaArenaLimits.areaPerGeyser(60))));
+
+        PortalFrame lightningFrame = frame(context, Direction.Axis.X, 8, 2);
+        ItemStack lightningCore = core(ModItems.LIGHTNING_CORE.get(), "-7@2500@desert@35");
+        expectReserved(context, player, lightningCore, lightningFrame, -7L,
+                new LightningArenaSettings(LightningArenaVariant.DESERT, 35));
+
+        PortalFrame waterFrame = frame(context, Direction.Axis.X, 14, 2);
+        ItemStack waterCore = core(ModItems.WATER_CORE.get(), "Riff@2500@grotto@21@10");
+        expectReserved(context, player, waterCore, waterFrame, "Riff".hashCode(),
+                new WaterArenaSettings(WaterArenaVariant.GROTTO, 21, 10));
+        context.pass();
+    }
+
+    private static void expectReserved(GameTestContext context, TestPlayer player, ItemStack core, PortalFrame frame,
+            long seed, ArenaSettings expected) {
+        String text = ElementalCoreItem.arenaCode(core).orElseThrow().code().text();
+        var status = PortalActivation.activate(player, frame.ringBlocks().get(1), Direction.NORTH, core).status();
         var reservation = slots(context).reservationForPortal(frame.anchor()).orElse(null);
-        context.expect(reservation != null && reservation.seed() == seed
-                && reservation.settings() instanceof LavaArenaSettings lava && lava.variant() == expected,
-                "Seed " + seed + " must draw " + expected + " " + description + ": " + reservation);
+        context.expect(status == PortalActivation.Status.ACTIVATED && core.isEmpty(),
+                "The core " + text + " must activate and be used up, gave " + status);
+        context.expect(reservation != null && reservation.seed() == seed && reservation.targetArea() == 2500
+                && reservation.settings().equals(expected) && reservation.code().equals(text),
+                "The core " + text + " must reserve its seed, area and values " + expected + ": " + reservation);
+    }
+
+    /**
+     * A configured core is refused with a message naming the reason when its layout is disabled, or when its area or
+     * water depth lies beyond the random ranges while the altar limits cores to them; without the limit the same
+     * area is accepted.
+     */
+    private static void refusesCoresTheServerDoesNotAllow(GameTestContext context) {
+        TestPlayer player = context.player(10, 1, 18);
+        PortalFrame disabled = frame(context, Direction.Axis.X, 2, 2);
+        PortalFrame tooLarge = frame(context, Direction.Axis.X, 8, 2);
+        PortalFrame tooShallow = frame(context, Direction.Axis.X, 14, 2);
+        PortalFrame allowed = frame(context, Direction.Axis.X, 2, 10);
+
+        // Only the mountains are enabled in a test scene.
+        expectRefusedWith(context, player, core(1, "1@2500@rainbow"), disabled,
+                "portal.sheeper.activation.layout_disabled");
+
+        context.set(ArenaConfig.LIMIT_TO_RANDOM_RANGES, true);
+        context.set(LavaSheeperConfig.LAVA_RANDOM_MIN_AREA, 2500);
+        context.set(LavaSheeperConfig.LAVA_RANDOM_MAX_AREA, 3000);
+        expectRefusedWith(context, player, core(1, "1@3500"), tooLarge, "portal.sheeper.activation.area_not_allowed");
+        context.fixedArea(ArenaPortalBlock.Type.WATER, 2500);
+        context.set(WaterSheeperConfig.RANDOM_MIN_WATER_DEPTH, 25);
+        context.set(WaterSheeperConfig.RANDOM_MAX_WATER_DEPTH, 26);
+        expectRefusedWith(context, player, core(ModItems.WATER_CORE.get(), "1@2500@reef@20"), tooShallow,
+                "portal.sheeper.activation.depth_not_allowed");
+
+        context.set(ArenaConfig.LIMIT_TO_RANDOM_RANGES, false);
+        ItemStack large = core(1, "1@3500");
+        context.expect(PortalActivation.activate(player, allowed.ringBlocks().get(1), Direction.NORTH, large).status()
+                == PortalActivation.Status.ACTIVATED
+                && slots(context).reservationForPortal(allowed.anchor()).map(r -> r.targetArea()).orElse(0) == 3500,
+                "Without the limit an area beyond the random range must be reserved");
+        context.pass();
+    }
+
+    private static void expectRefusedWith(GameTestContext context, TestPlayer player, ItemStack core,
+            PortalFrame frame, String messageKey) {
+        var outcome = PortalActivation.activate(player, frame.ringBlocks().get(1), Direction.NORTH, core);
+        context.expect(outcome.status() == PortalActivation.Status.CODE_NOT_ALLOWED && core.getCount() == 1
+                && outcome.message() != null && outcome.message().getContents() instanceof TranslatableContents text
+                && text.getKey().equals(messageKey),
+                "The core must be refused with " + messageKey + " and kept: " + outcome);
+        context.expect(frame.openingBlocks().stream().noneMatch(pos -> context.level.getBlockState(pos)
+                .is(ModBlocks.ARENA_PORTAL.get())) && slots(context).reservationForPortal(frame.anchor()).isEmpty(),
+                "A refused core must neither place a portal nor reserve an arena");
     }
 }
