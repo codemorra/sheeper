@@ -61,7 +61,6 @@ public class ArenaAltarBlock extends BaseEntityBlock {
     }
 
     @Override
-    @SuppressWarnings("deprecation") // Overriding, not calling, the deprecated block method is intended.
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand,
             BlockHitResult hit) {
         if (player instanceof ServerPlayer serverPlayer) {

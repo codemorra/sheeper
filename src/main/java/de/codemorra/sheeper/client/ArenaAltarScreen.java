@@ -27,6 +27,8 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
@@ -84,6 +86,8 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
     private static final int LIST_TEXT_X = 16;
     private static final int SELECTED_COLOUR = 0xFFFF55;
     private static final int INFO_COLOUR = 0x905000;
+    private static final int CHANGES_COLOUR = 0x606060;
+    private static final String ELLIPSIS = "...";
     private static final List<String> LAVA_FORMS = List.of("lakes", "rivers", "puddles");
 
     /** Which list below a button is open. */
@@ -505,8 +509,29 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
     private EditBox box(int x, int y, int width, String key) {
         EditBox box = new EditBox(font, x, y, width, ROW_HEIGHT,
                 Component.translatable("gui.sheeper.arena_altar." + key));
+        ellipsize(box);
         boxes.add(addRenderableWidget(box));
         return box;
+    }
+
+    /**
+     * Ends the visible text of a field with dots while it is not being edited and runs on beyond its end, so a long
+     * seed or code does not look complete. Only the display changes; editing shows the text as it is.
+     */
+    private void ellipsize(EditBox box) {
+        box.setFormatter((chunk, start) -> {
+            String value = box.getValue();
+            // Unfocused fields show their start (see mouseClicked), drawn as one chunk from position 0.
+            if (box.isFocused() || chunk.isEmpty() || start != 0 || chunk.length() >= value.length()) {
+                return FormattedCharSequence.forward(chunk, Style.EMPTY);
+            }
+            int room = font.width(chunk);
+            String cut = chunk;
+            while (!cut.isEmpty() && font.width(cut + ELLIPSIS) > room) {
+                cut = cut.substring(0, cut.length() - 1);
+            }
+            return FormattedCharSequence.forward(cut + ELLIPSIS, Style.EMPTY);
+        });
     }
 
     /**
@@ -645,8 +670,15 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
             openList = OpenList.NONE;
             return true;
         }
-        // A click reaches the fields only up to the one hit, so the others would stay focused.
-        boxes.forEach(box -> box.setFocus(false));
+        // A click reaches the fields only up to the one hit, so the others would stay focused. A field left shows
+        // its start again, where the dots of an overlong text belong.
+        boxes.forEach(box -> {
+            // A click into the field being edited must keep its scroll position.
+            if (box.isFocused() && !box.isMouseOver(mouseX, mouseY)) {
+                box.setFocus(false);
+                box.moveCursorToStart();
+            }
+        });
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
@@ -848,15 +880,24 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
             }
         }
         font.draw(pose, Component.translatable("gui.sheeper.arena_altar.code"), 8, CODE_Y + 6, LABEL_COLOUR);
+        int y = STATUS_Y;
         if (status != null) {
-            drawStatus(pose, status, statusIsError ? 0xA01010 : 0x207020);
+            y = drawStatus(pose, status, statusIsError ? 0xA01010 : 0x207020, y);
         } else if (view.usesForbiddenExtras()) {
-            drawStatus(pose, Component.translatable("gui.sheeper.arena_altar.extras_removed"), INFO_COLOUR);
+            y = drawStatus(pose, Component.translatable("gui.sheeper.arena_altar.extras_removed"), INFO_COLOUR, y);
+        }
+        if (draft != null) {
+            drawStatus(pose, changesLine(view, draft), CHANGES_COLOUR, y);
         }
     }
 
-    private void drawStatus(PoseStack pose, Component text, int colour) {
-        int y = STATUS_Y;
+    /**
+     * Draws a wrapped message above the apply button, as far as room is left.
+     *
+     * @return the height below the last drawn line
+     */
+    private int drawStatus(PoseStack pose, Component text, int colour, int top) {
+        int y = top;
         for (FormattedCharSequence line : font.split(text, STATUS_WIDTH)) {
             if (y + font.lineHeight > BUTTONS_Y - 2) {
                 break;
@@ -864,5 +905,36 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
             font.draw(pose, line, LABEL_X, y, colour);
             y += font.lineHeight + 1;
         }
+        return y;
+    }
+
+    /** Names the options the draft changes against the core, which the apply button's cost counts. */
+    private static Component changesLine(ArenaAltarView state, ArenaCode code) {
+        List<Integer> changed = state.base().changedPositions(code);
+        // Removing forbidden extras alone is a change, too, though a free one.
+        if (changed.isEmpty()) {
+            return Component.translatable(code.equals(state.current()) ? "gui.sheeper.arena_altar.no_changes"
+                    : "gui.sheeper.arena_altar.changes", Component.translatable("gui.sheeper.arena_altar.extras"));
+        }
+        List<String> keys = optionKeys(code.element());
+        MutableComponent names = Component.empty();
+        for (int index = 0; index < changed.size(); index++) {
+            if (index > 0) {
+                names.append(", ");
+            }
+            names.append(Component.translatable("gui.sheeper.arena_altar." + keys.get(changed.get(index))));
+        }
+        return Component.translatable("gui.sheeper.arena_altar.changes", names);
+    }
+
+    /** Returns the label keys of an element's options in the order of the full code. */
+    private static List<String> optionKeys(ArenaPortalBlock.Type element) {
+        List<String> keys = new ArrayList<>(List.of("seed", "area", "layout"));
+        keys.addAll(switch (element) {
+            case LAVA -> List.of("lava_percent", "crater_lake_percent", "forms", "geyser_percent");
+            case LIGHTNING -> List.of("water_percent");
+            case WATER -> List.of("depth", "vent_percent");
+        });
+        return keys;
     }
 }
