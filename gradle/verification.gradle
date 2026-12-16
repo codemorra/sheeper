@@ -3,7 +3,7 @@ import groovy.json.JsonSlurper
 // Checks wool/carpet completeness and model/texture references without starting Minecraft.
 tasks.register('verifyModResources') {
     group = 'verification'
-    description = 'Checks that every Sheeper wool/carpet variant has its resources and English name, and that the creative tab is named.'
+    description = 'Checks that every Sheeper wool/carpet and arena wool variant has its resources and English name, and that the creative tab is named.'
     inputs.files(sourceSets.main.resources)
     doLast {
         def root = file('src/main/resources')
@@ -40,6 +40,10 @@ tasks.register('verifyModResources') {
                 }
             }
             requireFile("data/sheeper/loot_tables/entities/sheeper/${color}.json")
+            requireFile("assets/sheeper/blockstates/${color}_arena_wool.json")
+            if (!language["block.sheeper.${color}_arena_wool"]) {
+                throw new GradleException("Missing English block name: ${color}_arena_wool")
+            }
         }
         fileTree(new File(root, 'assets/sheeper/models')).matching { include '**/*.json' }.each { modelFile ->
             def model = json.parse(modelFile)

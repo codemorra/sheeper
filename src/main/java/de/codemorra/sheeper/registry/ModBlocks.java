@@ -4,6 +4,7 @@ import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.block.AirVentBlock;
 import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
+import de.codemorra.sheeper.block.ArenaWoolBlock;
 import de.codemorra.sheeper.block.GeyserBlock;
 import de.codemorra.sheeper.block.QuicksandBlock;
 import de.codemorra.sheeper.block.QuicksandSlabBlock;
@@ -96,6 +97,41 @@ public class ModBlocks {
     public static final RegistryObject<SheeperWoolBlock> BLACK_SHEEPER_WOOL = registerWool("black_sheeper_wool",
             Blocks.BLACK_WOOL, DyeColor.BLACK);
 
+    // No item: only arena templates place arena wool. Clay rather than wool as material, which vanilla treats as
+    // flammable; the sound and strength stay those of wool.
+    public static final RegistryObject<ArenaWoolBlock> WHITE_ARENA_WOOL = registerArenaWool("white_arena_wool",
+            DyeColor.WHITE);
+    public static final RegistryObject<ArenaWoolBlock> ORANGE_ARENA_WOOL = registerArenaWool("orange_arena_wool",
+            DyeColor.ORANGE);
+    public static final RegistryObject<ArenaWoolBlock> MAGENTA_ARENA_WOOL = registerArenaWool("magenta_arena_wool",
+            DyeColor.MAGENTA);
+    public static final RegistryObject<ArenaWoolBlock> LIGHT_BLUE_ARENA_WOOL = registerArenaWool("light_blue_arena_wool",
+            DyeColor.LIGHT_BLUE);
+    public static final RegistryObject<ArenaWoolBlock> YELLOW_ARENA_WOOL = registerArenaWool("yellow_arena_wool",
+            DyeColor.YELLOW);
+    public static final RegistryObject<ArenaWoolBlock> LIME_ARENA_WOOL = registerArenaWool("lime_arena_wool",
+            DyeColor.LIME);
+    public static final RegistryObject<ArenaWoolBlock> PINK_ARENA_WOOL = registerArenaWool("pink_arena_wool",
+            DyeColor.PINK);
+    public static final RegistryObject<ArenaWoolBlock> GRAY_ARENA_WOOL = registerArenaWool("gray_arena_wool",
+            DyeColor.GRAY);
+    public static final RegistryObject<ArenaWoolBlock> LIGHT_GRAY_ARENA_WOOL = registerArenaWool("light_gray_arena_wool",
+            DyeColor.LIGHT_GRAY);
+    public static final RegistryObject<ArenaWoolBlock> CYAN_ARENA_WOOL = registerArenaWool("cyan_arena_wool",
+            DyeColor.CYAN);
+    public static final RegistryObject<ArenaWoolBlock> PURPLE_ARENA_WOOL = registerArenaWool("purple_arena_wool",
+            DyeColor.PURPLE);
+    public static final RegistryObject<ArenaWoolBlock> BLUE_ARENA_WOOL = registerArenaWool("blue_arena_wool",
+            DyeColor.BLUE);
+    public static final RegistryObject<ArenaWoolBlock> BROWN_ARENA_WOOL = registerArenaWool("brown_arena_wool",
+            DyeColor.BROWN);
+    public static final RegistryObject<ArenaWoolBlock> GREEN_ARENA_WOOL = registerArenaWool("green_arena_wool",
+            DyeColor.GREEN);
+    public static final RegistryObject<ArenaWoolBlock> RED_ARENA_WOOL = registerArenaWool("red_arena_wool",
+            DyeColor.RED);
+    public static final RegistryObject<ArenaWoolBlock> BLACK_ARENA_WOOL = registerArenaWool("black_arena_wool",
+            DyeColor.BLACK);
+
     // Sheeper carpets use the physical properties of their vanilla color.
     public static final RegistryObject<SheeperCarpetBlock> WHITE_SHEEPER_CARPET = registerCarpet(
             "white_sheeper_carpet", Blocks.WHITE_CARPET, DyeColor.WHITE);
@@ -161,6 +197,33 @@ public class ModBlocks {
         };
     }
 
+    /**
+     * Resolves a colour to its arena wool block. Call only after block registration has completed.
+     *
+     * @param color the wool's colour
+     * @return the matching arena wool block
+     */
+    public static ArenaWoolBlock getArenaWool(DyeColor color) {
+        return switch (color) {
+            case WHITE -> WHITE_ARENA_WOOL.get();
+            case ORANGE -> ORANGE_ARENA_WOOL.get();
+            case MAGENTA -> MAGENTA_ARENA_WOOL.get();
+            case LIGHT_BLUE -> LIGHT_BLUE_ARENA_WOOL.get();
+            case YELLOW -> YELLOW_ARENA_WOOL.get();
+            case LIME -> LIME_ARENA_WOOL.get();
+            case PINK -> PINK_ARENA_WOOL.get();
+            case GRAY -> GRAY_ARENA_WOOL.get();
+            case LIGHT_GRAY -> LIGHT_GRAY_ARENA_WOOL.get();
+            case CYAN -> CYAN_ARENA_WOOL.get();
+            case PURPLE -> PURPLE_ARENA_WOOL.get();
+            case BLUE -> BLUE_ARENA_WOOL.get();
+            case BROWN -> BROWN_ARENA_WOOL.get();
+            case GREEN -> GREEN_ARENA_WOOL.get();
+            case RED -> RED_ARENA_WOOL.get();
+            case BLACK -> BLACK_ARENA_WOOL.get();
+        };
+    }
+
     /** Shared properties of quicksand blocks: sand to the touch, no drops, never a spawn spot, no suffocation. */
     private static BlockBehaviour.Properties quicksandProperties() {
         return BlockBehaviour.Properties.of(Material.SAND).strength(0.5F).sound(SoundType.SAND).noLootTable()
@@ -181,6 +244,19 @@ public class ModBlocks {
             String name, Block vanillaWool, DyeColor color) {
         return BLOCKS.register(name, () -> new SheeperWoolBlock(
                 BlockBehaviour.Properties.copy(vanillaWool), color));
+    }
+
+    /**
+     * Registers an arena wool variant: strength and sound of wool, a material that never burns, no drops.
+     *
+     * @param name the registry path within the Sheeper namespace
+     * @param color the wool's colour
+     * @return the deferred reference to the arena wool block
+     */
+    private static RegistryObject<ArenaWoolBlock> registerArenaWool(String name, DyeColor color) {
+        return BLOCKS.register(name, () -> new ArenaWoolBlock(BlockBehaviour.Properties
+                .of(Material.CLAY, color.getMaterialColor()).strength(0.8F).sound(SoundType.WOOL).noLootTable(),
+                color));
     }
 
     /**
