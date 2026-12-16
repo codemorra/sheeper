@@ -1,19 +1,33 @@
 package de.codemorra.sheeper.world.arena;
 
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 
+import de.codemorra.sheeper.block.ArenaBarrierBlock;
+import de.codemorra.sheeper.block.ArenaWoolBlock;
+import de.codemorra.sheeper.block.ArenaWoolSlabBlock;
+import de.codemorra.sheeper.block.ArenaWoolStairBlock;
+import de.codemorra.sheeper.block.ArenaWoolWallBlock;
 import de.codemorra.sheeper.gametest.GameTestContext;
+import de.codemorra.sheeper.gametest.GameTestGroup;
 import de.codemorra.sheeper.gametest.SheeperGameTests;
+import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.registries.ForgeRegistries;
 
 /**
- * The rainbow layouts' shared parts: colours from positions alone and the biomes that select the rainbow atmosphere. {@link ArenaColors} needs Minecraft's bootstrap for its dye colours, hence GameTests.
+ * The rainbow layouts: their shared colours from positions alone and biomes that select the rainbow atmosphere, and
+ * what the lava rainbow builds. {@link ArenaColors} needs Minecraft's bootstrap for its dye colours, hence GameTests.
  */
 public final class ArenaRainbowGameTests {
     private static final long SEED = 0x2f6c9a3b1e5d7084L;
@@ -28,6 +42,8 @@ public final class ArenaRainbowGameTests {
                 ArenaRainbowGameTests::patches));
         tests.add(new SheeperGameTests.Scenario("rainbow_biomes_select_the_rainbow_atmosphere",
                 ArenaRainbowGameTests::biomes));
+        tests.add(new SheeperGameTests.Scenario("lava_rainbow_builds_with_wool_and_its_fixtures",
+                ArenaRainbowGameTests::lavaRainbowBlocks).in(GameTestGroup.LAVA));
     }
 
     private static void bands(GameTestContext context) {
@@ -69,6 +85,64 @@ public final class ArenaRainbowGameTests {
         context.expect(otherSeed > SPAN * SPAN / 2, "Only " + otherSeed + " blocks differ for another seed");
         context.expect(otherHeight > SPAN * SPAN / 2, "Only " + otherHeight + " blocks differ 20 blocks higher");
         context.pass();
+    }
+
+    /**
+     * The lava rainbow places nothing but arena wool and its shapes, the lava, its magma and the fixtures that keep their
+     * look: rainbow geysers, the portal, the white barrier, torches, lanterns and chains, and bedrock. Its portal hall
+     * and frame show several colours, and every block lies in the rainbow biome.
+     */
+    private static void lavaRainbowBlocks(GameTestContext context) {
+        for (long seed : new long[] { 23, 42 }) {
+            LavaArenaTemplate template = new LavaArenaSettings(LavaArenaVariant.RAINBOW,
+                    new LavaTerrain(20, 15, true, true, true, 250)).template(ArenaSizeLimits.MIN_AREA, seed);
+            // Besides its wool; looked up here, once the blocks are registered.
+            Set<Block> fixtures = Set.of(Blocks.AIR, Blocks.LAVA, Blocks.MAGMA_BLOCK, Blocks.BEDROCK, Blocks.TORCH,
+                    Blocks.WALL_TORCH, Blocks.LANTERN, Blocks.CHAIN, ModBlocks.ARENA_PORTAL.get());
+            Set<String> foreign = new TreeSet<>();
+            Set<Block> hall = new HashSet<>();
+            Set<Block> frame = new HashSet<>();
+            int geysers = 0;
+            int width = template.size().getX();
+            for (int x = 0; x < width; x++) {
+                for (int z = 0; z < width; z++) {
+                    if (!template.containsColumn(x, z)) {
+                        continue;
+                    }
+                    byte kind = template.layout.entranceAt(x, z);
+                    for (int y = 0; y < template.size().getY(); y++) {
+                        BlockState state = template.blockAt(x, y, z);
+                        if (state.is(ModBlocks.RAINBOW_GEYSER.get())) {
+                            geysers++;
+                        } else if (state.is(ModBlocks.ARENA_BARRIER.get())) {
+                            context.expect(state.getValue(ArenaBarrierBlock.ELEMENT) == ArenaBarrierBlock.Element.RAINBOW,
+                                    "The rainbow's barrier must be its white one");
+                        } else if (!isWool(state.getBlock()) && !fixtures.contains(state.getBlock())) {
+                            foreign.add(ForgeRegistries.BLOCKS.getKey(state.getBlock()).toString());
+                        }
+                        if (template.layout.entrance().portalAt(x, y, z) == LavaArenaEntrance.PORTAL_FRAME) {
+                            frame.add(state.getBlock());
+                        } else if ((kind == LavaArenaEntrance.CAVE || kind == LavaArenaEntrance.CAVE_ROCK)
+                                && template.touchesCaveAir(x, y, z) && isWool(state.getBlock())) {
+                            hall.add(state.getBlock());
+                        }
+                        context.expect(template.biomeAt(x, y, z).equals(ArenaBiomes.LAVA_RAINBOW),
+                                "The rainbow must lie in its biome");
+                    }
+                }
+            }
+            context.expect(foreign.isEmpty(), "The lava rainbow (seed " + seed + ") must not place " + foreign);
+            context.expect(geysers > 0, "The lava rainbow (seed " + seed + ") must hold geysers to check");
+            context.expect(hall.size() >= 3, "The portal hall must be colourful, held " + hall.size() + " wool blocks");
+            context.expect(frame.size() >= 2 && frame.stream().allMatch(ArenaRainbowGameTests::isWool),
+                    "The portal frame must be wool of several colours, was " + frame);
+        }
+        context.pass();
+    }
+
+    private static boolean isWool(Block block) {
+        return block instanceof ArenaWoolBlock || block instanceof ArenaWoolSlabBlock
+                || block instanceof ArenaWoolStairBlock || block instanceof ArenaWoolWallBlock;
     }
 
     private static void biomes(GameTestContext context) {

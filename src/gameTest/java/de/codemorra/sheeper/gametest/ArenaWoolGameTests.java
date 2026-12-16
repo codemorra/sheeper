@@ -1,18 +1,20 @@
 package de.codemorra.sheeper.gametest;
 
+import java.util.ArrayList;
 import java.util.List;
 
-import de.codemorra.sheeper.block.ArenaWoolBlock;
 import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.registries.ForgeRegistries;
 
 /**
- * Contracts of the arena wool that rainbow arenas build with: it never burns, so neither lava nor fire beside it can
- * set an arena alight, and players cannot obtain it.
+ * Contracts of the arena wool and its slabs, stairs and walls that rainbow arenas build with: they never burn, so
+ * neither lava nor fire beside them can set an arena alight, and players cannot obtain them.
  */
 final class ArenaWoolGameTests {
     private ArenaWoolGameTests() {
@@ -23,19 +25,33 @@ final class ArenaWoolGameTests {
         tests.add(new SheeperGameTests.Scenario("arena_wool_has_no_item", ArenaWoolGameTests::noItem));
     }
 
-    /** Lava and fire ask a neighbour's flammability on every face; for arena wool it is zero on all of them. */
+    /** Every colour's arena wool and its slab, stairs and wall. */
+    private static List<Block> allShapes() {
+        List<Block> blocks = new ArrayList<>();
+        for (DyeColor color : DyeColor.values()) {
+            blocks.add(ModBlocks.getArenaWool(color));
+            blocks.add(ModBlocks.getArenaWoolSlab(color));
+            blocks.add(ModBlocks.getArenaWoolStairs(color));
+            blocks.add(ModBlocks.getArenaWoolWall(color));
+        }
+        return blocks;
+    }
+
+    /**
+     * Lava and fire ask a neighbour's flammability on every face; for arena wool and its shapes it is zero on all of
+     * them.
+     */
     private static void neverBurns(GameTestContext context) {
         int x = 1;
-        for (DyeColor color : DyeColor.values()) {
-            ArenaWoolBlock wool = ModBlocks.getArenaWool(color);
-            context.setBlock(x, 1, 1, wool);
-            BlockPos pos = context.pos(x, 1, 1);
+        for (Block block : allShapes()) {
+            context.setBlock(x % 16, 1, 1 + x / 16, block);
+            BlockPos pos = context.pos(x % 16, 1, 1 + x / 16);
             BlockState state = context.level.getBlockState(pos);
             for (Direction face : Direction.values()) {
                 context.expect(!state.isFlammable(context.level, pos, face)
                         && state.getFlammability(context.level, pos, face) == 0
                         && state.getFireSpreadSpeed(context.level, pos, face) == 0,
-                        color + " arena wool must not burn from " + face);
+                        ForgeRegistries.BLOCKS.getKey(block) + " must not burn from " + face);
             }
             x++;
         }
@@ -43,9 +59,8 @@ final class ArenaWoolGameTests {
     }
 
     private static void noItem(GameTestContext context) {
-        for (DyeColor color : DyeColor.values()) {
-            context.expect(ModBlocks.getArenaWool(color).asItem() == Items.AIR,
-                    color + " arena wool must have no item");
+        for (Block block : allShapes()) {
+            context.expect(block.asItem() == Items.AIR, ForgeRegistries.BLOCKS.getKey(block) + " must have no item");
         }
         context.pass();
     }

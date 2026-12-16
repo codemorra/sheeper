@@ -57,6 +57,19 @@ public final class ArenaTemplateGameTests {
                 defaultArea, Blocks.LAVA);
         verifyLayout(context, new LavaArenaTemplate(LavaArenaVariant.MOUNTAINS, maxArea,
                 LavaTerrain.craterOnly(LavaArenaLimits.MAX_CRATER_LAKE_PERCENT), Long.MAX_VALUE), maxArea, Blocks.LAVA);
+
+        // The rainbow layout, which builds on the mountains, through its own template.
+        LavaArenaSettings rainbow = new LavaArenaSettings(LavaArenaVariant.RAINBOW, terrain);
+        LavaArenaTemplate rainbowFirst = rainbow.template(smallArea, 23);
+        long rainbowSignature = terrainSignature(rainbowFirst);
+        context.expect(rainbowSignature == terrainSignature(rainbow.template(smallArea, 23))
+                && rainbowSignature != terrainSignature(rainbow.template(smallArea, 23 + (1L << 48))),
+                "The same seed must reproduce the rainbow layout, and a different seed must change it");
+        verifyLayout(context, rainbowFirst, smallArea, Blocks.LAVA);
+        verifyLayout(context, rainbow.template(defaultArea, Long.MIN_VALUE), defaultArea, Blocks.LAVA);
+        verifyLayout(context, new LavaArenaSettings(LavaArenaVariant.RAINBOW,
+                LavaTerrain.craterOnly(LavaArenaLimits.MAX_CRATER_LAKE_PERCENT)).template(maxArea, Long.MAX_VALUE),
+                maxArea, Blocks.LAVA);
         context.pass();
     }
 
@@ -96,7 +109,8 @@ public final class ArenaTemplateGameTests {
                 templates.add(new LightningArenaSettings(variant, 15).template(ArenaSizeLimits.MIN_AREA, seed));
             }
             for (LavaArenaVariant variant : LavaArenaVariant.values()) {
-                templates.add(new LavaArenaTemplate(variant, ArenaSizeLimits.MIN_AREA, LavaTerrain.craterOnly(20), seed));
+                templates.add(new LavaArenaSettings(variant, LavaTerrain.craterOnly(20)).template(ArenaSizeLimits.MIN_AREA,
+                        seed));
             }
         }
         for (BasinArenaTemplate template : templates) {
