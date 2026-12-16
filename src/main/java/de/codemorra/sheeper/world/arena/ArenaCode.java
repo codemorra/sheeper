@@ -135,6 +135,30 @@ public record ArenaCode(ArenaPortalBlock.Type element, String seedText, int area
         return String.join(SEPARATOR, parts);
     }
 
+    /**
+     * Counts the options in which another code of the same element differs from this one: seed, area, layout and
+     * each element value, the lava forms as one option. The arena altar charges one level per changed option.
+     *
+     * @param other the other code
+     * @return the number of positions of the full code that differ
+     * @throws IllegalArgumentException if the other code belongs to another element
+     */
+    public int changes(ArenaCode other) {
+        if (other.element != element) {
+            throw new IllegalArgumentException("Cannot compare a " + element + " code with a " + other.element
+                    + " code");
+        }
+        String[] mine = text().split(SEPARATOR, -1);
+        String[] theirs = other.text().split(SEPARATOR, -1);
+        int changes = 0;
+        for (int position = 0; position < mine.length; position++) {
+            if (!mine[position].equals(theirs[position])) {
+                changes++;
+            }
+        }
+        return changes;
+    }
+
     private static String forms(LavaValues lava) {
         String forms = (lava.lakes() ? "l" : "") + (lava.rivers() ? "r" : "") + (lava.puddles() ? "p" : "");
         return forms.isEmpty() ? NO_FORMS : forms;

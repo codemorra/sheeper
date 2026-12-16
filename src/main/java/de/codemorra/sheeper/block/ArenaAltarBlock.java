@@ -4,10 +4,18 @@ import javax.annotation.Nullable;
 
 import com.mojang.math.Vector3f;
 import de.codemorra.sheeper.item.ElementalCoreItem;
+import de.codemorra.sheeper.menu.ArenaAltarMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -16,9 +24,11 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraftforge.network.NetworkHooks;
 
 /**
  * The arena altar: a pedestal three quarters of a block high on which elemental cores are configured. A core lying
@@ -51,8 +61,20 @@ public class ArenaAltarBlock extends BaseEntityBlock {
     }
 
     @Override
+    @SuppressWarnings("deprecation") // Overriding, not calling, the deprecated block method is intended.
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand,
+            BlockHitResult hit) {
+        if (player instanceof ServerPlayer serverPlayer) {
+            NetworkHooks.openScreen(serverPlayer, new SimpleMenuProvider((containerId, inventory, user) ->
+                    new ArenaAltarMenu(containerId, inventory, ContainerLevelAccess.create(level, pos), pos),
+                    Component.translatable("container.sheeper.arena_altar")), pos);
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    @Override
     public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
-        ItemStack core = level.getBlockEntity(pos) instanceof ArenaAltarBlockEntity altar ? altar.shownCore()
+        ItemStack core = level.getBlockEntity(pos) instanceof ArenaAltarBlockEntity altar ? altar.displayedCore()
                 : ItemStack.EMPTY;
         double x = pos.getX() + 0.5D;
         double y = pos.getY() + TOP + 0.45D;

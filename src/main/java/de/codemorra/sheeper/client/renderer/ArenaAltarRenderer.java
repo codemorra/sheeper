@@ -30,7 +30,7 @@ public final class ArenaAltarRenderer implements BlockEntityRenderer<ArenaAltarB
     @Override
     public void render(ArenaAltarBlockEntity altar, float partialTick, PoseStack pose, MultiBufferSource buffers,
             int light, int overlay) {
-        ItemStack core = altar.shownCore();
+        ItemStack core = altar.displayedCore();
         if (core.isEmpty() || altar.getLevel() == null) {
             return;
         }

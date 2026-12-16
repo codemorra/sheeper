@@ -93,24 +93,30 @@ public final class ArenaCodes {
         };
     }
 
-    /** Returns the areas a configured core of the element may use on this server. */
-    public static Bounds allowedArea(ArenaPortalBlock.Type element) {
-        if (!ArenaConfig.LIMIT_TO_RANDOM_RANGES.get()) {
-            return new Bounds(ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
-        }
+    /** Returns the range random arenas of the element draw their area from, its bounds in order. */
+    public static Bounds randomArea(ArenaPortalBlock.Type element) {
         ArenaAreaSettings areas = areaSettings(element);
         return new Bounds(Math.min(areas.randomMinArea(), areas.randomMaxArea()),
                 Math.max(areas.randomMinArea(), areas.randomMaxArea()));
     }
 
-    /** Returns the water depths a configured water core may use on this server. */
-    public static Bounds allowedDepth() {
-        if (!ArenaConfig.LIMIT_TO_RANDOM_RANGES.get()) {
-            return new Bounds(WaterDepthSettings.MIN_DEPTH, WaterDepthSettings.MAX_DEPTH);
-        }
+    /** Returns the range random water arenas draw their depth from, its bounds in order. */
+    public static Bounds randomDepth() {
         int first = WaterSheeperConfig.RANDOM_MIN_WATER_DEPTH.get();
         int second = WaterSheeperConfig.RANDOM_MAX_WATER_DEPTH.get();
         return new Bounds(Math.min(first, second), Math.max(first, second));
+    }
+
+    /** Returns the areas a configured core of the element may use on this server. */
+    public static Bounds allowedArea(ArenaPortalBlock.Type element) {
+        return ArenaConfig.LIMIT_TO_RANDOM_RANGES.get() ? randomArea(element)
+                : new Bounds(ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
+    }
+
+    /** Returns the water depths a configured water core may use on this server. */
+    public static Bounds allowedDepth() {
+        return ArenaConfig.LIMIT_TO_RANDOM_RANGES.get() ? randomDepth()
+                : new Bounds(WaterDepthSettings.MIN_DEPTH, WaterDepthSettings.MAX_DEPTH);
     }
 
     /**
@@ -137,7 +143,8 @@ public final class ArenaCodes {
         return Optional.empty();
     }
 
-    private static List<String> enabledTokens(ArenaPortalBlock.Type element) {
+    /** Returns the layout tokens of an element that this server's config enables. */
+    public static List<String> enabledTokens(ArenaPortalBlock.Type element) {
         return switch (element) {
             case LAVA -> LavaSheeperConfig.enabledLayouts().stream().map(LavaArenaVariant::token).toList();
             case LIGHTNING -> LightningSheeperConfig.enabledLayouts().stream().map(LightningArenaVariant::token)
