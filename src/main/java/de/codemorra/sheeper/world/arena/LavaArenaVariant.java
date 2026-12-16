@@ -15,33 +15,31 @@ import net.minecraft.resources.ResourceLocation;
  */
 public enum LavaArenaVariant {
     /** A caldera enclosed by its rim mountains, with the portal cave in a bulge of the range. */
-    MOUNTAINS("lava_mountains"),
+    MOUNTAINS("lava_mountains", ArenaSkeleton.MOUNTAINS),
     /** An island in a lava sea that fades into fog, with the portal cave in a stretch of mountains on one side. */
-    ISLAND("lava_island"),
+    ISLAND("lava_island", ArenaSkeleton.ISLAND),
     /** A plateau above the void with a crumbling edge, with the portal cave in a floating rock in front of it. */
-    VOID("lava_void"),
+    VOID("lava_void", ArenaSkeleton.VOID),
     /**
      * A cave under a layered rock ceiling, enclosed by a rock wall that opens in bays of lava sea into the fog, with the
      * portal cave in the wall.
      */
-    CAVE("lava_cave");
+    CAVE("lava_cave", ArenaSkeleton.CAVE);
 
     // Keeps the layout draw independent of the other random choices made from the same seed.
     private static final long LAYOUT_SALT = 0x2f8c61d94b07a3e5L;
 
     private final ResourceLocation templateId;
+    private final ArenaSkeleton skeleton;
 
-    LavaArenaVariant(String path) {
+    LavaArenaVariant(String path, ArenaSkeleton skeleton) {
         templateId = ResourceLocations.create(SheeperMod.MODID, path);
+        this.skeleton = skeleton;
     }
 
-    /**
-     * Returns the seed from which this layout generates an arena, so the same arena seed gives a different arena in
-     * each layout. The mountains keep the arena seed itself; the salt follows the declaration order, so new layouts
-     * go at the end.
-     */
-    long generationSeed(long seed) {
-        return seed ^ ordinal() * 0x9e3779b97f4a7c15L;
+    /** Returns the skeleton this layout builds on, with every part of the basin ({@link BasinFeatures#ALL}). */
+    ArenaSkeleton skeleton() {
+        return skeleton;
     }
 
     /** Returns the template ID that a reservation of this layout stores. */

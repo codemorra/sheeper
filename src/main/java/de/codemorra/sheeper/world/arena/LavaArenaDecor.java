@@ -101,7 +101,7 @@ final class LavaArenaDecor {
     /** @param areaPerGeyser interior area in blocks squared per geyser; 0 for no geysers */
     LavaArenaDecor(LavaArenaLayout layout, long seed, int areaPerGeyser) {
         this.layout = layout;
-        caveLayout = layout.shape().variant() == LavaArenaVariant.CAVE;
+        caveLayout = layout.shape().skeleton() == ArenaSkeleton.CAVE;
         width = layout.width();
         this.seed = seed;
         floor = new byte[width][width];

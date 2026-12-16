@@ -435,7 +435,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
      * @param seed the arena seed
      */
     WaterReefTemplate(int area, int depth, int ventPercent, long seed) {
-        super(WaterArenaVariant.REEF, new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, area,
+        super(WaterArenaVariant.REEF, new LavaArenaLayout(ArenaSkeleton.MOUNTAINS, area,
                 new LavaTerrain(LavaArenaLimits.MIN_CRATER_LAKE_PERCENT, 0, false, false, false, 0),
                 WaterArenaVariant.REEF.generationSeed(seed), LAGOON), depth, LavaArenaLayout.FLOOR);
         long generationSeed = WaterArenaVariant.REEF.generationSeed(seed);

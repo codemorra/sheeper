@@ -236,7 +236,7 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
      */
     WaterGrottoTemplate(int area, int depth, int ventPercent, long seed) {
         // The raised portal hall's floor lies halfway down the water, so swimmers leave the water through its mouth.
-        super(WaterArenaVariant.GROTTO, new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, area,
+        super(WaterArenaVariant.GROTTO, new LavaArenaLayout(ArenaSkeleton.MOUNTAINS, area,
                 new LavaTerrain(LavaArenaLimits.MIN_CRATER_LAKE_PERCENT, 0, false, false, false, 0),
                 WaterArenaVariant.GROTTO.generationSeed(seed), GROTTO_HALL), depth,
                 LavaArenaEntrance.CAVE_FLOOR + depth / 2);

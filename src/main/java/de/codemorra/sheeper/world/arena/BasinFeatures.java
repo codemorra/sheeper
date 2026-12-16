@@ -1,7 +1,9 @@
 package de.codemorra.sheeper.world.arena;
 
 /**
- * The parts of the shared basin that an element's arena uses.
+ * The parameters a layout gives its {@link ArenaSkeleton}: the parts of the shared basin that it uses. Each layout
+ * declares its own in its template (the lava layouts use {@link #ALL}), so changing one layout's parameters never
+ * changes another layout.
  *
  * @param craterLake whether the central crater lake holds fluid in its sunken hollow with a broken rim; without it the
  *        crater's columns stay level floor, which the element may use as a clearing
@@ -28,18 +30,4 @@ record BasinFeatures(boolean craterLake, boolean rockFormations, boolean raisedC
         boolean steepFoot, boolean islandRange, boolean quicksand, boolean builtCave) {
     /** Everything, with a built portal hall: the lava arena. */
     static final BasinFeatures ALL = new BasinFeatures(true, true, true, false, false, true, false, true);
-    /** A calm valley with a built portal hall: the lightning arena's forest. */
-    static final BasinFeatures VALLEY = new BasinFeatures(false, false, false, true, true, true, false, true);
-    /**
-     * An island alone in the open sea, its floor on the valley's levels, with a built portal hall: the lightning
-     * arena's island.
-     */
-    static final BasinFeatures OPEN_ISLAND = new BasinFeatures(false, false, false, true, false, false, false, true);
-    /** Land surrounded by quicksand up to the fog, its floor on the valley's levels: the lightning arena's desert. */
-    static final BasinFeatures QUICKSAND = new BasinFeatures(false, false, false, true, false, false, true, true);
-    /**
-     * A plateau above the void on the valley's levels, with the lava void's floating rock, arch and stairway and a built
-     * hall inside the rock: the lightning arena's void.
-     */
-    static final BasinFeatures VOID_PLATEAU = new BasinFeatures(false, false, true, true, false, true, false, true);
 }

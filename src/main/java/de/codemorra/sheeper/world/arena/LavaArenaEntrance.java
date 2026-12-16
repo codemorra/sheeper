@@ -150,7 +150,7 @@ final class LavaArenaEntrance {
         shapeCave(random);
         int drawn = random.nextInt(3) - 1;
         // Straight across the void, so the rock arch stays short.
-        side = shape.variant() == LavaArenaVariant.VOID ? 0 : drawn;
+        side = shape.skeleton() == ArenaSkeleton.VOID ? 0 : drawn;
         markCave();
         if (raised) {
             markTerrace();
@@ -166,7 +166,7 @@ final class LavaArenaEntrance {
      * lies out beyond the rim, where the island ends at the portal rock standing in the sea.
      */
     static int lowMouth(ArenaShape shape) {
-        int depth = shape.variant() == LavaArenaVariant.ISLAND ? ISLAND_MOUTH_DEPTH : LOW_MOUTH_DEPTH;
+        int depth = shape.skeleton() == ArenaSkeleton.ISLAND ? ISLAND_MOUTH_DEPTH : LOW_MOUTH_DEPTH;
         return (int) Math.ceil(shape.entranceRim() + depth);
     }
 
@@ -654,7 +654,7 @@ final class LavaArenaEntrance {
                 int height = straight != Integer.MIN_VALUE ? straight : highestWalkNeighbor(x, z, true);
                 if (height != Integer.MIN_VALUE) {
                     // Over the void the railing is the only protection, so it stays whole there.
-                    boolean overVoid = shape.variant() == LavaArenaVariant.VOID && shape.distanceToRim(x, z) < 0;
+                    boolean overVoid = shape.skeleton() == ArenaSkeleton.VOID && shape.distanceToRim(x, z) < 0;
                     planned[x][z] = !overVoid && hash(x, z, 31) % 7 == 0 ? RAIL_GAP : RAIL;
                     base[x][z] = (short) height;
                 }

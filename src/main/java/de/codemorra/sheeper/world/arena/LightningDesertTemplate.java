@@ -28,6 +28,9 @@ import net.minecraft.world.level.block.state.properties.SlabType;
  * sandstone. Up to two remnants of walls stand elsewhere on the edge.
  */
 final class LightningDesertTemplate extends LightningBasinTemplate {
+    /** Land surrounded by quicksand up to the fog, its floor on the valley's levels: the lightning arena's desert. */
+    static final BasinFeatures FEATURES = new BasinFeatures(false, false, false, true, false, false, true, true);
+
     /** The ruin's masonry between its bands. */
     private static final Block[] MASONRY = { Blocks.SANDSTONE, Blocks.SANDSTONE, Blocks.SANDSTONE,
             Blocks.CUT_SANDSTONE };
@@ -83,9 +86,9 @@ final class LightningDesertTemplate extends LightningBasinTemplate {
      * @param seed the arena seed
      */
     LightningDesertTemplate(int area, int waterPercent, long seed) {
-        super(LightningArenaVariant.DESERT.templateId(), new LavaArenaLayout(LavaArenaVariant.ISLAND, area,
+        super(LightningArenaVariant.DESERT.templateId(), new LavaArenaLayout(ArenaSkeleton.ISLAND, area,
                 new LavaTerrain(CLEARING_PERCENT, waterPercent, true, true, false, 0),
-                LightningArenaVariant.DESERT.generationSeed(seed), BasinFeatures.QUICKSAND));
+                LightningArenaVariant.DESERT.generationSeed(seed), FEATURES));
         long generationSeed = LightningArenaVariant.DESERT.generationSeed(seed);
         circle = new ValleyStoneCircle(layout, (x, z) -> layout.isCraterLake(x, z)
                 && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN && !layout.valleyWater().isDeck(x, z),

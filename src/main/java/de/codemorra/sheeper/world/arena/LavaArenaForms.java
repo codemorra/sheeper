@@ -251,8 +251,8 @@ final class LavaArenaForms {
     private void place(LavaTerrain terrain, int target, int tolerance) {
         List<Kind> enabled = new ArrayList<>();
         // Rivers run along a mountain wall; the island and the void lack one, so the other forms take their share.
-        LavaArenaVariant variant = shape.variant();
-        if (terrain.rivers() && (variant == LavaArenaVariant.MOUNTAINS || variant == LavaArenaVariant.CAVE)) {
+        ArenaSkeleton skeleton = shape.skeleton();
+        if (terrain.rivers() && (skeleton == ArenaSkeleton.MOUNTAINS || skeleton == ArenaSkeleton.CAVE)) {
             enabled.add(Kind.RIVER);
         }
         if (terrain.puddles()) {
@@ -341,7 +341,7 @@ final class LavaArenaForms {
         }
         // A lake that cannot reach the mountain edge with a clear way for its lavafall lies on the floor instead. The
         // island's edge is its shore, where no lavafall comes down, so its lakes always lie on the floor.
-        boolean island = shape.variant() == LavaArenaVariant.ISLAND;
+        boolean island = shape.skeleton() == ArenaSkeleton.ISLAND;
         int got = !island && random.nextInt(100) < MOUNTAIN_LAKE_CHANCE ? placeLake(want, true) : 0;
         return got > 0 ? got : placeLake(want, false);
     }
@@ -359,7 +359,7 @@ final class LavaArenaForms {
         }
         int centerX = center[0];
         int centerZ = center[1];
-        int rimLimit = mountain ? 0 : shape.variant() == LavaArenaVariant.ISLAND ? ISLAND_LAKE_RIM : FLOOR_LAKE_RIM;
+        int rimLimit = mountain ? 0 : shape.skeleton() == ArenaSkeleton.ISLAND ? ISLAND_LAKE_RIM : FLOOR_LAKE_RIM;
         double[] outline = LavaArenaLayout.lakeOutline(random);
         double low = 1;
         double high = 3 + 1.5 * Math.sqrt(want);
@@ -626,7 +626,7 @@ final class LavaArenaForms {
 
     private int placeRiver(int want) {
         // Sometimes a ring around the whole arena, if the share allows one; only the mountains enclose it all around.
-        if (random.nextBoolean() && shape.variant() == LavaArenaVariant.MOUNTAINS) {
+        if (random.nextBoolean() && shape.skeleton() == ArenaSkeleton.MOUNTAINS) {
             int ring = placeRing(want + tolerance);
             if (ring > 0) {
                 return ring;
