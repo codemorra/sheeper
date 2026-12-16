@@ -216,6 +216,15 @@ public final class LightningArenaWeatherVisuals {
         return level == weatherLevel ? (1 - MIST_LOST_TO_RAIN * rain) * (1 - wind) : 1;
     }
 
+    /**
+     * Returns the height of the cloud cover's animated midline over a column, where its lightning starts.
+     *
+     * @return the height, or NaN outside every lightning arena with clouds
+     */
+    public static double cloudStrikeY(ClientLevel level, double x, double z) {
+        return level == weatherLevel && sky != null ? sky.cloudStrikeY(x, z, level.getGameTime()) : Double.NaN;
+    }
+
     /** Returns the share of the sky left clear, from 1 when sunny to 0 under the full cloud cover or sandstorm. */
     static float clearSky(ClientLevel level) {
         return level == weatherLevel ? (1 - clouds) * (1 - sand) : 0;
@@ -270,8 +279,10 @@ public final class LightningArenaWeatherVisuals {
 
     private static void drawRain(ClientLevel level, Vec3 camera, double time) {
         if (rain > 0) {
-            LightningWeatherVisuals.drawRainPass(Minecraft.getInstance(),
-                    buffer -> LightningWeatherVisuals.drawRain(buffer, level, sky, camera, time, rain, RAIN_REACH));
+            boolean colourful = LightningArenaWeather.clientLayout() == LightningArenaVariant.RAINBOW;
+            LightningWeatherVisuals.drawRainPass(Minecraft.getInstance(), colourful,
+                    buffer -> LightningWeatherVisuals.drawRain(buffer, level, sky, camera, time, rain, RAIN_REACH,
+                            colourful));
         }
     }
 

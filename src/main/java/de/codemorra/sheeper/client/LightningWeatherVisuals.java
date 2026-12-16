@@ -1,8 +1,11 @@
 package de.codemorra.sheeper.client;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
 import java.util.function.Consumer;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -18,6 +21,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.resources.sounds.TickableSoundInstance;
@@ -49,8 +53,19 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public final class LightningWeatherVisuals {
     static final float ROD_FOG_COLOR = 0.025F;
+    /** The rain's pale blue. */
+    private static final float[] RAIN_COLOR = { 0.79F, 0.86F, 1 };
+    /**
+     * The rainbow layout's coloured rain (test values): blocks along the diagonal for one cycle of hues, so that
+     * neighbouring cells share a colour instead of blending to grey, and its opacity relative to the plain rain.
+     */
+    private static final double RAINBOW_RAIN_CYCLE_BLOCKS = 48;
+    private static final float RAINBOW_RAIN_OPACITY = 1.8F;
     private static final ResourceLocation RAIN = ResourceLocations.create("minecraft",
             "textures/environment/rain.png");
+    /** The rain texture's drops in white, so that the vertex colour alone tints the rainbow layout's rain. */
+    private static final ResourceLocation WHITE_RAIN = ResourceLocations.create(SheeperMod.MODID, "white_rain");
+    private static boolean whiteRainFailed;
     private static final int CLOUD_SEGMENTS = 48;
     private static final int CLOUD_RINGS = 10;
     /** Upper bounds on a large cloud bank's mesh, which otherwise gets finer with its radius. */
@@ -219,22 +234,28 @@ public final class LightningWeatherVisuals {
 
     private static void drawRainColumns(Minecraft minecraft, ClientLevel level, Vec3 camera, double time,
             double viewDistance) {
-        drawRainPass(minecraft, buffer -> {
+        drawRainPass(minecraft, false, buffer -> {
             for (var arena : arenas) {
                 if (visible(arena, camera, time, viewDistance)) {
-                    drawRain(buffer, level, arena, camera, time, 1, Double.POSITIVE_INFINITY);
+                    drawRain(buffer, level, arena, camera, time, 1, Double.POSITIVE_INFINITY, false);
                 }
             }
         });
     }
 
     /** Uses the same vertex layout and texture as Minecraft's weather pass. */
-    static void drawRainPass(Minecraft minecraft, Consumer<BufferBuilder> rain) {
+    /**
+     * Draws rain quads in the particle format with the rain texture and the light map.
+     *
+     * @param white whether to use the rain texture's drops in white, for rain tinted by its vertex colour alone
+     * @param rain adds the quads to the buffer
+     */
+    static void drawRainPass(Minecraft minecraft, boolean white, Consumer<BufferBuilder> rain) {
         var lightmap = minecraft.gameRenderer.lightTexture();
         lightmap.turnOnLightLayer();
         try {
             RenderSystem.setShader(GameRenderer::getParticleShader);
-            RenderSystem.setShaderTexture(0, RAIN);
+            RenderSystem.setShaderTexture(0, white ? whiteRain(minecraft) : RAIN);
             Tesselator tesselator = Tesselator.getInstance();
             BufferBuilder buffer = tesselator.getBuilder();
             buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
@@ -243,6 +264,41 @@ public final class LightningWeatherVisuals {
         } finally {
             lightmap.turnOffLightLayer();
         }
+    }
+
+    /**
+     * Returns the rain texture with its drops turned white, made once from the current rain texture so that resource
+     * packs apply; the plain rain texture if it cannot be read.
+     */
+    private static ResourceLocation whiteRain(Minecraft minecraft) {
+        var textures = minecraft.getTextureManager();
+        if (whiteRainFailed) {
+            return RAIN;
+        }
+        if (textures.getTexture(WHITE_RAIN, null) != null) {
+            return WHITE_RAIN;
+        }
+        var resource = minecraft.getResourceManager().getResource(RAIN);
+        if (resource.isEmpty()) {
+            SheeperMod.LOGGER.warn("Rain texture {} not found; the rainbow rain stays blue", RAIN);
+            whiteRainFailed = true;
+            return RAIN;
+        }
+        try (InputStream stream = resource.get().open()) {
+            NativeImage image = NativeImage.read(stream);
+            for (int x = 0; x < image.getWidth(); x++) {
+                for (int y = 0; y < image.getHeight(); y++) {
+                    // Keeps each pixel's alpha and makes its colour white (the pixels are ABGR).
+                    image.setPixelRGBA(x, y, image.getPixelRGBA(x, y) | 0x00FFFFFF);
+                }
+            }
+            textures.register(WHITE_RAIN, new DynamicTexture(image));
+        } catch (IOException e) {
+            SheeperMod.LOGGER.warn("Could not read rain texture {}; the rainbow rain stays blue", RAIN, e);
+            whiteRainFailed = true;
+            return RAIN;
+        }
+        return WHITE_RAIN;
     }
 
     private static boolean visible(LightningWeatherPacket.Arena arena, Vec3 camera, double time, double viewDistance) {
@@ -370,9 +426,11 @@ public final class LightningWeatherVisuals {
      *
      * @param gain factor on the rain's opacity
      * @param reach horizontal distance from the camera beyond which no rain is drawn
+     * @param colourful whether the rain shows rainbow bands across the arena, as in the rainbow layout, instead of
+     *        the rain's pale blue
      */
     static void drawRain(BufferBuilder buffer, ClientLevel level, LightningWeatherPacket.Arena arena, Vec3 camera,
-            double time, float gain, double reach) {
+            double time, float gain, double reach, boolean colourful) {
         double radius = arena.radiusAt(time);
         double centerX = arena.center().getX() + 0.5;
         double centerZ = arena.center().getZ() + 0.5;
@@ -400,7 +458,7 @@ public final class LightningWeatherVisuals {
                     continue;
                 }
 
-                float alpha = strength * 0.40F * gain;
+                float alpha = Math.min(1, strength * 0.40F * gain * (colourful ? RAINBOW_RAIN_OPACITY : 1));
                 int light = LevelRenderer.getLightColor(level, new BlockPos(blockX, floor, blockZ));
                 double edge = radius - Math.hypot(x - centerX, z - centerZ);
                 double halfWidth = Math.min(0.85, edge);
@@ -411,11 +469,12 @@ public final class LightningWeatherVisuals {
                 double angle = rainVariation(pattern >>> 24) * Math.PI / 2;
                 double wx = Math.cos(angle) * halfWidth;
                 double wz = Math.sin(angle) * halfWidth;
+                float[] color = colourful ? rainbowRain(x, z) : RAIN_COLOR;
                 // Crossed vertical planes are visible from both sides and do not rotate with the camera.
                 rainPlane(buffer, x - camera.x, z - camera.z, floor - camera.y, top - camera.y,
-                        downwind, wx, wz, bottomV, topV, alpha, light);
+                        downwind, wx, wz, bottomV, topV, alpha, light, color);
                 rainPlane(buffer, x - camera.x, z - camera.z, floor - camera.y, top - camera.y,
-                        downwind, -wz, wx, bottomV, topV, alpha, light);
+                        downwind, -wz, wx, bottomV, topV, alpha, light, color);
             }
         }
     }
@@ -426,19 +485,27 @@ public final class LightningWeatherVisuals {
     }
 
     private static void rainPlane(BufferBuilder buffer, double x, double z, double bottom,
-            double top, double slant, double wx, double wz, float bottomV, float topV, float alpha, int light) {
+            double top, double slant, double wx, double wz, float bottomV, float topV, float alpha, int light,
+            float[] color) {
         double topX = x - slant * 0.91;
         double topZ = z - slant * 0.41;
-        rainVertex(buffer, topX - wx, top, topZ - wz, 0, topV, alpha, light);
-        rainVertex(buffer, topX + wx, top, topZ + wz, 1, topV, alpha, light);
-        rainVertex(buffer, x + wx, bottom, z + wz, 1, bottomV, alpha, light);
-        rainVertex(buffer, x - wx, bottom, z - wz, 0, bottomV, alpha, light);
+        rainVertex(buffer, topX - wx, top, topZ - wz, 0, topV, alpha, light, color);
+        rainVertex(buffer, topX + wx, top, topZ + wz, 1, topV, alpha, light, color);
+        rainVertex(buffer, x + wx, bottom, z + wz, 1, bottomV, alpha, light, color);
+        rainVertex(buffer, x - wx, bottom, z - wz, 0, bottomV, alpha, light, color);
     }
 
     private static void rainVertex(BufferBuilder buffer, double x, double y, double z,
-            float u, float v, float alpha, int light) {
+            float u, float v, float alpha, int light, float[] color) {
         buffer.vertex((float) x, (float) y, (float) z)
-                .uv(u, v).color(0.79F, 0.86F, 1, alpha).uv2(light).endVertex();
+                .uv(u, v).color(color[0], color[1], color[2], alpha).uv2(light).endVertex();
+    }
+
+    /** Returns the fully saturated rainbow hue of rain at a position, in bands across the arena. */
+    private static float[] rainbowRain(double x, double z) {
+        float hue = (float) Mth.frac((x + z) / RAINBOW_RAIN_CYCLE_BLOCKS);
+        int rgb = Mth.hsvToRgb(hue, 1, 1);
+        return new float[] { (rgb >> 16 & 0xFF) / 255.0F, (rgb >> 8 & 0xFF) / 255.0F, (rgb & 0xFF) / 255.0F };
     }
 
     @SubscribeEvent

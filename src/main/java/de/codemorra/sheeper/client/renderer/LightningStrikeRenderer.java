@@ -2,6 +2,8 @@ package de.codemorra.sheeper.client.renderer;
 
 import java.util.List;
 
+import javax.annotation.Nullable;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Matrix4f;
@@ -45,17 +47,28 @@ public final class LightningStrikeRenderer extends EntityRenderer<LightningStrik
      */
     public static void drawStrike(LightningStrikeEffect strike, float partialTick, Matrix4f matrix,
             VertexConsumer vertices) {
-        float height = strike.getStrikeHeight();
-        float width = strike.getStrikeWidth();
+        List<LightningRodShelter> shells = strike.level instanceof ClientLevel level
+                ? LightningRodShelterVisuals.visibleShells(level, level.getGameTime() + (double) partialTick)
+                : List.of();
+        drawBolt(matrix, vertices, strike.position(), strike.getStrikeHeight(), strike.getStrikeWidth(), strike.seed,
+                shells, RainbowLightning.colors(strike));
+    }
+
+    /**
+     * Draws a jagged bolt from the cloud down to its foot, cut off below a visible rod shelter.
+     *
+     * @param origin the bolt's foot, to which the pose is translated
+     * @param height the bolt's height above its foot
+     * @param seed the jagged path's seed
+     * @param colors the glow's and the core's colour, or null for the lightning's blue
+     */
+    static void drawBolt(Matrix4f matrix, VertexConsumer vertices, Vec3 origin, float height, float width, long seed,
+            List<LightningRodShelter> shells, @Nullable float[][] colors) {
         int segments = Mth.clamp(Mth.ceil(height), 2, 24);
         double spread = Math.min(1.4, height * 0.12) * width;
         Vec3 across = CROSS_X.scale(width);
         Vec3 depth = CROSS_Z.scale(width);
-        RandomSource random = RandomSource.create(strike.seed);
-        Vec3 origin = strike.position();
-        List<LightningRodShelter> shells = strike.level instanceof ClientLevel level
-                ? LightningRodShelterVisuals.visibleShells(level, level.getGameTime() + (double) partialTick)
-                : List.of();
+        RandomSource random = RandomSource.create(seed);
         var points = new Vec3[segments + 1];
         points[0] = origin;
         for (int index = 1; index < segments; index++) {
@@ -70,8 +83,13 @@ public final class LightningStrikeRenderer extends EntityRenderer<LightningStrik
             Vec3 from = points[index];
             Vec3 to = points[index - 1];
             Vec3 hit = LightningRodShelterVisuals.clipSegment(shells, from, to);
-            LightningTravelArcRenderer.drawSegment(vertices, matrix, hit.subtract(origin), from.subtract(origin),
-                    across, depth, 0.9F);
+            if (colors == null) {
+                LightningTravelArcRenderer.drawSegment(vertices, matrix, hit.subtract(origin), from.subtract(origin),
+                        across, depth, 0.9F);
+            } else {
+                LightningTravelArcRenderer.drawSegment(vertices, matrix, hit.subtract(origin), from.subtract(origin),
+                        across, depth, 0.9F, colors[0], colors[1]);
+            }
             if (hit != to) {
                 break;
             }
