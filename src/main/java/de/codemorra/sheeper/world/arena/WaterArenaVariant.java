@@ -19,19 +19,25 @@ public enum WaterArenaVariant {
      * A reef lagoon in a closed rock shell with a vaulted roof curving in from the wall and two or three pillars, open in a
      * few holes, around a clearing in a ring of reef rock; a stair tunnel leads down from the raised portal hall.
      */
-    REEF("water_reef", ArenaBiomes.WATER),
+    REEF("water_reef", ArenaBiomes.WATER,
+            // The basin's outline with its portal hall raised in the rock; only the hall and the outline are used.
+            new BasinFeatures(false, false, true, false, true, false, false, true)),
     /**
      * A flooded, ruined hall of stone bricks, calcite and aged copper: pillars on a grid of bays under a ceiling on the
      * water with a few broken pockets of air, a sunken fountain ring in the middle; the gallery behind one short side
      * lies halfway down the water, reached through a dry opening in the wall, one block of land before its barrier.
      */
-    HALL("water_hall", ArenaBiomes.WATER_HALL),
+    HALL("water_hall", ArenaBiomes.WATER_HALL,
+            // The basin's outline with its portal hall raised in the rock; only the hall and the axis are used.
+            new BasinFeatures(false, false, true, false, true, false, false, true)),
     /**
      * A flooded, closed cave of chambers under a rock ceiling hanging into the water, with pillars, dripstone, a few
      * domes of air and a ring of boulders and dripstone around the middle, lit only by glowing blocks; the gallery
      * behind it lies halfway down the water, reached through a dry opening in the cave wall before its barrier.
      */
-    GROTTO("water_grotto", ArenaBiomes.WATER_GROTTO);
+    GROTTO("water_grotto", ArenaBiomes.WATER_GROTTO,
+            // The basin's outline with its portal hall raised in the rock; only the hall and the axis are used.
+            new BasinFeatures(false, false, true, false, true, false, false, true));
 
     // Keeps the water layouts apart from the lava and lightning layouts drawn from the same arena seed.
     private static final long ELEMENT_SALT = 0x51e0c7a93f2d68b4L;
@@ -40,10 +46,22 @@ public enum WaterArenaVariant {
 
     private final ResourceLocation templateId;
     private final ResourceKey<Biome> biome;
+    private final BasinFeatures features;
 
-    WaterArenaVariant(String path, ResourceKey<Biome> biome) {
+    WaterArenaVariant(String path, ResourceKey<Biome> biome, BasinFeatures features) {
         templateId = ResourceLocations.create(SheeperMod.MODID, path);
         this.biome = biome;
+        this.features = features;
+    }
+
+    /** Returns the skeleton every water layout builds on: the mountains' basin, lifted by the water depth. */
+    ArenaSkeleton skeleton() {
+        return ArenaSkeleton.MOUNTAINS;
+    }
+
+    /** Returns the parts of the basin this layout uses. */
+    BasinFeatures features() {
+        return features;
     }
 
     /**

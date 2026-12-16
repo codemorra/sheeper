@@ -43,9 +43,6 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
                     Blocks.MOSSY_COBBLESTONE },
             Blocks.DRIPSTONE_BLOCK, Blocks.STONE, Blocks.COBBLESTONE, Blocks.STONE, Blocks.STONE,
             Blocks.DRIPSTONE_BLOCK.defaultBlockState(), Blocks.WALL_TORCH, Blocks.LANTERN, Blocks.COBBLESTONE_SLAB);
-    /** The basin's outline with its portal hall raised in the rock; only the hall and the axis are used. */
-    private static final BasinFeatures GROTTO_HALL = new BasinFeatures(false, false, true, false, true, false, false,
-            true);
 
     /** The rock lies in layers of these, a few blocks thick each, speckled with the loose stones. */
     private static final Block[] LAYERS = { Blocks.STONE, Blocks.ANDESITE, Blocks.STONE, Blocks.TUFF, Blocks.STONE,
@@ -236,9 +233,9 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
      */
     WaterGrottoTemplate(int area, int depth, int ventPercent, long seed) {
         // The raised portal hall's floor lies halfway down the water, so swimmers leave the water through its mouth.
-        super(WaterArenaVariant.GROTTO, new LavaArenaLayout(ArenaSkeleton.MOUNTAINS, area,
+        super(WaterArenaVariant.GROTTO, new LavaArenaLayout(WaterArenaVariant.GROTTO.skeleton(), area,
                 new LavaTerrain(LavaArenaLimits.MIN_CRATER_LAKE_PERCENT, 0, false, false, false, 0),
-                WaterArenaVariant.GROTTO.generationSeed(seed), GROTTO_HALL), depth,
+                WaterArenaVariant.GROTTO.generationSeed(seed), WaterArenaVariant.GROTTO.features()), depth,
                 LavaArenaEntrance.CAVE_FLOOR + depth / 2);
         long generationSeed = WaterArenaVariant.GROTTO.generationSeed(seed);
         SplittableRandom random = new SplittableRandom(generationSeed ^ 0x3c6ef372fe94f82bL);

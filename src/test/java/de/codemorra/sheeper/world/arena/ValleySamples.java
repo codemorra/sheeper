@@ -93,9 +93,9 @@ final class ValleySamples {
 
     static Sample voidPlateau(int area, int waterPercent, long arenaSeed) {
         long seed = LightningArenaVariant.VOID.generationSeed(arenaSeed);
-        LavaArenaLayout layout = new LavaArenaLayout(ArenaSkeleton.VOID, area,
+        LavaArenaLayout layout = new LavaArenaLayout(LightningArenaVariant.VOID.skeleton(), area,
                 new LavaTerrain(LightningBasinTemplate.CLEARING_PERCENT, waterPercent, true, true, false, 0), seed,
-                LightningVoidTemplate.FEATURES);
+                LightningArenaVariant.VOID.features());
         ValleyStoneCircle circle = new ValleyStoneCircle(layout, (x, z) -> layout.isCraterLake(x, z)
                 && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN && !layout.valleyWater().isDeck(x, z), seed);
         return new Sample(layout, circle, null, null, area, waterPercent,
@@ -104,9 +104,9 @@ final class ValleySamples {
 
     static Sample desert(int area, int waterPercent, long arenaSeed) {
         long seed = LightningArenaVariant.DESERT.generationSeed(arenaSeed);
-        LavaArenaLayout layout = new LavaArenaLayout(ArenaSkeleton.ISLAND, area,
+        LavaArenaLayout layout = new LavaArenaLayout(LightningArenaVariant.DESERT.skeleton(), area,
                 new LavaTerrain(LightningBasinTemplate.CLEARING_PERCENT, waterPercent, true, true, false, 0), seed,
-                LightningDesertTemplate.FEATURES);
+                LightningArenaVariant.DESERT.features());
         ValleyStoneCircle circle = new ValleyStoneCircle(layout, (x, z) -> layout.isCraterLake(x, z)
                 && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN && !layout.valleyWater().isDeck(x, z), seed);
         return new Sample(layout, circle, null, null, area, waterPercent,
@@ -121,9 +121,9 @@ final class ValleySamples {
 
     static Sample island(int area, int waterPercent, long arenaSeed) {
         long seed = LightningArenaVariant.ISLAND.generationSeed(arenaSeed);
-        LavaArenaLayout layout = new LavaArenaLayout(ArenaSkeleton.ISLAND, area,
+        LavaArenaLayout layout = new LavaArenaLayout(LightningArenaVariant.ISLAND.skeleton(), area,
                 new LavaTerrain(LightningBasinTemplate.CLEARING_PERCENT, waterPercent, true, true, false, 0), seed,
-                LightningIslandTemplate.FEATURES);
+                LightningArenaVariant.ISLAND.features());
         ValleyStoneCircle circle = new ValleyStoneCircle(layout, (x, z) -> layout.isCraterLake(x, z)
                 && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN && !layout.valleyWater().isDeck(x, z), seed);
         ValleyForest forest = new ValleyForest(layout, (x, z) -> true, circle::isClearing, seed,
@@ -134,9 +134,9 @@ final class ValleySamples {
 
     static Sample sample(int area, int waterPercent, long arenaSeed) {
         long seed = LightningArenaVariant.FOREST.generationSeed(arenaSeed);
-        LavaArenaLayout layout = new LavaArenaLayout(ArenaSkeleton.MOUNTAINS, area,
+        LavaArenaLayout layout = new LavaArenaLayout(LightningArenaVariant.FOREST.skeleton(), area,
                 new LavaTerrain(LightningArenaTemplate.CLEARING_PERCENT, waterPercent, true, true, false, 0), seed,
-                LightningArenaTemplate.FEATURES);
+                LightningArenaVariant.FOREST.features());
         ValleyStoneCircle circle = new ValleyStoneCircle(layout, (x, z) -> layout.isCraterLake(x, z)
                 && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN && !layout.valleyWater().isDeck(x, z), seed);
         ValleyForest forest = new ValleyForest(layout, (x, z) -> true, circle::isClearing, seed);
