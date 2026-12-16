@@ -4,12 +4,16 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 
+import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.block.SheeperWoolBlock;
 import de.codemorra.sheeper.event.SheeperArenaEvents;
 import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.registry.ModItems;
+import de.codemorra.sheeper.util.ResourceLocations;
+import de.codemorra.sheeper.world.arena.ArenaLayoutUnlocks;
 import de.codemorra.sheeper.world.arena.ArenaPlacement;
 import de.codemorra.sheeper.world.arena.ArenaProtection;
 import de.codemorra.sheeper.world.arena.ArenaSlotGameTests;
@@ -140,6 +144,12 @@ final class LavaPortalGameTests {
                 () -> sharedArenas(context, arenas, entryFrame, otherFrame, first, second, third, firstDeparture));
     }
 
+    private static boolean hasDone(TestPlayer player, String advancement) {
+        var unlock = player.getServer().getAdvancements().getAdvancement(
+                ResourceLocations.create(SheeperMod.MODID, advancement));
+        return unlock != null && player.getAdvancements().getOrStartProgress(unlock).isDone();
+    }
+
     private static void sharedArenas(GameTestContext context, ServerLevel arenas, PortalFrame entryFrame,
             PortalFrame otherFrame, TestPlayer first, TestPlayer second, TestPlayer third, Vec3 firstDeparture) {
         BlockPos entry = entryFrame.anchor();
@@ -159,6 +169,11 @@ final class LavaPortalGameTests {
                         + ", seed " + firstArena.seed());
         context.expect(otherArena.targetArea() == 2500,
                 "A core without a code must use the configured target area: area " + otherArena.targetArea());
+        // None of the visitors opened a portal, and each unlocks the layout of the arena entered, nothing else.
+        context.expect(Stream.of(first, second, third).allMatch(visitor -> ArenaLayoutUnlocks.isUnlocked(visitor,
+                        ArenaPortalBlock.Type.LAVA, "mountains") && hasDone(visitor, "arena_layouts/root"))
+                && !ArenaLayoutUnlocks.isUnlocked(first, ArenaPortalBlock.Type.LAVA, "island"),
+                "Entering an arena must unlock its layout and the tab for every visitor");
         context.expect(!arenas.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)
                 && arenas.getBlockState(arrival.below()).is(ArenaSlotGameTests.arrivalFloor(firstArena)),
                 "Arrival must be on a solid floor in a dimension without mob griefing");
