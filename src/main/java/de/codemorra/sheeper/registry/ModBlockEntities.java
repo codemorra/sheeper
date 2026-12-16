@@ -25,7 +25,7 @@ public final class ModBlockEntities {
     @SuppressWarnings("DataFlowIssue") // Vanilla passes null as data fixer type for mod block entities.
     public static final RegistryObject<BlockEntityType<GeyserBlockEntity>> GEYSER = BLOCK_ENTITIES
             .register("geyser", () -> BlockEntityType.Builder.of(GeyserBlockEntity::new,
-                    ModBlocks.GEYSER.get()).build(null));
+                    ModBlocks.GEYSER.get(), ModBlocks.RAINBOW_GEYSER.get()).build(null));
 
     @SuppressWarnings("DataFlowIssue") // Vanilla passes null as data fixer type for mod block entities.
     public static final RegistryObject<BlockEntityType<AirVentBlockEntity>> AIR_VENT = BLOCK_ENTITIES
