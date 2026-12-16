@@ -16,7 +16,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 public final class ModNetwork {
     // This identifies the packet format, independently of the mod's release
     // version.
-    private static final String VERSION = "44";
+    private static final String VERSION = "45";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocations.create(SheeperMod.MODID, "main"),
             () -> VERSION, VERSION::equals, VERSION::equals);
@@ -68,6 +68,12 @@ public final class ModNetwork {
         CHANNEL.messageBuilder(ArenaBoundaryPacket.class, 11, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(ArenaBoundaryPacket::encode).decoder(ArenaBoundaryPacket::decode)
                 .consumerMainThread(ArenaBoundaryPacket::handle).add();
+        CHANNEL.messageBuilder(ArenaAltarStatePacket.class, 12, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(ArenaAltarStatePacket::encode).decoder(ArenaAltarStatePacket::decode)
+                .consumerMainThread(ArenaAltarStatePacket::handle).add();
+        CHANNEL.messageBuilder(ArenaAltarApplyPacket.class, 13, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(ArenaAltarApplyPacket::encode).decoder(ArenaAltarApplyPacket::decode)
+                .consumerMainThread(ArenaAltarApplyPacket::handle).add();
     }
 
     /**
@@ -150,6 +156,16 @@ public final class ModNetwork {
     /** Sends the lava arena boundary that encloses this player, or that none does. */
     public static void sendArenaBoundary(ServerPlayer observer, ArenaBoundaryPacket packet) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> observer), packet);
+    }
+
+    /** Sends the state of the core in a player's arena altar slot to that player's screen. */
+    public static void sendArenaAltarState(ServerPlayer player, ArenaAltarStatePacket packet) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+    }
+
+    /** Asks the server to configure the core in the player's arena altar slot. */
+    public static void requestArenaAltarApply(ArenaAltarApplyPacket packet) {
+        CHANNEL.sendToServer(packet);
     }
 
     /** Sends only movement intent; the server decides whether the player is near an exterior boundary. */

@@ -9,6 +9,8 @@ import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.registry.ModBlockEntities;
 import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.registry.ModEntities;
+import de.codemorra.sheeper.registry.ModMenuTypes;
+import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import de.codemorra.sheeper.client.renderer.ArenaAltarRenderer;
 import de.codemorra.sheeper.client.renderer.ArenaBarrierRenderer;
@@ -75,6 +77,8 @@ public class ClientModEvents {
             de.codemorra.sheeper.world.LightningTornadoMotion.setClientLookup(LightningTornadoVisuals::activeTornados);
             de.codemorra.sheeper.world.ArenaWater.setClientLookup(WaterArenaVisuals::activeVolumes);
             de.codemorra.sheeper.world.ArenaWater.setClientAirColumns(WaterArenaVisuals::airColumns);
+            de.codemorra.sheeper.block.ArenaAltarBlockEntity.setOwnCoreLookup(ArenaAltarClient::ownCore);
+            MenuScreens.register(ModMenuTypes.ARENA_ALTAR.get(), ArenaAltarScreen::new);
         });
     }
 
