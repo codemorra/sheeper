@@ -10,7 +10,8 @@ import net.minecraft.world.phys.Vec3;
  * @param fogTint factor per channel on the fog colour's brightness; white keeps it grey
  * @param lightTint factor per channel on the light map; white keeps it neutral
  * @param fogDensity haze strength; 0 keeps the vanilla fog distance, 1 is the full haze
- * @param fogLight factor on the tinted fog colour; 1 keeps it, 0 turns it black
+ * @param fogLight factor on the tinted fog colour; 1 keeps it, 0 turns it black; above 1 brightens
+ *     it, each channel capped at 1
  * @param ambientLight share by which the light map is lifted towards full brightness everywhere, 0 to 1
  */
 public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, double fogLight, double ambientLight) {
