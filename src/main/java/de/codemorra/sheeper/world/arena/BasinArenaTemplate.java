@@ -21,7 +21,7 @@ import net.minecraft.world.level.block.state.properties.WallSide;
 /**
  * Places the blocks of a {@link LavaArenaLayout}, the basin shared by the elements: the floor with its fluid forms in a
  * mountain range or another edge, a portal cave with the return portal, a railed stairway from the cave's terrace down
- * to the floor, falls from the mountain wall and, above the void, rivers falling over the edge. This class decides
+ * to the floor and falls from the mountain wall. This class decides
  * where each part goes; each element supplies its materials, its decoration and its biomes.
  */
 abstract class BasinArenaTemplate implements ArenaTemplate {
@@ -346,9 +346,7 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
             }
         }
         if (layout.isVoidColumn(x, z)) {
-            // Water falling over the void's edge from a river's end, down to the arena's lowest layer.
-            int fall = layout.edgeFallTop(x, z);
-            return fall > 0 && y <= fall ? fallingFluid() : Blocks.AIR.defaultBlockState();
+            return Blocks.AIR.defaultBlockState();
         }
         if (y < layout.bottomAt(x, z)) {
             return Blocks.AIR.defaultBlockState();

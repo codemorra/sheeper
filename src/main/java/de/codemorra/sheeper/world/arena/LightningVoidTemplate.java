@@ -14,7 +14,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * dark rock of deepslate, cobbled deepslate and some tuff. Its grassy floor lies on the forest valley's three
  * {@link ValleyTerraces levels} two blocks apart with their slopes; grass covers a thin soil only away from the edge,
  * so the edge and its crumbling ring show bare rock. {@link ValleyWater} lays a lake inland and rivers with dark oak
- * bridges; a river may run on to the edge and fall over it into the void. On half of the spots where other layouts
+ * bridges, all inland: no water falls over the edge. On half of the spots where other layouts
  * grow trees stand obsidian pillars ({@link DesertPillars}), intact under a capital of crying obsidian or broken with
  * it fallen beside them, each on a patch of obsidian in the ground; on the other half grow trees with the round crown
  * of an oak or a birch, of acacia leaves, on a dark trunk of spruce or dark oak. A stone circle of obsidian with some

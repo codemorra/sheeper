@@ -233,11 +233,6 @@ final class LavaArenaLayout {
     private final float[][] footWidth;
     /** Columns of a layout above the void that hold no blocks; empty in other layouts. */
     private final boolean[][] voidColumn;
-    /**
-     * Above the void, the surface of the water falling over the edge in a void column beside a river's end, 0 where
-     * none falls.
-     */
-    private final short[][] edgeFallTop;
     /** The lowest solid block of each column: 0 for a column on the bedrock, higher for rock above the void. */
     private final short[][] bottom;
     /** The floating rock that holds the portal cave above the void; empty in other layouts. */
@@ -287,7 +282,6 @@ final class LavaArenaLayout {
         passageBottom = new short[width][width];
         passageTop = new short[width][width];
         voidColumn = new boolean[width][width];
-        edgeFallTop = new short[width][width];
         bottom = new short[width][width];
         floatingRock = new boolean[width][width];
         caveHill = new boolean[width][width];
@@ -1107,32 +1101,6 @@ final class LavaArenaLayout {
                 }
             }
         }
-        if (valleyWater == null) {
-            return;
-        }
-        // A river that reaches the edge falls from it into the void.
-        for (int x = 1; x < width - 1; x++) {
-            for (int z = 1; z < width - 1; z++) {
-                if (!voidColumn[x][z]) {
-                    continue;
-                }
-                for (int[] step : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
-                    int nx = x + step[0];
-                    int nz = z + step[1];
-                    if (!voidColumn[nx][nz] && valleyWater.isWater(nx, nz) && shape.distanceToRim(nx, nz) < 0) {
-                        edgeFallTop[x][z] = (short) Math.max(edgeFallTop[x][z], lavaTop[nx][nz]);
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Returns the surface of the water that falls over the void's edge in a void column, from which it falls down to
-     * the arena's lowest layer; 0 where none falls.
-     */
-    int edgeFallTop(int x, int z) {
-        return edgeFallTop[x][z];
     }
 
     /**
