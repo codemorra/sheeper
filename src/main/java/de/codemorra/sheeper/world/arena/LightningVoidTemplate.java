@@ -30,6 +30,12 @@ import net.minecraft.world.level.block.state.BlockState;
  * lies along the walls.
  */
 final class LightningVoidTemplate extends LightningBasinTemplate {
+    /**
+     * A plateau above the void on the valley's levels, with the lava void's floating rock, arch and stairway and a built
+     * hall inside the rock: the lightning arena's void.
+     */
+    static final BasinFeatures FEATURES = new BasinFeatures(false, false, true, true, false, true, false, true);
+
     /** Dark rock: mostly deepslate, then cobbled deepslate and some tuff (test values). */
     private static final Block[] ROCK = { Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE,
             Blocks.COBBLED_DEEPSLATE, Blocks.COBBLED_DEEPSLATE, Blocks.TUFF };
@@ -68,9 +74,9 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
      * @param seed the arena seed
      */
     LightningVoidTemplate(int area, int waterPercent, long seed) {
-        super(LightningArenaVariant.VOID.templateId(), new LavaArenaLayout(LavaArenaVariant.VOID, area,
+        super(LightningArenaVariant.VOID.templateId(), new LavaArenaLayout(ArenaSkeleton.VOID, area,
                 new LavaTerrain(CLEARING_PERCENT, waterPercent, true, true, false, 0),
-                LightningArenaVariant.VOID.generationSeed(seed), BasinFeatures.VOID_PLATEAU));
+                LightningArenaVariant.VOID.generationSeed(seed), FEATURES));
         long generationSeed = LightningArenaVariant.VOID.generationSeed(seed);
         circle = new ValleyStoneCircle(layout, (x, z) -> layout.isCraterLake(x, z)
                 && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN && !layout.valleyWater().isDeck(x, z),

@@ -262,9 +262,13 @@ final class LavaArenaLayout {
     private int lavaColumns;
     private int furtherLavaColumns;
 
-    /** @param arenaSeed the arena's seed, from which each layout draws its own arena */
+    /**
+     * A lava layout: its skeleton with every part of the basin.
+     *
+     * @param arenaSeed the arena's seed, from which each layout draws its own arena
+     */
     LavaArenaLayout(LavaArenaVariant variant, int area, LavaTerrain terrain, long arenaSeed) {
-        this(variant, area, terrain, arenaSeed, BasinFeatures.ALL);
+        this(variant.skeleton(), area, terrain, arenaSeed, BasinFeatures.ALL);
     }
 
     /**
@@ -272,11 +276,11 @@ final class LavaArenaLayout {
      * @param features the parts of the basin to build; without the crater lake its columns stay level floor and the
      *        terrain's crater share sets their size
      */
-    LavaArenaLayout(LavaArenaVariant variant, int area, LavaTerrain terrain, long arenaSeed, BasinFeatures features) {
-        long seed = variant.generationSeed(arenaSeed);
+    LavaArenaLayout(ArenaSkeleton skeleton, int area, LavaTerrain terrain, long arenaSeed, BasinFeatures features) {
+        long seed = skeleton.generationSeed(arenaSeed);
         this.seed = seed;
         this.features = features;
-        shape = new ArenaShape(variant, area, seed);
+        shape = new ArenaShape(skeleton, area, seed);
         width = shape.width();
         lake = new boolean[width][width];
         ground = new short[width][width];
@@ -592,7 +596,7 @@ final class LavaArenaLayout {
     }
 
     private boolean isIsland() {
-        return shape.variant() == LavaArenaVariant.ISLAND;
+        return shape.skeleton() == ArenaSkeleton.ISLAND;
     }
 
     /** Returns a column's distance to the sea around an island without its range; only valid in that layout. */
@@ -921,11 +925,11 @@ final class LavaArenaLayout {
     }
 
     boolean isVoid() {
-        return shape.variant() == LavaArenaVariant.VOID;
+        return shape.skeleton() == ArenaSkeleton.VOID;
     }
 
     private boolean isCave() {
-        return shape.variant() == LavaArenaVariant.CAVE;
+        return shape.skeleton() == ArenaSkeleton.CAVE;
     }
 
     /**

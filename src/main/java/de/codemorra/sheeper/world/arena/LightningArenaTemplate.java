@@ -18,6 +18,9 @@ import net.minecraft.world.level.block.state.BlockState;
  * {@link LightningStoneHallTemplate hall}.
  */
 final class LightningArenaTemplate extends LightningStoneHallTemplate {
+    /** A calm valley with a built portal hall: the lightning arena's forest. */
+    static final BasinFeatures FEATURES = new BasinFeatures(false, false, false, true, true, true, false, true);
+
     /** Lowest snow line, on the mountains' inner edge (test value). */
     static final int SNOW_LINE = LavaArenaLayout.FLOOR + 34;
     /** How far the snow line rises towards the outer mountains, in blocks (test value). */
@@ -72,9 +75,9 @@ final class LightningArenaTemplate extends LightningStoneHallTemplate {
      * @param seed the arena seed
      */
     LightningArenaTemplate(LightningArenaVariant variant, int area, int waterPercent, long seed) {
-        super(variant.templateId(), new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, area,
+        super(variant.templateId(), new LavaArenaLayout(ArenaSkeleton.MOUNTAINS, area,
                 new LavaTerrain(CLEARING_PERCENT, waterPercent, true, true, false, 0), variant.generationSeed(seed),
-                BasinFeatures.VALLEY));
+                FEATURES));
         circle = new ValleyStoneCircle(layout, (x, z) -> layout.isCraterLake(x, z)
                 && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN && !layout.valleyWater().isDeck(x, z),
                 variant.generationSeed(seed));

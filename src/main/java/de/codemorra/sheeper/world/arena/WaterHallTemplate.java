@@ -246,7 +246,7 @@ final class WaterHallTemplate extends WaterArenaTemplate {
      */
     WaterHallTemplate(int area, int depth, int ventPercent, long seed) {
         // The raised portal hall's floor lies halfway down the water, so swimmers leave the water through its mouth.
-        super(WaterArenaVariant.HALL, new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, area,
+        super(WaterArenaVariant.HALL, new LavaArenaLayout(ArenaSkeleton.MOUNTAINS, area,
                 new LavaTerrain(LavaArenaLimits.MIN_CRATER_LAKE_PERCENT, 0, false, false, false, 0),
                 WaterArenaVariant.HALL.generationSeed(seed), GALLERY_HALL), depth,
                 LavaArenaEntrance.CAVE_FLOOR + depth / 2);

@@ -163,7 +163,7 @@ final class LavaArenaRocks {
 
         // Counts grow with the arena; the look is tuned in game.
         int area = layout.shape().area();
-        if (layout.shape().variant() == LavaArenaVariant.CAVE) {
+        if (layout.shape().skeleton() == ArenaSkeleton.CAVE) {
             place(Math.max(2, area / 1500), PILLAR);
             place(Math.max(1, area / 1500), THIN_PILLAR);
             place(Math.max(1, area / 2500), STUMP);
@@ -173,7 +173,7 @@ final class LavaArenaRocks {
             place(Math.max(3, area / 600), SPIRE);
             place(Math.max(3, area / 1000), BASALT);
         }
-        if (layout.shape().variant() == LavaArenaVariant.ISLAND) {
+        if (layout.shape().skeleton() == ArenaSkeleton.ISLAND) {
             placeInSea();
         }
         place(Math.max(8, area / 125), BLOCK);
@@ -304,7 +304,7 @@ final class LavaArenaRocks {
         switch (kind) {
             case PILLAR, THIN_PILLAR, STUMP -> pillar(kind, x, z, cells);
             // Above the void, spires on the floor lean or have broken off.
-            case SPIRE -> spire(x, z, cells, !inLava && layout.shape().variant() == LavaArenaVariant.VOID);
+            case SPIRE -> spire(x, z, cells, !inLava && layout.shape().skeleton() == ArenaSkeleton.VOID);
             case BASALT -> basaltGroup(x, z, cells);
             case FLOE -> cluster(x, z, 1 + random.nextInt(3), 0, cells);
             case HEAP -> cluster(x, z, 2 + random.nextInt(3), 1, cells);

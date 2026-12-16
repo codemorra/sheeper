@@ -58,7 +58,7 @@ final class ArenaShape {
     /** Bays keep this angle from the entrance axis, so the portal cave always lies in a stretch of wall. */
     private static final double BAY_AXIS_GAP = Math.toRadians(70);
 
-    private final LavaArenaVariant variant;
+    private final ArenaSkeleton skeleton;
     private final int center;
     private final float[][] distances;
     private final int area;
@@ -84,11 +84,11 @@ final class ArenaShape {
     /** The cave's bays: their direction from the center and half their width at the rim; empty in other layouts. */
     private final double[][] bays;
 
-    ArenaShape(LavaArenaVariant variant, int targetArea, long seed) {
+    ArenaShape(ArenaSkeleton skeleton, int targetArea, long seed) {
         if (targetArea <= 0) {
             throw new IllegalArgumentException("Invalid arena area: " + targetArea);
         }
-        this.variant = variant;
+        this.skeleton = skeleton;
         SplittableRandom random = new SplittableRandom(seed);
         outline = new Outline(1.05 + random.nextDouble() * 0.25, angle(random), angle(random),
                 angle(random), angle(random));
@@ -132,16 +132,16 @@ final class ArenaShape {
             armBend[side] = (bends.nextDouble() * 1.5 - 1) * ARM_BEND / (ARM_BEND_REACH * ARM_BEND_REACH);
         }
 
-        bays = variant == LavaArenaVariant.CAVE ? planBays(seed) : new double[0][];
-        boolean floating = variant == LavaArenaVariant.VOID;
+        bays = skeleton == ArenaSkeleton.CAVE ? planBays(seed) : new double[0][];
+        boolean floating = skeleton == ArenaSkeleton.VOID;
         bulgeDepth = floating ? ROCK_CENTER_DEPTH : BULGE_CENTER_DEPTH;
         bulgeRadius = floating ? ROCK_RADIUS : BULGE_RADIUS;
-        edge = switch (variant) {
+        edge = switch (skeleton) {
             case ISLAND, CAVE -> fitEdge(true);
             case VOID -> fitEdge(false);
             case MOUNTAINS -> null;
         };
-        center = switch (variant) {
+        center = switch (skeleton) {
             case MOUNTAINS -> (int) Math.ceil(maxRadius * scale) + MOUNTAIN_WIDTH + BULGE_MARGIN + 2;
             case ISLAND, CAVE -> (int) Math.ceil(Math.max(edge.maxRadius() + ArenaEdge.SEA_BEYOND_FOG,
                     entranceRim + bulgeDepth + bulgeRadius)) + 2;
@@ -422,8 +422,8 @@ final class ArenaShape {
         return t * t * (3 - 2 * t);
     }
 
-    LavaArenaVariant variant() {
-        return variant;
+    ArenaSkeleton skeleton() {
+        return skeleton;
     }
 
     /** Returns the fog edge relative to the center column, or null for a layout enclosed by mountains. */
@@ -463,7 +463,7 @@ final class ArenaShape {
         if (isInBulge(x, z)) {
             return true;
         }
-        if (variant == LavaArenaVariant.VOID) {
+        if (skeleton == ArenaSkeleton.VOID) {
             // The plateau with its crumbling ring and the corridor of the rock arch; the void between stays empty. The
             // corridor starts well inside the rim on the axis, because the rim beside the axis may lie further in.
             int axial = axial(x, z);
