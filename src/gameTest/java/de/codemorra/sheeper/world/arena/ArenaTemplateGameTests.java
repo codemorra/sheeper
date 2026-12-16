@@ -51,7 +51,7 @@ public final class ArenaTemplateGameTests {
         context.expect(signature == terrainSignature(same) && signature != terrainSignature(different),
                 "The same seed must reproduce terrain and features, and a different seed must change them");
 
-        int defaultArea = LavaSheeperConfig.LAVA_TARGET_AREA.get();
+        int defaultArea = 10000;
         int maxArea = ArenaSizeLimits.MAX_AREA;
         verifyLayout(context, first, smallArea, Blocks.LAVA);
         verifyLayout(context, different, smallArea, Blocks.LAVA);
@@ -91,7 +91,7 @@ public final class ArenaTemplateGameTests {
                 "The same seed must reproduce the " + variant + " layout, and a different seed must change it");
         verifyLayout(context, first, smallArea, Blocks.WATER);
         verifyLayout(context, different, smallArea, Blocks.WATER);
-        int defaultArea = LightningSheeperConfig.TARGET_AREA.get();
+        int defaultArea = 10000;
         verifyLayout(context, new LightningArenaSettings(variant, water)
                 .template(defaultArea, Long.MIN_VALUE), defaultArea, Blocks.WATER);
         verifyLayout(context, new LightningArenaSettings(variant,

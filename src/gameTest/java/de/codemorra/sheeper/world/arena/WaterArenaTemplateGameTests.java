@@ -5,7 +5,6 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
-import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.SheeperGameTests;
 import de.codemorra.sheeper.registry.ModBlocks;
@@ -85,7 +84,7 @@ public final class WaterArenaTemplateGameTests {
                 "The same seed must reproduce the " + variant + " layout, and a different seed must change it");
         verify(context, variant, first, smallArea, WaterDepthSettings.MIN_DEPTH, 100);
         verify(context, variant, different, smallArea, WaterDepthSettings.MIN_DEPTH, 100);
-        int defaultArea = WaterSheeperConfig.TARGET_AREA.get();
+        int defaultArea = 10000;
         verify(context, variant, new WaterArenaSettings(variant, 26, 50).template(defaultArea, Long.MIN_VALUE),
                 defaultArea, 26, 50);
         verify(context, variant, new WaterArenaSettings(variant, WaterDepthSettings.MAX_DEPTH, 0)

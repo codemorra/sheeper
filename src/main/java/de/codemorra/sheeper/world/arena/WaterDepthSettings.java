@@ -3,15 +3,13 @@ package de.codemorra.sheeper.world.arena;
 import java.util.SplittableRandom;
 
 /**
- * The water depth settings for new water arenas, captured when a portal is activated. The depth is the distance from
+ * The water depth range for new water arenas, captured when a portal is activated. The depth is the distance from
  * the water surface down to the deepest point of the floor where the fight takes place.
  *
- * @param depthBlocks the fixed depth in blocks, used while the random mode is off
- * @param randomEnabled whether the depth is drawn from the random range
- * @param randomMinBlocks one inclusive bound of the random range in blocks
- * @param randomMaxBlocks the other inclusive bound of the random range in blocks
+ * @param randomMinBlocks one inclusive bound of the range in blocks
+ * @param randomMaxBlocks the other inclusive bound of the range in blocks; equal bounds give a fixed depth
  */
-public record WaterDepthSettings(int depthBlocks, boolean randomEnabled, int randomMinBlocks, int randomMaxBlocks) {
+public record WaterDepthSettings(int randomMinBlocks, int randomMaxBlocks) {
     public static final int MIN_DEPTH = 20;
     public static final int MAX_DEPTH = 32;
     // Keeps the depth draw independent of the area draw and the other random choices made from the same seed.
@@ -29,9 +27,6 @@ public record WaterDepthSettings(int depthBlocks, boolean randomEnabled, int ran
      * @return the depth in blocks; an inverted random range is used between its two bounds
      */
     public int depthFor(long seed) {
-        if (!randomEnabled) {
-            return depthBlocks;
-        }
         int min = Math.min(randomMinBlocks, randomMaxBlocks);
         int max = Math.max(randomMinBlocks, randomMaxBlocks);
         return new SplittableRandom(seed ^ DEPTH_SALT).nextInt(min, max + 1);

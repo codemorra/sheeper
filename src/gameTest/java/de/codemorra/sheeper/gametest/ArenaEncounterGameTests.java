@@ -3,7 +3,7 @@ package de.codemorra.sheeper.gametest;
 import java.util.List;
 import java.util.UUID;
 
-import de.codemorra.sheeper.config.LavaSheeperConfig;
+import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.event.SheeperArenaEvents;
 import de.codemorra.sheeper.world.arena.ArenaEncounter;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
@@ -36,7 +36,7 @@ final class ArenaEncounterGameTests {
     }
 
     private static void transitions(GameTestContext context) {
-        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
         ServerLevel overworld = context.level;
         ServerLevel arenas = overworld.getServer().getLevel(SheeperArenas.DIMENSION);
         ArenaSlots slots = ArenaSlots.get(arenas);

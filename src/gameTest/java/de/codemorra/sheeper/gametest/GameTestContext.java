@@ -9,6 +9,7 @@ import java.util.function.Supplier;
 
 import com.electronwill.nightconfig.core.CommentedConfig;
 
+import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.config.LightningSheeperConfig;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
@@ -197,6 +198,24 @@ public final class GameTestContext implements AutoCloseable {
 
     public <T> void set(ForgeConfigSpec.ConfigValue<T> value, T replacement) {
         value.set(replacement);
+    }
+
+    /** Gives every new arena of an element the same area by narrowing its random range to one value. */
+    public void fixedArea(ArenaPortalBlock.Type element, int area) {
+        switch (element) {
+            case LAVA -> {
+                set(LavaSheeperConfig.LAVA_RANDOM_MIN_AREA, area);
+                set(LavaSheeperConfig.LAVA_RANDOM_MAX_AREA, area);
+            }
+            case LIGHTNING -> {
+                set(LightningSheeperConfig.RANDOM_MIN_AREA, area);
+                set(LightningSheeperConfig.RANDOM_MAX_AREA, area);
+            }
+            case WATER -> {
+                set(WaterSheeperConfig.RANDOM_MIN_AREA, area);
+                set(WaterSheeperConfig.RANDOM_MAX_AREA, area);
+            }
+        }
     }
 
     /** Enables only one lava arena layout, so every new lava portal of the scene chooses it. */

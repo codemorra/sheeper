@@ -5,7 +5,7 @@ import java.util.function.Consumer;
 import java.util.function.ToIntFunction;
 import java.util.stream.Stream;
 
-import de.codemorra.sheeper.config.LavaSheeperConfig;
+import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.world.arena.ArenaEncounter;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.ArenaTravel;
@@ -45,7 +45,7 @@ final class PortalCollapseGameTests {
     }
 
     private static void collapse(GameTestContext context) {
-        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
         PortalFrame frame = TestPortals.activate(context, 11, 12, null);
         BlockPos portal = frame.anchor();
         ServerLevel overworld = context.level;
@@ -138,7 +138,7 @@ final class PortalCollapseGameTests {
     }
 
     private static void deadline(GameTestContext context) {
-        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
         PortalFrame frame = TestPortals.activate(context, 11, 12, null);
         BlockPos portal = frame.anchor();
         ServerLevel arenas = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
