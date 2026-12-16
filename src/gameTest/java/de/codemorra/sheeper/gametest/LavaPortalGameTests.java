@@ -17,6 +17,7 @@ import de.codemorra.sheeper.world.arena.ArenaSlotGameTests;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.ArenaTravel;
 import de.codemorra.sheeper.world.arena.LavaArenaVariant;
+import de.codemorra.sheeper.world.arena.LightningArenaVariant;
 import de.codemorra.sheeper.world.arena.PortalFrame;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.commands.CommandSourceStack;
@@ -60,27 +61,21 @@ final class LavaPortalGameTests {
         tests.add(new SheeperGameTests.Scenario("lightning_arena_return_portal_leads_back_without_bouncing", 250,
                 context -> {
                     context.set(LightningSheeperConfig.TARGET_AREA, 2500);
-                    context.set(LightningSheeperConfig.ISLAND_LAYOUT_ENABLED, false);
-                    context.set(LightningSheeperConfig.DESERT_LAYOUT_ENABLED, false);
-                    context.set(LightningSheeperConfig.VOID_LAYOUT_ENABLED, false);
+                    context.onlyLayout(LightningArenaVariant.FOREST);
                     returnPortal(context, "lightning_forest", new ItemStack(ModItems.LIGHTNING_CORE.get()),
                             Blocks.MOSSY_COBBLESTONE);
                 }).in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("lightning_island_return_portal_leads_back_without_bouncing", 250,
                 context -> {
                     context.set(LightningSheeperConfig.TARGET_AREA, 2500);
-                    context.set(LightningSheeperConfig.FOREST_LAYOUT_ENABLED, false);
-                    context.set(LightningSheeperConfig.DESERT_LAYOUT_ENABLED, false);
-                    context.set(LightningSheeperConfig.VOID_LAYOUT_ENABLED, false);
+                    context.onlyLayout(LightningArenaVariant.ISLAND);
                     returnPortal(context, "lightning_island", new ItemStack(ModItems.LIGHTNING_CORE.get()),
                             Blocks.MOSSY_COBBLESTONE);
                 }).in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("lightning_desert_return_portal_leads_back_without_bouncing", 250,
                 context -> {
                     context.set(LightningSheeperConfig.TARGET_AREA, 2500);
-                    context.set(LightningSheeperConfig.FOREST_LAYOUT_ENABLED, false);
-                    context.set(LightningSheeperConfig.ISLAND_LAYOUT_ENABLED, false);
-                    context.set(LightningSheeperConfig.VOID_LAYOUT_ENABLED, false);
+                    context.onlyLayout(LightningArenaVariant.DESERT);
                     // The ruin's return portal stands in a frame of chiseled sandstone.
                     returnPortal(context, "lightning_desert", new ItemStack(ModItems.LIGHTNING_CORE.get()),
                             Blocks.CHISELED_SANDSTONE);
@@ -88,9 +83,7 @@ final class LavaPortalGameTests {
         tests.add(new SheeperGameTests.Scenario("lightning_void_return_portal_leads_back_without_bouncing", 250,
                 context -> {
                     context.set(LightningSheeperConfig.TARGET_AREA, 2500);
-                    context.set(LightningSheeperConfig.FOREST_LAYOUT_ENABLED, false);
-                    context.set(LightningSheeperConfig.ISLAND_LAYOUT_ENABLED, false);
-                    context.set(LightningSheeperConfig.DESERT_LAYOUT_ENABLED, false);
+                    context.onlyLayout(LightningArenaVariant.VOID);
                     // The shrine's return portal stands in obsidian, crying only at the corners.
                     returnPortal(context, "lightning_void", new ItemStack(ModItems.LIGHTNING_CORE.get()),
                             Blocks.OBSIDIAN);

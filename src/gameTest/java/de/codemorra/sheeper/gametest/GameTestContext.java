@@ -22,6 +22,7 @@ import de.codemorra.sheeper.world.WaterArenaData;
 import de.codemorra.sheeper.registry.ModEntities;
 import de.codemorra.sheeper.world.arena.ArenaTestState;
 import de.codemorra.sheeper.world.arena.LavaArenaVariant;
+import de.codemorra.sheeper.world.arena.LightningArenaVariant;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -205,6 +206,15 @@ public final class GameTestContext implements AutoCloseable {
         set(LavaSheeperConfig.VOID_LAYOUT_ENABLED, layout == LavaArenaVariant.VOID);
         set(LavaSheeperConfig.CAVE_LAYOUT_ENABLED, layout == LavaArenaVariant.CAVE);
         set(LavaSheeperConfig.RAINBOW_LAYOUT_ENABLED, layout == LavaArenaVariant.RAINBOW);
+    }
+
+    /** Enables only one lightning arena layout, so every new lightning portal of the scene chooses it. */
+    public void onlyLayout(LightningArenaVariant layout) {
+        set(LightningSheeperConfig.FOREST_LAYOUT_ENABLED, layout == LightningArenaVariant.FOREST);
+        set(LightningSheeperConfig.ISLAND_LAYOUT_ENABLED, layout == LightningArenaVariant.ISLAND);
+        set(LightningSheeperConfig.DESERT_LAYOUT_ENABLED, layout == LightningArenaVariant.DESERT);
+        set(LightningSheeperConfig.VOID_LAYOUT_ENABLED, layout == LightningArenaVariant.VOID);
+        set(LightningSheeperConfig.RAINBOW_LAYOUT_ENABLED, layout == LightningArenaVariant.RAINBOW);
     }
 
     public void rule(GameRules.Key<GameRules.BooleanValue> key, boolean value) {

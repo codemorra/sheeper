@@ -32,6 +32,8 @@ public final class ArenaTemplateGameTests {
                 context -> lightningLayouts(context, LightningArenaVariant.DESERT)).in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("seeded_lightning_void_scales_and_repeats",
                 context -> lightningLayouts(context, LightningArenaVariant.VOID)).in(GameTestGroup.LIGHTNING));
+        tests.add(new SheeperGameTests.Scenario("seeded_lightning_rainbow_scales_and_repeats",
+                context -> lightningLayouts(context, LightningArenaVariant.RAINBOW)).in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("built_portal_halls_lead_from_the_arrival_out_of_the_cave",
                 ArenaTemplateGameTests::portalHalls).in(GameTestGroup.LIGHTNING));
     }
@@ -156,6 +158,7 @@ public final class ArenaTemplateGameTests {
 
         boolean[][][] standing = standing(template);
         int fluidColumns = 0;
+        int interiorFluid = 0;
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 if (!template.isInsideShell(x, z)) {
@@ -168,6 +171,7 @@ public final class ArenaTemplateGameTests {
                 }
                 if (template.blockAt(x, y, z).is(fluid)) {
                     fluidColumns++;
+                    interiorFluid += template.layout.isInterior(x, z) ? 1 : 0;
                 }
             }
         }
@@ -183,8 +187,12 @@ public final class ArenaTemplateGameTests {
                 reachable += reached ? 1 : 0;
             }
         }
-        context.expect(reachable >= target * 0.65, "Only " + reachable
-                + " walkable columns are reachable from the arrival for target area " + target);
+        // A ring of plateaus leaves no walkable mountain foot to make up for the water inside the rim, so there the
+        // share counts the dry interior only.
+        int walkable = template.layout.features().plateauRing() ? target - interiorFluid : target;
+        context.expect(reachable >= walkable * 0.65, "Only " + reachable
+                + " walkable columns are reachable from the arrival for target area " + target + " ("
+                + interiorFluid + " columns of fluid inside the rim)");
     }
 
     /**
