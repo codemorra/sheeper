@@ -183,9 +183,10 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
         Vec3 tint = atmosphere.fogTint();
         float brightness = event.getRed() * 0.2126F + event.getGreen() * 0.7152F + event.getBlue() * 0.0722F;
         float light = brightness * (float) atmosphere.fogLight();
-        event.setRed(light * (float) tint.x);
-        event.setGreen(light * (float) tint.y);
-        event.setBlue(light * (float) tint.z);
+        // A light above 1 brightens dim fog, but no channel goes past its maximum of 1.
+        event.setRed(Math.min(1, light * (float) tint.x));
+        event.setGreen(Math.min(1, light * (float) tint.y));
+        event.setBlue(Math.min(1, light * (float) tint.z));
         fogColor = new float[] { event.getRed(), event.getGreen(), event.getBlue() };
     }
 

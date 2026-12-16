@@ -70,7 +70,8 @@ public final class WaterArenaSight {
         if (brightest <= 0) {
             return;
         }
-        float light = (float) ArenaDimensionEffects.fogLight() / brightest;
+        // The brightest channel ends at the atmosphere's light, never above a colour channel's maximum of 1.
+        float light = (float) Math.min(1, ArenaDimensionEffects.fogLight()) / brightest;
         event.setRed(red * light);
         event.setGreen(green * light);
         event.setBlue(blue * light);
