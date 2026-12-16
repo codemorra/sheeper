@@ -289,7 +289,7 @@ final class LavaArenaCeiling {
             // An opening shrinks to keep clear of rock formations, which reach up into the ceiling.
             double radius = Math.min(OPENING_MIN_RADIUS + random.nextDouble() * OPENING_RADIUS_SPAN,
                     (formationDistance[cx][cz] - FORMATION_GAP) / OPENING_REACH);
-            if (radius < OPENING_MIN_RADIUS || planned.stream().anyMatch(other -> Math.hypot(other[0] - cx,
+            if (radius < OPENING_MIN_RADIUS || planned.stream().anyMatch(other -> StrictMath.hypot(other[0] - cx,
                     other[1] - cz) < (radius + other[2] / 10.0) * OPENING_REACH + OPENING_GAP)) {
                 continue;
             }
@@ -298,7 +298,7 @@ final class LavaArenaCeiling {
             for (int x = Math.max(0, cx - reach); x <= Math.min(width - 1, cx + reach); x++) {
                 for (int z = Math.max(0, cz - reach); z <= Math.min(width - 1, cz + reach); z++) {
                     double outline = radius * (0.75 + 0.5 * layout.noise(79, x / 3.0, z / 3.0));
-                    if (Math.hypot(x - cx, z - cz) <= outline && opensAbove(x, z)) {
+                    if (StrictMath.hypot(x - cx, z - cz) <= outline && opensAbove(x, z)) {
                         columns.add(new int[] { x, z });
                     }
                 }
@@ -329,8 +329,8 @@ final class LavaArenaCeiling {
             double radius = lower * (0.5 + 0.4 * random.nextDouble());
             double turn = random.nextDouble() * 2 * Math.PI;
             double shift = lower * (0.5 + 0.8 * random.nextDouble());
-            double cx = opening[0] + Math.cos(turn) * shift;
-            double cz = opening[1] + Math.sin(turn) * shift;
+            double cx = opening[0] + StrictMath.cos(turn) * shift;
+            double cz = opening[1] + StrictMath.sin(turn) * shift;
             int reach = (int) Math.ceil(radius * OPENING_REACH);
             for (int x = (int) cx - reach; x <= (int) cx + reach; x++) {
                 for (int z = (int) cz - reach; z <= (int) cz + reach; z++) {
@@ -338,7 +338,7 @@ final class LavaArenaCeiling {
                         continue;
                     }
                     double outline = radius * (0.75 + 0.5 * layout.noise(88, x / 3.0, z / 3.0));
-                    if (Math.hypot(x - cx, z - cz) <= outline) {
+                    if (StrictMath.hypot(x - cx, z - cz) <= outline) {
                         open[1][x][z] = true;
                     }
                 }
@@ -386,7 +386,7 @@ final class LavaArenaCeiling {
                 int fx = x;
                 int fz = z;
                 if (!inside(x, z) || !open[0][x][z] || !takesFall(x, z) || poured.stream()
-                        .anyMatch(other -> Math.hypot(other[0] - fx, other[1] - fz) < FALL_SPACING)) {
+                        .anyMatch(other -> StrictMath.hypot(other[0] - fx, other[1] - fz) < FALL_SPACING)) {
                     continue;
                 }
                 for (int[] step : steps) {
@@ -560,7 +560,7 @@ final class LavaArenaCeiling {
                     if (!inside(x, z) || merged[x][z] || open[0][x][z]) {
                         continue;
                     }
-                    double distance = Math.hypot(x - pillar.x(), z - pillar.z());
+                    double distance = StrictMath.hypot(x - pillar.x(), z - pillar.z());
                     boolean shaft = distance <= pillar.shaft() && rocks.baseAt(x, z) == pillar.kind();
                     int bottom;
                     byte kind;
@@ -629,7 +629,7 @@ final class LavaArenaCeiling {
                     for (int dz = -radius; dz <= radius; dz++) {
                         int cx = x + dx;
                         int cz = z + dz;
-                        double distance = Math.hypot(dx, dz);
+                        double distance = StrictMath.hypot(dx, dz);
                         if (distance == 0 || distance > radius + 0.3 || !hangsFree(cx, cz, entranceDistance)) {
                             continue;
                         }
@@ -741,7 +741,7 @@ final class LavaArenaCeiling {
         int highest = 0;
         for (int dx = -LEDGE_REACH; dx <= LEDGE_REACH; dx++) {
             for (int dz = -LEDGE_REACH; dz <= LEDGE_REACH; dz++) {
-                if (Math.hypot(dx, dz) <= LEDGE_REACH && layout.isWalkableZone(x + dx, z + dz)) {
+                if (StrictMath.hypot(dx, dz) <= LEDGE_REACH && layout.isWalkableZone(x + dx, z + dz)) {
                     highest = Math.max(highest, layout.surfaceAt(x + dx, z + dz));
                 }
             }

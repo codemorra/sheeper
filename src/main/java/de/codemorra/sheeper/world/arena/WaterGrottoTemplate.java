@@ -417,7 +417,7 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
             for (int z = 0; z < width; z++) {
                 int axial = axial(x, z);
                 int lateral = lateral(x, z);
-                if (axial >= mouth || Math.hypot(axial, lateral) > limit) {
+                if (axial >= mouth || StrictMath.hypot(axial, lateral) > limit) {
                     continue;
                 }
                 if (axial >= mouth - 2 && lateral >= entrance.mouthLeft() - 1
@@ -427,14 +427,14 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
                     continue;
                 }
                 // How far inside the nearest chamber or the passage a column lies, in blocks.
-                double reach = scale - Math.hypot(axial, lateral);
+                double reach = scale - StrictMath.hypot(axial, lateral);
                 for (double[] chamber : side) {
-                    double ca = Math.cos(chamber[0]) * chamber[1] * scale;
-                    double cl = Math.sin(chamber[0]) * chamber[1] * scale;
-                    reach = Math.max(reach, chamber[2] * scale - Math.hypot(axial - ca, lateral - cl));
+                    double ca = StrictMath.cos(chamber[0]) * chamber[1] * scale;
+                    double cl = StrictMath.sin(chamber[0]) * chamber[1] * scale;
+                    reach = Math.max(reach, chamber[2] * scale - StrictMath.hypot(axial - ca, lateral - cl));
                 }
                 double along = Math.max(0, Math.min(passageEnd, axial));
-                double passage = PASSAGE_RADIUS - Math.hypot(axial - along, lateral - 0.5);
+                double passage = PASSAGE_RADIUS - StrictMath.hypot(axial - along, lateral - 0.5);
                 double wander = WALL_WANDER * (layout.noise(501, x / 10.0, z / 10.0) - 0.5)
                         + BAY_WANDER * (layout.noise(502, x / 4.0, z / 4.0) - 0.5);
                 reach = Math.max(reach + wander, passage + wander * 0.3);
@@ -485,11 +485,11 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
     }
 
     private double middleDistance(int x, int z) {
-        return Math.hypot(axial(x, z), lateral(x, z));
+        return StrictMath.hypot(axial(x, z), lateral(x, z));
     }
 
     private double exitDistance(int x, int z) {
-        return Math.hypot(axial(x, z) - (mouth - 1), lateral(x, z) - 0.5);
+        return StrictMath.hypot(axial(x, z) - (mouth - 1), lateral(x, z) - 0.5);
     }
 
     private boolean isInterior(int x, int z) {
@@ -507,7 +507,7 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
         if (distance < clearing || distance >= clearing + RING_WIDTH) {
             return false;
         }
-        double angle = Math.atan2(lateral(x, z), axial(x, z));
+        double angle = StrictMath.atan2(lateral(x, z), axial(x, z));
         double halfGap = RING_GAP_WIDTH / 2 / clearing;
         for (double gap : ringGaps) {
             if (Math.abs(Math.IEEEremainder(angle - gap, 2 * Math.PI)) < halfGap) {
@@ -531,7 +531,7 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
             }
             int axial = axial(x, z);
             int lateral = lateral(x, z);
-            if (domes.stream().allMatch(dome -> Math.hypot(dome.axial - axial, dome.lateral - lateral)
+            if (domes.stream().allMatch(dome -> StrictMath.hypot(dome.axial - axial, dome.lateral - lateral)
                     >= DOME_SPACING)) {
                 domes.add(new Dome(axial, lateral, radius));
             }
@@ -544,7 +544,7 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
         int lateral = lateral(x, z);
         for (Dome dome : domes) {
             double ragged = dome.radius * (0.8 + 0.4 * layout.noise(503, x / 2.0, z / 2.0));
-            double share = 1 - Math.hypot(axial - dome.axial, lateral - dome.lateral) / ragged;
+            double share = 1 - StrictMath.hypot(axial - dome.axial, lateral - dome.lateral) / ragged;
             if (share > 0) {
                 return Math.max(2, (int) Math.round(DOME_HEIGHT * Math.sqrt(share)));
             }
@@ -556,7 +556,7 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
         int axial = axial(x, z);
         int lateral = lateral(x, z);
         for (Dome dome : domes) {
-            if (Math.hypot(axial - dome.axial, lateral - dome.lateral) < dome.radius * 1.2 + margin) {
+            if (StrictMath.hypot(axial - dome.axial, lateral - dome.lateral) < dome.radius * 1.2 + margin) {
                 return true;
             }
         }
@@ -578,7 +578,7 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
             }
             int axial = axial(x, z);
             int lateral = lateral(x, z);
-            if (pillars.stream().allMatch(pillar -> Math.hypot(pillar.axial - axial, pillar.lateral - lateral)
+            if (pillars.stream().allMatch(pillar -> StrictMath.hypot(pillar.axial - axial, pillar.lateral - lateral)
                     >= PILLAR_SPACING)) {
                 pillars.add(new Pillar(axial, lateral, radius));
             }
@@ -588,7 +588,7 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
             for (int z = 0; z < width; z++) {
                 for (int i = 0; i < pillars.size(); i++) {
                     Pillar pillar = pillars.get(i);
-                    if (Math.hypot(axial(x, z) - pillar.axial, lateral(x, z) - pillar.lateral) <= reach) {
+                    if (StrictMath.hypot(axial(x, z) - pillar.axial, lateral(x, z) - pillar.lateral) <= reach) {
                         nearPillar[x][z] = (byte) (i + 1);
                     }
                 }
@@ -686,7 +686,7 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
                 int[] spot = spots.get(random.nextInt(spots.size()));
                 double nearest = Double.MAX_VALUE;
                 for (int[] other : placed) {
-                    nearest = Math.min(nearest, Math.hypot(other[0] - spot[0], other[1] - spot[1]));
+                    nearest = Math.min(nearest, StrictMath.hypot(other[0] - spot[0], other[1] - spot[1]));
                 }
                 if (nearest >= bestDistance) {
                     best = spot;
@@ -950,7 +950,7 @@ final class WaterGrottoTemplate extends WaterArenaTemplate {
         double flare = PILLAR_FLARE * (Math.max(0, 1 - (y - groundTop[x][z]) / PILLAR_FLARE_REACH)
                 + Math.max(0, 1 - (underside[x][z] - 1 - y) / PILLAR_FLARE_REACH));
         double wobble = 1.2 * (layout.noise(531, (x + 0.7 * y) / 2.5, (z - 0.5 * y) / 2.5) - 0.5);
-        return Math.hypot(axial(x, z) - pillar.axial, lateral(x, z) - pillar.lateral)
+        return StrictMath.hypot(axial(x, z) - pillar.axial, lateral(x, z) - pillar.lateral)
                 <= pillar.radius + flare + wobble;
     }
 

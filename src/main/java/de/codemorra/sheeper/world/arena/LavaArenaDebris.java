@@ -84,8 +84,8 @@ final class LavaArenaDebris {
         boolean any = false;
         for (int dx = -reach; dx <= reach; dx++) {
             for (int dz = -reach; dz <= reach; dz++) {
-                double outline = radius * (1 + 0.25 * Math.cos(2 * Math.atan2(dz, dx) + phase));
-                double q = Math.hypot(dx, dz) / outline;
+                double outline = radius * (1 + 0.25 * StrictMath.cos(2 * StrictMath.atan2(dz, dx) + phase));
+                double q = StrictMath.hypot(dx, dz) / outline;
                 if (q > 1) {
                     continue;
                 }
@@ -95,7 +95,7 @@ final class LavaArenaDebris {
                     return false;
                 }
                 int cellUp = surface + (int) (layout.hash(x, z, 97) % 2);
-                int cellDown = surface - (int) Math.round(depth * Math.pow(1 - q, 0.8));
+                int cellDown = surface - (int) Math.round(depth * StrictMath.pow(1 - q, 0.8));
                 if (aboveArena && layout.groundAt(x, z) + 2 >= cellDown) {
                     return false;
                 }

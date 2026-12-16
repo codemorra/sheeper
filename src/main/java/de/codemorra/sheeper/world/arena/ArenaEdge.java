@@ -85,7 +85,8 @@ public final class ArenaEdge {
     public double radiusAt(double angle) {
         double radius = coefficients[0];
         for (int k = 1; k <= HARMONICS; k++) {
-            radius += coefficients[2 * k - 1] * Math.cos(k * angle) + coefficients[2 * k] * Math.sin(k * angle);
+            radius += coefficients[2 * k - 1] * StrictMath.cos(k * angle)
+                    + coefficients[2 * k] * StrictMath.sin(k * angle);
         }
         return radius;
     }
@@ -98,7 +99,7 @@ public final class ArenaEdge {
     public boolean contains(double x, double z, double grow) {
         double dx = x - centerX;
         double dz = z - centerZ;
-        return Math.hypot(dx, dz) <= radiusAt(Math.atan2(dz, dx)) + grow;
+        return StrictMath.hypot(dx, dz) <= radiusAt(StrictMath.atan2(dz, dx)) + grow;
     }
 
     /** Returns whether a point lies within the side bound. */

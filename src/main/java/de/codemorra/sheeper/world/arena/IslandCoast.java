@@ -95,7 +95,7 @@ final class IslandCoast {
     /** Returns the kind of the coast's stretch in whose direction from the island's center a column lies. */
     Kind kindAt(int x, int z) {
         double wander = BORDER_WANDER * 2 * (layout.noise(90, x / 20.0, z / 20.0) - 0.5);
-        return kindInDirection(Math.atan2(z - centerZ, x - centerX) + wander);
+        return kindInDirection(StrictMath.atan2(z - centerZ, x - centerX) + wander);
     }
 
     /**
@@ -103,7 +103,7 @@ final class IslandCoast {
      * a beach to 1 before a cliff, blending across a border, so the land rises smoothly towards the cliffs.
      */
     double cliffShare(int x, int z) {
-        double angle = Math.atan2(z - centerZ, x - centerX);
+        double angle = StrictMath.atan2(z - centerZ, x - centerX);
         int cliffs = 0;
         for (int i = 0; i < SHARE_SAMPLES; i++) {
             double offset = SHARE_HALF_ANGLE * (2.0 * i / (SHARE_SAMPLES - 1) - 1);

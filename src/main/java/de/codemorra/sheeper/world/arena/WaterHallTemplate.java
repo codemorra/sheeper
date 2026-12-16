@@ -367,11 +367,11 @@ final class WaterHallTemplate extends WaterArenaTemplate {
     }
 
     private double middleDistance(int axial, int lateral) {
-        return Math.hypot(axial, lateral - 0.5 * (lateralMin + lateralMax));
+        return StrictMath.hypot(axial, lateral - 0.5 * (lateralMin + lateralMax));
     }
 
     private double exitDistance(int axial, int lateral) {
-        return Math.hypot(axial - exitAxial, lateral - exitLateral);
+        return StrictMath.hypot(axial - exitAxial, lateral - exitLateral);
     }
 
     private int axial(int x, int z) {
@@ -392,7 +392,7 @@ final class WaterHallTemplate extends WaterArenaTemplate {
         if (distance >= clearing || distance < clearing - RING_WIDTH) {
             return false;
         }
-        double angle = Math.atan2(lateral - 0.5 * (lateralMin + lateralMax), axial);
+        double angle = StrictMath.atan2(lateral - 0.5 * (lateralMin + lateralMax), axial);
         double halfGap = RING_GAP_WIDTH / 2 / clearing;
         for (double gap : ringGaps) {
             double off = Math.abs(Math.IEEEremainder(angle - gap, 2 * Math.PI));
@@ -505,7 +505,7 @@ final class WaterHallTemplate extends WaterArenaTemplate {
         int lateral = lateral(x, z);
         for (Pocket pocket : pockets) {
             double ragged = pocket.radius * (0.8 + 0.4 * layout.noise(421, x / 2.0, z / 2.0));
-            double share = 1 - Math.hypot(axial - pocket.axial, lateral - pocket.lateral) / ragged;
+            double share = 1 - StrictMath.hypot(axial - pocket.axial, lateral - pocket.lateral) / ragged;
             if (share > 0) {
                 return Math.max(1, (int) Math.round(POCKET_HEIGHT * Math.sqrt(share)));
             }
@@ -576,12 +576,14 @@ final class WaterHallTemplate extends WaterArenaTemplate {
         double share = 0;
         for (Pillar fallen : pillars) {
             if (fallen.fallen) {
-                share = Math.max(share, 1 - (Math.hypot(axial - fallen.axial, lateral - fallen.lateral) - RIB_HALF - 1)
-                        / MOUND_RADIUS);
+                share = Math.max(share,
+                        1 - (StrictMath.hypot(axial - fallen.axial, lateral - fallen.lateral) - RIB_HALF - 1)
+                                / MOUND_RADIUS);
             }
         }
         for (Pocket pocket : pockets) {
-            share = Math.max(share, 1 - Math.hypot(axial - pocket.axial, lateral - pocket.lateral) / MOUND_RADIUS);
+            share = Math.max(share,
+                    1 - StrictMath.hypot(axial - pocket.axial, lateral - pocket.lateral) / MOUND_RADIUS);
         }
         if (share <= 0) {
             return 0;
@@ -648,7 +650,7 @@ final class WaterHallTemplate extends WaterArenaTemplate {
                 int[] spot = spots.get(random.nextInt(spots.size()));
                 double nearest = Double.MAX_VALUE;
                 for (int[] other : placed) {
-                    nearest = Math.min(nearest, Math.hypot(other[0] - spot[0], other[1] - spot[1]));
+                    nearest = Math.min(nearest, StrictMath.hypot(other[0] - spot[0], other[1] - spot[1]));
                 }
                 if (nearest >= bestDistance) {
                     best = spot;

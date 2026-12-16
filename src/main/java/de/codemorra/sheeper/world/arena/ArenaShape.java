@@ -109,18 +109,20 @@ final class ArenaShape {
         }
         scale = fitted;
 
-        outX = Math.round((float) Math.cos(axis * Math.PI / 2));
-        outZ = Math.round((float) Math.sin(axis * Math.PI / 2));
+        outX = Math.round((float) StrictMath.cos(axis * Math.PI / 2));
+        outZ = Math.round((float) StrictMath.sin(axis * Math.PI / 2));
         entranceRim = rimRadius(axis * Math.PI / 2);
-        double axisAngle = Math.atan2(outZ, outX);
+        double axisAngle = StrictMath.atan2(outZ, outX);
         for (int side = 0; side < 2; side++) {
             double angle = axisAngle + (side == 0 ? RANGE_HALF_ANGLE : -RANGE_HALF_ANGLE);
-            double px = rimRadius(angle) * Math.cos(angle);
-            double pz = rimRadius(angle) * Math.sin(angle);
+            double px = rimRadius(angle) * StrictMath.cos(angle);
+            double pz = rimRadius(angle) * StrictMath.sin(angle);
             double step = 0.01;
-            double tx = rimRadius(angle + step) * Math.cos(angle + step) - rimRadius(angle - step) * Math.cos(angle - step);
-            double tz = rimRadius(angle + step) * Math.sin(angle + step) - rimRadius(angle - step) * Math.sin(angle - step);
-            double length = Math.hypot(tx, tz);
+            double tx = rimRadius(angle + step) * StrictMath.cos(angle + step)
+                    - rimRadius(angle - step) * StrictMath.cos(angle - step);
+            double tz = rimRadius(angle + step) * StrictMath.sin(angle + step)
+                    - rimRadius(angle - step) * StrictMath.sin(angle - step);
+            double length = StrictMath.hypot(tx, tz);
             // The rim runs counterclockwise, so its outward normal points to the right of the tangent.
             rangeEnds[side] = new double[] { px, pz, tz / length, -tx / length };
         }
@@ -182,15 +184,16 @@ final class ArenaShape {
         // The fog, and the island's side bound, lie half a column behind the cave's farthest rock.
         double behindCave = entranceRim + LavaArenaEntrance.ROCK_REACH + 1.5
                 - (island ? ArenaEdge.BOUND_BEYOND_FOG : 0);
-        double axisAngle = Math.atan2(outZ, outX);
+        double axisAngle = StrictMath.atan2(outZ, outX);
         for (int i = 0; i < SAMPLES; i++) {
             double angle = i * (2 * Math.PI) / SAMPLES;
             double off = angle - axisAngle;
             required[i] = rimRadius(angle)
                     + (island ? FOG_GAP + RANGE_FOG_GAP * rangeWeight(off) : VOID_FOG_GAP);
             // Directions through the cave's rock reach the line just behind it.
-            if (Math.cos(off) > 0 && Math.abs(behindCave * Math.tan(off)) <= LavaArenaEntrance.ROCK_HALF_WIDTH + 1) {
-                required[i] = Math.max(required[i], behindCave / Math.cos(off));
+            if (StrictMath.cos(off) > 0
+                    && Math.abs(behindCave * StrictMath.tan(off)) <= LavaArenaEntrance.ROCK_HALF_WIDTH + 1) {
+                required[i] = Math.max(required[i], behindCave / StrictMath.cos(off));
             }
         }
         double[] coefficients = new double[ArenaEdge.COEFFICIENTS];
@@ -198,8 +201,8 @@ final class ArenaShape {
             double angle = i * (2 * Math.PI) / SAMPLES;
             coefficients[0] += required[i] / SAMPLES;
             for (int k = 1; k <= ArenaEdge.HARMONICS; k++) {
-                coefficients[2 * k - 1] += 2 * required[i] * Math.cos(k * angle) / SAMPLES;
-                coefficients[2 * k] += 2 * required[i] * Math.sin(k * angle) / SAMPLES;
+                coefficients[2 * k - 1] += 2 * required[i] * StrictMath.cos(k * angle) / SAMPLES;
+                coefficients[2 * k] += 2 * required[i] * StrictMath.sin(k * angle) / SAMPLES;
             }
         }
         ArenaEdge smooth = new ArenaEdge(0, 0, coefficients);
@@ -222,7 +225,7 @@ final class ArenaShape {
         // Its own stream, so the bays change nothing else drawn from the seed.
         SplittableRandom random = new SplittableRandom(seed ^ 0x5be0cd19137e2179L);
         int count = MIN_BAYS + random.nextInt(MAX_BAYS - MIN_BAYS + 1);
-        double axisAngle = Math.atan2(outZ, outX);
+        double axisAngle = StrictMath.atan2(outZ, outX);
         double share = (2 * Math.PI - 2 * BAY_AXIS_GAP) / count;
         double[][] planned = new double[count][];
         for (int i = 0; i < count; i++) {
@@ -247,8 +250,8 @@ final class ArenaShape {
         double dz = z - center;
         double depth = -distances[x][z];
         for (double[] bay : bays) {
-            double cos = Math.cos(bay[0]);
-            double sin = Math.sin(bay[0]);
+            double cos = StrictMath.cos(bay[0]);
+            double sin = StrictMath.sin(bay[0]);
             double along = dx * cos + dz * sin;
             if (along <= 0) {
                 continue;
@@ -268,11 +271,11 @@ final class ArenaShape {
      */
     boolean wallAtRim(double angle, double margin) {
         double radius = rimRadius(angle);
-        double dx = radius * Math.cos(angle);
-        double dz = radius * Math.sin(angle);
+        double dx = radius * StrictMath.cos(angle);
+        double dz = radius * StrictMath.sin(angle);
         for (double[] bay : bays) {
-            double cos = Math.cos(bay[0]);
-            double sin = Math.sin(bay[0]);
+            double cos = StrictMath.cos(bay[0]);
+            double sin = StrictMath.sin(bay[0]);
             if (dx * cos + dz * sin > 0 && Math.abs(-dx * sin + dz * cos) < bay[1] + margin) {
                 return false;
             }
@@ -288,7 +291,7 @@ final class ArenaShape {
      * @param dz the column's z offset
      */
     private double rimDistance(int dx, int dz, double scale, int axisX, int axisZ, double axisRim) {
-        double distance = outline.radius(Math.atan2(dz, dx)) * scale - Math.hypot(dx, dz);
+        double distance = outline.radius(StrictMath.atan2(dz, dx)) * scale - StrictMath.hypot(dx, dz);
         int axial = dx * axisX + dz * axisZ;
         if (axial > 0) {
             // Centered between the lateral positions 0 and 1, like everything leading out of the cave.
@@ -300,8 +303,8 @@ final class ArenaShape {
 
     /** Counts the interior columns that an outline scale gives, with the straight front before the portal cave. */
     private int interiorArea(double scale, double maxRadius, int axis) {
-        int axisX = Math.round((float) Math.cos(axis * Math.PI / 2));
-        int axisZ = Math.round((float) Math.sin(axis * Math.PI / 2));
+        int axisX = Math.round((float) StrictMath.cos(axis * Math.PI / 2));
+        int axisZ = Math.round((float) StrictMath.sin(axis * Math.PI / 2));
         double axisRim = outline.radius(axis * Math.PI / 2) * scale;
         int reach = (int) Math.ceil(maxRadius * scale) + 1;
         int counted = 0;
@@ -381,7 +384,7 @@ final class ArenaShape {
 
     /** Returns a column's distance from the bulge's center relative to its radius: 0 at the center, 1 at its outline. */
     double bulgeReach(int x, int z) {
-        return Math.hypot(axial(x, z) - entranceRim - bulgeDepth, lateral(x, z)) / bulgeRadius;
+        return StrictMath.hypot(axial(x, z) - entranceRim - bulgeDepth, lateral(x, z)) / bulgeRadius;
     }
 
     /**
@@ -394,8 +397,8 @@ final class ArenaShape {
     double rangeDepth(int x, int z) {
         double dx = x - center;
         double dz = z - center;
-        double off = Math.atan2(dz, dx) - Math.atan2(outZ, outX);
-        off = Math.atan2(Math.sin(off), Math.cos(off));
+        double off = StrictMath.atan2(dz, dx) - StrictMath.atan2(outZ, outX);
+        off = StrictMath.atan2(StrictMath.sin(off), StrictMath.cos(off));
         double rimDepth = -distances[x][z];
         if (Math.abs(off) <= RANGE_HALF_ANGLE) {
             return rimDepth;
@@ -412,12 +415,12 @@ final class ArenaShape {
 
     /** Returns how fully the fog edge keeps its extra distance before the island's mountains at a column. */
     double rangeWeight(int x, int z) {
-        return rangeWeight(Math.atan2(z - center, x - center) - Math.atan2(outZ, outX));
+        return rangeWeight(StrictMath.atan2(z - center, x - center) - StrictMath.atan2(outZ, outX));
     }
 
     /** @param off the direction's angle from the entrance axis, in radians */
     private static double rangeWeight(double off) {
-        double away = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
+        double away = Math.abs(StrictMath.atan2(StrictMath.sin(off), StrictMath.cos(off)));
         double t = Math.min(1, Math.max(0, (RANGE_HALF_ANGLE + RANGE_TAPER_ANGLE - away) / RANGE_TAPER_ANGLE));
         return t * t * (3 - 2 * t);
     }
@@ -488,9 +491,9 @@ final class ArenaShape {
     private record Outline(double stretch, double rotation, double bend, double lobes, double inlets) {
         double radius(double angle) {
             double axis = angle - rotation;
-            double ellipse = 1 / Math.hypot(Math.cos(axis) / stretch, Math.sin(axis) * stretch);
-            return ellipse * (1 + 0.17 * Math.cos(3 * angle + lobes) + 0.09 * Math.cos(5 * angle + inlets)
-                    + 0.045 * Math.cos(2 * angle + bend));
+            double ellipse = 1 / StrictMath.hypot(StrictMath.cos(axis) / stretch, StrictMath.sin(axis) * stretch);
+            return ellipse * (1 + 0.17 * StrictMath.cos(3 * angle + lobes) + 0.09 * StrictMath.cos(5 * angle + inlets)
+                    + 0.045 * StrictMath.cos(2 * angle + bend));
         }
     }
 }

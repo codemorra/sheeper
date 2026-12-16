@@ -213,7 +213,7 @@ final class ValleyForest {
         double nearest = -1;
         for (int i = 0; i < reachingCount[x][z]; i++) {
             Tree tree = trees.get(reaching[x][z][i]);
-            double distance = Math.hypot(x - tree.x(), z - tree.z());
+            double distance = StrictMath.hypot(x - tree.x(), z - tree.z());
             nearest = nearest < 0 ? distance : Math.min(nearest, distance);
         }
         return nearest;

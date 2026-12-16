@@ -102,7 +102,7 @@ final class ValleyOutcrops {
 
     private static boolean farFrom(List<int[]> placed, int x, int z) {
         for (int[] other : placed) {
-            if (Math.hypot(other[0] - x, other[1] - z) < SPACING) {
+            if (StrictMath.hypot(other[0] - x, other[1] - z) < SPACING) {
                 return false;
             }
         }

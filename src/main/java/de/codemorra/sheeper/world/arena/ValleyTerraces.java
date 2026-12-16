@@ -127,7 +127,7 @@ final class ValleyTerraces {
      * towards the center, and high again towards the cliffs, blending across the borders between the coast's stretches.
      */
     private double islandRise(ArenaShape shape, int x, int z) {
-        double fromCenter = Math.hypot(x - shape.center(), z - shape.center());
+        double fromCenter = StrictMath.hypot(x - shape.center(), z - shape.center());
         double toRim = Math.max(0, shape.distanceToRim(x, z));
         double out = fromCenter + toRim <= 0 ? 0 : fromCenter / (fromCenter + toRim);
         double cliffs = coast.cliffShare(x, z);
@@ -182,7 +182,7 @@ final class ValleyTerraces {
                 // A higher level's slope reaches down over the lower floor beside it.
                 double slope = coast != null
                         ? ISLAND_MIN_SLOPE + (ISLAND_MAX_SLOPE - ISLAND_MIN_SLOPE)
-                                * Math.pow(layout.noise(76, x / 10.0, z / 10.0), 3)
+                                * StrictMath.pow(layout.noise(76, x / 10.0, z / 10.0), 3)
                         : MIN_SLOPE + (MAX_SLOPE - MIN_SLOPE) * layout.noise(76, x / 10.0, z / 10.0);
                 int floor = step * level[x][z];
                 for (int at = level[x][z] + 1; at < LEVELS; at++) {
@@ -258,7 +258,7 @@ final class ValleyTerraces {
             for (int z = 0; z < width; z++) {
                 double value = islandField[x][z];
                 level[x][z] = (byte) (band[x][z] || value < lower ? 0 : value < upper ? 1 : 2);
-                if (caveLevel >= 0 && Math.hypot(x - caveX, z - caveZ) <= ISLAND_CAVE_GROUND) {
+                if (caveLevel >= 0 && StrictMath.hypot(x - caveX, z - caveZ) <= ISLAND_CAVE_GROUND) {
                     level[x][z] = (byte) caveLevel;
                 }
             }
@@ -304,7 +304,7 @@ final class ValleyTerraces {
                 plateau[x][z] = shape.contains(x, z) && shape.distanceToRim(x, z) >= 0
                         && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN
                         && entranceDistance[x][z] >= PLATEAU_ENTRANCE_GAP
-                        && Math.hypot(x - circle[0], z - circle[1]) <= reach;
+                        && StrictMath.hypot(x - circle[0], z - circle[1]) <= reach;
                 if (plateau[x][z]) {
                     level[x][z] = (byte) chosen;
                 }

@@ -252,7 +252,7 @@ final class ValleyWater {
         owner = new int[width][width];
         ownerStep = new int[width][width];
         random = new SplittableRandom(seed ^ 0x5d2c8e4b17a3f961L);
-        entranceHeading = Math.atan2(shape.outZ(), shape.outX());
+        entranceHeading = StrictMath.atan2(shape.outZ(), shape.outX());
         if (sea != null) {
             for (int x = 0; x < width; x++) {
                 for (int z = 0; z < width; z++) {
@@ -419,7 +419,7 @@ final class ValleyWater {
     }
 
     private static double wrap(double angle) {
-        return Math.atan2(Math.sin(angle), Math.cos(angle));
+        return StrictMath.atan2(StrictMath.sin(angle), StrictMath.cos(angle));
     }
 
     /**
@@ -439,8 +439,8 @@ final class ValleyWater {
             double rimRadius = shape.rimRadius(angle);
             double estimate = Math.sqrt(target / Math.PI);
             double distance = atRim ? rimRadius - 0.35 * estimate : rimRadius * (0.5 + 0.15 * random.nextDouble());
-            double centerX = shape.center() + 0.5 + distance * Math.cos(angle);
-            double centerZ = shape.center() + 0.5 + distance * Math.sin(angle);
+            double centerX = shape.center() + 0.5 + distance * StrictMath.cos(angle);
+            double centerZ = shape.center() + 0.5 + distance * StrictMath.sin(angle);
             boolean[][] mask = largestComponent(rounded(sizedMask(centerX, centerZ, target, LAKE_GAP_WANDER)));
             int count = count(mask);
             if (count < MIN_LAKE / 2) {
@@ -527,7 +527,7 @@ final class ValleyWater {
                     continue;
                 }
                 double edge = scale * (0.7 + 0.6 * layout.noise(41, x / 9.0, z / 9.0));
-                mask[x][z] = Math.hypot(x + 0.5 - centerX, z + 0.5 - centerZ) < edge;
+                mask[x][z] = StrictMath.hypot(x + 0.5 - centerX, z + 0.5 - centerZ) < edge;
             }
         }
         return mask;
@@ -679,8 +679,8 @@ final class ValleyWater {
             for (int attempt = 0; attempt < 20; attempt++) {
                 angle = awayFromEntrance();
                 radius = shape.rimRadius(angle) - 0.5;
-                int cellX = (int) Math.floor(shape.center() + 0.5 + radius * Math.cos(angle));
-                int cellZ = (int) Math.floor(shape.center() + 0.5 + radius * Math.sin(angle));
+                int cellX = (int) Math.floor(shape.center() + 0.5 + radius * StrictMath.cos(angle));
+                int cellZ = (int) Math.floor(shape.center() + 0.5 + radius * StrictMath.sin(angle));
                 if (toWater[cellX][cellZ] >= SOURCE_GAP) {
                     break;
                 }
@@ -688,8 +688,8 @@ final class ValleyWater {
                     return 0;
                 }
             }
-            x = shape.center() + 0.5 + radius * Math.cos(angle);
-            z = shape.center() + 0.5 + radius * Math.sin(angle);
+            x = shape.center() + 0.5 + radius * StrictMath.cos(angle);
+            z = shape.center() + 0.5 + radius * StrictMath.sin(angle);
             base = angle + Math.PI + (random.nextDouble() - 0.5) * 1.2;
             anchor = new double[] { Math.floor(x), Math.floor(z), angle };
         } else {
@@ -734,20 +734,20 @@ final class ValleyWater {
         int steps = (int) (4 * width / STEP);
         for (int step = 0; step < steps && count < share; step++) {
             if (toLake) {
-                double wanted = Math.atan2(lakeZ - z, lakeX - x);
+                double wanted = StrictMath.atan2(lakeZ - z, lakeX - x);
                 base += Math.max(-0.03, Math.min(0.03, wrap(wanted - base)));
             } else if (toSea && length >= MIN_RIVER_LENGTH) {
                 // Out towards its stretch of coast.
-                double wanted = Math.atan2(shape.center() + 0.5 + seaRadius * Math.sin(seaAngle) - z,
-                        shape.center() + 0.5 + seaRadius * Math.cos(seaAngle) - x);
+                double wanted = StrictMath.atan2(shape.center() + 0.5 + seaRadius * StrictMath.sin(seaAngle) - z,
+                        shape.center() + 0.5 + seaRadius * StrictMath.cos(seaAngle) - x);
                 base += Math.max(-0.05, Math.min(0.05, wrap(wanted - base)));
             } else if (length > LOOK_AHEAD && !(toEdge && length >= MIN_RIVER_LENGTH)
                     && shape.distanceToRim((int) Math.floor(x), (int) Math.floor(z)) < RIM_KEEP) {
                 // Rivers run through the valley, not along its rim.
-                double wanted = Math.atan2(shape.center() + 0.5 - z, shape.center() + 0.5 - x);
+                double wanted = StrictMath.atan2(shape.center() + 0.5 - z, shape.center() + 0.5 - x);
                 base += Math.max(-0.05, Math.min(0.05, wrap(wanted - base)));
             }
-            double heading = base + amplitude * Math.sin(2 * Math.PI * length / wavelength + phase);
+            double heading = base + amplitude * StrictMath.sin(2 * Math.PI * length / wavelength + phase);
             boolean mayEnd = length >= MIN_RIVER_LENGTH;
             // On an island only a river bound for the sea runs on into its shore.
             boolean edgeAhead = mayEnd && (!inland || toSea) && reachesMountains(x, z, heading);
@@ -755,7 +755,7 @@ final class ValleyWater {
                     && !(mayEnd && joinsAhead(x, z, heading, id, step))) {
                 // Steer around the obstacle by the smallest free turn, preferring the side towards the center; end
                 // where no side is free.
-                double toCenter = wrap(Math.atan2(shape.center() + 0.5 - z, shape.center() + 0.5 - x) - heading);
+                double toCenter = wrap(StrictMath.atan2(shape.center() + 0.5 - z, shape.center() + 0.5 - x) - heading);
                 double side = toCenter >= 0 ? 1 : -1;
                 double turn = 0;
                 for (double tried : TURNS) {
@@ -772,10 +772,10 @@ final class ValleyWater {
                     break;
                 }
                 base += turn;
-                heading = base + amplitude * Math.sin(2 * Math.PI * length / wavelength + phase);
+                heading = base + amplitude * StrictMath.sin(2 * Math.PI * length / wavelength + phase);
             }
-            x += STEP * Math.cos(heading);
-            z += STEP * Math.sin(heading);
+            x += STEP * StrictMath.cos(heading);
+            z += STEP * StrictMath.sin(heading);
             length += STEP;
             int cellX = (int) Math.floor(x);
             int cellZ = (int) Math.floor(z);
@@ -899,8 +899,8 @@ final class ValleyWater {
      * @param cells the river's columns
      */
     private void straightenDrop(double[] point, int before, int after, int from, int to, List<int[]> cells) {
-        boolean alongX = Math.abs(Math.cos(point[2])) >= Math.abs(Math.sin(point[2]));
-        int direction = (int) Math.signum(alongX ? Math.cos(point[2]) : Math.sin(point[2]));
+        boolean alongX = Math.abs(StrictMath.cos(point[2])) >= Math.abs(StrictMath.sin(point[2]));
+        int direction = (int) Math.signum(alongX ? StrictMath.cos(point[2]) : StrictMath.sin(point[2]));
         int line = (int) Math.floor(alongX ? point[0] : point[1]);
         // The row of lower water beside the upper water: from the line on if the river falls, just before it if it
         // rises towards the water it ends in.
@@ -988,8 +988,8 @@ final class ValleyWater {
             if (radius <= 0) {
                 return null;
             }
-            double x = shape.center() + 0.5 + radius * Math.cos(heading);
-            double z = shape.center() + 0.5 + radius * Math.sin(heading);
+            double x = shape.center() + 0.5 + radius * StrictMath.cos(heading);
+            double z = shape.center() + 0.5 + radius * StrictMath.sin(heading);
             if (isOpen((int) Math.floor(x), (int) Math.floor(z)) && freeWayOut(x, z, heading, rim - radius, toWater)) {
                 return new double[] { x, z };
             }
@@ -1000,8 +1000,8 @@ final class ValleyWater {
     /** Returns whether the straight way from a point out to the rim keeps clear of water by a river's width. */
     private boolean freeWayOut(double x, double z, double heading, double length, float[][] toWater) {
         for (double along = 0; along <= length; along += 1) {
-            int cellX = (int) Math.floor(x + along * Math.cos(heading));
-            int cellZ = (int) Math.floor(z + along * Math.sin(heading));
+            int cellX = (int) Math.floor(x + along * StrictMath.cos(heading));
+            int cellZ = (int) Math.floor(z + along * StrictMath.sin(heading));
             if (!shape.contains(cellX, cellZ) || toWater[cellX][cellZ] < riverRadius + LOOK_AHEAD) {
                 return false;
             }
@@ -1014,16 +1014,16 @@ final class ValleyWater {
      * water, which it would cross or run into.
      */
     private boolean clearAhead(double x, double z, double heading, int id, int step) {
-        int aheadX = (int) Math.floor(x + LOOK_AHEAD * Math.cos(heading));
-        int aheadZ = (int) Math.floor(z + LOOK_AHEAD * Math.sin(heading));
+        int aheadX = (int) Math.floor(x + LOOK_AHEAD * StrictMath.cos(heading));
+        int aheadZ = (int) Math.floor(z + LOOK_AHEAD * StrictMath.sin(heading));
         return isOpen(aheadX, aheadZ) && shape.distanceToRim(aheadX, aheadZ) >= riverRadius + 1
                 && !isOtherWater(aheadX, aheadZ, id, step);
     }
 
     /** Returns whether a heading leads a river into other water within the open valley. */
     private boolean joinsAhead(double x, double z, double heading, int id, int step) {
-        int aheadX = (int) Math.floor(x + LOOK_AHEAD * Math.cos(heading));
-        int aheadZ = (int) Math.floor(z + LOOK_AHEAD * Math.sin(heading));
+        int aheadX = (int) Math.floor(x + LOOK_AHEAD * StrictMath.cos(heading));
+        int aheadZ = (int) Math.floor(z + LOOK_AHEAD * StrictMath.sin(heading));
         return isOpen(aheadX, aheadZ) && isOtherWater(aheadX, aheadZ, id, step);
     }
 
@@ -1040,8 +1040,8 @@ final class ValleyWater {
 
     /** Returns whether a heading leads a river into the mountains, away from the entrance and the clearing. */
     private boolean reachesMountains(double x, double z, double heading) {
-        int aheadX = (int) Math.floor(x + LOOK_AHEAD * Math.cos(heading));
-        int aheadZ = (int) Math.floor(z + LOOK_AHEAD * Math.sin(heading));
+        int aheadX = (int) Math.floor(x + LOOK_AHEAD * StrictMath.cos(heading));
+        int aheadZ = (int) Math.floor(z + LOOK_AHEAD * StrictMath.sin(heading));
         // Above the void the arena ends a little beyond the rim, so the edge ahead may lie outside it.
         boolean within = layout.isVoid() ? aheadX >= 0 && aheadZ >= 0 && aheadX < width && aheadZ < width
                 : shape.contains(aheadX, aheadZ);
@@ -1167,7 +1167,7 @@ final class ValleyWater {
 
     private boolean nearBridge(double[] point) {
         for (int[] middle : bridgeMiddles) {
-            if (Math.hypot(middle[0] + 0.5 - point[0], middle[1] + 0.5 - point[1]) < 0.6 * BRIDGE_SPACING) {
+            if (StrictMath.hypot(middle[0] + 0.5 - point[0], middle[1] + 0.5 - point[1]) < 0.6 * BRIDGE_SPACING) {
                 return true;
             }
         }
@@ -1180,8 +1180,8 @@ final class ValleyWater {
      * from the lake and the entrance, with open valley ground beyond each end, away from the rim.
      */
     private Bridge plan(double[] point) {
-        double acrossX = -Math.sin(point[2]);
-        double acrossZ = Math.cos(point[2]);
+        double acrossX = -StrictMath.sin(point[2]);
+        double acrossZ = StrictMath.cos(point[2]);
         boolean alongX = Math.abs(acrossX) >= Math.abs(acrossZ);
         int middleX = (int) Math.floor(point[0]);
         int middleZ = (int) Math.floor(point[1]);
@@ -1331,8 +1331,8 @@ final class ValleyWater {
      */
     private void blockFalls() {
         for (double[] anchor : fallAnchors) {
-            double cos = Math.cos(anchor[2]);
-            double sin = Math.sin(anchor[2]);
+            double cos = StrictMath.cos(anchor[2]);
+            double sin = StrictMath.sin(anchor[2]);
             for (double along = 0; along <= FALL_REACH; along += 0.5) {
                 for (double across = -FALL_HALF_WIDTH; across <= FALL_HALF_WIDTH; across += 0.5) {
                     int x = (int) Math.floor(anchor[0] + 0.5 + along * cos - across * sin);

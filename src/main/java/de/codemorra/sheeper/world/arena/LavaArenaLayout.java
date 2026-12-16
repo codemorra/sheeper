@@ -302,7 +302,7 @@ final class LavaArenaLayout {
         entrance = new LavaArenaEntrance(shape, seed, features.raisedCave(),
                 terraces != null && !features.raisedCave() ? terraces.caveLift(shape) : 0, features.builtCave(),
                 terraces != null && features.raisedCave() ? terraces::levelFloor : null);
-        double heading = Math.atan2(shape.outZ(), shape.outX());
+        double heading = StrictMath.atan2(shape.outZ(), shape.outX());
         double rim = shape.entranceRim();
         boolean[][] entranceColumns = new boolean[width][width];
         for (int x = 0; x < width; x++) {
@@ -546,8 +546,8 @@ final class LavaArenaLayout {
         if (!isCave()) {
             return true;
         }
-        double cos = Math.cos(anchor[2]);
-        double sin = Math.sin(anchor[2]);
+        double cos = StrictMath.cos(anchor[2]);
+        double sin = StrictMath.sin(anchor[2]);
         int reach = FOOT_WIDTH + WALL_WIDTH + 2;
         for (int along = 0; along <= reach; along++) {
             for (int across = -4; across <= 4; across++) {
@@ -654,7 +654,8 @@ final class LavaArenaLayout {
                 if (!cave && !body) {
                     continue;
                 }
-                double round = Math.pow((axial - middle) / halfLength, 2) + Math.pow((lateral - 0.5) / halfWidth, 2);
+                double round = StrictMath.pow((axial - middle) / halfLength, 2)
+                        + StrictMath.pow((lateral - 0.5) / halfWidth, 2);
                 int top = entrance.roofTop() + (int) Math.round(2 * noise(85, x / 5.0, z / 5.0) - 3 * round);
                 if (distance[x][z] <= CAVE_SHELL) {
                     // At least two blocks of rock over the cave's air.
@@ -697,7 +698,7 @@ final class LavaArenaLayout {
                     continue;
                 }
                 double ragged = radius * (0.85 + 0.3 * noise(97, x / 3.0, z / 3.0));
-                double t = Math.hypot(axial - centerAxial, shape.lateral(x, z) - centerLateral) / ragged;
+                double t = StrictMath.hypot(axial - centerAxial, shape.lateral(x, z) - centerLateral) / ragged;
                 if (t > 1) {
                     continue;
                 }
@@ -774,8 +775,8 @@ final class LavaArenaLayout {
         double half = (REMNANT_LENGTH + random.nextInt(REMNANT_LENGTH_SPAN + 1)) / 2.0;
         double inner = coast - onto;
         double outer = coast + 2;
-        double cos = Math.cos(angle);
-        double sin = Math.sin(angle);
+        double cos = StrictMath.cos(angle);
+        double sin = StrictMath.sin(angle);
         double centerX = shape.center() + cos * coast;
         double centerZ = shape.center() + sin * coast;
         // The remnant's center lies on the line from the arena's center, so its position along the coast is 0.
@@ -812,7 +813,7 @@ final class LavaArenaLayout {
      */
     private void markSeaRocks(SplittableRandom random) {
         int count = random.nextInt(MAX_SEA_ROCKS + 1);
-        double cave = Math.atan2(shape.outZ(), shape.outX());
+        double cave = StrictMath.atan2(shape.outZ(), shape.outX());
         List<Double> taken = new ArrayList<>(List.of(cave));
         for (int attempt = 0; attempt < 24 && taken.size() <= count; attempt++) {
             double angle = random.nextDouble() * 2 * Math.PI;
@@ -824,14 +825,14 @@ final class LavaArenaLayout {
             }
             // The rock's center lies beyond the coast, so it reaches the chosen rows onto the land.
             double rim = shape.rimRadius(angle);
-            int rimX = (int) Math.floor(shape.center() + Math.cos(angle) * rim);
-            int rimZ = (int) Math.floor(shape.center() + Math.sin(angle) * rim);
+            int rimX = (int) Math.floor(shape.center() + StrictMath.cos(angle) * rim);
+            int rimZ = (int) Math.floor(shape.center() + StrictMath.sin(angle) * rim);
             if (rimX < 0 || rimZ < 0 || rimX >= width || rimZ >= width) {
                 continue;
             }
             double out = rim + footWidth[rimX][rimZ] + radius - onto;
-            double centerX = shape.center() + Math.cos(angle) * out;
-            double centerZ = shape.center() + Math.sin(angle) * out;
+            double centerX = shape.center() + StrictMath.cos(angle) * out;
+            double centerZ = shape.center() + StrictMath.sin(angle) * out;
             taken.add(angle);
             if (features.quicksand()) {
                 raiseRemnant(random, angle, rim + footWidth[rimX][rimZ], onto);
@@ -843,7 +844,7 @@ final class LavaArenaLayout {
                         continue;
                     }
                     double ragged = radius * (0.85 + 0.3 * noise(97, x / 4.0, z / 4.0));
-                    double t = Math.hypot(x + 0.5 - centerX, z + 0.5 - centerZ) / ragged;
+                    double t = StrictMath.hypot(x + 0.5 - centerX, z + 0.5 - centerZ) / ragged;
                     if (t > 1) {
                         continue;
                     }
@@ -879,7 +880,7 @@ final class LavaArenaLayout {
         }
         int lateral = shape.lateral(x, z);
         int side = Math.max(0, Math.max(entrance.mouthLeft() - lateral, lateral - entrance.mouthRight()));
-        return Math.hypot(entrance.mouth() - axial, side) <= MOUTH_APRON;
+        return StrictMath.hypot(entrance.mouth() - axial, side) <= MOUTH_APRON;
     }
 
     /**
@@ -960,7 +961,7 @@ final class LavaArenaLayout {
                     // Plainly jagged, tapering to a point below.
                     floatingRock[x][z] = true;
                     double q = Math.min(1, shape.bulgeReach(x, z));
-                    double underside = LavaArenaEntrance.CAVE_FLOOR - 3 - 17 * Math.pow(1 - q, 1.3)
+                    double underside = LavaArenaEntrance.CAVE_FLOOR - 3 - 17 * StrictMath.pow(1 - q, 1.3)
                             + (noise(16, x / 3.0, z / 3.0) - 0.5) * 4;
                     bottom[x][z] = (short) Math.max(1, Math.min(LavaArenaEntrance.CAVE_FLOOR - 3,
                             Math.round(underside)));
@@ -968,7 +969,8 @@ final class LavaArenaLayout {
                     // The arch is thick where it leaves the plateau and the rock, and thin over the middle of the void;
                     // across, its underside rounds up towards the railings.
                     double along = Math.min(1, Math.max(0, (shape.axial(x, z) - rim) / (rockFront - rim)));
-                    double thickness = 2 + 7 * (1 - Math.sin(Math.PI * along)) + (noise(18, x / 3.0, z / 3.0) - 0.5) * 2;
+                    double thickness = 2 + 7 * (1 - StrictMath.sin(Math.PI * along))
+                            + (noise(18, x / 3.0, z / 3.0) - 0.5) * 2;
                     double across = 1 + ARCH_ROUNDING * (archSide[x][z] - 1) + 1.5 * noise(25, x / 2.0, z / 2.0);
                     thickness = Math.min(thickness, across);
                     bottom[x][z] = (short) Math.max(1, entrance.surface(x, z) - Math.round(thickness));
@@ -1140,7 +1142,7 @@ final class LavaArenaLayout {
     private int plateauUnderside(int x, int z) {
         double towardsEdge = 1 - Math.min(1, shape.distanceToRim(x, z) / UNDERSIDE_EDGE_BLOCKS);
         double raise = UNDERSIDE_POINT_LENGTH + 3 * towardsEdge;
-        double points = UNDERSIDE_POINT_LENGTH * Math.pow(noise(21, x / 4.0, z / 4.0), 1.5)
+        double points = UNDERSIDE_POINT_LENGTH * StrictMath.pow(noise(21, x / 4.0, z / 4.0), 1.5)
                 + (noise(22, x / 1.5, z / 1.5) - 0.5) * 3;
         // Below a lava pool the points hang from its lower cover, so the underside stays jagged there too.
         int cap = Math.max(0, ground[x][z] - UNDERSIDE_COVER);
@@ -1270,7 +1272,7 @@ final class LavaArenaLayout {
         for (double at = 0; at < length; at += 3 + random.nextDouble() * 3) {
             // The front swings gently in and out and is highest in its middle.
             offset = Math.max(0, Math.min(8, offset + (random.nextDouble() - 0.5) * 3));
-            double middle = Math.sin(Math.PI * at / length);
+            double middle = StrictMath.sin(Math.PI * at / length);
             double size = 4 + random.nextDouble() * 3;
             int peak = (int) (LAVA_LEVEL + cliff + 8 + middle * 22 + random.nextInt(8));
             raiseSeaIsland(edge, angleAt(start, along + at, perimeter), size, offset, cliff, peak, true, random);
@@ -1293,8 +1295,8 @@ final class LavaArenaLayout {
             boolean pointed, SplittableRandom random) {
         // The outline reaches at most OUTLINE_REACH times the size out; the near shore stays a block behind the bound.
         double distance = edge.radiusAt(angle) + size * OUTLINE_REACH + ArenaEdge.BOUND_BEYOND_FOG + 1 + offset;
-        double centerX = shape.center() + distance * Math.cos(angle);
-        double centerZ = shape.center() + distance * Math.sin(angle);
+        double centerX = shape.center() + distance * StrictMath.cos(angle);
+        double centerZ = shape.center() + distance * StrictMath.sin(angle);
         double[] phases = { random.nextDouble() * 2 * Math.PI, random.nextDouble() * 2 * Math.PI,
                 random.nextDouble() * 2 * Math.PI };
         // From gentle slopes out of the lava to steep sides.
@@ -1309,14 +1311,14 @@ final class LavaArenaLayout {
                 }
                 double dx = x - centerX;
                 double dz = z - centerZ;
-                double turn = Math.atan2(dz, dx);
-                double outline = size * (1 + 0.22 * Math.cos(2 * turn + phases[0])
-                        + 0.12 * Math.cos(3 * turn + phases[1]) + 0.08 * Math.cos(5 * turn + phases[2]));
-                double q = Math.hypot(dx, dz) / outline;
+                double turn = StrictMath.atan2(dz, dx);
+                double outline = size * (1 + 0.22 * StrictMath.cos(2 * turn + phases[0])
+                        + 0.12 * StrictMath.cos(3 * turn + phases[1]) + 0.08 * StrictMath.cos(5 * turn + phases[2]));
+                double q = StrictMath.hypot(dx, dz) / outline;
                 if (q > 1) {
                     continue;
                 }
-                double rise = pointed ? Math.pow(1 - q, 1.6) : 1 - Math.pow(q, steepness);
+                double rise = pointed ? StrictMath.pow(1 - q, 1.6) : 1 - StrictMath.pow(q, steepness);
                 double relief = 1.5 * (noise(8, x / 6.0, z / 6.0) * 2 - 1);
                 // The shore's height wanders along the outline, from flush with the lava up to the cliff height.
                 int shore = LAVA_LEVEL + (int) Math.round(cliff * noise(26, x / 4.0, z / 4.0));
@@ -1612,8 +1614,9 @@ final class LavaArenaLayout {
             int lower = (int) Math.floor(position) % spikes;
             double along = position - Math.floor(position);
             double jagged = lerp(spike[lower], spike[(lower + 1) % spikes], along);
-            outline[i] = 1 + 0.16 * Math.cos(2 * angle + phases[0]) + 0.12 * Math.cos(3 * angle + phases[1])
-                    + 0.09 * Math.cos(5 * angle + phases[2]) + 0.06 * Math.cos(7 * angle + phases[3]) + 0.25 * jagged;
+            outline[i] = 1 + 0.16 * StrictMath.cos(2 * angle + phases[0]) + 0.12 * StrictMath.cos(3 * angle + phases[1])
+                    + 0.09 * StrictMath.cos(5 * angle + phases[2]) + 0.06 * StrictMath.cos(7 * angle + phases[3])
+                    + 0.25 * jagged;
         }
         return outline;
     }
@@ -1639,11 +1642,12 @@ final class LavaArenaLayout {
                 }
                 int dx = x - shape.center();
                 int dz = z - shape.center();
-                double radius = Math.hypot(dx, dz);
-                double angle = Math.atan2(dz, dx);
+                double radius = StrictMath.hypot(dx, dz);
+                double angle = StrictMath.atan2(dz, dx);
                 radial[x][z] = (float) (radius / (distance + radius));
                 profile[x][z] = (float) outlineAt(outline, angle);
-                double away = Math.abs(Math.atan2(Math.sin(angle - heading), Math.cos(angle - heading)));
+                double away = Math.abs(
+                        StrictMath.atan2(StrictMath.sin(angle - heading), StrictMath.cos(angle - heading)));
                 double t = Math.min(1, Math.max(0, (away - 0.3) / 0.7));
                 limit[x][z] = (float) lerp(narrow, MAX_LAKE_RADIUS, smooth(t));
             }
@@ -2207,15 +2211,15 @@ final class LavaArenaLayout {
         List<int[]> chosen = new ArrayList<>();
         for (int[] cell : edge) {
             if (chosen.size() < wanted && chosen.stream()
-                    .allMatch(other -> Math.hypot(other[0] - cell[0], other[1] - cell[1]) >= EXIT_SPACING)) {
+                    .allMatch(other -> StrictMath.hypot(other[0] - cell[0], other[1] - cell[1]) >= EXIT_SPACING)) {
                 chosen.add(cell);
             }
         }
         // A short shore still gets a second exit: the edge cell farthest from the first.
         if (chosen.size() == 1 && edge.size() > 1) {
             int[] first = chosen.get(0);
-            chosen.add(edge.stream().max((a, b) -> Double.compare(Math.hypot(a[0] - first[0], a[1] - first[1]),
-                    Math.hypot(b[0] - first[0], b[1] - first[1]))).orElseThrow());
+            chosen.add(edge.stream().max((a, b) -> Double.compare(StrictMath.hypot(a[0] - first[0], a[1] - first[1]),
+                    StrictMath.hypot(b[0] - first[0], b[1] - first[1]))).orElseThrow());
         }
         return chosen;
     }
@@ -2312,7 +2316,7 @@ final class LavaArenaLayout {
         double dx = x - shape.center();
         double dz = z - shape.center();
         double start = ArenaEdge.BOUND_BEYOND_FOG + 1;
-        double beyond = Math.hypot(dx, dz) - edge.radiusAt(Math.atan2(dz, dx)) - start;
+        double beyond = StrictMath.hypot(dx, dz) - edge.radiusAt(StrictMath.atan2(dz, dx)) - start;
         if (beyond <= 0) {
             return height;
         }
@@ -2339,7 +2343,7 @@ final class LavaArenaLayout {
         double t = Math.min(1, (depth - foot) / (features.steepFoot() ? STEEP_WALL_WIDTH : WALL_WIDTH));
         double height = lerp(start, crest, t);
         if (t < 1) {
-            double envelope = Math.sin(Math.PI * t);
+            double envelope = StrictMath.sin(Math.PI * t);
             height += 2.5 * envelope * (noise(4, x / 7.0, z / 7.0) * 2 - 1);
             double crack = noise(5, x / 5.0, z / 5.0);
             if (crack > 0.8) {
