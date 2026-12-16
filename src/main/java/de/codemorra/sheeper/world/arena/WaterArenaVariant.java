@@ -4,6 +4,7 @@ import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.util.ResourceLocations;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -95,18 +96,33 @@ public enum WaterArenaVariant {
     }
 
     /**
-     * Chooses the layout of a new arena from its seed with {@link ArenaLayoutDraw}, so that the same arena code gives
-     * the same layout wherever that layout is enabled: a special layout with the given share, otherwise a normal one;
-     * adding a layout moves only the seeds it wins, disabling one only the seeds it held, within its group.
+     * Draws the layout of a random arena from a value with {@link ArenaLayoutDraw}, which activation takes apart from
+     * the seed: a special layout with the given share, otherwise a normal one;
+     * adding a layout moves only the values it wins, disabling one only the values it held, within its group.
      *
      * @param enabled the enabled layouts; none falls back to {@link #REEF}
-     * @param specialPercent share of seeds that draw a special layout, 0 to 100, or
+     * @param specialPercent share of values that draw a special layout, 0 to 100, or
      *        {@link ArenaLayoutDraw#WITHOUT_GROUPS} to draw every enabled layout alike
      */
     public static WaterArenaVariant forSeed(long seed, List<WaterArenaVariant> enabled, int specialPercent) {
         List<WaterArenaVariant> choices = Arrays.stream(values()).filter(enabled::contains).toList();
         return ArenaLayoutDraw.pick(seed, LAYOUT_SALT, choices, variant -> variant.salt,
                 WaterArenaVariant::isSpecial, specialPercent, REEF);
+    }
+
+    /** Returns the layout's fixed, language-independent token in arena codes, its name in lower case. */
+    public String token() {
+        return name().toLowerCase(Locale.ROOT);
+    }
+
+    /** Returns the tokens of every layout, in declaration order. */
+    public static List<String> tokens() {
+        return Arrays.stream(values()).map(WaterArenaVariant::token).toList();
+    }
+
+    /** Finds the layout of a token; empty for an unknown token. */
+    public static Optional<WaterArenaVariant> byToken(String token) {
+        return Arrays.stream(values()).filter(variant -> variant.token().equals(token)).findFirst();
     }
 
     /** Returns whether the layout is a special one, drawn with its own share and rarer than the normal ones. */

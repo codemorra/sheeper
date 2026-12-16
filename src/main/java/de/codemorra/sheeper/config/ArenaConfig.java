@@ -1,6 +1,5 @@
 package de.codemorra.sheeper.config;
 
-import de.codemorra.sheeper.world.arena.ArenaCode;
 import de.codemorra.sheeper.world.arena.ArenaLayoutDraw;
 import net.minecraftforge.common.ForgeConfigSpec;
 
@@ -9,12 +8,14 @@ public final class ArenaConfig {
     public static final String FILE_NAME = "sheeper/arenas.toml";
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
 
-    public static final ForgeConfigSpec.BooleanValue CODE_AREA_ENABLED = BUILDER
-            .comment("Whether arena codes may set the arena area with <seed>@<area> and, on water cores, also the",
-                    "water depth with <seed>@<area>@<depth>.",
-                    "If false, anvils reject such codes and portals refuse to activate with them; codes with only a seed keep working.",
-                    "Changes apply to the next anvil use and portal activation. Existing arenas keep their area and depth.")
-            .define("arena.codeAreaEnabled", true);
+    public static final ForgeConfigSpec.BooleanValue LIMIT_TO_RANDOM_RANGES = BUILDER
+            .comment("Whether configured cores may only use an area and, on water cores, a water depth within the",
+                    "element's random ranges (arena.randomMinArea to arena.randomMaxArea and",
+                    "arena.randomMinWaterDepthBlocks to arena.randomMaxWaterDepthBlocks in the element's file). false",
+                    "allows the full technical bounds: area 2500 to 20000, depth 20 to 32. A core beyond the allowed",
+                    "values is refused at the portal with a message, also when it was configured before a change.",
+                    "Applies to the next portal activation; existing arenas keep their area and depth.")
+            .define("arena.altar.limitToRandomRanges", false);
 
     public static final ForgeConfigSpec.BooleanValue SPECIAL_SHARE_ENABLED = BUILDER
             .comment("Whether random arenas draw the special layouts (lava and lightning: void and rainbow; water:",
@@ -40,15 +41,5 @@ public final class ArenaConfig {
     /** Returns the special layouts' share for the layout draw, or {@link ArenaLayoutDraw#WITHOUT_GROUPS}. */
     public static int specialLayoutPercent() {
         return SPECIAL_SHARE_ENABLED.get() ? SPECIAL_LAYOUT_PERCENT.get() : ArenaLayoutDraw.WITHOUT_GROUPS;
-    }
-
-    /**
-     * Checks a valid code against the switch for codes with an area or a depth.
-     *
-     * @param code the code to check
-     * @return whether the current settings accept the code
-     */
-    public static boolean allows(ArenaCode code) {
-        return code.area().isEmpty() && code.depth().isEmpty() || CODE_AREA_ENABLED.get();
     }
 }

@@ -12,8 +12,6 @@ import de.codemorra.sheeper.world.arena.PortalFrame;
 import de.codemorra.sheeper.world.arena.WaterArenaSettings;
 import de.codemorra.sheeper.world.arena.WaterArenaVariant;
 import net.minecraft.core.Direction;
-import net.minecraft.world.inventory.AnvilMenu;
-import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
@@ -25,14 +23,13 @@ final class WaterPortalActivationGameTests {
     static void add(List<SheeperGameTests.Scenario> tests) {
         tests.add(new SheeperGameTests.Scenario("water_portal_takes_the_depth_from_the_code_then_the_config",
                 WaterPortalActivationGameTests::depthPrecedence));
-        tests.add(new SheeperGameTests.Scenario("water_depth_codes_only_fit_water_cores",
-                WaterPortalActivationGameTests::depthOnlyOnWaterCores));
     }
 
     private static ItemStack core(Item item, String code) {
         ItemStack core = new ItemStack(item);
         if (code != null) {
-            ElementalCoreItem.setArenaCode(core, code);
+            ElementalCoreItem.setArenaCode(core, LavaPortalActivationGameTests.code(
+                    ((ElementalCoreItem) item).portalType(), code));
         }
         return core;
     }
@@ -41,7 +38,7 @@ final class WaterPortalActivationGameTests {
     private static WaterArenaSettings activate(GameTestContext context, TestPlayer player, PortalFrame frame,
             String code, String description) {
         ItemStack core = core(ModItems.WATER_CORE.get(), code);
-        var status = PortalActivation.activate(player, frame.ringBlocks().get(1), Direction.NORTH, core);
+        var status = PortalActivation.activate(player, frame.ringBlocks().get(1), Direction.NORTH, core).status();
         context.expect(status == PortalActivation.Status.ACTIVATED, description + " must activate, gave " + status);
         context.expect(frame.openingBlocks().stream().allMatch(pos -> context.level.getBlockState(pos)
                         .is(ModBlocks.ARENA_PORTAL.get()) && context.level.getBlockState(pos)
@@ -74,38 +71,6 @@ final class WaterPortalActivationGameTests {
         context.expect(drawn.depth() == 25, "Without a depth in the code the depth range must apply: " + drawn);
         WaterArenaSettings configured = activate(context, player, fixed, null, "A core without code");
         context.expect(configured.depth() == 25, "Without code the depth range must apply: " + configured);
-        context.pass();
-    }
-
-    private static void depthOnlyOnWaterCores(GameTestContext context) {
-        TestPlayer player = context.player(8, 1, 8);
-        var menu = new AnvilMenu(1, player.getInventory(), ContainerLevelAccess.create(context.level, context.pos(8, 1, 8)));
-        // The event clears a stale result through the menu the player has open.
-        player.containerMenu = menu;
-
-        menu.getSlot(0).set(new ItemStack(ModItems.WATER_CORE.get()));
-        menu.setItemName(" Reef @ 2500 @ 24 ");
-        context.expect(ElementalCoreItem.arenaCode(menu.getSlot(2).getItem()).orElse("").equals("Reef@2500@24"),
-                "A Water Core must store a code with a depth in its canonical form: "
-                        + menu.getSlot(2).getItem().getTag());
-        for (Item other : List.of(ModItems.LAVA_CORE.get(), ModItems.LIGHTNING_CORE.get())) {
-            menu.getSlot(0).set(new ItemStack(other));
-            menu.setItemName("Reef");
-            menu.setItemName("Reef@2500@24");
-            context.expect(menu.getSlot(2).getItem().isEmpty(),
-                    "A " + other + " must refuse a code with a depth and leave no result");
-        }
-
-        // A core that carries a depth code by other means, e.g. a command, must not open a portal either.
-        PortalFrame frame = LavaPortalActivationGameTests.frame(context, Direction.Axis.X, 3, 3);
-        ItemStack lavaCore = core(ModItems.LAVA_CORE.get(), "7@2500@24");
-        var status = PortalActivation.activate(player, frame.ringBlocks().get(1), Direction.NORTH, lavaCore);
-        context.expect(status == PortalActivation.Status.INVALID_CODE && lavaCore.getCount() == 1,
-                "A Lava Core with a depth code must be refused as invalid and kept, gave " + status);
-        context.expect(frame.openingBlocks().stream().noneMatch(pos -> context.level.getBlockState(pos)
-                        .is(ModBlocks.ARENA_PORTAL.get()))
-                && LavaPortalActivationGameTests.slots(context).reservationForPortal(frame.anchor()).isEmpty(),
-                "A refused depth code must neither place a portal nor reserve an arena");
         context.pass();
     }
 }

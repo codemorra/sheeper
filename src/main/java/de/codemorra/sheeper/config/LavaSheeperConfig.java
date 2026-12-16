@@ -141,9 +141,9 @@ public final class LavaSheeperConfig {
 
     public static final ForgeConfigSpec.BooleanValue MOUNTAINS_LAYOUT_ENABLED = BUILDER
             .comment("Whether new lava arenas may use the mountains layout: a caldera enclosed by its rim mountains.",
-                    "The layout is drawn from the arena seed among the enabled layouts, so the same arena code gives",
-                    "the same layout where the same layouts are enabled. If no layout is enabled, the mountains layout",
-                    "is used. Changes apply to portals activated afterwards. Existing arenas keep their layout.")
+                    "Random arenas draw their layout among the enabled layouts; a configured core with a disabled layout",
+                    "is refused. If no layout is enabled, random arenas use the mountains layout. Changes apply to portals",
+                    "activated afterwards. Existing arenas keep their layout.")
             .define("arena.layouts.mountainsEnabled", true);
 
     public static final ForgeConfigSpec.BooleanValue ISLAND_LAYOUT_ENABLED = BUILDER

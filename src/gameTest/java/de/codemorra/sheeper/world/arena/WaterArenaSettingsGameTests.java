@@ -46,20 +46,20 @@ public final class WaterArenaSettingsGameTests {
 
     private static void seedCommandAddsTheDepth(GameTestContext context) {
         ServerLevel arenas = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
-        // Entered without area and depth, so the report must add both as the arena was created.
-        ArenaCode code = ArenaCode.parse("Reef").code();
+        // A random core stores no seed text, so the report must give the seed with depth and vents of the arena.
+        long seed = 77;
         var reservation = ArenaSlots.get(arenas).reserve(arenas, context.pos(5, 1, 5),
-                new WaterArenaSettings(WaterArenaVariant.REEF, 23, 0), ArenaSizeLimits.MIN_AREA, code.seed(),
-                code.canonical()).orElseThrow();
+                new WaterArenaSettings(WaterArenaVariant.REEF, 23, 0), ArenaSizeLimits.MIN_AREA, seed, "")
+                .orElseThrow();
         TestPlayer visitor = context.player(arenas, Vec3.atBottomCenterOf(reservation.origin().offset(
-                reservation.settings().template(reservation.targetArea(), code.seed()).arrival())));
+                reservation.settings().template(reservation.targetArea(), seed).arrival())));
 
         context.expect(ArenaSeedGameTests.run(visitor) == 1, "The command must succeed inside a water arena");
         List<TranslatableContents> lines = ArenaSeedGameTests.translatables(visitor.messages);
-        String expected = "Reef@" + ArenaSizeLimits.MIN_AREA + "@23";
+        String expected = "77@" + ArenaSizeLimits.MIN_AREA + "@reef@23@0";
         context.expect(ArenaSeedGameTests.argument(lines, "command.sheeper.seed.code") instanceof Component copy
                 && copy.getContents() instanceof LiteralContents shown && shown.text().equals(expected),
-                "The report must offer the entered text with area and depth as code, " + expected + ": " + lines);
+                "The report must offer the seed with area, layout, depth and vents as code, " + expected + ": " + lines);
         context.pass();
     }
 }
