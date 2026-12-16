@@ -2,9 +2,9 @@ package de.codemorra.sheeper.world.arena;
 
 import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.util.ResourceLocations;
-import net.minecraft.core.Registry;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Block;
+import net.minecraftforge.registries.ForgeRegistries;
 
 /**
  * The colours of the rainbow layouts, from positions alone, so a layout colours each block the same in every pass:
@@ -65,12 +65,12 @@ final class ArenaColors {
 
     /** Returns the vanilla concrete of a colour. */
     static Block concrete(DyeColor color) {
-        return Registry.BLOCK.get(ResourceLocations.create("minecraft", color.getName() + "_concrete"));
+        return ForgeRegistries.BLOCKS.getValue(ResourceLocations.create("minecraft", color.getName() + "_concrete"));
     }
 
     /** Returns the vanilla carpet of a colour. */
     static Block carpet(DyeColor color) {
-        return Registry.BLOCK.get(ResourceLocations.create("minecraft", color.getName() + "_carpet"));
+        return ForgeRegistries.BLOCKS.getValue(ResourceLocations.create("minecraft", color.getName() + "_carpet"));
     }
 
     /** Returns how far the patches' borders shift at a block along one axis, given by the seed. */

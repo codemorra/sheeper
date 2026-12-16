@@ -10,7 +10,6 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.LightningBoltRenderer;
 import net.minecraft.world.entity.LightningBolt;
-import net.minecraft.world.phys.Vec3;
 
 /**
  * Draws the vanilla lightning bolts in the lightning rainbow arena, its storm stage's strikes on the wall, as jagged
