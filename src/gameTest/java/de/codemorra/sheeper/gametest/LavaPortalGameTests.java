@@ -5,9 +5,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.block.SheeperWoolBlock;
-import de.codemorra.sheeper.config.LavaSheeperConfig;
-import de.codemorra.sheeper.config.LightningSheeperConfig;
 import de.codemorra.sheeper.event.SheeperArenaEvents;
 import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.registry.ModItems;
@@ -60,21 +59,21 @@ final class LavaPortalGameTests {
                 context -> returnPortal(context, null)));
         tests.add(new SheeperGameTests.Scenario("lightning_arena_return_portal_leads_back_without_bouncing", 250,
                 context -> {
-                    context.set(LightningSheeperConfig.TARGET_AREA, 2500);
+                    context.fixedArea(ArenaPortalBlock.Type.LIGHTNING, 2500);
                     context.onlyLayout(LightningArenaVariant.FOREST);
                     returnPortal(context, "lightning_forest", new ItemStack(ModItems.LIGHTNING_CORE.get()),
                             Blocks.MOSSY_COBBLESTONE);
                 }).in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("lightning_island_return_portal_leads_back_without_bouncing", 250,
                 context -> {
-                    context.set(LightningSheeperConfig.TARGET_AREA, 2500);
+                    context.fixedArea(ArenaPortalBlock.Type.LIGHTNING, 2500);
                     context.onlyLayout(LightningArenaVariant.ISLAND);
                     returnPortal(context, "lightning_island", new ItemStack(ModItems.LIGHTNING_CORE.get()),
                             Blocks.MOSSY_COBBLESTONE);
                 }).in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("lightning_desert_return_portal_leads_back_without_bouncing", 250,
                 context -> {
-                    context.set(LightningSheeperConfig.TARGET_AREA, 2500);
+                    context.fixedArea(ArenaPortalBlock.Type.LIGHTNING, 2500);
                     context.onlyLayout(LightningArenaVariant.DESERT);
                     // The ruin's return portal stands in a frame of chiseled sandstone.
                     returnPortal(context, "lightning_desert", new ItemStack(ModItems.LIGHTNING_CORE.get()),
@@ -82,7 +81,7 @@ final class LavaPortalGameTests {
                 }).in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("lightning_void_return_portal_leads_back_without_bouncing", 250,
                 context -> {
-                    context.set(LightningSheeperConfig.TARGET_AREA, 2500);
+                    context.fixedArea(ArenaPortalBlock.Type.LIGHTNING, 2500);
                     context.onlyLayout(LightningArenaVariant.VOID);
                     // The shrine's return portal stands in obsidian, crying only at the corners.
                     returnPortal(context, "lightning_void", new ItemStack(ModItems.LIGHTNING_CORE.get()),
@@ -99,7 +98,7 @@ final class LavaPortalGameTests {
                     // The only enabled layout, so the portal's seed must choose the void.
                     context.onlyLayout(LavaArenaVariant.VOID);
                     // Above the void the return portal stands in obsidian, crying only at the corners.
-                    context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+                    context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
                     returnPortal(context, "lava_void", LavaPortalActivationGameTests.core(1, null), Blocks.OBSIDIAN);
                 }));
         tests.add(new SheeperGameTests.Scenario("lava_cave_return_portal_leads_back_without_bouncing", 250,
@@ -115,7 +114,7 @@ final class LavaPortalGameTests {
     }
 
     private static void sharedRoundTrip(GameTestContext context) {
-        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
         // The code of the first core sets the layout of its arena; the second core uses the configuration.
         PortalFrame entryFrame = TestPortals.activate(context, 3, 8, "42@3000");
         PortalFrame otherFrame = TestPortals.activate(context, 12, 8, null);
@@ -209,7 +208,7 @@ final class LavaPortalGameTests {
     }
 
     private static void savedReturn(GameTestContext context) {
-        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
         PortalFrame frame = TestPortals.activate(context, 11, 12, null);
         BlockPos entry = frame.anchor();
         Vec3 departure = TestPortals.opening(frame);
@@ -280,7 +279,7 @@ final class LavaPortalGameTests {
     }
 
     private static void deathReturn(GameTestContext context) {
-        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
         PortalFrame frame = TestPortals.activate(context, 11, 12, null);
         BlockPos entry = frame.anchor();
         TestPlayer player = context.player(context.level, TestPortals.opening(frame));
@@ -307,7 +306,7 @@ final class LavaPortalGameTests {
      * @param layout the path of the template ID the arena must be built from, or null for any layout
      */
     private static void returnPortal(GameTestContext context, String layout) {
-        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
         returnPortal(context, layout, LavaPortalActivationGameTests.core(1, null), Blocks.POLISHED_BASALT);
     }
 
@@ -369,7 +368,7 @@ final class LavaPortalGameTests {
 
     /** A visitor who reaches another arena (e.g. in Creative) leaves through that arena's own entrance. */
     private static void foreignReturnPortal(GameTestContext context) {
-        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
         PortalFrame entryFrame = TestPortals.activate(context, 3, 8, null);
         PortalFrame otherFrame = TestPortals.activate(context, 12, 8, null);
         TestPlayer traveller = context.player(context.level, TestPortals.opening(entryFrame));
@@ -419,7 +418,7 @@ final class LavaPortalGameTests {
     }
 
     private static void returnCommand(GameTestContext context) {
-        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
         PortalFrame frame = TestPortals.activate(context, 11, 12, null);
         BlockPos entry = frame.anchor();
         TestPlayer player = context.player(context.level, TestPortals.opening(frame));

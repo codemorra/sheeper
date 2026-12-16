@@ -55,9 +55,7 @@ final class WaterPortalActivationGameTests {
     }
 
     private static void depthPrecedence(GameTestContext context) {
-        context.set(WaterSheeperConfig.TARGET_AREA, 2500);
-        context.set(WaterSheeperConfig.WATER_DEPTH, 30);
-        context.set(WaterSheeperConfig.RANDOM_WATER_DEPTH_ENABLED, true);
+        context.fixedArea(ArenaPortalBlock.Type.WATER, 2500);
         context.set(WaterSheeperConfig.RANDOM_MIN_WATER_DEPTH, 25);
         context.set(WaterSheeperConfig.RANDOM_MAX_WATER_DEPTH, 25);
         // The code's seed must give the reef, whichever layout it would draw among all of them.
@@ -71,12 +69,11 @@ final class WaterPortalActivationGameTests {
 
         WaterArenaSettings fromCode = activate(context, player, coded, "Reef@2500@22", "A core with a depth code");
         context.expect(fromCode.depth() == 22 && fromCode.variant() == WaterArenaVariant.REEF,
-                "The depth of the code must win over the random mode: " + fromCode);
+                "The depth of the code must win over the depth range: " + fromCode);
         WaterArenaSettings drawn = activate(context, player, random, "Reef", "A core whose code has no depth");
-        context.expect(drawn.depth() == 25, "Without a depth in the code the random mode must win: " + drawn);
-        context.set(WaterSheeperConfig.RANDOM_WATER_DEPTH_ENABLED, false);
+        context.expect(drawn.depth() == 25, "Without a depth in the code the depth range must apply: " + drawn);
         WaterArenaSettings configured = activate(context, player, fixed, null, "A core without code");
-        context.expect(configured.depth() == 30, "Without code and random mode the fixed depth applies: " + configured);
+        context.expect(configured.depth() == 25, "Without code the depth range must apply: " + configured);
         context.pass();
     }
 

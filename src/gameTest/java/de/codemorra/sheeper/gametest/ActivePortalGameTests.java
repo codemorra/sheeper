@@ -5,7 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import de.codemorra.sheeper.config.LavaSheeperConfig;
+import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.entity.PrimedSheeperWool;
 import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.world.arena.ArenaPortals;
@@ -51,7 +51,7 @@ final class ActivePortalGameTests {
     }
 
     private static PortalFrame activePortal(GameTestContext context, int x, int z) {
-        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
         return TestPortals.activate(context, x, z, null);
     }
 

@@ -5,7 +5,6 @@ import java.util.List;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
-import de.codemorra.sheeper.config.LightningSheeperConfig;
 import de.codemorra.sheeper.item.ElementalCoreItem;
 import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.registry.ModItems;
@@ -87,7 +86,7 @@ final class LavaPortalActivationGameTests {
     }
 
     private static void activatesInBothAxes(GameTestContext context) {
-        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
         // Two frames share a column, so the clicked side must decide which one the click means.
         PortalFrame left = frame(context, Direction.Axis.X, 3, 3);
         PortalFrame right = frame(context, Direction.Axis.X, 6, 3);
@@ -122,7 +121,7 @@ final class LavaPortalActivationGameTests {
     }
 
     private static void followsCoreElement(GameTestContext context) {
-        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
         PortalFrame lava = frame(context, Direction.Axis.X, 3, 3);
         PortalFrame lightning = frame(context, Direction.Axis.X, 9, 3);
         TestPlayer player = context.player(6, 1, 10);
@@ -136,7 +135,7 @@ final class LavaPortalActivationGameTests {
         context.expect(reservation != null && reservation.element().equals(ArenaPortalBlock.Type.LAVA.element()),
                 "A Lava Core must reserve a lava arena: " + reservation);
 
-        context.set(LightningSheeperConfig.TARGET_AREA, 2500);
+        context.fixedArea(ArenaPortalBlock.Type.LIGHTNING, 2500);
         use(player, new ItemStack(ModItems.LIGHTNING_CORE.get()), context.pos(9, 2, 3), Direction.NORTH);
         context.expect(lightning.openingBlocks().stream().allMatch(pos -> context.level.getBlockState(pos)
                         .is(ModBlocks.ARENA_PORTAL.get()) && context.level.getBlockState(pos)
@@ -199,7 +198,7 @@ final class LavaPortalActivationGameTests {
     }
 
     private static void rejectsCodeAreaWhenDisabled(GameTestContext context) {
-        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
         context.set(ArenaConfig.CODE_AREA_ENABLED, false);
         PortalFrame withArea = frame(context, Direction.Axis.X, 3, 3);
         PortalFrame withoutArea = frame(context, Direction.Axis.X, 12, 3);
@@ -223,7 +222,7 @@ final class LavaPortalActivationGameTests {
      * switch off a seed that the ungrouped draw gives to the special layout gets it even at 0 %.
      */
     private static void drawsWithTheSpecialShare(GameTestContext context) {
-        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 2500);
+        context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
         context.set(LavaSheeperConfig.VOID_LAYOUT_ENABLED, true);
         List<LavaArenaVariant> enabled = List.of(LavaArenaVariant.MOUNTAINS, LavaArenaVariant.VOID);
         long seed = 0;

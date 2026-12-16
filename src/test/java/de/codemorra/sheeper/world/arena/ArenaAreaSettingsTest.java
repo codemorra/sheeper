@@ -10,16 +10,8 @@ import org.junit.jupiter.api.Test;
 
 class ArenaAreaSettingsTest {
     @Test
-    void theFixedAreaAppliesWhileTheRandomModeIsOff() {
-        ArenaAreaSettings settings = new ArenaAreaSettings(7000, false, 5000, 15000);
-        for (long seed = -50; seed <= 50; seed++) {
-            assertEquals(7000, settings.areaFor(seed));
-        }
-    }
-
-    @Test
     void randomAreasStayWithinTheInclusiveRangeAndVaryWithTheSeed() {
-        ArenaAreaSettings settings = new ArenaAreaSettings(7000, true, 5000, 5004);
+        ArenaAreaSettings settings = new ArenaAreaSettings(5000, 5004);
         Set<Integer> drawn = new HashSet<>();
         for (long seed = 0; seed < 500; seed++) {
             int area = settings.areaFor(seed);
@@ -31,21 +23,21 @@ class ArenaAreaSettingsTest {
 
     @Test
     void theSameSeedReproducesTheArea() {
-        ArenaAreaSettings settings = new ArenaAreaSettings(7000, true, 2500, 20000);
+        ArenaAreaSettings settings = new ArenaAreaSettings(2500, 20000);
         for (long seed : new long[] { Long.MIN_VALUE, -1, 0, 42, "Vulkan".hashCode(), Long.MAX_VALUE }) {
-            assertEquals(settings.areaFor(seed), new ArenaAreaSettings(10000, true, 2500, 20000).areaFor(seed));
+            assertEquals(settings.areaFor(seed), new ArenaAreaSettings(2500, 20000).areaFor(seed));
         }
     }
 
     @Test
     void equalBoundsGiveThatArea() {
-        assertEquals(12000, new ArenaAreaSettings(7000, true, 12000, 12000).areaFor(99));
+        assertEquals(12000, new ArenaAreaSettings(12000, 12000).areaFor(99));
     }
 
     @Test
     void anInvertedRangeUsesTheAreasBetweenBothBounds() {
-        ArenaAreaSettings inverted = new ArenaAreaSettings(7000, true, 15000, 5000);
-        ArenaAreaSettings ordered = new ArenaAreaSettings(7000, true, 5000, 15000);
+        ArenaAreaSettings inverted = new ArenaAreaSettings(15000, 5000);
+        ArenaAreaSettings ordered = new ArenaAreaSettings(5000, 15000);
         for (long seed = 0; seed < 100; seed++) {
             assertEquals(ordered.areaFor(seed), inverted.areaFor(seed));
         }

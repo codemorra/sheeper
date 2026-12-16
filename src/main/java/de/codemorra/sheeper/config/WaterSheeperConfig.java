@@ -419,54 +419,33 @@ public final class WaterSheeperConfig {
                     "Limited to half the arena radius. Reaching the ring releases affected players; 0 disables protection.")
             .defineInRange("boss.attacks.maelstrom.safeOuterWidthBlocks", 8.0, 0.0, 32.0);
 
-    public static final ForgeConfigSpec.IntValue TARGET_AREA = BUILDER
-            .comment("Approximate horizontal area of the water arena's fight zone in blocks squared.",
-                    "Used while arena.randomAreaEnabled is false. An arena code with an area takes precedence.",
-                    "New arenas capture this area when their layout is selected.")
-            .defineInRange("arena.targetArea", 10000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
-
-    public static final ForgeConfigSpec.BooleanValue RANDOM_AREA_ENABLED = BUILDER
-            .comment("Whether each new water arena draws its area from arena.randomMinArea to arena.randomMaxArea",
-                    "instead of using arena.targetArea. The area is drawn from the arena seed, so the arena code",
-                    "reproduces it. An arena code with an area takes precedence.",
-                    "Changes apply to portals activated afterwards. Existing arenas keep their area.")
-            .define("arena.randomAreaEnabled", false);
-
     public static final ForgeConfigSpec.IntValue RANDOM_MIN_AREA = BUILDER
-            .comment("Smallest randomly drawn water arena area in blocks squared, inclusive.",
-                    "Must not exceed arena.randomMaxArea; otherwise the range between both values is used and a warning is logged.",
-                    "Changes apply to portals activated afterwards.")
-            .defineInRange("arena.randomMinArea", 5000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
+            .comment("Smallest area in blocks squared, inclusive, that new water arenas draw for their fight zone.",
+                    "The area is drawn from the arena seed, so the arena code reproduces it; an arena code with an",
+                    "area takes precedence. Equal minimum and maximum always give that area. Must not exceed",
+                    "arena.randomMaxArea; otherwise the range between both values is used and a warning is logged.",
+                    "Changes apply to portals activated afterwards. Existing arenas keep their area.")
+            .defineInRange("arena.randomMinArea", 8000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
 
     public static final ForgeConfigSpec.IntValue RANDOM_MAX_AREA = BUILDER
-            .comment("Largest randomly drawn water arena area in blocks squared, inclusive.",
-                    "Equal minimum and maximum always give that area. Changes apply to portals activated afterwards.")
-            .defineInRange("arena.randomMaxArea", 15000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
-
-    public static final ForgeConfigSpec.IntValue WATER_DEPTH = BUILDER
-            .comment("Blocks from the water arena's surface down to the deepest point of the floor where the fight",
-                    "takes place. Not the same as arena.depthBlocks, which belongs to the water boss's own arena.",
-                    "Used while arena.randomWaterDepthEnabled is false. An arena code with a depth takes precedence.",
-                    "New arenas capture this depth when their layout is selected. Existing arenas keep their depth.")
-            .defineInRange("arena.waterDepthBlocks", 26, WaterDepthSettings.MIN_DEPTH, WaterDepthSettings.MAX_DEPTH);
-
-    public static final ForgeConfigSpec.BooleanValue RANDOM_WATER_DEPTH_ENABLED = BUILDER
-            .comment("Whether each new water arena draws its depth from arena.randomMinWaterDepthBlocks to",
-                    "arena.randomMaxWaterDepthBlocks instead of using arena.waterDepthBlocks. The depth is drawn from",
-                    "the arena seed, so the same seed reproduces it. An arena code with a depth takes precedence.",
-                    "Changes apply to portals activated afterwards. Existing arenas keep their depth.")
-            .define("arena.randomWaterDepthEnabled", false);
+            .comment("Largest area in blocks squared, inclusive, that new water arenas draw; see arena.randomMinArea.",
+                    "Changes apply to portals activated afterwards.")
+            .defineInRange("arena.randomMaxArea", 14000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
 
     public static final ForgeConfigSpec.IntValue RANDOM_MIN_WATER_DEPTH = BUILDER
-            .comment("Smallest randomly drawn water arena depth in blocks, inclusive.",
-                    "Must not exceed arena.randomMaxWaterDepthBlocks; otherwise the range between both values is used",
-                    "and a warning is logged. Changes apply to portals activated afterwards.")
+            .comment("Smallest depth in blocks, inclusive, that new water arenas draw: the distance from the surface",
+                    "down to the deepest point of the floor where the fight takes place. Not the same as",
+                    "arena.depthBlocks, which belongs to the water boss's own arena. The depth is drawn from the arena",
+                    "seed, so the same seed reproduces it; an arena code with a depth takes precedence. Equal minimum",
+                    "and maximum always give that depth. Must not exceed arena.randomMaxWaterDepthBlocks; otherwise",
+                    "the range between both values is used and a warning is logged.",
+                    "Changes apply to portals activated afterwards. Existing arenas keep their depth.")
             .defineInRange("arena.randomMinWaterDepthBlocks", 20, WaterDepthSettings.MIN_DEPTH,
                     WaterDepthSettings.MAX_DEPTH);
 
     public static final ForgeConfigSpec.IntValue RANDOM_MAX_WATER_DEPTH = BUILDER
-            .comment("Largest randomly drawn water arena depth in blocks, inclusive.",
-                    "Equal minimum and maximum always give that depth. Changes apply to portals activated afterwards.")
+            .comment("Largest depth in blocks, inclusive, that new water arenas draw; see arena.randomMinWaterDepthBlocks.",
+                    "Changes apply to portals activated afterwards.")
             .defineInRange("arena.randomMaxWaterDepthBlocks", 32, WaterDepthSettings.MIN_DEPTH,
                     WaterDepthSettings.MAX_DEPTH);
 
@@ -539,14 +518,12 @@ public final class WaterSheeperConfig {
 
     /** Returns the current area settings for new water arenas. */
     public static ArenaAreaSettings areaSettings() {
-        return new ArenaAreaSettings(TARGET_AREA.get(), RANDOM_AREA_ENABLED.get(), RANDOM_MIN_AREA.get(),
-                RANDOM_MAX_AREA.get());
+        return new ArenaAreaSettings(RANDOM_MIN_AREA.get(), RANDOM_MAX_AREA.get());
     }
 
     /** Returns the current depth settings for new water arenas. */
     public static WaterDepthSettings depthSettings() {
-        return new WaterDepthSettings(WATER_DEPTH.get(), RANDOM_WATER_DEPTH_ENABLED.get(),
-                RANDOM_MIN_WATER_DEPTH.get(), RANDOM_MAX_WATER_DEPTH.get());
+        return new WaterDepthSettings(RANDOM_MIN_WATER_DEPTH.get(), RANDOM_MAX_WATER_DEPTH.get());
     }
 
     @SubscribeEvent

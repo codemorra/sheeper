@@ -2,6 +2,7 @@ package de.codemorra.sheeper.world.arena;
 
 import java.util.List;
 
+import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.SheeperGameTests;
@@ -82,10 +83,10 @@ public final class ArenaSlotGameTests {
                 && second.min().getX() > 0 && second.min().getZ() > 0,
                 "Both measured footprints must be in the positive quadrant");
 
-        context.set(LavaSheeperConfig.LAVA_TARGET_AREA, 13000);
+        context.fixedArea(ArenaPortalBlock.Type.LAVA, 13000);
         context.expect(slots.reserve(level, firstPortal,
                 new LavaArenaSettings(LavaArenaVariant.MOUNTAINS, LavaTerrain.craterOnly(20)),
-                LavaSheeperConfig.LAVA_TARGET_AREA.get(), 99, "")
+                LavaSheeperConfig.areaSettings().areaFor(99), 99, "")
                 .orElseThrow().equals(first), "A configuration change must preserve the portal's saved layout");
 
         // Reload while the first placement is incomplete but has already saved progress.

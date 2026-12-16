@@ -3,14 +3,12 @@ package de.codemorra.sheeper.world.arena;
 import java.util.SplittableRandom;
 
 /**
- * An element's area settings for new arenas, captured when a portal is activated.
+ * An element's area range for new arenas, captured when a portal is activated.
  *
- * @param targetArea    the fixed area in blocks squared, used while the random mode is off
- * @param randomEnabled whether the area is drawn from the random range
- * @param randomMinArea one inclusive bound of the random range in blocks squared
- * @param randomMaxArea the other inclusive bound of the random range in blocks squared
+ * @param randomMinArea one inclusive bound of the range in blocks squared
+ * @param randomMaxArea the other inclusive bound of the range in blocks squared; equal bounds give a fixed area
  */
-public record ArenaAreaSettings(int targetArea, boolean randomEnabled, int randomMinArea, int randomMaxArea) {
+public record ArenaAreaSettings(int randomMinArea, int randomMaxArea) {
     // Keeps the area draw independent of the other random choices made from the same seed.
     private static final long AREA_SALT = 0x5f1d3a6c2b7e9041L;
 
@@ -21,9 +19,6 @@ public record ArenaAreaSettings(int targetArea, boolean randomEnabled, int rando
      * @return the area in blocks squared; an inverted random range is used between its two bounds
      */
     public int areaFor(long seed) {
-        if (!randomEnabled) {
-            return targetArea;
-        }
         int min = Math.min(randomMinArea, randomMaxArea);
         int max = Math.max(randomMinArea, randomMaxArea);
         return new SplittableRandom(seed ^ AREA_SALT).nextInt(min, max + 1);

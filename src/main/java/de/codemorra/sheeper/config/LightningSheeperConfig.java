@@ -526,29 +526,18 @@ public final class LightningSheeperConfig {
                     "The spheres protect players until the ground charge ends.")
             .defineInRange("boss.attacks.lightningRod.shelterDissolveSeconds", 2.0, 0.5, 3.0);
 
-    public static final ForgeConfigSpec.IntValue TARGET_AREA = BUILDER
-            .comment("Approximate horizontal area within the lightning arena rim in blocks squared.",
-                    "Used while arena.randomAreaEnabled is false. An arena code with an area takes precedence.",
-                    "New arenas capture this area when their layout is selected.")
-            .defineInRange("arena.targetArea", 10000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
-
-    public static final ForgeConfigSpec.BooleanValue RANDOM_AREA_ENABLED = BUILDER
-            .comment("Whether each new lightning arena draws its area from arena.randomMinArea to arena.randomMaxArea",
-                    "instead of using arena.targetArea. The area is drawn from the arena seed, so the arena code",
-                    "reproduces it. An arena code with an area takes precedence.",
-                    "Changes apply to portals activated afterwards. Existing arenas keep their area.")
-            .define("arena.randomAreaEnabled", false);
-
     public static final ForgeConfigSpec.IntValue RANDOM_MIN_AREA = BUILDER
-            .comment("Smallest randomly drawn lightning arena area in blocks squared, inclusive.",
-                    "Must not exceed arena.randomMaxArea; otherwise the range between both values is used and a warning is logged.",
-                    "Changes apply to portals activated afterwards.")
-            .defineInRange("arena.randomMinArea", 5000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
+            .comment("Smallest area in blocks squared, inclusive, that new lightning arenas draw for the space within the arena rim.",
+                    "The area is drawn from the arena seed, so the arena code reproduces it; an arena code with an",
+                    "area takes precedence. Equal minimum and maximum always give that area. Must not exceed",
+                    "arena.randomMaxArea; otherwise the range between both values is used and a warning is logged.",
+                    "Changes apply to portals activated afterwards. Existing arenas keep their area.")
+            .defineInRange("arena.randomMinArea", 8000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
 
     public static final ForgeConfigSpec.IntValue RANDOM_MAX_AREA = BUILDER
-            .comment("Largest randomly drawn lightning arena area in blocks squared, inclusive.",
-                    "Equal minimum and maximum always give that area. Changes apply to portals activated afterwards.")
-            .defineInRange("arena.randomMaxArea", 15000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
+            .comment("Largest area in blocks squared, inclusive, that new lightning arenas draw; see arena.randomMinArea.",
+                    "Changes apply to portals activated afterwards.")
+            .defineInRange("arena.randomMaxArea", 14000, ArenaSizeLimits.MIN_AREA, ArenaSizeLimits.MAX_AREA);
 
     public static final ForgeConfigSpec.IntValue WATER_PERCENT = BUILDER
             .comment("Share of a lightning arena's interior outside the central clearing that rivers and the lake",
@@ -616,8 +605,7 @@ public final class LightningSheeperConfig {
 
     /** Returns the current area settings for new lightning arenas. */
     public static ArenaAreaSettings areaSettings() {
-        return new ArenaAreaSettings(TARGET_AREA.get(), RANDOM_AREA_ENABLED.get(), RANDOM_MIN_AREA.get(),
-                RANDOM_MAX_AREA.get());
+        return new ArenaAreaSettings(RANDOM_MIN_AREA.get(), RANDOM_MAX_AREA.get());
     }
 
     @SubscribeEvent
