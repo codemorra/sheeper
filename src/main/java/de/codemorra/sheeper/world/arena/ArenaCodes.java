@@ -119,28 +119,23 @@ public final class ArenaCodes {
                 : new Bounds(WaterDepthSettings.MIN_DEPTH, WaterDepthSettings.MAX_DEPTH);
     }
 
+    /** Returns what this server allows arenas of the element to use. */
+    public static ArenaAllowance allowance(ArenaPortalBlock.Type element) {
+        boolean lava = element == ArenaPortalBlock.Type.LAVA;
+        return new ArenaAllowance(enabledTokens(element), allowedArea(element), allowedDepth(),
+                !lava || LavaSheeperConfig.LAKES_ENABLED.get(), !lava || LavaSheeperConfig.RIVERS_ENABLED.get(),
+                !lava || LavaSheeperConfig.PUDDLES_ENABLED.get(), !lava || LavaSheeperConfig.GEYSERS_ENABLED.get());
+    }
+
     /**
-     * Checks a valid code against this server: its layout must be enabled, its area and water depth allowed.
+     * Checks a valid code against this server: its layout must be enabled, its area and water depth allowed and
+     * every arena extra it uses permitted.
      *
      * @param code the code of a configured core
      * @return the message naming why the server refuses the code, empty if it accepts it
      */
     public static Optional<Component> refusal(ArenaCode code) {
-        if (code.layout().isPresent() && !enabledTokens(code.element()).contains(code.layout().get())) {
-            return Optional.of(Component.translatable("portal.sheeper.activation.layout_disabled",
-                    layoutName(code.element(), code.layout())));
-        }
-        Bounds areas = allowedArea(code.element());
-        if (!areas.contains(code.area())) {
-            return Optional.of(Component.translatable("portal.sheeper.activation.area_not_allowed", code.area(),
-                    areas.min(), areas.max()));
-        }
-        if (code.values() instanceof ArenaCode.WaterValues water && !allowedDepth().contains(water.depth())) {
-            Bounds depths = allowedDepth();
-            return Optional.of(Component.translatable("portal.sheeper.activation.depth_not_allowed", water.depth(),
-                    depths.min(), depths.max()));
-        }
-        return Optional.empty();
+        return allowance(code.element()).refusal(code);
     }
 
     /** Returns the layout tokens of an element that this server's config enables. */

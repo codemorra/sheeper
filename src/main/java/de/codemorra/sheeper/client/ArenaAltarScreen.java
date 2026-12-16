@@ -10,6 +10,7 @@ import javax.annotation.Nullable;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.menu.ArenaAltarMenu;
 import de.codemorra.sheeper.menu.ArenaAltarView;
 import de.codemorra.sheeper.network.ArenaAltarApplyPacket;
@@ -46,14 +47,21 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
     private static final int LABEL_X = 182;
     private static final int FIELD_X = 222;
     private static final int FIELD_WIDTH = 128;
+    /**
+     * The options below the seed start further right, which leaves their labels room, also in longer languages;
+     * the seed's label stays short in every language.
+     */
+    private static final int OPTION_X = FIELD_X + 16;
+    private static final int OPTION_WIDTH = FIELD_X + FIELD_WIDTH - OPTION_X;
     private static final int NUMBER_WIDTH = 42;
     /** Vanilla's button texture is 20 pixels high; lower buttons lose their bottom edge. */
     private static final int ROW_HEIGHT = 20;
     private static final int FIRST_ROW_Y = 6;
     private static final int ROW_STEP = 22;
-    private static final int VALUE_ROWS = 5;
+    /** Lava uses the most rows: seed, area, layout, lava share, geysers and forms. */
+    private static final int VALUE_ROWS = 6;
     private static final int STATUS_Y = FIRST_ROW_Y + VALUE_ROWS * ROW_STEP + 2;
-    private static final int IMAGE_HEIGHT = 176;
+    private static final int IMAGE_HEIGHT = 198;
     /** The apply button sits at the window's bottom edge, below the messages. */
     private static final int BUTTONS_Y = IMAGE_HEIGHT - 6 - ROW_HEIGHT;
     private static final int LEFT_PANEL_WIDTH = 176;
@@ -72,7 +80,29 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
     private static final int FIELD_COLOUR = 0xE0E0E0;
     private static final int UNUSUAL_COLOUR = 0xFFFF55;
     private static final int LIST_ENTRY_HEIGHT = 12;
+    /** Where an entry's text starts in a checklist, after its tick box. */
+    private static final int LIST_TEXT_X = 16;
     private static final int SELECTED_COLOUR = 0xFFFF55;
+    private static final int INFO_COLOUR = 0x905000;
+    private static final List<String> LAVA_FORMS = List.of("lakes", "rivers", "puddles");
+
+    /** Which list below a button is open. */
+    private enum OpenList {
+        NONE,
+        LAYOUT,
+        FORMS
+    }
+
+    /**
+     * One entry of an open list.
+     *
+     * @param label the entry's text
+     * @param enabled whether it can be chosen; disabled entries are grey
+     * @param marked whether it is the chosen layout or a ticked form
+     * @param choose what choosing it does
+     */
+    private record ListEntry(Component label, boolean enabled, boolean marked, Runnable choose) {
+    }
 
     /**
      * A button smaller than vanilla's 20 pixels that keeps the bottom edge, which vanilla cuts off by drawing only
@@ -177,9 +207,15 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
     private Button layoutButton;
     @Nullable
     private Button copyButton;
+    @Nullable
+    private Button formsButton;
+    @Nullable
+    private ForgeSlider lavaSlider;
+    @Nullable
+    private EditBox lavaNumber;
     /** The layouts the list below the layout button offers, random first. */
     private List<Optional<String>> layoutChoices = List.of();
-    private boolean layoutListOpen;
+    private OpenList openList = OpenList.NONE;
 
     public ArenaAltarScreen(ArenaAltarMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -200,8 +236,11 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
         applyButton = null;
         layoutButton = null;
         copyButton = null;
+        formsButton = null;
+        lavaSlider = null;
+        lavaNumber = null;
         layoutChoices = List.of();
-        layoutListOpen = false;
+        openList = OpenList.NONE;
         // Tooltips are drawn in render, after every widget, so no field covers them.
         helpButton = addRenderableWidget(new CompactButton(leftPos + 158, topPos + 4, HELP_SIZE, HELP_SIZE,
                 Component.literal("?")));
@@ -220,12 +259,15 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
         }
         ArenaAltarView state = view;
         addSeedRow(row(0));
-        addValueRow(row(1), new ValueRow("area", state.area(), ArenaCodes.AREA_STEP, ArenaCode::area,
+        addValueRow(row(1), new ValueRow("area", state.allowance().area(), ArenaCodes.AREA_STEP, ArenaCode::area,
                 state.randomArea()));
         addLayoutRow(row(2), state);
         List<ValueRow> values = valueRows(state);
         for (int index = 0; index < values.size(); index++) {
             addValueRow(row(3 + index), values.get(index));
+        }
+        if (state.element() == ArenaPortalBlock.Type.LAVA) {
+            addFormsRow(row(3 + values.size()));
         }
         addCodeRow();
         refresh();
@@ -240,10 +282,13 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
         ArenaCodes.Bounds shares = new ArenaCodes.Bounds(0, LavaArenaLimits.MAX_LAVA_PERCENT);
         return switch (state.element()) {
             case LAVA -> List.of(new ValueRow("lava_percent", shares, SHARE_STEP,
-                    code -> ((ArenaCode.LavaValues) code.values()).lavaPercent(), null));
+                    code -> ((ArenaCode.LavaValues) code.values()).lavaPercent(), null),
+                    // A server without geysers allows only none.
+                    new ValueRow("geyser_percent", new ArenaCodes.Bounds(0, state.allowance().geysers() ? 100 : 0),
+                            SHARE_STEP, code -> ((ArenaCode.LavaValues) code.values()).geyserPercent(), null));
             case LIGHTNING -> List.of(new ValueRow("water_percent", shares, SHARE_STEP,
                     code -> ((ArenaCode.LightningValues) code.values()).waterPercent(), null));
-            case WATER -> List.of(new ValueRow("depth", state.depth(), 1,
+            case WATER -> List.of(new ValueRow("depth", state.allowance().depth(), 1,
                     code -> ((ArenaCode.WaterValues) code.values()).depth(), state.randomDepth()),
                     new ValueRow("vent_percent", new ArenaCodes.Bounds(0, 100), SHARE_STEP,
                             code -> ((ArenaCode.WaterValues) code.values()).ventPercent(), null));
@@ -263,8 +308,9 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
         if (key.equals("area")) {
             area = value;
         } else if (values instanceof ArenaCode.LavaValues lava) {
-            values = new ArenaCode.LavaValues(value, lava.craterLakePercent(), lava.lakes(), lava.rivers(),
-                    lava.puddles(), lava.geyserPercent());
+            boolean geysers = key.equals("geyser_percent");
+            values = new ArenaCode.LavaValues(geysers ? lava.lavaPercent() : value, lava.craterLakePercent(),
+                    lava.lakes(), lava.rivers(), lava.puddles(), geysers ? value : lava.geyserPercent());
         } else if (values instanceof ArenaCode.LightningValues) {
             values = new ArenaCode.LightningValues(value);
         } else if (values instanceof ArenaCode.WaterValues water) {
@@ -297,8 +343,8 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
         ArenaCodes.Bounds bounds = row.bounds();
         boolean fixed = bounds.min() == bounds.max();
         // A slider over a single value would divide by zero; it then stands still at the one value.
-        ForgeSlider slider = addRenderableWidget(new ForgeSlider(leftPos + FIELD_X, y,
-                FIELD_WIDTH - NUMBER_WIDTH - 4, ROW_HEIGHT, Component.empty(), Component.empty(), bounds.min(),
+        ForgeSlider slider = addRenderableWidget(new ForgeSlider(leftPos + OPTION_X, y,
+                OPTION_WIDTH - NUMBER_WIDTH - 4, ROW_HEIGHT, Component.empty(), Component.empty(), bounds.min(),
                 fixed ? bounds.min() + 1 : bounds.max(), bounds.min(), row.step(), 0, false) {
             @Override
             protected void applyValue() {
@@ -310,6 +356,13 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
             }
         });
         slider.active = !fixed;
+        number(row, slider);
+    }
+
+    private void number(ValueRow row, ForgeSlider slider) {
+        ArenaCodes.Bounds bounds = row.bounds();
+        boolean fixed = bounds.min() == bounds.max();
+        int y = slider.y;
         EditBox number = new EditBox(font, leftPos + FIELD_X + FIELD_WIDTH - NUMBER_WIDTH, y, NUMBER_WIDTH,
                 ROW_HEIGHT, Component.translatable("gui.sheeper.arena_altar." + row.key()));
         number.setMaxLength(5);
@@ -332,13 +385,68 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
         if (hint != null) {
             hints.add(hint);
         }
+        number.setEditable(!fixed);
+        if (row.key().equals("lava_percent")) {
+            lavaSlider = slider;
+            lavaNumber = number;
+        }
         refreshers.add(() -> {
             int value = row.value().applyAsInt(draft);
             slider.setValue(value);
             set(number, Integer.toString(value));
+            if (row.key().equals("lava_percent")) {
+                // Without a form the lava share has nothing to fill.
+                boolean anyForm = !formsOf(draft).isEmpty();
+                slider.active = anyForm;
+                number.setEditable(anyForm);
+            }
             // Allowed but unusual: random arenas never get this value, so it shows in yellow, not as an error.
             number.setTextColor(hint != null && hint.outside(draft) ? UNUSUAL_COLOUR : FIELD_COLOUR);
         });
+    }
+
+    /** Returns the lava forms a code allows, in list order; none for other elements. */
+    private static List<String> formsOf(ArenaCode code) {
+        if (!(code.values() instanceof ArenaCode.LavaValues lava)) {
+            return List.of();
+        }
+        List<String> forms = new ArrayList<>();
+        if (lava.lakes()) {
+            forms.add("lakes");
+        }
+        if (lava.rivers()) {
+            forms.add("rivers");
+        }
+        if (lava.puddles()) {
+            forms.add("puddles");
+        }
+        return forms;
+    }
+
+    /** Returns the draft with one lava form switched. */
+    private static ArenaCode toggled(ArenaCode code, String form) {
+        ArenaCode.LavaValues lava = (ArenaCode.LavaValues) code.values();
+        ArenaCode.LavaValues values = new ArenaCode.LavaValues(lava.lavaPercent(), lava.craterLakePercent(),
+                lava.lakes() ^ form.equals("lakes"), lava.rivers() ^ form.equals("rivers"),
+                lava.puddles() ^ form.equals("puddles"), lava.geyserPercent());
+        return new ArenaCode(code.element(), code.seedText(), code.area(), code.layout(), values);
+    }
+
+    private static boolean allows(ArenaAltarView state, String form) {
+        return switch (form) {
+            case "lakes" -> state.allowance().lakes();
+            case "rivers" -> state.allowance().rivers();
+            default -> state.allowance().puddles();
+        };
+    }
+
+    /** Adds the button opening the checklist of lava forms; it shows how many are ticked. */
+    private void addFormsRow(int y) {
+        Button forms = addRenderableWidget(new Button(leftPos + OPTION_X, y, OPTION_WIDTH, ROW_HEIGHT,
+                Component.empty(), button -> openList = draft != null ? OpenList.FORMS : OpenList.NONE));
+        formsButton = forms;
+        refreshers.add(() -> forms.setMessage(Component.translatable("gui.sheeper.arena_altar.forms_summary",
+                formsOf(draft).size(), LAVA_FORMS.size())));
     }
 
     private void addLayoutRow(int y, ArenaAltarView state) {
@@ -349,8 +457,8 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
         if (state.current().layout().isPresent() && !choices.contains(state.current().layout())) {
             choices.add(state.current().layout());
         }
-        Button layout = addRenderableWidget(new Button(leftPos + FIELD_X, y, FIELD_WIDTH, ROW_HEIGHT,
-                Component.empty(), button -> layoutListOpen = draft != null));
+        Button layout = addRenderableWidget(new Button(leftPos + OPTION_X, y, OPTION_WIDTH, ROW_HEIGHT,
+                Component.empty(), button -> openList = draft != null ? OpenList.LAYOUT : OpenList.NONE));
         layout.active = choices.size() > 1;
         layoutButton = layout;
         layoutChoices = List.copyOf(choices);
@@ -452,17 +560,19 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
             applyButton.setMessage(Component.translatable("gui.sheeper.arena_altar.apply"));
             return;
         }
-        int cost = view.current().changes(draft);
-        boolean free = minecraft.player.getAbilities().instabuild;
+        // Removing extras the server forbids is a change, but a free one.
+        boolean changed = !draft.equals(view.current());
+        int cost = view.cost(draft);
+        boolean free = minecraft.player.getAbilities().instabuild || cost == 0;
         boolean affordable = free || minecraft.player.experienceLevel >= cost;
-        applyButton.setMessage(cost == 0 ? Component.translatable("gui.sheeper.arena_altar.apply")
+        applyButton.setMessage(!changed ? Component.translatable("gui.sheeper.arena_altar.apply")
                 : Component.translatable("gui.sheeper.arena_altar.apply_cost", free
                         ? Component.translatable("gui.sheeper.arena_altar.free")
                         : Component.translatable("gui.sheeper.arena_altar.levels", cost)));
         Optional<Component> refusal = view.refusal(draft);
         refusal.ifPresent(this::problem);
-        applyButton.active = cost > 0 && affordable && refusal.isEmpty();
-        if (cost > 0 && !affordable && refusal.isEmpty()) {
+        applyButton.active = changed && affordable && refusal.isEmpty();
+        if (changed && !affordable && refusal.isEmpty()) {
             status = Component.translatable("gui.sheeper.arena_altar.missing_levels", cost);
             statusIsError = true;
         }
@@ -473,7 +583,7 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
         List<FormattedCharSequence> lines = new ArrayList<>();
         lines.add(Component.translatable("gui.sheeper.arena_altar.help.title").withStyle(ChatFormatting.GOLD)
                 .getVisualOrderText());
-        for (String key : List.of("seed", "area", "layout", "values", "code", "cost")) {
+        for (String key : List.of("seed", "area", "layout", "values", "forms", "code", "cost")) {
             lines.addAll(font.split(Component.translatable("gui.sheeper.arena_altar.help." + key), HELP_WIDTH));
         }
         return lines;
@@ -485,7 +595,8 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
         if (menu.revision() != seenRevision) {
             seenRevision = menu.revision();
             view = menu.view();
-            draft = view == null ? null : view.current();
+            // Extras the server forbids are left out from the start; applying removes them for free.
+            draft = view == null ? null : view.base();
             status = menu.message();
             statusIsError = menu.messageIsError();
             Component kept = status;
@@ -502,8 +613,8 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
 
     @Override
     public boolean keyPressed(int key, int scanCode, int modifiers) {
-        if (layoutListOpen && key == 256) {
-            layoutListOpen = false;
+        if (openList != OpenList.NONE && key == 256) {
+            openList = OpenList.NONE;
             return true;
         }
         // Typed letters must reach the focused field instead of closing the screen or moving items.
@@ -518,13 +629,20 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        // An open list takes every click: one on an entry chooses it, any other closes the list.
-        if (layoutListOpen) {
-            int entry = layoutEntryAt(mouseX, mouseY);
-            if (entry >= 0 && draft != null) {
-                change(draft.withLayout(layoutChoices.get(entry)));
+        // An open list takes every click: one on an entry chooses it, any other closes the list. The checklist
+        // of forms stays open while its entries are switched.
+        if (openList != OpenList.NONE) {
+            List<ListEntry> entries = listEntries();
+            int entry = entryAt(mouseX, mouseY, entries);
+            if (entry >= 0 && entries.get(entry).enabled()) {
+                entries.get(entry).choose().run();
+                if (openList == OpenList.FORMS) {
+                    return true;
+                }
+            } else if (entry >= 0) {
+                return true;
             }
-            layoutListOpen = false;
+            openList = OpenList.NONE;
             return true;
         }
         // A click reaches the fields only up to the one hit, so the others would stay focused.
@@ -551,11 +669,12 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
     public void render(PoseStack pose, int mouseX, int mouseY, float partialTick) {
         renderBackground(pose);
         // While the list is open it takes every click, so nothing beneath may look hovered.
-        boolean listOpen = layoutListOpen;
+        boolean listOpen = openList != OpenList.NONE;
         super.render(pose, listOpen ? -1 : mouseX, listOpen ? -1 : mouseY, partialTick);
-        renderLayoutArrow(pose);
-        if (layoutListOpen) {
-            renderLayoutList(pose, mouseX, mouseY);
+        renderArrow(pose, layoutButton);
+        renderArrow(pose, formsButton);
+        if (listOpen) {
+            renderList(pose, mouseX, mouseY);
             return;
         }
         renderTooltip(pose, mouseX, mouseY);
@@ -567,58 +686,116 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
             renderTooltip(pose, copyButton.getMessage(), mouseX, mouseY);
         } else if (layoutButton != null && !layoutButton.active && layoutButton.isMouseOver(mouseX, mouseY)) {
             renderTooltip(pose, Component.translatable("gui.sheeper.arena_altar.no_unlocks"), mouseX, mouseY);
+        } else if (lavaSlider != null && !lavaSlider.active
+                && (lavaSlider.isMouseOver(mouseX, mouseY) || lavaNumber.isMouseOver(mouseX, mouseY))) {
+            renderTooltip(pose, Component.translatable("gui.sheeper.arena_altar.no_lava_form"), mouseX, mouseY);
         }
     }
 
-    /** Returns the index of the layout list's entry under the mouse, -1 if none. */
-    private int layoutEntryAt(double mouseX, double mouseY) {
-        if (layoutButton == null) {
+    /** Returns the button the open list hangs below, null without one. */
+    @Nullable
+    private Button listAnchor() {
+        return switch (openList) {
+            case LAYOUT -> layoutButton;
+            case FORMS -> formsButton;
+            case NONE -> null;
+        };
+    }
+
+    /** Returns the entries of the open list: the layout choices, or the lava forms with their ticks. */
+    private List<ListEntry> listEntries() {
+        List<ListEntry> entries = new ArrayList<>();
+        if (draft == null || view == null) {
+            return entries;
+        }
+        ArenaCode code = draft;
+        if (openList == OpenList.LAYOUT) {
+            for (Optional<String> layout : layoutChoices) {
+                entries.add(new ListEntry(ArenaCodes.layoutName(code.element(), layout), true,
+                        layout.equals(code.layout()), () -> change(code.withLayout(layout))));
+            }
+        } else if (openList == OpenList.FORMS) {
+            for (String form : LAVA_FORMS) {
+                entries.add(new ListEntry(Component.translatable("gui.sheeper.arena_altar.form." + form),
+                        allows(view, form), formsOf(code).contains(form), () -> change(toggled(code, form))));
+            }
+        }
+        return entries;
+    }
+
+    /** Returns the open list's width: the button's, or wider when an entry's text needs it. */
+    private int listWidth(Button anchor, List<ListEntry> entries) {
+        int width = anchor.getWidth();
+        for (ListEntry entry : entries) {
+            width = Math.max(width, font.width(entry.label()) + LIST_TEXT_X + 6);
+        }
+        return width;
+    }
+
+    /** Returns the index of the open list's entry under the mouse, -1 if none. */
+    private int entryAt(double mouseX, double mouseY, List<ListEntry> entries) {
+        Button anchor = listAnchor();
+        if (anchor == null) {
             return -1;
         }
-        int top = layoutButton.y + layoutButton.getHeight();
-        if (mouseX < layoutButton.x || mouseX >= layoutButton.x + layoutButton.getWidth() || mouseY < top) {
+        int top = anchor.y + anchor.getHeight();
+        if (mouseX < anchor.x || mouseX >= anchor.x + listWidth(anchor, entries) || mouseY < top) {
             return -1;
         }
         int entry = (int) ((mouseY - top - 1) / LIST_ENTRY_HEIGHT);
-        return entry < layoutChoices.size() ? entry : -1;
+        return entry < entries.size() ? entry : -1;
     }
 
-    /** Draws a small downward triangle at the layout button's right end, so it reads as a list. */
-    private void renderLayoutArrow(PoseStack pose) {
-        if (layoutButton == null) {
+    /** Draws a small downward triangle at a list button's right end, so it reads as a list. */
+    private void renderArrow(PoseStack pose, @Nullable Button button) {
+        if (button == null) {
             return;
         }
-        int colour = layoutButton.active ? 0xFFE0E0E0 : 0xFFA0A0A0;
-        int x = layoutButton.x + layoutButton.getWidth() - 12;
-        int y = layoutButton.y + 8;
+        int colour = button.active ? 0xFFE0E0E0 : 0xFFA0A0A0;
+        int x = button.x + button.getWidth() - 12;
+        int y = button.y + 8;
         for (int line = 0; line < 4; line++) {
             fill(pose, x + line, y + line, x + 7 - line, y + line + 1, colour);
         }
     }
 
-    /** Draws the open layout list over the fields below the button: the chosen layout yellow, the hovered lit. */
-    private void renderLayoutList(PoseStack pose, int mouseX, int mouseY) {
-        if (layoutButton == null || draft == null) {
+    /**
+     * Draws the open list over the fields below its button. The chosen layout is yellow; the forms show a tick box,
+     * those the server forbids grey.
+     */
+    private void renderList(PoseStack pose, int mouseX, int mouseY) {
+        Button anchor = listAnchor();
+        if (anchor == null) {
             return;
         }
-        int x = layoutButton.x;
-        int y = layoutButton.y + layoutButton.getHeight();
-        int width = layoutButton.getWidth();
-        int height = layoutChoices.size() * LIST_ENTRY_HEIGHT + 2;
-        int hovered = layoutEntryAt(mouseX, mouseY);
+        List<ListEntry> entries = listEntries();
+        boolean checklist = openList == OpenList.FORMS;
+        int x = anchor.x;
+        int y = anchor.y + anchor.getHeight();
+        int width = listWidth(anchor, entries);
+        int height = entries.size() * LIST_ENTRY_HEIGHT + 2;
+        int hovered = entryAt(mouseX, mouseY, entries);
         pose.pushPose();
         // Above the fields and their text.
         pose.translate(0.0D, 0.0D, 300.0D);
         fill(pose, x, y, x + width, y + height, 0xFFA0A0A0);
         fill(pose, x + 1, y + 1, x + width - 1, y + height - 1, 0xFF000000);
-        for (int entry = 0; entry < layoutChoices.size(); entry++) {
-            int top = y + 1 + entry * LIST_ENTRY_HEIGHT;
-            if (entry == hovered) {
+        for (int index = 0; index < entries.size(); index++) {
+            ListEntry entry = entries.get(index);
+            int top = y + 1 + index * LIST_ENTRY_HEIGHT;
+            if (index == hovered && entry.enabled()) {
                 fill(pose, x + 1, top, x + width - 1, top + LIST_ENTRY_HEIGHT, 0xFF404040);
             }
-            Optional<String> layout = layoutChoices.get(entry);
-            int colour = layout.equals(draft.layout()) ? SELECTED_COLOUR : 0xFFFFFF;
-            font.draw(pose, ArenaCodes.layoutName(draft.element(), layout), x + 5, top + 2, colour);
+            int colour = !entry.enabled() ? 0x707070 : !checklist && entry.marked() ? SELECTED_COLOUR : 0xFFFFFF;
+            if (checklist) {
+                int boxColour = 0xFF000000 | colour;
+                fill(pose, x + 4, top + 2, x + 12, top + 10, boxColour);
+                fill(pose, x + 5, top + 3, x + 11, top + 9, 0xFF000000);
+                if (entry.marked()) {
+                    fill(pose, x + 6, top + 4, x + 10, top + 8, boxColour);
+                }
+            }
+            font.draw(pose, entry.label(), x + (checklist ? LIST_TEXT_X : 5), top + 2, colour);
         }
         pose.popPose();
     }
@@ -661,6 +838,9 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
         }
         List<String> keys = new ArrayList<>(List.of("seed", "area", "layout"));
         valueRows(view).forEach(row -> keys.add(row.key()));
+        if (view.element() == ArenaPortalBlock.Type.LAVA) {
+            keys.add("forms");
+        }
         for (int index = 0; index < keys.size(); index++) {
             if (keys.get(index) != null) {
                 font.draw(pose, Component.translatable("gui.sheeper.arena_altar." + keys.get(index)), LABEL_X,
@@ -670,6 +850,8 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
         font.draw(pose, Component.translatable("gui.sheeper.arena_altar.code"), 8, CODE_Y + 6, LABEL_COLOUR);
         if (status != null) {
             drawStatus(pose, status, statusIsError ? 0xA01010 : 0x207020);
+        } else if (view.usesForbiddenExtras()) {
+            drawStatus(pose, Component.translatable("gui.sheeper.arena_altar.extras_removed"), INFO_COLOUR);
         }
     }
 

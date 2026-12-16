@@ -12,6 +12,7 @@ import de.codemorra.sheeper.network.ArenaAltarStatePacket;
 import de.codemorra.sheeper.network.ModNetwork;
 import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.registry.ModMenuTypes;
+import de.codemorra.sheeper.world.arena.ArenaAllowance;
 import de.codemorra.sheeper.world.arena.ArenaCode;
 import de.codemorra.sheeper.world.arena.ArenaCodes;
 import de.codemorra.sheeper.world.arena.ArenaLayoutUnlocks;
@@ -43,7 +44,7 @@ public final class ArenaAltarMenu extends AbstractContainerMenu {
     public static final int CORE_X = 80;
     public static final int CORE_Y = 26;
     /** Where the player's inventory starts in the screen. */
-    public static final int INVENTORY_Y = 94;
+    public static final int INVENTORY_Y = 116;
     private static final int INVENTORY_END = 1 + 36;
 
     private final ContainerLevelAccess access;
@@ -133,7 +134,8 @@ public final class ArenaAltarMenu extends AbstractContainerMenu {
 
     /**
      * Configures the core in the player's slot with a full code, once the server allows the code, the player has
-     * unlocked a layout it changes and has the levels it costs: one level per changed option, none in creative mode.
+     * unlocked a layout it changes and has the levels it costs: one level per changed option, none in creative mode
+     * and none for removing arena extras the server forbids.
      * Tells the player's screen the outcome.
      *
      * @param serverPlayer the player working at the altar
@@ -158,10 +160,11 @@ public final class ArenaAltarMenu extends AbstractContainerMenu {
             sendState(serverPlayer, refusal.get(), true);
             return;
         }
-        int cost = state.current().changes(code);
-        if (cost == 0) {
+        if (code.equals(state.current())) {
             return;
         }
+        // Removing extras the server forbids is free; only the player's own changes cost levels.
+        int cost = state.cost(code);
         boolean free = serverPlayer.getAbilities().instabuild;
         if (!free && serverPlayer.experienceLevel < cost) {
             sendState(serverPlayer, Component.translatable("gui.sheeper.arena_altar.missing_levels", cost), true);
@@ -197,12 +200,11 @@ public final class ArenaAltarMenu extends AbstractContainerMenu {
         ArenaCode defaults = ArenaCodes.defaults(element, offeredSeed);
         Optional<ArenaCode.Result> stored = ElementalCoreItem.arenaCode(stack);
         ArenaCode current = stored.map(ArenaCode.Result::code).orElse(null);
-        List<String> enabled = ArenaCodes.enabledTokens(element);
-        List<String> unlocked = enabled.stream()
+        ArenaAllowance allowance = ArenaCodes.allowance(element);
+        List<String> unlocked = allowance.layouts().stream()
                 .filter(token -> ArenaLayoutUnlocks.isUnlocked(serverPlayer, element, token)).toList();
-        return new ArenaAltarView(defaults, current == null ? defaults : current,
-                ArenaCodes.allowedArea(element), ArenaCodes.allowedDepth(), ArenaCodes.randomArea(element),
-                ArenaCodes.randomDepth(), enabled, unlocked);
+        return new ArenaAltarView(defaults, current == null ? defaults : current, allowance,
+                ArenaCodes.randomArea(element), ArenaCodes.randomDepth(), unlocked);
     }
 
     /**

@@ -126,17 +126,21 @@ public final class LavaSheeperConfig {
             .defineInRange("arena.terrain.lavaPercent", 15, 0, LavaArenaLimits.MAX_LAVA_PERCENT);
 
     public static final ForgeConfigSpec.BooleanValue LAKES_ENABLED = BUILDER
-            .comment("Whether new lava arenas may contain side lakes. Changes apply to portals activated afterwards.")
+            .comment("Whether lava arenas may contain side lakes. false leaves them out of random arenas and of new cores",
+                    "at the arena altar and refuses configured cores with them at portal activation. Changes apply to",
+                    "portals activated afterwards.")
             .define("arena.terrain.lakesEnabled", true);
 
     public static final ForgeConfigSpec.BooleanValue RIVERS_ENABLED = BUILDER
-            .comment("Whether new lava arenas may contain lava rivers near the edge, crossed by rock bridges.",
-                    "Changes apply to portals activated afterwards.")
+            .comment("Whether lava arenas may contain lava rivers near the edge, crossed by rock bridges. false leaves",
+                    "them out of random arenas and of new cores at the arena altar and refuses configured cores with",
+                    "them at portal activation. Changes apply to portals activated afterwards.")
             .define("arena.terrain.riversEnabled", true);
 
     public static final ForgeConfigSpec.BooleanValue PUDDLES_ENABLED = BUILDER
-            .comment("Whether new lava arenas may contain small lava puddles all over the floor.",
-                    "Changes apply to portals activated afterwards.")
+            .comment("Whether lava arenas may contain small lava puddles all over the floor. false leaves them out of",
+                    "random arenas and of new cores at the arena altar and refuses configured cores with them at portal",
+                    "activation. Changes apply to portals activated afterwards.")
             .define("arena.terrain.puddlesEnabled", true);
 
     public static final ForgeConfigSpec.BooleanValue MOUNTAINS_LAYOUT_ENABLED = BUILDER
@@ -171,15 +175,16 @@ public final class LavaSheeperConfig {
 
     public static final ForgeConfigSpec.BooleanValue GEYSERS_ENABLED = BUILDER
             .comment("Whether lava arenas have geysers: vents in the floor that erupt in an irregular rhythm, hurting",
-                    "players above them and launching them up. false places none in new arenas and stops the",
-                    "eruptions of existing geysers at once; their vents keep steaming.")
+                    "players above them and launching them up. false places none in random arenas, locks the geyser",
+                    "density at the arena altar to 0, refuses configured cores with geysers at portal activation and",
+                    "stops the eruptions of existing geysers at once; their vents keep steaming.")
             .define("arena.environment.geysers.enabled", true);
 
     public static final ForgeConfigSpec.IntValue GEYSER_DENSITY = BUILDER
-            .comment("How many geysers new lava arenas get, in percent of the highest sensible density (one geyser",
-                    "per " + LavaArenaLimits.MIN_AREA_PER_GEYSER + " blocks squared of interior). 0 places none; where the",
-                    "floor offers no room, fewer are placed. New arenas capture this value when their layout is",
-                    "selected; the same arena code gives a different landscape if this value differs.")
+            .comment("How many geysers random lava arenas get, in percent of the highest sensible density (one geyser",
+                    "per " + LavaArenaLimits.MIN_AREA_PER_GEYSER + " blocks squared of interior); also the arena altar's",
+                    "default for new cores. 0 places none; where the floor offers no room, fewer are placed. Configured",
+                    "cores carry their own density. Changes apply to portals activated afterwards.")
             .defineInRange("arena.environment.geysers.densityPercent", 40, 0, 100);
 
     public static final ForgeConfigSpec.DoubleValue GEYSER_MIN_INTERVAL_SECONDS = BUILDER
