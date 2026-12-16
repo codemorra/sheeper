@@ -157,4 +157,14 @@ class ArenaCodeTest {
         assertThrows(IllegalArgumentException.class, () -> new ArenaCode(ArenaPortalBlock.Type.WATER, "1", 3000,
                 Optional.empty(), new ArenaCode.LightningValues(10)));
     }
+
+    @Test
+    void changesCountEveryChangedOptionWithTheLavaFormsAsOne() {
+        assertEquals(0, LAVA_DEFAULTS.changes(lava("0")));
+        assertEquals(2, LAVA_DEFAULTS.changes(lava("Vulkan@12000")));
+        assertEquals(1, LAVA_DEFAULTS.changes(lava("0@11000@random@15@5@-")), "Three forms switched off count once");
+        assertEquals(7, LAVA_DEFAULTS.changes(lava("Vulkan@12000@island@20@10@l@0")));
+        assertEquals(0, LAVA_DEFAULTS.changes(lava("00")), "A seed in another spelling of the same number is no change");
+        assertThrows(IllegalArgumentException.class, () -> LAVA_DEFAULTS.changes(WATER_DEFAULTS));
+    }
 }
