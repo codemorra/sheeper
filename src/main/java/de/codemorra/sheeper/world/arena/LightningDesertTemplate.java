@@ -17,7 +17,8 @@ import net.minecraft.world.level.block.state.properties.SlabType;
  * shore all around, running flush into the quicksand. The quicksand's top layer is a slab, half a block below the
  * shore, which sets the border apart; its bed lies one, two, then three blocks below the shore by row from it.
  * Sand slabs soften most steps between the levels into half steps. Water lies only inland, in the oases' lake and
- * rivers ({@link ValleyWater}), with acacia bridges; grass with some sand surrounds them, with acacias, flowers
+ * rivers ({@link ValleyWater}), which may rise anywhere on the sand but keep a strip of sand from the quicksand, with
+ * acacia bridges; grass with some sand surrounds them, with acacias, flowers
  * and sugar cane. Elsewhere sandstone pillars stand on patches of sandstone ({@link DesertPillars}), cacti and dead
  * bushes on the sand, and a stone circle of sandstone near the center ({@link ValleyStoneCircle}).
  *
