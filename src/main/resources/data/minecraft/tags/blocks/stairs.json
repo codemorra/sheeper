@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "sheeper:white_arena_wool_stairs",
+    "sheeper:orange_arena_wool_stairs",
+    "sheeper:magenta_arena_wool_stairs",
+    "sheeper:light_blue_arena_wool_stairs",
+    "sheeper:yellow_arena_wool_stairs",
+    "sheeper:lime_arena_wool_stairs",
+    "sheeper:pink_arena_wool_stairs",
+    "sheeper:gray_arena_wool_stairs",
+    "sheeper:light_gray_arena_wool_stairs",
+    "sheeper:cyan_arena_wool_stairs",
+    "sheeper:purple_arena_wool_stairs",
+    "sheeper:blue_arena_wool_stairs",
+    "sheeper:brown_arena_wool_stairs",
+    "sheeper:green_arena_wool_stairs",
+    "sheeper:red_arena_wool_stairs",
+    "sheeper:black_arena_wool_stairs"
+  ]
+}

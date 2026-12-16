@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "sheeper:block/yellow_arena_wool_slab"
+    },
+    "type=double": {
+      "model": "minecraft:block/yellow_wool"
+    },
+    "type=top": {
+      "model": "sheeper:block/yellow_arena_wool_slab_top"
+    }
+  }
+}

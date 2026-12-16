@@ -3,7 +3,7 @@ import groovy.json.JsonSlurper
 // Checks wool/carpet completeness and model/texture references without starting Minecraft.
 tasks.register('verifyModResources') {
     group = 'verification'
-    description = 'Checks that every Sheeper wool/carpet and arena wool variant has its resources and English name, and that the creative tab is named.'
+    description = 'Checks that every Sheeper wool/carpet and arena wool variant (with its slab, stairs and wall) has its resources and English name, that every model a blockstate or model names exists, and that the creative tab is named.'
     inputs.files(sourceSets.main.resources)
     doLast {
         def root = file('src/main/resources')
@@ -40,9 +40,12 @@ tasks.register('verifyModResources') {
                 }
             }
             requireFile("data/sheeper/loot_tables/entities/sheeper/${color}.json")
-            requireFile("assets/sheeper/blockstates/${color}_arena_wool.json")
-            if (!language["block.sheeper.${color}_arena_wool"]) {
-                throw new GradleException("Missing English block name: ${color}_arena_wool")
+            ['', '_slab', '_stairs', '_wall'].each { shape ->
+                def name = "${color}_arena_wool${shape}"
+                requireFile("assets/sheeper/blockstates/${name}.json")
+                if (!language["block.sheeper.${name}"]) {
+                    throw new GradleException("Missing English block name: ${name}")
+                }
             }
         }
         fileTree(new File(root, 'assets/sheeper/models')).matching { include '**/*.json' }.each { modelFile ->
@@ -59,8 +62,12 @@ tasks.register('verifyModResources') {
             }
         }
         fileTree(new File(root, 'assets/sheeper/blockstates')).matching { include '*.json' }.each { stateFile ->
-            json.parse(stateFile).variants?.values()?.each { variant ->
+            def state = json.parse(stateFile)
+            state.variants?.values()?.each { variant ->
                 (variant instanceof List ? variant : [variant]).each { requireModel(it.model) }
+            }
+            state.multipart?.each { part ->
+                (part.apply instanceof List ? part.apply : [part.apply]).each { requireModel(it.model) }
             }
         }
     }
