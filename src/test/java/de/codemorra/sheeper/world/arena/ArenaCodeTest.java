@@ -167,4 +167,10 @@ class ArenaCodeTest {
         assertEquals(0, LAVA_DEFAULTS.changes(lava("00")), "A seed in another spelling of the same number is no change");
         assertThrows(IllegalArgumentException.class, () -> LAVA_DEFAULTS.changes(WATER_DEFAULTS));
     }
+
+    @Test
+    void changedPositionsNameEveryChangedOptionInCodeOrder() {
+        assertEquals(List.of(), LAVA_DEFAULTS.changedPositions(lava("0")));
+        assertEquals(List.of(1, 5, 6), LAVA_DEFAULTS.changedPositions(lava("0@12000@random@15@5@l@0")));
+    }
 }
