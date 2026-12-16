@@ -7,11 +7,6 @@ import net.minecraft.core.BlockPos;
 import de.codemorra.sheeper.client.GeyserRainbowSteam;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.SimpleParticleType;
-import net.minecraft.world.item.DyeColor;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.state.StateDefinition;
-import net.minecraft.world.level.block.state.properties.BooleanProperty;
-import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
 import net.minecraft.util.RandomSource;
@@ -28,24 +23,14 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * A geyser's vent in a lava arena's floor, as low as a bottom slab, so it lies sunken like the floor's dips. It
- * steams lightly all the time; its block entity runs the eruptions. Only arena templates place it. In the rainbow
- * layout it looks like a slab of arena wool in its colour and steams in changing colours.
+ * steams lightly all the time; its block entity runs the eruptions. Only arena templates place it. The rainbow
+ * layout's {@link RainbowGeyserBlock} is its wool variant.
  */
-public final class GeyserBlock extends BaseEntityBlock {
-    /** Whether the vent is the rainbow layout's, of wool in {@link #COLOR} with coloured steam. */
-    public static final BooleanProperty RAINBOW = BooleanProperty.create("rainbow");
-    /** The wool's colour of a rainbow vent; a basalt vent ignores it. */
-    public static final EnumProperty<DyeColor> COLOR = EnumProperty.create("color", DyeColor.class);
+public class GeyserBlock extends BaseEntityBlock {
     private static final VoxelShape SHAPE = box(0, 0, 0, 16, 8, 16);
 
     public GeyserBlock(Properties properties) {
         super(properties);
-        registerDefaultState(stateDefinition.any().setValue(RAINBOW, false).setValue(COLOR, DyeColor.WHITE));
-    }
-
-    @Override
-    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(RAINBOW, COLOR);
     }
 
     /**
@@ -56,7 +41,7 @@ public final class GeyserBlock extends BaseEntityBlock {
      */
     static void steam(Level level, BlockState state, SimpleParticleType type, double x, double y, double z,
             double speedX, double speedY, double speedZ) {
-        if (state.hasProperty(RAINBOW) && state.getValue(RAINBOW)) {
+        if (state.getBlock() instanceof RainbowGeyserBlock) {
             DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
                     () -> () -> GeyserRainbowSteam.add(type, x, y, z, speedX, speedY, speedZ));
         } else {

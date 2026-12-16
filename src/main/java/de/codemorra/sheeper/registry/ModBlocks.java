@@ -13,6 +13,7 @@ import de.codemorra.sheeper.block.ArenaWoolStairBlock;
 import de.codemorra.sheeper.block.ArenaWoolWallBlock;
 import de.codemorra.sheeper.block.GeyserBlock;
 import de.codemorra.sheeper.block.QuicksandBlock;
+import de.codemorra.sheeper.block.RainbowGeyserBlock;
 import de.codemorra.sheeper.block.QuicksandSlabBlock;
 import de.codemorra.sheeper.block.SheeperWoolBlock;
 import de.codemorra.sheeper.block.SheeperCarpetBlock;
@@ -52,6 +53,9 @@ public class ModBlocks {
     // No item: only lava arena templates place geysers. Arena protection keeps them, like the floor around them.
     public static final RegistryObject<GeyserBlock> GEYSER = BLOCKS.register("geyser",
             () -> new GeyserBlock(BlockBehaviour.Properties.copy(Blocks.BASALT).noLootTable()));
+    // The rainbow layout's geyser of arena wool: like it, never burning and without an item.
+    public static final RegistryObject<RainbowGeyserBlock> RAINBOW_GEYSER = BLOCKS.register("rainbow_geyser",
+            () -> new RainbowGeyserBlock(arenaWoolProperties(DyeColor.WHITE)));
 
     // No item: only water arena templates place air vents, buried under the floor. Unlike sand it does not fall.
     public static final RegistryObject<AirVentBlock> AIR_VENT = BLOCKS.register("air_vent",

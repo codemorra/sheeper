@@ -1,7 +1,7 @@
 package de.codemorra.sheeper.world.arena;
 
 import de.codemorra.sheeper.block.ArenaBarrierBlock;
-import de.codemorra.sheeper.block.GeyserBlock;
+import de.codemorra.sheeper.block.RainbowGeyserBlock;
 import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.biome.Biome;
@@ -89,7 +89,8 @@ final class LavaRainbowTemplate extends LavaArenaTemplate {
         if (!state.is(ModBlocks.GEYSER.get())) {
             return state;
         }
-        return state.setValue(GeyserBlock.RAINBOW, true).setValue(GeyserBlock.COLOR, rainbowColor(x, y, z));
+        return ModBlocks.RAINBOW_GEYSER.get().defaultBlockState().setValue(RainbowGeyserBlock.COLOR,
+                rainbowColor(x, y, z));
     }
 
     @Override

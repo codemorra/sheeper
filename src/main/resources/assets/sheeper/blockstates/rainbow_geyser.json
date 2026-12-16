@@ -1,0 +1,52 @@
+{
+  "variants": {
+    "color=white": {
+      "model": "sheeper:block/white_arena_wool_slab"
+    },
+    "color=orange": {
+      "model": "sheeper:block/orange_arena_wool_slab"
+    },
+    "color=magenta": {
+      "model": "sheeper:block/magenta_arena_wool_slab"
+    },
+    "color=light_blue": {
+      "model": "sheeper:block/light_blue_arena_wool_slab"
+    },
+    "color=yellow": {
+      "model": "sheeper:block/yellow_arena_wool_slab"
+    },
+    "color=lime": {
+      "model": "sheeper:block/lime_arena_wool_slab"
+    },
+    "color=pink": {
+      "model": "sheeper:block/pink_arena_wool_slab"
+    },
+    "color=gray": {
+      "model": "sheeper:block/gray_arena_wool_slab"
+    },
+    "color=light_gray": {
+      "model": "sheeper:block/light_gray_arena_wool_slab"
+    },
+    "color=cyan": {
+      "model": "sheeper:block/cyan_arena_wool_slab"
+    },
+    "color=purple": {
+      "model": "sheeper:block/purple_arena_wool_slab"
+    },
+    "color=blue": {
+      "model": "sheeper:block/blue_arena_wool_slab"
+    },
+    "color=brown": {
+      "model": "sheeper:block/brown_arena_wool_slab"
+    },
+    "color=green": {
+      "model": "sheeper:block/green_arena_wool_slab"
+    },
+    "color=red": {
+      "model": "sheeper:block/red_arena_wool_slab"
+    },
+    "color=black": {
+      "model": "sheeper:block/black_arena_wool_slab"
+    }
+  }
+}
