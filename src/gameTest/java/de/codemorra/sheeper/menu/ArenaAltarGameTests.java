@@ -55,6 +55,10 @@ public final class ArenaAltarGameTests {
                 ArenaAltarGameTests::limitsAreasToTheRandomRange));
         tests.add(new SheeperGameTests.Scenario("arena_altar_returns_the_core_on_close",
                 ArenaAltarGameTests::returnsTheCoreOnClose));
+        tests.add(new SheeperGameTests.Scenario("arena_altar_removes_disabled_extras_for_free",
+                ArenaAltarGameTests::removesDisabledExtrasForFree));
+        tests.add(new SheeperGameTests.Scenario("arena_altar_offers_every_allowed_lava_form",
+                ArenaAltarGameTests::offersEveryAllowedLavaForm));
     }
 
     /** Onlookers see the core that has lain on the altar longest; when it is taken, the next oldest follows. */
@@ -245,6 +249,54 @@ public final class ArenaAltarGameTests {
                 "Closing must return the core to the inventory");
         context.expect(altar.shownCore().isEmpty(), "Closing must take the core off the display: "
                 + altar.shownCore());
+        context.pass();
+    }
+
+    /**
+     * A core using extras the server has switched off becomes usable again by applying it without them, which costs
+     * nothing; other changes still cost levels.
+     */
+    private static void removesDisabledExtrasForFree(GameTestContext context) {
+        TestPlayer player = context.player(4, 1, 4);
+        ArenaCode defaults = ArenaCodes.defaults(ArenaPortalBlock.Type.LAVA, "Vulkan");
+        ArenaCode full = new ArenaCode(defaults.element(), "Vulkan", defaults.area(), Optional.empty(),
+                new ArenaCode.LavaValues(15, 5, true, true, true, 40));
+        ItemStack given = new ItemStack(ModItems.LAVA_CORE.get());
+        ElementalCoreItem.setArenaCode(given, full);
+        context.set(LavaSheeperConfig.RIVERS_ENABLED, false);
+        context.set(LavaSheeperConfig.GEYSERS_ENABLED, false);
+        ArenaAltarMenu menu = open(context, player, given);
+        ArenaCode stripped = ArenaCodes.allowance(ArenaPortalBlock.Type.LAVA).withoutForbiddenExtras(full);
+        ArenaCode.LavaValues lava = (ArenaCode.LavaValues) stripped.values();
+        context.expect(lava.lakes() && !lava.rivers() && lava.puddles() && lava.geyserPercent() == 0,
+                "Removing must drop exactly the rivers and the geysers: " + stripped);
+
+        ArenaCode reseeded = new ArenaCode(stripped.element(), "Krater", stripped.area(), stripped.layout(),
+                stripped.values());
+        menu.apply(player, reseeded.text());
+        context.expect(full.equals(stored(menu)),
+                "A further change must still cost a level the player lacks: " + stored(menu));
+        menu.apply(player, stripped.text());
+        context.expect(stripped.equals(stored(menu)),
+                "Removing disabled extras must be applied without levels: " + stored(menu));
+        context.expect(ArenaCodes.refusal(stored(menu)).isEmpty(),
+                "The core must open a portal again: " + ArenaCodes.refusal(stored(menu)));
+        context.pass();
+    }
+
+    /** New cores start with every lava form the server allows and its geyser density, nothing forbidden. */
+    private static void offersEveryAllowedLavaForm(GameTestContext context) {
+        context.set(LavaSheeperConfig.GEYSER_DENSITY, 60);
+        ArenaCode.LavaValues all = (ArenaCode.LavaValues) ArenaCodes.defaults(ArenaPortalBlock.Type.LAVA, "0")
+                .values();
+        context.expect(all.lakes() && all.rivers() && all.puddles() && all.geyserPercent() == 60,
+                "A new core must offer every form and the configured geyser density: " + all);
+        context.set(LavaSheeperConfig.PUDDLES_ENABLED, false);
+        context.set(LavaSheeperConfig.GEYSERS_ENABLED, false);
+        ArenaCode.LavaValues allowed = (ArenaCode.LavaValues) ArenaCodes.defaults(ArenaPortalBlock.Type.LAVA, "0")
+                .values();
+        context.expect(allowed.lakes() && allowed.rivers() && !allowed.puddles() && allowed.geyserPercent() == 0,
+                "A new core must leave out forbidden forms and geysers: " + allowed);
         context.pass();
     }
 

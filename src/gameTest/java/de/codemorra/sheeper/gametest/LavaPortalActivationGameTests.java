@@ -57,6 +57,8 @@ final class LavaPortalActivationGameTests {
                 LavaPortalActivationGameTests::reservesTheCoreValues));
         tests.add(new SheeperGameTests.Scenario("portal_activation_refuses_cores_the_server_does_not_allow",
                 LavaPortalActivationGameTests::refusesCoresTheServerDoesNotAllow));
+        tests.add(new SheeperGameTests.Scenario("portal_activation_refuses_cores_with_disabled_extras",
+                LavaPortalActivationGameTests::refusesCoresWithDisabledExtras));
     }
 
     /** Right-clicks through the real interaction path. */
@@ -330,6 +332,20 @@ final class LavaPortalActivationGameTests {
                 == PortalActivation.Status.ACTIVATED
                 && slots(context).reservationForPortal(allowed.anchor()).map(r -> r.targetArea()).orElse(0) == 3500,
                 "Without the limit an area beyond the random range must be reserved");
+        context.pass();
+    }
+
+    /** A core using a lava form or geysers the server has switched off is refused, never silently changed. */
+    private static void refusesCoresWithDisabledExtras(GameTestContext context) {
+        TestPlayer player = context.player(10, 1, 18);
+        PortalFrame rivers = frame(context, Direction.Axis.X, 2, 2);
+        PortalFrame geysers = frame(context, Direction.Axis.X, 8, 2);
+        context.set(LavaSheeperConfig.RIVERS_ENABLED, false);
+        expectRefusedWith(context, player, core(1, "1@2500@mountains@15@5@lrp@0"), rivers,
+                "portal.sheeper.activation.lava_form_disabled");
+        context.set(LavaSheeperConfig.GEYSERS_ENABLED, false);
+        expectRefusedWith(context, player, core(1, "1@2500@mountains@15@5@lp@40"), geysers,
+                "portal.sheeper.activation.geysers_disabled");
         context.pass();
     }
 
