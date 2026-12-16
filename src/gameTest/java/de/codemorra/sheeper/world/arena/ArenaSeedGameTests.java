@@ -52,16 +52,23 @@ public final class ArenaSeedGameTests {
                 && copy.getStyle().getClickEvent() != null
                 && copy.getStyle().getClickEvent().getAction() == ClickEvent.Action.COPY_TO_CLIPBOARD
                 && copy.getStyle().getClickEvent().getValue().equals(text.text())
-                && ArenaCode.parse(text.text(), ArenaCodes.defaults(ArenaPortalBlock.Type.LAVA, "0"),
-                        ArenaCodes.layoutTokens(ArenaPortalBlock.Type.LAVA)).code() != null
-                && ArenaCode.parse(text.text(), ArenaCodes.defaults(ArenaPortalBlock.Type.LAVA, "0"),
-                        ArenaCodes.layoutTokens(ArenaPortalBlock.Type.LAVA)).code().seed() == reservation.seed(),
-                "The report must offer a code that gives the same seed and area to copy: " + lines);
+                && reproduces(text.text(), reservation),
+                "The report must offer a code to copy that recreates the arena: " + lines);
 
         context.expect(run(outsider) == 0
                 && find(translatables(outsider.messages), "command.sheeper.seed.outside") != null,
                 "The command must say that the player is not in an arena");
         context.pass();
+    }
+
+    /** Returns whether a code text gives the reservation's seed, area and every value it was built with. */
+    static boolean reproduces(String text, ArenaSlots.Reservation reservation) {
+        ArenaPortalBlock.Type element = ArenaPortalBlock.Type.byElement(reservation.element()).orElseThrow();
+        ArenaCode code = ArenaCode.parse(text, ArenaCodes.defaults(element, "0"), ArenaCodes.layoutTokens(element))
+                .code();
+        // The layout is named in the code, so the value of the layout draw does not matter.
+        return code != null && code.seed() == reservation.seed() && code.area() == reservation.targetArea()
+                && ArenaCodes.settings(code, 0).equals(reservation.settings());
     }
 
     static int run(TestPlayer player) {

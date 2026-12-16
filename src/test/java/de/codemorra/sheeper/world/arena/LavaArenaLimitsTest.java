@@ -33,4 +33,13 @@ class LavaArenaLimitsTest {
         assertThrows(IllegalArgumentException.class, () -> LavaArenaLimits.areaPerGeyser(-1));
         assertThrows(IllegalArgumentException.class, () -> LavaArenaLimits.areaPerGeyser(101));
     }
+
+    @Test
+    void theAreaPerGeyserConvertsBackToEveryDensity() {
+        for (int percent = 0; percent <= 100; percent++) {
+            assertEquals(percent, LavaArenaLimits.geyserPercent(LavaArenaLimits.areaPerGeyser(percent)),
+                    "density " + percent);
+        }
+        assertThrows(IllegalArgumentException.class, () -> LavaArenaLimits.geyserPercent(99));
+    }
 }

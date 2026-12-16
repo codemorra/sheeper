@@ -60,6 +60,8 @@ public final class WaterArenaSettingsGameTests {
         context.expect(ArenaSeedGameTests.argument(lines, "command.sheeper.seed.code") instanceof Component copy
                 && copy.getContents() instanceof LiteralContents shown && shown.text().equals(expected),
                 "The report must offer the seed with area, layout, depth and vents as code, " + expected + ": " + lines);
+        context.expect(ArenaSeedGameTests.reproduces(expected, reservation),
+                "The water code must recreate the arena: " + expected);
         context.pass();
     }
 }

@@ -42,4 +42,14 @@ class LightningArenaVariantTest {
         }
         assertTrue(LightningArenaVariant.byTemplateId(ResourceLocations.create("sheeper", "lightning")).isEmpty());
     }
+
+    @Test
+    void layoutTokensStayFixedAndFindTheirLayout() {
+        // Arena codes carry these tokens, so renaming a layout must not change them.
+        assertEquals(List.of("forest", "island", "desert", "void", "rainbow"), LightningArenaVariant.tokens());
+        for (LightningArenaVariant variant : LightningArenaVariant.values()) {
+            assertEquals(variant, LightningArenaVariant.byToken(variant.token()).orElseThrow());
+        }
+        assertTrue(LightningArenaVariant.byToken("random").isEmpty());
+    }
 }
