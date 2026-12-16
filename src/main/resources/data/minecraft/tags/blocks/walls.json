@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "sheeper:white_arena_wool_wall",
+    "sheeper:orange_arena_wool_wall",
+    "sheeper:magenta_arena_wool_wall",
+    "sheeper:light_blue_arena_wool_wall",
+    "sheeper:yellow_arena_wool_wall",
+    "sheeper:lime_arena_wool_wall",
+    "sheeper:pink_arena_wool_wall",
+    "sheeper:gray_arena_wool_wall",
+    "sheeper:light_gray_arena_wool_wall",
+    "sheeper:cyan_arena_wool_wall",
+    "sheeper:purple_arena_wool_wall",
+    "sheeper:blue_arena_wool_wall",
+    "sheeper:brown_arena_wool_wall",
+    "sheeper:green_arena_wool_wall",
+    "sheeper:red_arena_wool_wall",
+    "sheeper:black_arena_wool_wall"
+  ]
+}

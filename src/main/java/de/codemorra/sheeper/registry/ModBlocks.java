@@ -1,10 +1,16 @@
 package de.codemorra.sheeper.registry;
 
+import java.util.EnumMap;
+import java.util.Map;
+
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.block.AirVentBlock;
 import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.block.ArenaWoolBlock;
+import de.codemorra.sheeper.block.ArenaWoolSlabBlock;
+import de.codemorra.sheeper.block.ArenaWoolStairBlock;
+import de.codemorra.sheeper.block.ArenaWoolWallBlock;
 import de.codemorra.sheeper.block.GeyserBlock;
 import de.codemorra.sheeper.block.QuicksandBlock;
 import de.codemorra.sheeper.block.QuicksandSlabBlock;
@@ -132,6 +138,28 @@ public class ModBlocks {
     public static final RegistryObject<ArenaWoolBlock> BLACK_ARENA_WOOL = registerArenaWool("black_arena_wool",
             DyeColor.BLACK);
 
+    // Slabs, stairs and walls of arena wool, for the rainbow layouts' steps, stairways and railings; like the wool
+    // itself without items and never burning.
+    private static final Map<DyeColor, RegistryObject<ArenaWoolSlabBlock>> ARENA_WOOL_SLABS = new EnumMap<>(
+            DyeColor.class);
+    private static final Map<DyeColor, RegistryObject<ArenaWoolStairBlock>> ARENA_WOOL_STAIRS = new EnumMap<>(
+            DyeColor.class);
+    private static final Map<DyeColor, RegistryObject<ArenaWoolWallBlock>> ARENA_WOOL_WALLS = new EnumMap<>(
+            DyeColor.class);
+
+    static {
+        for (DyeColor color : DyeColor.values()) {
+            String name = color.getName() + "_arena_wool";
+            ARENA_WOOL_SLABS.put(color, BLOCKS.register(name + "_slab",
+                    () -> new ArenaWoolSlabBlock(arenaWoolProperties(color))));
+            ARENA_WOOL_STAIRS.put(color, BLOCKS.register(name + "_stairs",
+                    () -> new ArenaWoolStairBlock(() -> getArenaWool(color).defaultBlockState(),
+                            arenaWoolProperties(color))));
+            ARENA_WOOL_WALLS.put(color, BLOCKS.register(name + "_wall",
+                    () -> new ArenaWoolWallBlock(arenaWoolProperties(color))));
+        }
+    }
+
     // Sheeper carpets use the physical properties of their vanilla color.
     public static final RegistryObject<SheeperCarpetBlock> WHITE_SHEEPER_CARPET = registerCarpet(
             "white_sheeper_carpet", Blocks.WHITE_CARPET, DyeColor.WHITE);
@@ -203,6 +231,21 @@ public class ModBlocks {
      * @param color the wool's colour
      * @return the matching arena wool block
      */
+    /** Returns the arena wool slab of a colour; only once the blocks are registered. */
+    public static ArenaWoolSlabBlock getArenaWoolSlab(DyeColor color) {
+        return ARENA_WOOL_SLABS.get(color).get();
+    }
+
+    /** Returns the arena wool stairs of a colour; only once the blocks are registered. */
+    public static ArenaWoolStairBlock getArenaWoolStairs(DyeColor color) {
+        return ARENA_WOOL_STAIRS.get(color).get();
+    }
+
+    /** Returns the arena wool wall of a colour; only once the blocks are registered. */
+    public static ArenaWoolWallBlock getArenaWoolWall(DyeColor color) {
+        return ARENA_WOOL_WALLS.get(color).get();
+    }
+
     public static ArenaWoolBlock getArenaWool(DyeColor color) {
         return switch (color) {
             case WHITE -> WHITE_ARENA_WOOL.get();
@@ -254,9 +297,13 @@ public class ModBlocks {
      * @return the deferred reference to the arena wool block
      */
     private static RegistryObject<ArenaWoolBlock> registerArenaWool(String name, DyeColor color) {
-        return BLOCKS.register(name, () -> new ArenaWoolBlock(BlockBehaviour.Properties
-                .of(Material.CLAY, color.getMaterialColor()).strength(0.8F).sound(SoundType.WOOL).noLootTable(),
-                color));
+        return BLOCKS.register(name, () -> new ArenaWoolBlock(arenaWoolProperties(color), color));
+    }
+
+    /** Shared properties of arena wool and its shapes: strength and sound of wool, a material that never burns. */
+    private static BlockBehaviour.Properties arenaWoolProperties(DyeColor color) {
+        return BlockBehaviour.Properties.of(Material.CLAY, color.getMaterialColor()).strength(0.8F)
+                .sound(SoundType.WOOL).noLootTable();
     }
 
     /**
