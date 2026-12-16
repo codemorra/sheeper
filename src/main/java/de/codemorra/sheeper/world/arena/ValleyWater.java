@@ -822,7 +822,8 @@ final class ValleyWater {
      * so the river only ever flows down. A spring's river may flow either way from its first point; it takes the way
      * that cuts less deep into the floor.
      *
-     * The last points before the river's end take the level of the water it ends in.
+     * The last points before the river's end take the level of the water it ends in. A river that ends in no water
+     * keeps a short last stretch on the level above, see {@link #keepShortEndUp}.
      *
      * @param sourceLevel the highest level the river may start at
      * @param fromStart whether the river flows from its first point, as from a waterfall or a fork
@@ -852,6 +853,9 @@ final class ValleyWater {
             backwardSum += lowest;
         }
         int[] levels = fromStart || forwardSum >= backwardSum ? forward : backward;
+        if (joinLevel == NO_JOIN) {
+            keepShortEndUp(course, levels, levels == forward);
+        }
         if (joinLevel != NO_JOIN) {
             // Also where the floor lies lower: the banks then rise to hold the water.
             for (int i = Math.max(0, size - window); i < size; i++) {
@@ -859,6 +863,36 @@ final class ValleyWater {
             }
         }
         return levels;
+    }
+
+    /**
+     * Lifts the lowest stretch of a river that ends in no water to the level above it until that stretch runs on its
+     * level's floor for at least the river's width. A stretch that drops only at the river's very end would lie in the
+     * slope between two levels as a small pool, its banks held up by the slope and the drop, with no way out flush
+     * with its surface.
+     *
+     * @param levels the levels along the course, changed in place
+     * @param downstreamAtEnd whether the river flows towards the last point of its course rather than its first
+     */
+    private void keepShortEndUp(List<double[]> course, int[] levels, boolean downstreamAtEnd) {
+        int end = downstreamAtEnd ? levels.length - 1 : 0;
+        int upstream = downstreamAtEnd ? -1 : 1;
+        while (true) {
+            int last = levels[end];
+            int onFloor = 0;
+            int i = end;
+            for (; i >= 0 && i < levels.length && levels[i] == last; i += upstream) {
+                int x = (int) Math.floor(course.get(i)[0]);
+                int z = (int) Math.floor(course.get(i)[1]);
+                onFloor += terraces.height(x, z) <= terraces.levelHeight(last) ? 1 : 0;
+            }
+            if (i < 0 || i >= levels.length || onFloor * STEP >= 2 * riverRadius) {
+                return;
+            }
+            for (int j = end; j != i; j += upstream) {
+                levels[j] = levels[i];
+            }
+        }
     }
 
     /**
