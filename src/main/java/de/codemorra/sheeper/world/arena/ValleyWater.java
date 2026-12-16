@@ -1077,27 +1077,37 @@ final class ValleyWater {
         return count;
     }
 
-    /** Lays bridges until no larger piece of ground is cut off from the arrival, as far as a bridge can reach it. */
+    /**
+     * Lays bridges until no larger piece of ground is cut off from the arrival, as far as a bridge can reach it. On an
+     * island the river mouths cut the coast, so no foot leads around a river there: only where no bridge away from
+     * the rim joins a pocket, a bridge may land on the coast.
+     */
     private void connect() {
         for (int round = 0; round < 64; round++) {
             boolean[][] reached = reach();
             boolean[][] pocket = pockets(reached);
-            Bridge found = null;
-            search:
-            for (River river : rivers) {
-                for (int i = 0; i < river.course().size(); i += 4) {
-                    Bridge bridge = plan(river.course().get(i));
-                    if (bridge != null && joins(bridge, reached, pocket)) {
-                        found = bridge;
-                        break search;
-                    }
-                }
+            Bridge found = find(reached, pocket, false);
+            if (found == null && sea != null) {
+                found = find(reached, pocket, true);
             }
             if (found == null) {
                 return;
             }
             build(found);
         }
+    }
+
+    /** Returns the first bridge along the rivers that joins reached ground with a pocket, or null if there is none. */
+    private Bridge find(boolean[][] reached, boolean[][] pocket, boolean onCoast) {
+        for (River river : rivers) {
+            for (int i = 0; i < river.course().size(); i += 4) {
+                Bridge bridge = plan(river.course().get(i), onCoast);
+                if (bridge != null && joins(bridge, reached, pocket)) {
+                    return bridge;
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -1113,7 +1123,7 @@ final class ValleyWater {
                 if (nearBridge(point)) {
                     continue;
                 }
-                Bridge bridge = plan(point);
+                Bridge bridge = plan(point, false);
                 if (bridge != null && detour(bridge) > maxDetour) {
                     build(bridge);
                 }
@@ -1177,9 +1187,14 @@ final class ValleyWater {
     /**
      * Plans a bridge across the river at a point of its course, along the axis closest to straight across, or returns
      * null if no bridge fits there: it must start and end on dry ground on every lane, inside the interior and away
-     * from the lake and the entrance, with open valley ground beyond each end, away from the rim.
+     * from the lake and the entrance, with open valley ground beyond each end, away from the rim unless on the coast.
+     *
+     * @param point a point of a river's course: x, z and the direction of flow
+     * @param onCoast whether the bridge may reach onto the ground beyond the rim and its banks may lie there, as on an
+     *            island's coast, which no foot leads around
+     * @return the bridge, or null if none fits there
      */
-    private Bridge plan(double[] point) {
+    private Bridge plan(double[] point, boolean onCoast) {
         double acrossX = -StrictMath.sin(point[2]);
         double acrossZ = StrictMath.cos(point[2]);
         boolean alongX = Math.abs(acrossX) >= Math.abs(acrossZ);
@@ -1203,19 +1218,22 @@ final class ValleyWater {
                 int x = bridge.x(along, lane);
                 int z = bridge.z(along, lane);
                 boolean end = along == from || along == to;
-                if (!shape.contains(x, z) || shape.distanceToRim(x, z) < 0 || lake[x][z] || deck[x][z]
+                if (!shape.contains(x, z) || shape.distanceToRim(x, z) < (onCoast ? -footWidth[x][z] : 0)
+                        || lake[x][z] || deck[x][z]
                         || layout.entrance().kind(x, z) != LavaArenaEntrance.OPEN || end && water[x][z]) {
                     return null;
                 }
             }
         }
-        // Each end needs open valley ground on its bank; near the rim the mountains' foot leads around the river.
+        // Each end needs open valley ground on its bank; near the rim the mountains' foot leads around the river, while
+        // on the coast any dry ground will do.
         for (int lane = FIRST_LANE; lane <= LAST_LANE; lane++) {
             for (int beyond = 0; beyond <= BANK_ROOM; beyond++) {
                 for (int along : new int[] { from - beyond, to + beyond }) {
                     int x = bridge.x(along, lane);
                     int z = bridge.z(along, lane);
-                    if (!shape.contains(x, z) || shape.distanceToRim(x, z) < RIM_ROOM || water[x][z]
+                    boolean bank = onCoast ? isGround(x, z) : shape.distanceToRim(x, z) >= RIM_ROOM;
+                    if (!shape.contains(x, z) || !bank || water[x][z]
                             || layout.entrance().kind(x, z) != LavaArenaEntrance.OPEN) {
                         return null;
                     }
