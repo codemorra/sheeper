@@ -145,6 +145,13 @@ public final class SheeperClientConfig {
                     "false shows them in fixed colours. Takes effect immediately.")
             .define("arenas.rainbow.sky.animated", true);
 
+    public static final ForgeConfigSpec.BooleanValue RAINBOW_MUSIC = BUILDER
+            .comment("Plays the note block melody of the rainbow layouts of all elements, in the ambient sound",
+                    "category, and pauses the game's music meanwhile. false plays the game's music there as in other",
+                    "arenas.",
+                    "Takes effect immediately.")
+            .define("arenas.rainbow.sound.musicEnabled", true);
+
     /** Lightning attack cues. */
     public static final ForgeConfigSpec.DoubleValue LIGHTNING_RING_ARC_SPACING = BUILDER
             .comment("Target spacing in blocks between visible lightning arcs on a ring wave. Lower values show more arcs.")
