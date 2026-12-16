@@ -1,6 +1,8 @@
 package de.codemorra.sheeper.world.arena;
 
 import de.codemorra.sheeper.registry.ModBlocks;
+import de.codemorra.sheeper.util.ResourceLocations;
+import net.minecraft.core.Registry;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Block;
 
@@ -59,6 +61,16 @@ final class ArenaColors {
     /** Returns the arena wool of a colour; only once the blocks are registered. */
     static Block wool(DyeColor color) {
         return ModBlocks.getArenaWool(color);
+    }
+
+    /** Returns the vanilla concrete of a colour. */
+    static Block concrete(DyeColor color) {
+        return Registry.BLOCK.get(ResourceLocations.create("minecraft", color.getName() + "_concrete"));
+    }
+
+    /** Returns the vanilla carpet of a colour. */
+    static Block carpet(DyeColor color) {
+        return Registry.BLOCK.get(ResourceLocations.create("minecraft", color.getName() + "_carpet"));
     }
 
     /** Returns how far the patches' borders shift at a block along one axis, given by the seed. */

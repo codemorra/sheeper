@@ -29,10 +29,6 @@ final class LightningArenaTemplate extends LightningStoneHallTemplate {
     private static final int PEAK_ABOVE_SNOW_LINE = 8;
     /** Gentle slopes carry grass only this far below the snow line, in blocks (test value). */
     private static final int GRASS_BELOW_SNOW = 4;
-    /** Side of the floor cells that hold at most one small stone each, in blocks (test value). */
-    private static final int STONE_CELL = 11;
-    /** Share of floor cells with a small stone, in percent (test value). */
-    private static final int STONE_PERCENT = 20;
     /**
      * Podzol around a trunk: at this share on the trunk's column, falling off evenly to none at the reach, so the
      * patches fray out round (test values).
@@ -286,28 +282,6 @@ final class LightningArenaTemplate extends LightningStoneHallTemplate {
     private boolean isLilyPad(int x, int z) {
         return !layout.falls().isFall(x, z) && layout.noise(66, x / 6.0, z / 6.0) > LILY_FROM
                 && Math.floorMod(layout.hash(x, z, 31), 100) < LILY_PERCENT;
-    }
-
-    /**
-     * Returns the height of the small stone on a floor column, 0 without one. Each floor cell holds at most one stone:
-     * a block or two high, sometimes with a lower block beside it.
-     */
-    private int stoneHeight(int x, int z) {
-        int cellX = Math.floorDiv(x, STONE_CELL);
-        int cellZ = Math.floorDiv(z, STONE_CELL);
-        long roll = layout.hash(cellX, cellZ, 22);
-        if (Math.floorMod(roll, 100) >= STONE_PERCENT) {
-            return 0;
-        }
-        // Keep the stone off the cell's edge so stones of neighboring cells never touch.
-        int centerX = cellX * STONE_CELL + 1 + (int) Math.floorMod(roll >> 8, STONE_CELL - 2);
-        int centerZ = cellZ * STONE_CELL + 1 + (int) Math.floorMod(roll >> 16, STONE_CELL - 2);
-        if (x == centerX && z == centerZ) {
-            return 1 + (int) Math.floorMod(roll >> 24, 2);
-        }
-        int side = (int) Math.floorMod(roll >> 28, 6);
-        int[][] steps = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
-        return side < steps.length && x == centerX + steps[side][0] && z == centerZ + steps[side][1] ? 1 : 0;
     }
 
     /**

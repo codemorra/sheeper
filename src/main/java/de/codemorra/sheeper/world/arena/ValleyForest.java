@@ -11,7 +11,8 @@ import java.util.function.BiPredicate;
  * mountains' foot, leaving wide open ground to move and fight on. Spruces are shaped like vanilla spruces, a straight
  * trunk under a cone of leaves that grows in steps down to a widest layer of at least two blocks per side; the broadleaf
  * trees of an island, oaks and birches, carry a round crown like vanilla ones, two layers of one block per side over
- * two of two blocks, birches on a taller trunk.
+ * two of two blocks, birches on a taller trunk; round trees carry the same crowns among fallen logs. In a valley
+ * ringed by plateaus trees grow on the floor and on the plateaus, each crown on its trunk's side of the barrier.
  * The leaves of different trees never touch, so the forest can always be crossed, and the leaves keep
  * {@link #HEAD_ROOM} blocks free above the ground of every column they cover, so visitors walk under them. No tree
  * stands on the clearing, in the water, on or beside a bridge, around the portal cave or on its rock, on a waterfall's
@@ -21,7 +22,9 @@ import java.util.function.BiPredicate;
 final class ValleyForest {
     /** The kinds of trees a forest grows. */
     enum Kind {
-        SPRUCE, BROADLEAF
+        SPRUCE, BROADLEAF,
+        /** Broadleaf crowns with the spruces' fallen logs among them. */
+        ROUND
     }
 
     /** Side of the cells that hold at most one trunk each (test value). */
@@ -103,7 +106,7 @@ final class ValleyForest {
      * @param layout the finished layout
      * @param floor whether a column's top block is soil that a tree grows on, as the element's materials decide
      * @param isClearing whether a column belongs to the clearing
-     * @param kind the trees to grow; only spruces leave fallen logs
+     * @param kind the trees to grow; oaks and birches alone leave no fallen logs
      */
     ValleyForest(LavaArenaLayout layout, BiPredicate<Integer, Integer> floor, BiPredicate<Integer, Integer> isClearing,
             long seed, Kind kind) {
@@ -136,12 +139,12 @@ final class ValleyForest {
                 int height = MIN_HEIGHT + random.nextInt(MAX_HEIGHT - MIN_HEIGHT + 1);
                 int bare = HEAD_ROOM + 1 + random.nextInt(2);
                 long shape = random.nextLong();
-                boolean birch = kind == Kind.BROADLEAF && Math.floorMod(shape >> 8, 100) < BIRCH_PERCENT;
-                int widest = kind == Kind.BROADLEAF ? CROWN[CROWN.length - 1]
+                boolean birch = kind != Kind.SPRUCE && Math.floorMod(shape >> 8, 100) < BIRCH_PERCENT;
+                int widest = kind != Kind.SPRUCE ? CROWN[CROWN.length - 1]
                         : height >= WIDE_FROM ? MAX_RADIUS : MIN_RADIUS;
                 if (wanted && x < width && z < width && mayGrow(x, z, floor, water, toClearing, toEntrance, toBridge)
-                        && !crowded(x, z, widest)) {
-                    if (kind == Kind.BROADLEAF) {
+                        && !crowded(x, z, widest) && crownStaysOnItsSide(x, z, widest)) {
+                    if (kind != Kind.SPRUCE) {
                         int least = birch ? BIRCH_MIN_TRUNK : OAK_MIN_TRUNK;
                         int most = birch ? BIRCH_MAX_TRUNK : OAK_MAX_TRUNK;
                         addBroadleaf(x, z, least + (int) Math.floorMod(shape >> 16, most - least + 1), birch);
@@ -151,7 +154,7 @@ final class ValleyForest {
                 }
             }
         }
-        if (kind != Kind.SPRUCE) {
+        if (kind == Kind.BROADLEAF) {
             return;
         }
         // Logs draw from their own random, so they leave the trees as they are.
@@ -230,6 +233,14 @@ final class ValleyForest {
     }
 
     /**
+     * Returns the trunk column of the tree whose leaves a block holds, as {@code x * width + z}, or -1 without leaves.
+     */
+    int leavesTrunk(int x, int y, int z) {
+        Tree tree = leavesTree(x, y, z);
+        return tree == null ? -1 : tree.x() * width + tree.z();
+    }
+
+    /**
      * Returns whether a block holds leaves: inside a tree's crown, at least {@link #HEAD_ROOM} free blocks above the
      * walkable surface of its column, and off a waterfall.
      */
@@ -279,9 +290,31 @@ final class ValleyForest {
             float[][] toClearing, float[][] toEntrance, float[][] toBridge) {
         return layout.shape().contains(x, z) && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN
                 && !layout.isLava(x, z) && !water.isDeck(x, z) && !layout.isCaveHill(x, z)
-                && !layout.falls().isFall(x, z) && layout.mountainDepth(x, z) < layout.footWidth(x, z)
+                && !layout.falls().isFall(x, z)
+                && (layout.mountainDepth(x, z) < layout.footWidth(x, z) || layout.isRingReached(x, z)
+                        || layout.isRingPlateau(x, z))
                 && toClearing[x][z] >= CLEARING_GAP && toEntrance[x][z] >= ENTRANCE_GAP
                 && toBridge[x][z] >= BRIDGE_GAP && floor.test(x, z);
+    }
+
+    /**
+     * Returns whether a tree's crown stays on its trunk's side of a ring of plateaus' barrier: a tree on the floor
+     * keeps all its leaves over the floor, a tree on a plateau keeps them off the floor, so they reach at most into
+     * the barrier's plane. Always true without a ring.
+     */
+    private boolean crownStaysOnItsSide(int x, int z, int widest) {
+        if (!layout.features().plateauRing()) {
+            return true;
+        }
+        boolean onFloor = layout.isRingReached(x, z);
+        for (int dx = -widest; dx <= widest; dx++) {
+            for (int dz = -widest; dz <= widest; dz++) {
+                if (layout.isRingReached(x + dx, z + dz) != onFloor) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /** Returns whether a tree with this widest radius would come closer to another tree's leaves than the gap. */

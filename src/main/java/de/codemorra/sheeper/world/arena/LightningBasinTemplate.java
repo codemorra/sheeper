@@ -26,6 +26,10 @@ abstract class LightningBasinTemplate extends BasinArenaTemplate {
     /** Share of the interior that the clearing around the stone circle covers, in percent (test value). */
     static final int CLEARING_PERCENT = 12;
 
+    /** Side of the floor cells that hold at most one small stone each, in blocks (test value). */
+    protected static final int STONE_CELL = 11;
+    /** Share of floor cells with a small stone, in percent (test value). */
+    private static final int STONE_PERCENT = 20;
     /** Share of grass floor columns that carry grass or a fern, in thousandths (test value). */
     private static final int PLANT_PER_MILLE = 120;
     /** Meadows cover the ground where the meadow noise exceeds this value; their plants grow denser (test values). */
@@ -56,6 +60,28 @@ abstract class LightningBasinTemplate extends BasinArenaTemplate {
 
     LightningBasinTemplate(ResourceLocation id, LavaArenaLayout layout) {
         super(id, layout);
+    }
+
+    /**
+     * Returns the height of the small stone on a floor column, 0 without one. Each floor cell holds at most one stone:
+     * a block or two high, sometimes with a lower block beside it.
+     */
+    protected int stoneHeight(int x, int z) {
+        int cellX = Math.floorDiv(x, STONE_CELL);
+        int cellZ = Math.floorDiv(z, STONE_CELL);
+        long roll = layout.hash(cellX, cellZ, 22);
+        if (Math.floorMod(roll, 100) >= STONE_PERCENT) {
+            return 0;
+        }
+        // Keep the stone off the cell's edge so stones of neighboring cells never touch.
+        int centerX = cellX * STONE_CELL + 1 + (int) Math.floorMod(roll >> 8, STONE_CELL - 2);
+        int centerZ = cellZ * STONE_CELL + 1 + (int) Math.floorMod(roll >> 16, STONE_CELL - 2);
+        if (x == centerX && z == centerZ) {
+            return 1 + (int) Math.floorMod(roll >> 24, 2);
+        }
+        int side = (int) Math.floorMod(roll >> 28, 6);
+        int[][] steps = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        return side < steps.length && x == centerX + steps[side][0] && z == centerZ + steps[side][1] ? 1 : 0;
     }
 
     /** Returns the wood of the bridges: planks, stairs, slab and fence. */
