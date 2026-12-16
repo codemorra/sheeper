@@ -38,14 +38,46 @@ public final class ArenaLayoutUnlocks {
         award(player, advancement(code.element(), code.layout().orElseThrow()));
     }
 
-    private static void award(ServerPlayer player, ResourceLocation id) {
+    /**
+     * Unlocks a layout for a player, as an operator command does, and the tab with it.
+     *
+     * @param player the player
+     * @param element the layout's element
+     * @param layout the layout's token
+     * @return whether the layout was locked before
+     */
+    public static boolean grant(ServerPlayer player, ArenaPortalBlock.Type element, String layout) {
+        award(player, ROOT);
+        return award(player, advancement(element, layout));
+    }
+
+    /**
+     * Locks a layout for a player again; the tab stays.
+     *
+     * @param player the player
+     * @param element the layout's element
+     * @param layout the layout's token
+     * @return whether the layout was unlocked before
+     */
+    public static boolean revoke(ServerPlayer player, ArenaPortalBlock.Type element, String layout) {
+        Advancement advancement = player.getServer().getAdvancements().getAdvancement(advancement(element, layout));
+        return advancement != null && player.getAdvancements().revoke(advancement, CRITERION);
+    }
+
+    /** Returns whether the player has entered an arena of the layout, whatever the unlock switch says. */
+    public static boolean hasEntered(ServerPlayer player, ArenaPortalBlock.Type element, String layout) {
+        Advancement advancement = player.getServer().getAdvancements().getAdvancement(advancement(element, layout));
+        return advancement != null && player.getAdvancements().getOrStartProgress(advancement).isDone();
+    }
+
+    private static boolean award(ServerPlayer player, ResourceLocation id) {
         Advancement advancement = player.getServer().getAdvancements().getAdvancement(id);
         if (advancement == null) {
             SheeperMod.LOGGER.warn("The layout unlock advancement {} is missing; {} cannot unlock it.", id,
                     player.getGameProfile().getName());
-            return;
+            return false;
         }
-        player.getAdvancements().award(advancement, CRITERION);
+        return player.getAdvancements().award(advancement, CRITERION);
     }
 
     /**
@@ -58,10 +90,6 @@ public final class ArenaLayoutUnlocks {
      * @return whether the layout is unlocked for the player
      */
     public static boolean isUnlocked(ServerPlayer player, ArenaPortalBlock.Type element, String layout) {
-        if (!ArenaConfig.UNLOCK_REQUIRED.get()) {
-            return true;
-        }
-        Advancement advancement = player.getServer().getAdvancements().getAdvancement(advancement(element, layout));
-        return advancement != null && player.getAdvancements().getOrStartProgress(advancement).isDone();
+        return !ArenaConfig.UNLOCK_REQUIRED.get() || hasEntered(player, element, layout);
     }
 }
