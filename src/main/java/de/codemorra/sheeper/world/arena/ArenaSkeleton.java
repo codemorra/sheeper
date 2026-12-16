@@ -13,13 +13,5 @@ enum ArenaSkeleton {
     /** A plateau above the void with a crumbling edge and the portal cave in a floating rock in front of it. */
     VOID,
     /** A basin under a rock ceiling, enclosed by a wall that opens in bays into the fog. */
-    CAVE;
-
-    /**
-     * Returns the seed from which the skeleton generates a layout's arena. The mountains keep the seed itself; the salt
-     * follows the declaration order, so new skeletons go at the end.
-     */
-    long generationSeed(long seed) {
-        return seed ^ ordinal() * 0x9e3779b97f4a7c15L;
-    }
+    CAVE
 }

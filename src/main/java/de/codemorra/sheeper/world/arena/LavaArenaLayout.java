@@ -268,16 +268,15 @@ final class LavaArenaLayout {
      * @param arenaSeed the arena's seed, from which each layout draws its own arena
      */
     LavaArenaLayout(LavaArenaVariant variant, int area, LavaTerrain terrain, long arenaSeed) {
-        this(variant.skeleton(), area, terrain, arenaSeed, BasinFeatures.ALL);
+        this(variant.skeleton(), area, terrain, variant.generationSeed(arenaSeed), BasinFeatures.ALL);
     }
 
     /**
-     * @param arenaSeed the arena's seed, from which each layout draws its own arena
+     * @param seed the layout's generation seed: the arena's seed salted with the layout's own salt
      * @param features the parts of the basin to build; without the crater lake its columns stay level floor and the
      *        terrain's crater share sets their size
      */
-    LavaArenaLayout(ArenaSkeleton skeleton, int area, LavaTerrain terrain, long arenaSeed, BasinFeatures features) {
-        long seed = skeleton.generationSeed(arenaSeed);
+    LavaArenaLayout(ArenaSkeleton skeleton, int area, LavaTerrain terrain, long seed, BasinFeatures features) {
         this.seed = seed;
         this.features = features;
         shape = new ArenaShape(skeleton, area, seed);
