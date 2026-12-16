@@ -139,6 +139,12 @@ public final class SheeperClientConfig {
             .comment("Local volume multiplier for ambient thunder inside lightning arenas. 0 mutes it.")
             .defineInRange("arenas.lightning.sound.rumbleVolumeMultiplier", 0.6, 0.0, 4.0);
 
+    /** Presentation shared by the rainbow layouts of all elements. */
+    public static final ForgeConfigSpec.BooleanValue RAINBOW_ANIMATED = BUILDER
+            .comment("Animates the rainbow sky and the haze's changing colours in the rainbow layouts of all elements.",
+                    "false shows them in fixed colours. Takes effect immediately.")
+            .define("arenas.rainbow.sky.animated", true);
+
     /** Lightning attack cues. */
     public static final ForgeConfigSpec.DoubleValue LIGHTNING_RING_ARC_SPACING = BUILDER
             .comment("Target spacing in blocks between visible lightning arcs on a ring wave. Lower values show more arcs.")

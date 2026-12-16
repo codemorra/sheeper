@@ -22,9 +22,10 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.material.FogType;
 
 /**
- * The sun of the lightning arenas, drawn into the arena dimension's empty sky: on the island the vanilla sun disc in a
- * soft halo, in the forest and the desert only a diffuse glow, as through a cloud or haze cover. Both stand still away
- * from the zenith and fade as clouds or a sandstorm cover the sky; the void has none.
+ * What is drawn into the arena dimension's empty sky: the rainbow layouts' dome, drawn by {@link ArenaRainbow}, and the
+ * sun of the lightning arenas: on the island the vanilla sun disc in a soft halo, in the forest and the desert only a
+ * diffuse glow, as through a cloud or haze cover. Both suns stand still away from the zenith and fade as clouds or a
+ * sandstorm cover the sky; the void has none.
  */
 final class ArenaSky {
     private static final ResourceLocation SUN = ResourceLocations.create("minecraft", "textures/environment/sun.png");
@@ -49,10 +50,20 @@ final class ArenaSky {
     private ArenaSky() {
     }
 
-    static void render(ClientLevel level, PoseStack poseStack, Camera camera) {
+    static void render(ClientLevel level, PoseStack poseStack, Camera camera, float partialTick) {
         LightningArenaVariant layout = ArenaConfinement.clientBoundary() == null ? null
                 : LightningArenaWeather.clientLayout();
-        if (layout == null || camera.getFluidInCamera() != FogType.NONE) {
+        if (camera.getFluidInCamera() != FogType.NONE) {
+            return;
+        }
+        float rainbow = ArenaDimensionEffects.rainbow();
+        if (rainbow > 0.01F) {
+            // Clouds and sandstorms cover it as they cover the sun.
+            float clear = layout == null ? 1 : LightningArenaWeatherVisuals.clearSky(level);
+            ArenaRainbow.renderSky(level, poseStack, rainbow * clear,
+                    (float) Math.min(1, ArenaDimensionEffects.fogLight()), partialTick);
+        }
+        if (layout == null) {
             return;
         }
         Sun sun = switch (layout) {
