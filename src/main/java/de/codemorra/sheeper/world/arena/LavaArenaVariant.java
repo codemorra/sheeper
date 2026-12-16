@@ -75,13 +75,22 @@ public enum LavaArenaVariant {
     }
 
     /**
-     * Chooses the layout of a new arena from its seed, so that the same arena code gives the same layout wherever that
-     * layout is enabled: adding a layout moves only the seeds it wins, disabling one only the seeds it held.
+     * Chooses the layout of a new arena from its seed with {@link ArenaLayoutDraw}, so that the same arena code gives
+     * the same layout wherever that layout is enabled: a special layout with the given share, otherwise a normal one;
+     * adding a layout moves only the seeds it wins, disabling one only the seeds it held, within its group.
      *
      * @param enabled the enabled layouts; none falls back to {@link #MOUNTAINS}
+     * @param specialPercent share of seeds that draw a special layout, 0 to 100, or
+     *        {@link ArenaLayoutDraw#WITHOUT_GROUPS} to draw every enabled layout alike
      */
-    public static LavaArenaVariant forSeed(long seed, List<LavaArenaVariant> enabled) {
+    public static LavaArenaVariant forSeed(long seed, List<LavaArenaVariant> enabled, int specialPercent) {
         List<LavaArenaVariant> choices = Arrays.stream(values()).filter(enabled::contains).toList();
-        return ArenaLayoutDraw.pick(seed, LAYOUT_SALT, choices, variant -> variant.salt, MOUNTAINS);
+        return ArenaLayoutDraw.pick(seed, LAYOUT_SALT, choices, variant -> variant.salt,
+                LavaArenaVariant::isSpecial, specialPercent, MOUNTAINS);
+    }
+
+    /** Returns whether the layout is a special one, drawn with its own share and rarer than the normal ones. */
+    public boolean isSpecial() {
+        return this == VOID || this == RAINBOW;
     }
 }

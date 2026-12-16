@@ -110,12 +110,15 @@ public final class PortalActivation {
         }
 
         long seed = code != null ? code.seed() : level.getRandom().nextLong();
+        int special = ArenaConfig.specialLayoutPercent();
         ArenaSettings settings = switch (type) {
-            case LAVA -> new LavaArenaSettings(LavaArenaVariant.forSeed(seed, LavaSheeperConfig.enabledLayouts()),
+            case LAVA -> new LavaArenaSettings(
+                    LavaArenaVariant.forSeed(seed, LavaSheeperConfig.enabledLayouts(), special),
                     LavaSheeperConfig.terrain());
             case LIGHTNING -> new LightningArenaSettings(LightningArenaVariant.forSeed(seed,
-                    LightningSheeperConfig.enabledLayouts()), LightningSheeperConfig.WATER_PERCENT.get());
-            case WATER -> new WaterArenaSettings(WaterArenaVariant.forSeed(seed, WaterSheeperConfig.enabledLayouts()),
+                    LightningSheeperConfig.enabledLayouts(), special), LightningSheeperConfig.WATER_PERCENT.get());
+            case WATER -> new WaterArenaSettings(
+                    WaterArenaVariant.forSeed(seed, WaterSheeperConfig.enabledLayouts(), special),
                     code != null && code.depth().isPresent() ? code.depth().getAsInt()
                             : WaterSheeperConfig.depthSettings().depthFor(seed),
                     WaterSheeperConfig.AIR_VENT_DENSITY.get());

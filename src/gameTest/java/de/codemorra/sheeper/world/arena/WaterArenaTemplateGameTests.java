@@ -16,6 +16,7 @@ import net.minecraft.tags.FluidTags;
 
 /** Checks the generated water layouts without building them into the shared test world. */
 public final class WaterArenaTemplateGameTests {
+    private static final int SPECIAL = ArenaLayoutDraw.DEFAULT_SPECIAL_PERCENT;
     private WaterArenaTemplateGameTests() {
     }
 
@@ -43,16 +44,17 @@ public final class WaterArenaTemplateGameTests {
         List<WaterArenaVariant> hallOrGrotto = List.of(WaterArenaVariant.HALL, WaterArenaVariant.GROTTO);
         Set<WaterArenaVariant> chosen = EnumSet.noneOf(WaterArenaVariant.class);
         for (long seed = -32; seed < 32; seed++) {
-            WaterArenaVariant variant = WaterArenaVariant.forSeed(seed, all);
-            context.expect(variant == WaterArenaVariant.forSeed(seed, all), "Seed " + seed + " must repeat its layout");
+            WaterArenaVariant variant = WaterArenaVariant.forSeed(seed, all, SPECIAL);
+            context.expect(variant == WaterArenaVariant.forSeed(seed, all, SPECIAL),
+                    "Seed " + seed + " must repeat its layout");
             chosen.add(variant);
             for (WaterArenaVariant only : all) {
-                WaterArenaVariant drawn = WaterArenaVariant.forSeed(seed, List.of(only));
+                WaterArenaVariant drawn = WaterArenaVariant.forSeed(seed, List.of(only), SPECIAL);
                 context.expect(drawn == only, "Seed " + seed + " with only " + only + " enabled drew " + drawn);
             }
-            WaterArenaVariant drawn = WaterArenaVariant.forSeed(seed, hallOrGrotto);
+            WaterArenaVariant drawn = WaterArenaVariant.forSeed(seed, hallOrGrotto, SPECIAL);
             context.expect(hallOrGrotto.contains(drawn), "Seed " + seed + " without the reef drew " + drawn);
-            drawn = WaterArenaVariant.forSeed(seed, List.of());
+            drawn = WaterArenaVariant.forSeed(seed, List.of(), SPECIAL);
             context.expect(drawn == WaterArenaVariant.REEF, "Seed " + seed + " without layouts drew " + drawn);
         }
         context.expect(chosen.equals(EnumSet.allOf(WaterArenaVariant.class)),

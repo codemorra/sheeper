@@ -11,14 +11,15 @@ import de.codemorra.sheeper.util.ResourceLocations;
 import org.junit.jupiter.api.Test;
 
 class LightningArenaVariantTest {
+    private static final int SPECIAL = ArenaLayoutDraw.DEFAULT_SPECIAL_PERCENT;
     private static final List<LightningArenaVariant> ALL = List.of(LightningArenaVariant.values());
 
     @Test
     void theSeedChoosesTheSameLayoutEveryTimeAndUsesEveryEnabledLayout() {
         Set<LightningArenaVariant> chosen = EnumSet.noneOf(LightningArenaVariant.class);
         for (long seed = -32; seed < 32; seed++) {
-            LightningArenaVariant variant = LightningArenaVariant.forSeed(seed, ALL);
-            assertEquals(variant, LightningArenaVariant.forSeed(seed, ALL), "seed " + seed);
+            LightningArenaVariant variant = LightningArenaVariant.forSeed(seed, ALL, SPECIAL);
+            assertEquals(variant, LightningArenaVariant.forSeed(seed, ALL, SPECIAL), "seed " + seed);
             chosen.add(variant);
         }
         assertEquals(EnumSet.copyOf(ALL), chosen);
@@ -28,9 +29,9 @@ class LightningArenaVariantTest {
     void onlyEnabledLayoutsAreChosenAndNoneFallsBackToTheForest() {
         for (long seed : new long[] { 0, 7, Long.MIN_VALUE, Long.MAX_VALUE }) {
             for (LightningArenaVariant only : ALL) {
-                assertEquals(only, LightningArenaVariant.forSeed(seed, List.of(only)));
+                assertEquals(only, LightningArenaVariant.forSeed(seed, List.of(only), SPECIAL));
             }
-            assertEquals(LightningArenaVariant.FOREST, LightningArenaVariant.forSeed(seed, List.of()));
+            assertEquals(LightningArenaVariant.FOREST, LightningArenaVariant.forSeed(seed, List.of(), SPECIAL));
         }
     }
 
