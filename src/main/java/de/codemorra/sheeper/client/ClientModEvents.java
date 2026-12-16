@@ -10,6 +10,7 @@ import de.codemorra.sheeper.registry.ModBlockEntities;
 import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.registry.ModEntities;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import de.codemorra.sheeper.client.renderer.ArenaAltarRenderer;
 import de.codemorra.sheeper.client.renderer.ArenaBarrierRenderer;
 import de.codemorra.sheeper.client.renderer.ElementalSheeperRenderer;
 import de.codemorra.sheeper.client.renderer.LavaProjectileRenderer;
@@ -143,6 +144,7 @@ public class ClientModEvents {
     @SubscribeEvent
     public static void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(ModBlockEntities.ARENA_BARRIER.get(), ArenaBarrierRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.ARENA_ALTAR.get(), ArenaAltarRenderer::new);
         event.registerEntityRenderer(ModEntities.LAVA_SHEEPER.get(), LavaSheeperRenderer::new);
         event.registerEntityRenderer(ModEntities.LAVA_PROJECTILE.get(), LavaProjectileRenderer::new);
         event.registerEntityRenderer(ModEntities.LIGHTNING_SHEEPER.get(), ElementalSheeperRenderer::new);

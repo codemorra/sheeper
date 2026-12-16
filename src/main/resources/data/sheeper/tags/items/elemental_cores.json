@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "sheeper:lava_core",
+    "sheeper:lightning_core",
+    "sheeper:water_core"
+  ]
+}
