@@ -186,12 +186,12 @@ public final class LavaSheeperConfig {
                     "eruptions of existing geysers at once; their vents keep steaming.")
             .define("arena.environment.geysers.enabled", true);
 
-    public static final ForgeConfigSpec.IntValue AREA_PER_GEYSER = BUILDER
-            .comment("Interior area in blocks squared per geyser; smaller values give more geysers. Arenas place fewer",
-                    "where the floor offers no room. New arenas capture this value when their layout is selected;",
-                    "the same arena code gives a different landscape if this value differs.")
-            .defineInRange("arena.environment.geysers.areaPerGeyser", 250, LavaArenaLimits.MIN_AREA_PER_GEYSER,
-                    LavaArenaLimits.MAX_AREA_PER_GEYSER);
+    public static final ForgeConfigSpec.IntValue GEYSER_DENSITY = BUILDER
+            .comment("How many geysers new lava arenas get, in percent of the highest sensible density (one geyser",
+                    "per " + LavaArenaLimits.MIN_AREA_PER_GEYSER + " blocks squared of interior). 0 places none; where the",
+                    "floor offers no room, fewer are placed. New arenas capture this value when their layout is",
+                    "selected; the same arena code gives a different landscape if this value differs.")
+            .defineInRange("arena.environment.geysers.densityPercent", 40, 0, 100);
 
     public static final ForgeConfigSpec.DoubleValue GEYSER_MIN_INTERVAL_SECONDS = BUILDER
             .comment("Shortest rest of a geyser between two eruptions, in seconds; each rest is drawn anew.",
@@ -232,7 +232,7 @@ public final class LavaSheeperConfig {
     /** Returns the current terrain settings for new lava arenas. */
     public static LavaTerrain terrain() {
         return new LavaTerrain(CRATER_LAKE_PERCENT.get(), LAVA_PERCENT.get(), LAKES_ENABLED.get(),
-                RIVERS_ENABLED.get(), PUDDLES_ENABLED.get(), GEYSERS_ENABLED.get() ? AREA_PER_GEYSER.get() : 0);
+                RIVERS_ENABLED.get(), PUDDLES_ENABLED.get(), GEYSERS_ENABLED.get() ? LavaArenaLimits.areaPerGeyser(GEYSER_DENSITY.get()) : 0);
     }
 
     /** Returns the shortest rest between two geyser eruptions in ticks, the smaller of both interval bounds. */
