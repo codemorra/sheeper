@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Lava arena layouts shared by the layout stage tests. They are built once, because every test class that keeps its
+ * Lava arena layouts shared by the layout stage tests, mountains and rainbow. They are built once, because every test class that keeps its
  * own layouts would multiply the memory they take.
  */
 final class LavaArenaSamples {
@@ -15,7 +15,12 @@ final class LavaArenaSamples {
     record Sample(LavaArenaLayout layout, int lavaPercent, String description) {
     }
 
-    /** All areas and lava shares from the default to the maximum, over several seeds, plus regression cases. */
+    /** The rainbow layout's samples, which {@link #ALL} includes. */
+    static final List<Sample> RAINBOW = rainbow();
+    /**
+     * All areas and lava shares from the default to the maximum, over several seeds, plus regression cases and the
+     * rainbow layout's samples.
+     */
     static final List<Sample> ALL = build();
 
     private LavaArenaSamples() {
@@ -36,6 +41,22 @@ final class LavaArenaSamples {
                 8734936140201007995L), 15, "arena code 8734936140201007995@10000"));
         // Holds a ring river.
         samples.add(new Sample(ringLayout(), 30, "ring river"));
+        samples.addAll(RAINBOW);
+        return samples;
+    }
+
+    /** The rainbow layout, whose floor lies on terraces, over all areas, both lava shares and two seeds. */
+    private static List<Sample> rainbow() {
+        List<Sample> samples = new ArrayList<>();
+        for (int area : AREAS) {
+            for (int lavaPercent : LAVA_PERCENTS) {
+                for (long seed : new long[] { 3, 42 }) {
+                    samples.add(new Sample(new LavaArenaLayout(LavaArenaVariant.RAINBOW, area,
+                            new LavaTerrain(20, lavaPercent, true, true, true, 250), seed), lavaPercent,
+                            "rainbow, area " + area + ", lava " + lavaPercent + " percent, seed " + seed));
+                }
+            }
+        }
         return samples;
     }
 
