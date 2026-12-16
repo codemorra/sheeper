@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "item": "sheeper:lava_core"
+    },
+    "title": {
+      "translate": "advancements.sheeper.arena_layouts.root.title"
+    },
+    "description": {
+      "translate": "advancements.sheeper.arena_layouts.root.description"
+    },
+    "background": "minecraft:textures/block/obsidian.png",
+    "frame": "task",
+    "show_toast": false,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "entered": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "parent": "sheeper:arena_layouts/root",
+  "display": {
+    "icon": {
+      "item": "sheeper:lightning_core"
+    },
+    "title": {
+      "translate": "advancements.sheeper.arena_layouts.lightning_rainbow.title"
+    },
+    "description": {
+      "translate": "advancements.sheeper.arena_layouts.lightning_rainbow.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": true
+  },
+  "criteria": {
+    "entered": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "parent": "sheeper:arena_layouts/root",
+  "display": {
+    "icon": {
+      "item": "sheeper:water_core"
+    },
+    "title": {
+      "translate": "advancements.sheeper.arena_layouts.water_reef.title"
+    },
+    "description": {
+      "translate": "advancements.sheeper.arena_layouts.water_reef.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": true
+  },
+  "criteria": {
+    "entered": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}
