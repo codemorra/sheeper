@@ -39,6 +39,22 @@ final class LavaArenaLayout {
     static final int CREST_MIN = FLOOR + 30;
     /** The crest rises up to this much above its lowest height, three blocks below the template's top. */
     static final int CREST_SPAN = HEIGHT - 3 - CREST_MIN;
+    /**
+     * Behind a ring of plateaus, the crest's lowest height and its span: lower than the mountains', since visitors
+     * stay on the floor, but above the arena's ceiling (test values).
+     */
+    static final int RING_CREST_MIN = FLOOR + 26;
+    private static final int RING_CREST_SPAN = 12;
+    /**
+     * The plateaus' top above the lowest floor level and how far it rises above that along the ring, and their width
+     * beyond the rim and how far it grows along the ring (test values).
+     */
+    static final int PLATEAU_MIN_HEIGHT = 5;
+    static final int PLATEAU_HEIGHT_SPAN = 5;
+    private static final int PLATEAU_MIN_WIDTH = 6;
+    private static final int PLATEAU_WIDTH_SPAN = 4;
+    /** Lateral columns by which the cut through the plateaus reaches beyond the cave's mouth on either side. */
+    private static final int CUT_MARGIN = 2;
     /** Floor between the entrance and the crater lake. */
     private static final int LAKE_CLEARANCE = 8;
     private static final double MAX_LAKE_RADIUS = 0.85;
@@ -196,6 +212,8 @@ final class LavaArenaLayout {
     private final int width;
     private final long seed;
     private final BasinFeatures features;
+    /** Behind a ring of plateaus, the columns whose barrier blocks keep visitors off them; null otherwise. */
+    private boolean[][] ringBarrier;
     /** Columns that the rock around the portal cave raised. */
     private final boolean[][] caveHill;
     /** The rivers and lake of a valley; null where lava forms are laid. */
@@ -302,7 +320,7 @@ final class LavaArenaLayout {
         // Above the void the raised cave's stairway ends on the level that its foot meets.
         entrance = new LavaArenaEntrance(shape, seed, features.raisedCave(),
                 terraces != null && !features.raisedCave() ? terraces.caveLift(shape) : 0, features.builtCave(),
-                terraces != null && features.raisedCave() ? terraces::levelFloor : null);
+                terraces != null && features.raisedCave() ? terraces::levelFloor : null, features.plateauRing());
         double heading = StrictMath.atan2(shape.outZ(), shape.outX());
         double rim = shape.entranceRim();
         boolean[][] entranceColumns = new boolean[width][width];
@@ -341,6 +359,10 @@ final class LavaArenaLayout {
                         && Math.abs(shape.lateral(x, z) - 0.5) <= ROCK_COAST_HALF_WIDTH) {
                     // In front of the portal rock the island reaches out to the cave's mouth.
                     footWidth[x][z] = (float) (entrance.mouth() - shape.entranceRim() - 0.5);
+                }
+                if (features.plateauRing()) {
+                    // No foot: the plateaus rise at the rim, except where the cut leads through them to the mouth.
+                    footWidth[x][z] = isCut(x, z) ? (float) (entrance.mouth() - shape.entranceRim() + 2) : 0;
                 }
             }
         }
@@ -535,6 +557,74 @@ final class LavaArenaLayout {
         decor = new LavaArenaDecor(this, seed, terrain.areaPerGeyser());
         ceiling = isCave() ? new LavaArenaCeiling(this, seed) : null;
         debris = isVoid() ? new LavaArenaDebris(this, seed) : null;
+        if (features.plateauRing()) {
+            markRingBarrier();
+        }
+    }
+
+    /**
+     * Returns whether a column lies in the cut that leads through the ring of plateaus to the cave's mouth, the
+     * threshold in front of the mouth included.
+     */
+    private boolean isCut(int x, int z) {
+        int lateral = shape.lateral(x, z);
+        int axial = shape.axial(x, z);
+        byte kind = entrance.kind(x, z);
+        return kind != LavaArenaEntrance.CAVE && kind != LavaArenaEntrance.CAVE_ROCK && axial > 0
+                && axial < entrance.mouth()
+                && lateral >= entrance.mouthLeft() - CUT_MARGIN && lateral <= entrance.mouthRight() + CUT_MARGIN;
+    }
+
+    /**
+     * Marks the columns that carry the barrier behind a ring of plateaus: every column outside the ground visitors
+     * reach that touches it, also diagonally, so the barrier closes without a gap along the plateaus, the cut's sides
+     * and the rock around the mouth. The cave's air has its own rock above it and carries none.
+     */
+    private void markRingBarrier() {
+        ringBarrier = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (!shape.contains(x, z) || isReached(x, z) || entrance.kind(x, z) == LavaArenaEntrance.CAVE) {
+                    continue;
+                }
+                for (int dx = -1; dx <= 1 && !ringBarrier[x][z]; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        if (isReached(x + dx, z + dz)) {
+                            ringBarrier[x][z] = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns whether visitors reach a column behind a ring of plateaus: the interior, the cut and the threshold in
+     * front of the mouth, but not the cave, which they leave through its mouth.
+     */
+    private boolean isReached(int x, int z) {
+        if (x < 0 || z < 0 || x >= width || z >= width || !shape.contains(x, z)) {
+            return false;
+        }
+        byte kind = entrance.kind(x, z);
+        if (kind == LavaArenaEntrance.CAVE || kind == LavaArenaEntrance.CAVE_ROCK) {
+            return false;
+        }
+        return kind != LavaArenaEntrance.OPEN || isInterior(x, z) || mountainDepth(x, z) < footWidth[x][z];
+    }
+
+    /**
+     * Returns whether a column carries barrier blocks from above its ground up to the arena's ceiling, so visitors
+     * never get onto the ring of plateaus or the rock behind it; false without a ring.
+     */
+    boolean isRingBarrier(int x, int z) {
+        return ringBarrier != null && x >= 0 && z >= 0 && x < width && z < width && ringBarrier[x][z];
+    }
+
+    /** Returns the parts of the basin this layout builds. */
+    BasinFeatures features() {
+        return features;
     }
 
     /**
@@ -1938,9 +2028,11 @@ final class LavaArenaLayout {
                     continue;
                 }
                 // Around a floor-level cave the rock rises from the valley floor as a hill, too.
+                // Behind a ring of plateaus the hill rises only beyond the rim, beside the cut.
                 boolean mountain = kind == LavaArenaEntrance.OPEN && shape.contains(x, z) && !lake[x][z]
                         && !forms.isNotch(x, z)
-                        && (!features.raisedCave() || mountainDepth(x, z) >= footWidth[x][z]);
+                        && (features.plateauRing() ? mountainDepth(x, z) > footWidth[x][z]
+                                : !features.raisedCave() || mountainDepth(x, z) >= footWidth[x][z]);
                 if (kind != LavaArenaEntrance.CAVE && kind != LavaArenaEntrance.CAVE_ROCK && !mountain
                         || distance[x][z] > CAVE_SHELL + CAVE_SHOULDER) {
                     continue;
@@ -2313,21 +2405,40 @@ final class LavaArenaLayout {
         return (int) Math.round(Math.max(LAVA_LEVEL + 1, LAVA_LEVEL + (height - LAVA_LEVEL) * keep));
     }
 
-    /** The mountain over the rim: its climbable foot slope, then a wall up to an uneven crest. */
+    /**
+     * The mountain over the rim: its climbable foot slope, then a wall up to an uneven crest. Behind a ring of plateaus
+     * a cliff at the rim rises to the plateau, from whose outer edge the wall rises; the cut keeps the floor's height.
+     */
     private int mountainHeight(int x, int z, int floor, double depth) {
         // Rubble only lies on the mountain's foot: on the floor it would lift whole shores above their lava.
         double rubble = depth > 0 ? 1.6 * noise(2, x / 9.0, z / 9.0) : 0;
         double foot = footWidth[x][z];
         double rise = features.steepFoot() ? 1.0 : 0.6;
-        if (depth < foot) {
-            return floor + (int) Math.floor(rise * depth + rubble);
+        double start;
+        int crestMin = CREST_MIN;
+        int crestSpan = CREST_SPAN;
+        if (features.plateauRing()) {
+            if (depth <= 0 || depth < foot) {
+                return floor;
+            }
+            foot = plateauWidth(x, z);
+            start = plateauTop(x, z);
+            if (depth < foot) {
+                return (int) start;
+            }
+            crestMin = RING_CREST_MIN;
+            crestSpan = RING_CREST_SPAN;
+        } else {
+            if (depth < foot) {
+                return floor + (int) Math.floor(rise * depth + rubble);
+            }
+            start = floor + Math.floor(rise * foot + rubble);
         }
-        double start = floor + Math.floor(rise * foot + rubble);
         // Massifs and saddles around the whole ring, with smaller summits on them. Value noise clusters around its
         // middle; the stretch uses the whole span, so low saddles and high massifs are about as common.
         double massif = Math.min(1, Math.max(0, (noise(3, x / 28.0, z / 28.0) - 0.25) / 0.5));
         double summits = noise(7, x / 10.0, z / 10.0);
-        double crest = CREST_MIN + Math.floor(CREST_SPAN * Math.min(0.999, 0.7 * massif + 0.3 * summits));
+        double crest = crestMin + Math.floor(crestSpan * Math.min(0.999, 0.7 * massif + 0.3 * summits));
         double t = Math.min(1, (depth - foot) / (features.steepFoot() ? STEEP_WALL_WIDTH : WALL_WIDTH));
         double height = lerp(start, crest, t);
         if (t < 1) {
@@ -2339,6 +2450,21 @@ final class LavaArenaLayout {
             }
         }
         return (int) Math.round(height);
+    }
+
+    /**
+     * Returns the y of a plateau's top in a ring of plateaus: varying smoothly along the ring, so the cliff at the rim
+     * stands at least a few blocks above the highest floor level.
+     */
+    private int plateauTop(int x, int z) {
+        // Value noise clusters around its middle; the stretch uses the whole span.
+        double spread = Math.min(0.999, Math.max(0, (noise(310, x / 20.0, z / 20.0) - 0.25) / 0.5));
+        return FLOOR + PLATEAU_MIN_HEIGHT + (int) Math.floor((PLATEAU_HEIGHT_SPAN + 1) * spread);
+    }
+
+    /** Returns how far a ring's plateau reaches beyond the rim at a column, varying smoothly along the ring. */
+    private double plateauWidth(int x, int z) {
+        return PLATEAU_MIN_WIDTH + PLATEAU_WIDTH_SPAN * noise(311, x / 16.0, z / 16.0);
     }
 
     /**

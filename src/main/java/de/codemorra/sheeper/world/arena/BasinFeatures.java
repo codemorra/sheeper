@@ -28,21 +28,34 @@ package de.codemorra.sheeper.world.arena;
  * @param flatFloor whether the floor beyond the crater lake's surroundings lies on three broad terraces one block
  *        apart instead of its gentle relief; the crater's surroundings, the banks sloping down to lava and the
  *        mountains' foot keep theirs. Not with {@code valleyWater}, whose levels take the floor's place
+ * @param plateauRing whether a ring of plateaus replaces the mountains' climbable foot: a cliff at the rim, a plateau
+ *        whose height above the floor varies along the ring, then the wall up to a lower crest that still rises above
+ *        the arena's ceiling; the floor-level cave lies in the wall behind the plateaus, reached through a cut in the
+ *        ring at floor level. With {@code valleyWater}, the valley's three levels lie one block apart, as an island's,
+ *        and the water stays inland: rivers rise as springs and keep away from the rim, as on an island
  */
 record BasinFeatures(boolean craterLake, boolean rockFormations, boolean raisedCave, boolean valleyWater,
-        boolean steepFoot, boolean islandRange, boolean quicksand, boolean builtCave, boolean flatFloor) {
+        boolean steepFoot, boolean islandRange, boolean quicksand, boolean builtCave, boolean flatFloor,
+        boolean plateauRing) {
     /** Everything, with a built portal hall: the lava arena. */
     static final BasinFeatures ALL = new BasinFeatures(true, true, true, false, false, true, false, true);
 
     /** The parameters without the ones added later, which keep their defaults: the floor keeps its relief. */
     BasinFeatures(boolean craterLake, boolean rockFormations, boolean raisedCave, boolean valleyWater,
             boolean steepFoot, boolean islandRange, boolean quicksand, boolean builtCave) {
-        this(craterLake, rockFormations, raisedCave, valleyWater, steepFoot, islandRange, quicksand, builtCave, false);
+        this(craterLake, rockFormations, raisedCave, valleyWater, steepFoot, islandRange, quicksand, builtCave, false,
+                false);
     }
 
     /** Returns these parameters with the floor beyond the crater's surroundings on three terraces. */
     BasinFeatures withFlatFloor() {
         return new BasinFeatures(craterLake, rockFormations, raisedCave, valleyWater, steepFoot, islandRange,
-                quicksand, builtCave, true);
+                quicksand, builtCave, true, plateauRing);
+    }
+
+    /** Returns these parameters with a ring of plateaus in place of the mountains' foot. */
+    BasinFeatures withPlateauRing() {
+        return new BasinFeatures(craterLake, rockFormations, raisedCave, valleyWater, steepFoot, islandRange,
+                quicksand, builtCave, flatFloor, true);
     }
 }

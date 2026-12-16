@@ -34,7 +34,8 @@ import java.util.SplittableRandom;
  * bridges and the settling of levels treat it like the rest of the water; {@link #isWater} leaves it out.
  *
  * <p>On a plateau above the void there are no mountains either: the lake and the rivers lie inland, as the lava does in
- * the lava void, so no water falls over the edge.
+ * the lava void, so no water falls over the edge. A valley ringed by plateaus keeps its water inland the same way, so
+ * no water reaches the plateaus.
  */
 final class ValleyWater {
     /** The block of a bridge column at its {@link #deck(int, int) deck}. */
@@ -192,7 +193,10 @@ final class ValleyWater {
     private final boolean[][] seaRock;
     /** Whether some of an island's rivers flow into the sea. */
     private boolean seaRivers;
-    /** Whether the arena has no mountains around it, so lakes and rivers keep inland: an island or the void. */
+    /**
+     * Whether lakes and rivers keep inland: on an island or the void, which have no mountains around them, and in a
+     * valley ringed by plateaus, which no water reaches.
+     */
     private final boolean inland;
     private final SplittableRandom random;
     private final double entranceHeading;
@@ -220,7 +224,7 @@ final class ValleyWater {
         this.terraces = terraces;
         this.sea = sea;
         this.seaRock = seaRock;
-        inland = sea != null || layout.isVoid();
+        inland = sea != null || layout.isVoid() || layout.features().plateauRing();
         shape = layout.shape();
         width = shape.width();
         this.footWidth = footWidth;

@@ -70,7 +70,8 @@ final class ArenaSky {
             case ISLAND -> ISLAND;
             case FOREST -> FOREST;
             case DESERT -> DESERT;
-            case VOID -> null;
+            // The rainbow's sheep sun stands in the rainbow sky instead.
+            case VOID, RAINBOW -> null;
         };
         float clear = LightningArenaWeatherVisuals.clearSky(level);
         if (sun == null || clear <= 0.01F) {

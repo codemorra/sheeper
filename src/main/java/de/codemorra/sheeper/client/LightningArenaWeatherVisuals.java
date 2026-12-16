@@ -103,7 +103,7 @@ public final class LightningArenaWeatherVisuals {
                 case VOID -> new Parts(0, 0, 0, wind);
                 case DESERT -> new Parts(reached(stage, LightningArenaWeather.DARKENED), 0,
                         reached(stage, LightningArenaWeather.RAIN), wind);
-                case FOREST, ISLAND -> new Parts(reached(stage, LightningArenaWeather.DARKENED),
+                case FOREST, ISLAND, RAINBOW -> new Parts(reached(stage, LightningArenaWeather.DARKENED),
                         reached(stage, LightningArenaWeather.RAIN), 0, wind);
             };
         }

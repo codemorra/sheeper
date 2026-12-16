@@ -10,9 +10,9 @@ import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
- * Harmless strikes of a lightning arena's storm stage, only outside the playable area: on the forest's peaks, in the
- * desert's quicksand beyond its side bound and into the void beyond the plateau's edge. The island gets none, because
- * its boss will strike into the sea. Strikes inside the arena come only from the boss fight.
+ * Harmless strikes of a lightning arena's storm stage, only outside the playable area: on the forest's peaks and the
+ * rainbow's wall, in the desert's quicksand beyond its side bound and into the void beyond the plateau's edge. The
+ * island gets none, because its boss will strike into the sea. Strikes inside the arena come only from the boss fight.
  */
 final class LightningArenaStrikes {
     /** Chance per tick of a strike while players are in the arena: one every eight seconds on average (test value). */
@@ -59,6 +59,9 @@ final class LightningArenaStrikes {
                 case DESERT -> !boundary.withinSide(x, z) && isQuicksand(level, new BlockPos(x, top - 1, z));
                 case VOID -> top <= level.getMinBuildHeight() && !placement.holdsMobs(x, z);
                 case ISLAND -> false;
+                // The wall's crest rises above the ceiling; the barrier above the plateaus reaches it, so only a
+                // column higher than that is wall.
+                case RAINBOW -> top > boundary.ceiling() + 1;
             };
             if (fits) {
                 return new BlockPos(x, layout == LightningArenaVariant.VOID ? boundary.originY() - VOID_DEPTH : top, z);
