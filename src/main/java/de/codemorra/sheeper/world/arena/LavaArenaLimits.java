@@ -39,6 +39,20 @@ public final class LavaArenaLimits {
         return densityPercent == 0 ? 0 : Math.round(MIN_AREA_PER_GEYSER * 100F / densityPercent);
     }
 
+    /**
+     * Converts an interior area per geyser back to the geyser density, the inverse of {@link #areaPerGeyser}.
+     *
+     * @param areaPerGeyser the area in blocks squared per geyser; 0 for no geysers
+     * @return the density in percent of the densest spacing, 0 to 100
+     * @throws IllegalArgumentException if the area is not allowed
+     */
+    public static int geyserPercent(int areaPerGeyser) {
+        if (!allowsAreaPerGeyser(areaPerGeyser)) {
+            throw new IllegalArgumentException("Invalid area per geyser: " + areaPerGeyser);
+        }
+        return areaPerGeyser == 0 ? 0 : Math.round(MIN_AREA_PER_GEYSER * 100F / areaPerGeyser);
+    }
+
     /** Returns whether an area per geyser is allowed: 0 for no geysers, or within the density limits. */
     public static boolean allowsAreaPerGeyser(int area) {
         return area == 0 || area >= MIN_AREA_PER_GEYSER && area <= MAX_AREA_PER_GEYSER;

@@ -465,31 +465,29 @@ public final class WaterSheeperConfig {
 
     public static final ForgeConfigSpec.BooleanValue REEF_LAYOUT_ENABLED = BUILDER
             .comment("Whether new water arenas may use the reef layout: a reef lagoon in a closed rock shell whose",
-                    "vaulted roof curves in from the walls and a few pillars, open only in a few holes. The layout",
-                    "is drawn from the arena seed among the enabled layouts, so the same arena code gives the same",
-                    "layout where the same layouts are enabled. If no layout is",
-                    "enabled, the reef layout is used. Changes apply to portals activated afterwards. Existing arenas",
-                    "keep their layout.")
+                    "vaulted roof curves in from the walls and a few pillars, open only in a few holes.",
+                    "Random arenas draw their layout among the enabled layouts; a configured core with a disabled layout",
+                    "is refused. If no layout is enabled, random arenas use the reef layout. Changes apply to portals",
+                    "activated afterwards. Existing arenas keep their layout.")
             .define("arena.layouts.reefEnabled", true);
 
     public static final ForgeConfigSpec.BooleanValue HALL_LAYOUT_ENABLED = BUILDER
             .comment("Whether new water arenas may use the sunken hall layout: a flooded, ruined hall of pillars under",
                     "a ceiling on the water with a few broken pockets of air and a sunken fountain ring in the middle,",
-                    "left through an opening in the wall at the portal's end. Drawn from the arena seed like",
-                    "the other layouts. Changes apply to portals activated afterwards. Existing arenas keep their",
-                    "layout.")
+                    "left through an opening in the wall at the portal's end. Drawn like the other layouts. Changes",
+                    "apply to portals activated afterwards. Existing arenas keep their layout.")
             .define("arena.layouts.hallEnabled", true);
 
     public static final ForgeConfigSpec.BooleanValue GROTTO_LAYOUT_ENABLED = BUILDER
             .comment("Whether new water arenas may use the grotto layout: a flooded, closed cave of chambers under a",
                     "rock ceiling hanging into the water, with pillars, dripstone and a few domes of air, lit only by",
-                    "glow lichen, sea pickles and glow berries. Drawn from the arena seed like the other",
+                    "glow lichen, sea pickles and glow berries. Drawn like the other",
                     "layouts. Changes apply to portals activated afterwards. Existing arenas keep their layout.")
             .define("arena.layouts.grottoEnabled", true);
 
     public static final ForgeConfigSpec.BooleanValue RAINBOW_LAYOUT_ENABLED = BUILDER
             .comment("Whether new water arenas may use the rainbow layout: the grotto in coloured wool, without",
-                    "seagrass or kelp, in bluer water under a rainbow sky. Drawn from the arena seed like the other",
+                    "seagrass or kelp, in bluer water under a rainbow sky. Drawn like the other",
                     "layouts. Changes apply to portals activated afterwards. Existing arenas keep their layout.")
             .define("arena.layouts.rainbowEnabled", true);
 

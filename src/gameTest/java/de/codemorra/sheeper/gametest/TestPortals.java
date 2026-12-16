@@ -46,7 +46,7 @@ final class TestPortals {
         // A Creative player does not use up the core.
         TestPlayer activator = context.player(context.level, Vec3.atBottomCenterOf(frame.origin().south(4)));
         activator.setGameMode(GameType.CREATIVE);
-        var status = PortalActivation.activate(activator, frame.ringBlocks().get(1), Direction.NORTH, core);
+        var status = PortalActivation.activate(activator, frame.ringBlocks().get(1), Direction.NORTH, core).status();
         context.expect(status == PortalActivation.Status.ACTIVATED, "The test portal must activate, got " + status);
     }
 

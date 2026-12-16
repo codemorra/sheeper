@@ -3,6 +3,7 @@ package de.codemorra.sheeper.world.arena;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -11,15 +12,12 @@ import javax.annotation.Nullable;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.block.SheeperWoolBlock;
-import de.codemorra.sheeper.config.ArenaConfig;
-import de.codemorra.sheeper.config.LavaSheeperConfig;
-import de.codemorra.sheeper.config.LightningSheeperConfig;
-import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.item.ElementalCoreItem;
 import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -52,8 +50,21 @@ public final class PortalActivation {
         BLOCKED_OPENING,
         AMBIGUOUS_FRAME,
         INVALID_CODE,
-        AREA_CODE_DISABLED,
+        CODE_NOT_ALLOWED,
         UNAVAILABLE
+    }
+
+    /**
+     * The result of an activation attempt.
+     *
+     * @param status the outcome
+     * @param message the message telling the player why the core was refused, null when it was activated
+     */
+    public record Outcome(Status status, @Nullable Component message) {
+        private static Outcome of(Status status) {
+            return new Outcome(status, status == Status.ACTIVATED ? null
+                    : Component.translatable("portal.sheeper.activation." + status.name().toLowerCase(Locale.ROOT)));
+        }
     }
 
     private enum FrameState {
@@ -64,84 +75,72 @@ public final class PortalActivation {
     }
 
     /**
-     * Activates the portal frame around a clicked wool block. Checks first, then reserves the arena
-     * with the seed and area of the core's code or the config, then places the opening and records the
-     * portal, and only then consumes the core (not in Creative mode). A failure after the reservation
-     * undoes everything.
+     * Activates the portal frame around a clicked wool block. Checks first, then reserves the arena with every value
+     * of a configured core, or for an unmodified core a random seed, a layout drawn independently of it and the
+     * config's values, then places the opening and records the portal, and only then consumes the core (not in
+     * Creative mode). A configured core is refused when its stored values are invalid, its layout is disabled or its
+     * area or water depth is not allowed on this server. A failure after the reservation undoes everything.
      *
      * @param player the player using the core
      * @param clicked the clicked block
      * @param face the clicked side, null if unknown
      * @param core the core stack in the player's hand
-     * @return the outcome
+     * @return the outcome and, unless activated, the message for the player
      * @throws IllegalArgumentException if the stack holds no elemental core
      */
-    public static Status activate(ServerPlayer player, BlockPos clicked, @Nullable Direction face, ItemStack core) {
+    public static Outcome activate(ServerPlayer player, BlockPos clicked, @Nullable Direction face, ItemStack core) {
         if (!(core.getItem() instanceof ElementalCoreItem coreItem)) {
             throw new IllegalArgumentException("Not an elemental core: " + core);
         }
         ArenaPortalBlock.Type type = coreItem.portalType();
         ServerLevel level = player.getLevel();
         if (!Level.OVERWORLD.equals(level.dimension())) {
-            return Status.NOT_OVERWORLD;
+            return Outcome.of(Status.NOT_OVERWORLD);
         }
         ServerLevel arenas = level.getServer().getLevel(SheeperArenas.DIMENSION);
         if (arenas == null || !ArenaSlots.get(arenas).isReadable()) {
-            return Status.UNAVAILABLE;
+            return Outcome.of(Status.UNAVAILABLE);
         }
         ArenaSlots slots = ArenaSlots.get(arenas);
         ArenaPortals catalog = slots.portalStructures();
 
         FrameSearch search = findFrame(level, catalog, clicked, face);
         if (search.frame() == null) {
-            return search.failure();
+            return Outcome.of(search.failure());
         }
         PortalFrame frame = search.frame();
-        ArenaCode code = null;
-        Optional<String> storedCode = ElementalCoreItem.arenaCode(core);
-        if (storedCode.isPresent()) {
-            code = ArenaCode.parse(storedCode.get()).code();
-            if (code == null || !code.fitsCore(type == ArenaPortalBlock.Type.WATER)) {
-                return Status.INVALID_CODE;
+        Optional<ArenaCode.Result> stored = ElementalCoreItem.arenaCode(core);
+        ArenaCode code;
+        if (stored.isPresent()) {
+            code = stored.get().code();
+            if (code == null) {
+                return new Outcome(Status.INVALID_CODE, Component.translatable("portal.sheeper.activation.invalid_code",
+                        ArenaCodes.problem(stored.get().problem())));
             }
-            if (!ArenaConfig.allows(code)) {
-                return Status.AREA_CODE_DISABLED;
+            Optional<Component> refusal = ArenaCodes.refusal(code);
+            if (refusal.isPresent()) {
+                return new Outcome(Status.CODE_NOT_ALLOWED, refusal.get());
             }
+        } else {
+            code = ArenaCodes.random(type, level.getRandom().nextLong());
         }
-
-        long seed = code != null ? code.seed() : level.getRandom().nextLong();
-        int special = ArenaConfig.specialLayoutPercent();
-        ArenaSettings settings = switch (type) {
-            case LAVA -> new LavaArenaSettings(
-                    LavaArenaVariant.forSeed(seed, LavaSheeperConfig.enabledLayouts(), special),
-                    LavaSheeperConfig.terrain());
-            case LIGHTNING -> new LightningArenaSettings(LightningArenaVariant.forSeed(seed,
-                    LightningSheeperConfig.enabledLayouts(), special), LightningSheeperConfig.WATER_PERCENT.get());
-            case WATER -> new WaterArenaSettings(
-                    WaterArenaVariant.forSeed(seed, WaterSheeperConfig.enabledLayouts(), special),
-                    code != null && code.depth().isPresent() ? code.depth().getAsInt()
-                            : WaterSheeperConfig.depthSettings().depthFor(seed),
-                    WaterSheeperConfig.AIR_VENT_DENSITY.get());
-        };
-        ArenaAreaSettings areas = switch (type) {
-            case LAVA -> LavaSheeperConfig.areaSettings();
-            case LIGHTNING -> LightningSheeperConfig.areaSettings();
-            case WATER -> WaterSheeperConfig.areaSettings();
-        };
-        int area = code != null && code.area().isPresent() ? code.area().getAsInt() : areas.areaFor(seed);
+        long seed = code.seed();
+        // Drawn apart from the seed, so a copied seed never decides the layout.
+        ArenaSettings settings = ArenaCodes.settings(code, level.getRandom().nextLong());
+        int area = code.area();
         ArenaSlots.Reservation reservation;
         try {
             // An existing reservation without a portal is a leftover that must clear first.
             reservation = slots.reservationForPortal(frame.anchor()).isPresent() ? null
                     : slots.reserve(arenas, frame.anchor(), settings, area, seed,
-                            code != null ? code.canonical() : "")
+                            stored.isPresent() ? code.text() : "")
                             .orElse(null);
         } catch (IllegalStateException failure) {
             SheeperMod.LOGGER.error("Could not reserve an arena for the portal at {}", frame.anchor(), failure);
-            return Status.UNAVAILABLE;
+            return Outcome.of(Status.UNAVAILABLE);
         }
         if (reservation == null) {
-            return Status.UNAVAILABLE;
+            return Outcome.of(Status.UNAVAILABLE);
         }
 
         ArenaPortals.Structure portal = structure(level, frame, type);
@@ -159,14 +158,14 @@ public final class PortalActivation {
             } catch (RuntimeException undoFailure) {
                 SheeperMod.LOGGER.error("Could not undo the activation of the portal at {}", frame.anchor(), undoFailure);
             }
-            return Status.UNAVAILABLE;
+            return Outcome.of(Status.UNAVAILABLE);
         }
 
         if (!player.getAbilities().instabuild) {
             core.shrink(1);
         }
         playEffect(level, frame, type);
-        return Status.ACTIVATED;
+        return Outcome.of(Status.ACTIVATED);
     }
 
     private static FrameSearch findFrame(ServerLevel level, ArenaPortals catalog, BlockPos clicked,

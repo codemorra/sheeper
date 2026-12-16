@@ -8,6 +8,8 @@ import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.item.ElementalCoreItem;
 import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.registry.ModItems;
+import de.codemorra.sheeper.world.arena.ArenaCode;
+import de.codemorra.sheeper.world.arena.ArenaCodes;
 import de.codemorra.sheeper.world.arena.ArenaLayoutDraw;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.LavaArenaSettings;
@@ -36,8 +38,6 @@ final class LavaPortalActivationGameTests {
                 LavaPortalActivationGameTests::activatesInBothAxes));
         tests.add(new SheeperGameTests.Scenario("lava_portal_rejects_invalid_frames",
                 LavaPortalActivationGameTests::rejectsInvalidFrames));
-        tests.add(new SheeperGameTests.Scenario("lava_portal_rejects_code_area_when_disabled",
-                LavaPortalActivationGameTests::rejectsCodeAreaWhenDisabled));
         tests.add(new SheeperGameTests.Scenario("portal_activation_follows_the_core_element",
                 LavaPortalActivationGameTests::followsCoreElement));
         tests.add(new SheeperGameTests.Scenario("portal_activation_draws_with_the_special_share",
@@ -67,9 +67,14 @@ final class LavaPortalActivationGameTests {
     static ItemStack core(int count, String code) {
         ItemStack core = new ItemStack(ModItems.LAVA_CORE.get(), count);
         if (code != null) {
-            ElementalCoreItem.setArenaCode(core, code);
+            ElementalCoreItem.setArenaCode(core, code(ArenaPortalBlock.Type.LAVA, code));
         }
         return core;
+    }
+
+    /** Reads a code text of an element, filling the positions it leaves out with the config's defaults. */
+    static ArenaCode code(ArenaPortalBlock.Type element, String text) {
+        return ArenaCode.parse(text, ArenaCodes.defaults(element, "0"), ArenaCodes.layoutTokens(element)).code();
     }
 
     static ArenaSlots slots(GameTestContext context) {
@@ -103,7 +108,7 @@ final class LavaPortalActivationGameTests {
         context.expect(reservation != null && reservation.seed() == 42L && reservation.targetArea() == 3000,
                 "The arena must be reserved with the seed and area of the code: " + reservation);
 
-        context.expect(PortalActivation.activate(survivor, context.pos(3, 2, 3), Direction.NORTH, survivorCore)
+        context.expect(PortalActivation.activate(survivor, context.pos(3, 2, 3), Direction.NORTH, survivorCore).status()
                 == PortalActivation.Status.FRAME_IN_USE && survivorCore.getCount() == 1 && isEmpty(context, left)
                 && slots(context).reservationForPortal(left.anchor()).isEmpty(),
                 "A frame sharing a block with an active portal must be refused without a reservation");
@@ -181,7 +186,7 @@ final class LavaPortalActivationGameTests {
 
         var nether = context.level.getServer().getLevel(Level.NETHER);
         TestPlayer inNether = context.player(nether, Vec3.atBottomCenterOf(new BlockPos(0, 80, 0)));
-        context.expect(PortalActivation.activate(inNether, BlockPos.ZERO, Direction.NORTH, core)
+        context.expect(PortalActivation.activate(inNether, BlockPos.ZERO, Direction.NORTH, core).status()
                 == PortalActivation.Status.NOT_OVERWORLD && core.getCount() == 1,
                 "A core must not activate a portal outside the Overworld");
         context.pass();
@@ -189,32 +194,12 @@ final class LavaPortalActivationGameTests {
 
     private static void expectRefused(GameTestContext context, TestPlayer player, ItemStack core, PortalFrame frame,
             BlockPos clicked, Direction face, PortalActivation.Status expected, String description) {
-        var status = PortalActivation.activate(player, clicked, face, core);
+        var status = PortalActivation.activate(player, clicked, face, core).status();
         context.expect(status == expected, "Using a core on " + description + " must give " + expected + ", gave " + status);
         context.expect(core.getCount() == 1, "Using a core on " + description + " must keep the core");
         context.expect(frame.openingBlocks().stream().noneMatch(pos -> context.level.getBlockState(pos)
                 .is(ModBlocks.ARENA_PORTAL.get())) && slots(context).reservationForPortal(frame.anchor()).isEmpty(),
                 "Using a core on " + description + " must neither place a portal nor reserve an arena");
-    }
-
-    private static void rejectsCodeAreaWhenDisabled(GameTestContext context) {
-        context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
-        context.set(ArenaConfig.CODE_AREA_ENABLED, false);
-        PortalFrame withArea = frame(context, Direction.Axis.X, 3, 3);
-        PortalFrame withoutArea = frame(context, Direction.Axis.X, 12, 3);
-        TestPlayer player = context.player(10, 1, 10);
-        ItemStack areaCore = core(1, "Vulkan@12000");
-        expectRefused(context, player, areaCore, withArea, withArea.ringBlocks().get(1), Direction.NORTH,
-                PortalActivation.Status.AREA_CODE_DISABLED, "a core whose code sets the area");
-
-        ItemStack plainCode = core(1, "Vulkan");
-        context.expect(PortalActivation.activate(player, withoutArea.ringBlocks().get(1), Direction.NORTH, plainCode)
-                == PortalActivation.Status.ACTIVATED && plainCode.isEmpty(),
-                "A code without an area must keep working while the switch is off");
-        var reservation = slots(context).reservationForPortal(withoutArea.anchor()).orElse(null);
-        context.expect(reservation != null && reservation.seed() == "Vulkan".hashCode() && reservation.targetArea() == 2500,
-                "The text seed must be reserved with the configured area: " + reservation);
-        context.pass();
     }
 
     /**

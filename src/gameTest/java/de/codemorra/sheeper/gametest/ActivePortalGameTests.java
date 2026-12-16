@@ -195,7 +195,7 @@ final class ActivePortalGameTests {
         context.expect(slots.state(released).orElse(null) == ArenaSlots.State.RELEASING,
                 "The released arena must still be cleaning up, got " + slots.state(released));
         var status = PortalActivation.activate(activator, frame.ringBlocks().get(1), Direction.NORTH,
-                LavaPortalActivationGameTests.core(1, null));
+                LavaPortalActivationGameTests.core(1, null)).status();
         context.expect(status == PortalActivation.Status.ACTIVATED,
                 "A deactivated frame must activate again at once, got " + status);
         var renewed = slots.reservationForPortal(frame.anchor()).orElse(null);

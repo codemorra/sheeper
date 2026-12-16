@@ -549,9 +549,9 @@ public final class LightningSheeperConfig {
 
     public static final ForgeConfigSpec.BooleanValue FOREST_LAYOUT_ENABLED = BUILDER
             .comment("Whether new lightning arenas may use the forest layout: an alpine valley enclosed by mountains.",
-                    "The layout is drawn from the arena seed among the enabled layouts, so the same arena code gives",
-                    "the same layout where the same layouts are enabled. If no layout is enabled, the forest layout",
-                    "is used. Changes apply to portals activated afterwards. Existing arenas keep their layout.")
+                    "Random arenas draw their layout among the enabled layouts; a configured core with a disabled layout",
+                    "is refused. If no layout is enabled, random arenas use the forest layout. Changes apply to portals",
+                    "activated afterwards. Existing arenas keep their layout.")
             .define("arena.layouts.forestEnabled", true);
 
     public static final ForgeConfigSpec.BooleanValue ISLAND_LAYOUT_ENABLED = BUILDER

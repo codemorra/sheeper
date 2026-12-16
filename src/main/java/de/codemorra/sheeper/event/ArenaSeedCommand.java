@@ -1,13 +1,10 @@
 package de.codemorra.sheeper.event;
 
-import java.util.OptionalInt;
-
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import de.codemorra.sheeper.SheeperMod;
-import de.codemorra.sheeper.world.arena.ArenaCode;
+import de.codemorra.sheeper.world.arena.ArenaCodes;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
-import de.codemorra.sheeper.world.arena.WaterArenaSettings;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -43,15 +40,9 @@ public final class ArenaSeedCommand {
             return outside(source);
         }
 
-        // Keep the text the player entered, which is easier to share, but always add the area and a water arena's
-        // depth so the code recreates the same layout whatever the config of the next server says.
-        OptionalInt depth = reservation.settings() instanceof WaterArenaSettings water ? OptionalInt.of(water.depth())
-                : OptionalInt.empty();
-        ArenaCode entered = reservation.code().isEmpty() ? null : ArenaCode.parse(reservation.code()).code();
-        if (entered == null) {
-            entered = ArenaCode.parse(Long.toString(reservation.seed())).code();
-        }
-        String copyable = entered.withArenaSize(reservation.targetArea(), depth);
+        // The seed as it was entered, the drawn layout and every value the arena was built with, so the code
+        // recreates the same arena whatever the config of the next server says.
+        String copyable = ArenaCodes.of(reservation).text();
         MutableComponent code = Component.literal(copyable).withStyle(style -> style.withColor(ChatFormatting.GREEN)
                 .withUnderlined(true).withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, copyable))
                 .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,

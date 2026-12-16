@@ -1,12 +1,10 @@
 package de.codemorra.sheeper.event;
 
-import java.util.Locale;
 
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.block.SheeperWoolBlock;
 import de.codemorra.sheeper.item.ElementalCoreItem;
 import de.codemorra.sheeper.world.arena.PortalActivation;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -29,11 +27,10 @@ public final class PortalActivationEvents {
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide));
         if (event.getEntity() instanceof ServerPlayer player) {
-            PortalActivation.Status status = PortalActivation.activate(player, event.getPos(), event.getFace(),
+            PortalActivation.Outcome outcome = PortalActivation.activate(player, event.getPos(), event.getFace(),
                     event.getItemStack());
-            if (status != PortalActivation.Status.ACTIVATED) {
-                player.displayClientMessage(Component.translatable(
-                        "portal.sheeper.activation." + status.name().toLowerCase(Locale.ROOT)), true);
+            if (outcome.message() != null) {
+                player.displayClientMessage(outcome.message(), true);
             }
         }
     }
