@@ -45,6 +45,8 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
     private static ClientLevel atmosphereLevel;
     /** How far the atmosphere has blended into a rainbow layout's, so the rainbow sky fades in and out with it. */
     private static float rainbow;
+    /** The atmosphere's fog light without the weather, blended alike, for the sky above the clouds. */
+    private static double skyLight = 1;
     /** The last computed fog colour; fog volumes take it, so they show the same weather and layout as the haze. */
     private static float[] fogColor = { 0.5F, 0.5F, 0.5F };
 
@@ -119,6 +121,7 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
         if (rainbowTarget) {
             target = ArenaRainbow.animated(target, level);
         }
+        double skyTarget = target.fogLight();
         target = LightningArenaWeatherVisuals.weathered(target);
         if (layout != null) {
             target = configured(target, SheeperClientConfig.LIGHTNING_TINT_STRENGTH.get(),
@@ -132,6 +135,7 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
         }
         // A new level is entered through a loading screen, so it starts with its own atmosphere.
         atmosphere = level == atmosphereLevel ? atmosphere.lerp(target, ATMOSPHERE_BLEND) : target;
+        skyLight = level == atmosphereLevel ? skyLight + (skyTarget - skyLight) * ATMOSPHERE_BLEND : skyTarget;
         float rainbowShare = rainbowTarget ? 1 : 0;
         rainbow = level == atmosphereLevel ? rainbow + (rainbowShare - rainbow) * (float) ATMOSPHERE_BLEND
                 : rainbowShare;
@@ -198,6 +202,14 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
     /** Returns the current atmosphere's factor on the fog colour, so the fog under water darkens with the haze. */
     static double fogLight() {
         return atmosphere.fogLight();
+    }
+
+    /**
+     * Returns the current atmosphere's fog light without the weather's dimming, for a sky that the clouds darken by
+     * covering it.
+     */
+    static double skyLight() {
+        return skyLight;
     }
 
     /** Returns the arena dimension's fog colour of the last frame, so fog volumes blend into the haze. */

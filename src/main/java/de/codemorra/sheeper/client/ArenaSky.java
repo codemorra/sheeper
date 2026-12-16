@@ -58,10 +58,16 @@ final class ArenaSky {
         }
         float rainbow = ArenaDimensionEffects.rainbow();
         if (rainbow > 0.01F) {
-            // Clouds and sandstorms cover it as they cover the sun.
-            float clear = layout == null ? 1 : LightningArenaWeatherVisuals.clearSky(level);
-            ArenaRainbow.renderSky(level, poseStack, rainbow * clear,
-                    (float) Math.min(1, ArenaDimensionEffects.fogLight()), partialTick);
+            float share = rainbow;
+            double light = ArenaDimensionEffects.fogLight();
+            if (layout == LightningArenaVariant.RAINBOW) {
+                // The lightning rainbow's sky stays behind its clouds, which alone darken it by covering it.
+                light = ArenaDimensionEffects.skyLight();
+            } else if (layout != null) {
+                // Clouds and sandstorms cover it as they cover the sun.
+                share *= LightningArenaWeatherVisuals.clearSky(level);
+            }
+            ArenaRainbow.renderSky(level, poseStack, share, (float) Math.min(1, light), partialTick);
         }
         if (layout == null) {
             return;

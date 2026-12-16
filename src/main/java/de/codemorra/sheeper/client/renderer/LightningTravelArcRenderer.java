@@ -12,6 +12,10 @@ import net.minecraft.world.phys.Vec3;
 
 /** Draws the travelling lightning and the compact charge it forms at the arena center. */
 public final class LightningTravelArcRenderer {
+    /** The lightning's blue glow around a pale blue core. */
+    private static final float[] GLOW = { 0.25F, 0.65F, 1 };
+    private static final float[] CORE = { 0.82F, 0.95F, 1 };
+
     private LightningTravelArcRenderer() {
     }
 
@@ -145,10 +149,22 @@ public final class LightningTravelArcRenderer {
     /** Crossed ribbons keep lightning visible from either side of its path. */
     static void drawSegment(VertexConsumer buffer, Matrix4f matrix, Vec3 from, Vec3 to, Vec3 side, Vec3 up,
             float alpha) {
-        ribbon(buffer, matrix, from, to, side.scale(0.16), 0.25F, 0.65F, alpha * 0.55F);
-        ribbon(buffer, matrix, from, to, up.scale(0.16), 0.25F, 0.65F, alpha * 0.55F);
-        ribbon(buffer, matrix, from, to, side.scale(0.055), 0.82F, 0.95F, alpha);
-        ribbon(buffer, matrix, from, to, up.scale(0.055), 0.82F, 0.95F, alpha);
+        drawSegment(buffer, matrix, from, to, side, up, alpha, GLOW, CORE);
+    }
+
+    /**
+     * Draws a segment like {@link #drawSegment(VertexConsumer, Matrix4f, Vec3, Vec3, Vec3, Vec3, float)} in other
+     * colours.
+     *
+     * @param glow red, green and blue of the wide glow
+     * @param core red, green and blue of the narrow core
+     */
+    static void drawSegment(VertexConsumer buffer, Matrix4f matrix, Vec3 from, Vec3 to, Vec3 side, Vec3 up,
+            float alpha, float[] glow, float[] core) {
+        ribbon(buffer, matrix, from, to, side.scale(0.16), glow, alpha * 0.55F);
+        ribbon(buffer, matrix, from, to, up.scale(0.16), glow, alpha * 0.55F);
+        ribbon(buffer, matrix, from, to, side.scale(0.055), core, alpha);
+        ribbon(buffer, matrix, from, to, up.scale(0.055), core, alpha);
     }
 
     private static Vec3 arcPoint(TravelArc arc, Vec3 side, Vec3 up, int segments, double point) {
@@ -168,25 +184,24 @@ public final class LightningTravelArcRenderer {
     }
 
     private static void ribbon(VertexConsumer buffer, Matrix4f matrix, Vec3 from, Vec3 to, Vec3 width,
-            float red, float green, float alpha) {
+            float[] color, float alpha) {
         Vec3 leftStart = from.subtract(width);
         Vec3 rightStart = from.add(width);
         Vec3 rightEnd = to.add(width);
         Vec3 leftEnd = to.subtract(width);
-        vertex(buffer, matrix, leftStart, red, green, alpha);
-        vertex(buffer, matrix, rightStart, red, green, alpha);
-        vertex(buffer, matrix, rightEnd, red, green, alpha);
-        vertex(buffer, matrix, leftEnd, red, green, alpha);
+        vertex(buffer, matrix, leftStart, color, alpha);
+        vertex(buffer, matrix, rightStart, color, alpha);
+        vertex(buffer, matrix, rightEnd, color, alpha);
+        vertex(buffer, matrix, leftEnd, color, alpha);
         // The vanilla lightning render type culls back faces.
-        vertex(buffer, matrix, leftEnd, red, green, alpha);
-        vertex(buffer, matrix, rightEnd, red, green, alpha);
-        vertex(buffer, matrix, rightStart, red, green, alpha);
-        vertex(buffer, matrix, leftStart, red, green, alpha);
+        vertex(buffer, matrix, leftEnd, color, alpha);
+        vertex(buffer, matrix, rightEnd, color, alpha);
+        vertex(buffer, matrix, rightStart, color, alpha);
+        vertex(buffer, matrix, leftStart, color, alpha);
     }
 
-    private static void vertex(VertexConsumer buffer, Matrix4f matrix, Vec3 point,
-            float red, float green, float alpha) {
+    private static void vertex(VertexConsumer buffer, Matrix4f matrix, Vec3 point, float[] color, float alpha) {
         buffer.vertex(matrix, (float) point.x, (float) point.y, (float) point.z)
-                .color(red, green, 1, alpha).endVertex();
+                .color(color[0], color[1], color[2], alpha).endVertex();
     }
 }
