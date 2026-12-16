@@ -5,6 +5,7 @@ import java.util.Map;
 
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.block.AirVentBlock;
+import de.codemorra.sheeper.block.ArenaAltarBlock;
 import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.block.ArenaWoolBlock;
@@ -56,6 +57,10 @@ public class ModBlocks {
     // The rainbow layout's geyser of arena wool: like it, never burning and without an item.
     public static final RegistryObject<RainbowGeyserBlock> RAINBOW_GEYSER = BLOCKS.register("rainbow_geyser",
             () -> new RainbowGeyserBlock(arenaWoolProperties(DyeColor.WHITE)));
+
+    // Mined like the enchanting table it resembles; the cores on it stay with the players working there.
+    public static final RegistryObject<ArenaAltarBlock> ARENA_ALTAR = BLOCKS.register("arena_altar",
+            () -> new ArenaAltarBlock(BlockBehaviour.Properties.copy(Blocks.ENCHANTING_TABLE)));
 
     // No item: only water arena templates place air vents, buried under the floor. Unlike sand it does not fall.
     public static final RegistryObject<AirVentBlock> AIR_VENT = BLOCKS.register("air_vent",

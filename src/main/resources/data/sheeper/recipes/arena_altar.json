@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " C ",
+    "WWW",
+    "OOO"
+  ],
+  "key": {
+    "C": {
+      "tag": "sheeper:elemental_cores"
+    },
+    "W": {
+      "tag": "sheeper:sheeper_wool"
+    },
+    "O": {
+      "item": "minecraft:obsidian"
+    }
+  },
+  "result": {
+    "item": "sheeper:arena_altar"
+  }
+}
