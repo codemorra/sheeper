@@ -53,7 +53,7 @@ public final class ArenaFingerprintGameTests {
     public static void add(List<SheeperGameTests.Scenario> tests) {
         tests.add(scenario("lava_layouts_match_their_fingerprints", "lava", 4, ArenaFingerprintGameTests::lavaSamples)
                 .in(GameTestGroup.LAVA));
-        tests.add(scenario("lightning_layouts_match_their_fingerprints", "lightning", 4, ArenaFingerprintGameTests::lightningSamples)
+        tests.add(scenario("lightning_layouts_match_their_fingerprints", "lightning", 5, ArenaFingerprintGameTests::lightningSamples)
                 .in(GameTestGroup.LIGHTNING));
         tests.add(scenario("water_layouts_match_their_fingerprints", "water", 3, ArenaFingerprintGameTests::waterSamples)
                 .in(GameTestGroup.WATER));

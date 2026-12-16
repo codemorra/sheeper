@@ -46,7 +46,7 @@ class ValleyWaterTest {
         for (long seed = 1; seed <= 20; seed++) {
             for (Sample sample : new Sample[] { ValleySamples.sample(area, 15, seed),
                     ValleySamples.island(area, 15, seed), ValleySamples.desert(area, 15, seed),
-                    ValleySamples.voidPlateau(area, 15, seed) }) {
+                    ValleySamples.voidPlateau(area, 15, seed), ValleySamples.rainbow(area, 15, seed) }) {
                 LavaArenaLayout layout = sample.layout();
                 int water = 0;
                 for (int x = 0; x < layout.width(); x++) {

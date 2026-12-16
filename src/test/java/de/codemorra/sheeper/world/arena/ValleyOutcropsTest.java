@@ -3,6 +3,8 @@ package de.codemorra.sheeper.world.arena;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.stream.Stream;
+
 import org.junit.jupiter.api.Test;
 
 import de.codemorra.sheeper.world.arena.ValleySamples.Sample;
@@ -11,7 +13,7 @@ class ValleyOutcropsTest {
     @Test
     void outcropsStayLowAndLeaveRoomToTheWayTheWaterBridgesTreesAndTheClearing() {
         int outcrops = 0;
-        for (Sample sample : ValleySamples.ALL) {
+        for (Sample sample : Stream.concat(ValleySamples.ALL.stream(), ValleySamples.RAINBOWS.stream()).toList()) {
             LavaArenaLayout layout = sample.layout();
             int width = layout.width();
             for (int x = 0; x < width; x++) {
