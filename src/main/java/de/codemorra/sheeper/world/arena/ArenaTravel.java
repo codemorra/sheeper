@@ -95,7 +95,9 @@ public final class ArenaTravel {
         if (!teleport(player, arenas, arrival, placement.arrivalFacing().toYRot(), 0,
                 ArenaPortalBlock.Type.byElement(reservation.element()).orElse(null))) {
             player.getPersistentData().remove(VISIT);
+            return;
         }
+        ArenaLayoutUnlocks.unlock(player, reservation);
     }
 
     /**

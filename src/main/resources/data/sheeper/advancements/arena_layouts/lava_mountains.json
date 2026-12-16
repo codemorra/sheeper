@@ -1,0 +1,23 @@
+{
+  "parent": "sheeper:arena_layouts/root",
+  "display": {
+    "icon": {
+      "item": "sheeper:lava_core"
+    },
+    "title": {
+      "translate": "advancements.sheeper.arena_layouts.lava_mountains.title"
+    },
+    "description": {
+      "translate": "advancements.sheeper.arena_layouts.lava_mountains.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": true
+  },
+  "criteria": {
+    "entered": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

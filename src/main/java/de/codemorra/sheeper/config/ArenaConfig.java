@@ -33,6 +33,13 @@ public final class ArenaConfig {
                     "false.")
             .defineInRange("arena.layouts.specialPercent", ArenaLayoutDraw.DEFAULT_SPECIAL_PERCENT, 0, 100);
 
+    public static final ForgeConfigSpec.BooleanValue UNLOCK_REQUIRED = BUILDER
+            .comment("Whether players must unlock a layout before they can choose it at an arena altar. A player",
+                    "unlocks a layout by entering an arena of it, whoever opened it; the unlocks are advancements in",
+                    "the \"Arena Layouts\" tab, which operators can grant or revoke with /advancement. false lets",
+                    "every player choose every enabled layout, for example on creative servers. Applies at once.")
+            .define("arena.layouts.unlockRequired", true);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private ArenaConfig() {
