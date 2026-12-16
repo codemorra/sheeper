@@ -212,8 +212,13 @@ final class LavaArenaLayout {
     private final int width;
     private final long seed;
     private final BasinFeatures features;
-    /** Behind a ring of plateaus, the columns whose barrier blocks keep visitors off them; null otherwise. */
+    /**
+     * Behind a ring of plateaus, the columns whose barrier blocks keep visitors off them, the columns visitors reach
+     * and the plateaus' level tops; null otherwise.
+     */
     private boolean[][] ringBarrier;
+    private boolean[][] ringReached;
+    private boolean[][] ringPlateau;
     /** Columns that the rock around the portal cave raised. */
     private final boolean[][] caveHill;
     /** The rivers and lake of a valley; null where lava forms are laid. */
@@ -582,6 +587,16 @@ final class LavaArenaLayout {
      */
     private void markRingBarrier() {
         ringBarrier = new boolean[width][width];
+        ringReached = new boolean[width][width];
+        ringPlateau = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                ringReached[x][z] = isReached(x, z);
+                ringPlateau[x][z] = shape.contains(x, z) && !ringReached[x][z] && !caveHill[x][z]
+                        && entrance.kind(x, z) == LavaArenaEntrance.OPEN && mountainDepth(x, z) < plateauWidth(x, z)
+                        && ground[x][z] == plateauTop(x, z);
+            }
+        }
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 if (!shape.contains(x, z) || isReached(x, z) || entrance.kind(x, z) == LavaArenaEntrance.CAVE) {
@@ -620,6 +635,16 @@ final class LavaArenaLayout {
      */
     boolean isRingBarrier(int x, int z) {
         return ringBarrier != null && x >= 0 && z >= 0 && x < width && z < width && ringBarrier[x][z];
+    }
+
+    /** Returns whether visitors reach a column behind a ring of plateaus; false without a ring. */
+    boolean isRingReached(int x, int z) {
+        return ringReached != null && x >= 0 && z >= 0 && x < width && z < width && ringReached[x][z];
+    }
+
+    /** Returns whether a column belongs to the level top of a ring's plateau; false without a ring. */
+    boolean isRingPlateau(int x, int z) {
+        return ringPlateau != null && x >= 0 && z >= 0 && x < width && z < width && ringPlateau[x][z];
     }
 
     /** Returns the parts of the basin this layout builds. */
