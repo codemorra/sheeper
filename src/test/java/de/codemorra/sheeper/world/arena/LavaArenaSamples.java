@@ -41,6 +41,6 @@ final class LavaArenaSamples {
 
     /** Returns a layout that holds a ring river. */
     static LavaArenaLayout ringLayout() {
-        return new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, 8000, new LavaTerrain(10, 30, true, true, true, 250), 5);
+        return new LavaArenaLayout(LavaArenaVariant.MOUNTAINS, 8000, new LavaTerrain(10, 30, true, true, true, 250), 1);
     }
 }

@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -56,6 +57,35 @@ public final class ArenaFingerprintGameTests {
                 .in(GameTestGroup.LIGHTNING));
         tests.add(scenario("water_layouts_match_their_fingerprints", "water", 3, ArenaFingerprintGameTests::waterSamples)
                 .in(GameTestGroup.WATER));
+        tests.add(new SheeperGameTests.Scenario("arena_layouts_have_distinct_salts", ArenaFingerprintGameTests::salts)
+                .in(GameTestGroup.LAVA, GameTestGroup.LIGHTNING, GameTestGroup.WATER));
+    }
+
+    /**
+     * Every layout of every element salts the arena seed differently; two equal salts would give two layouts the same
+     * generation seed. The water layouts' biomes need the registries, so this runs here rather than in JUnit.
+     */
+    private static void salts(GameTestContext context) {
+        Map<Long, String> seen = new HashMap<>();
+        List<String> clashes = new ArrayList<>();
+        for (LavaArenaVariant variant : LavaArenaVariant.values()) {
+            claim(seen, clashes, variant.generationSeed(0), variant.templateId().getPath());
+        }
+        for (LightningArenaVariant variant : LightningArenaVariant.values()) {
+            claim(seen, clashes, variant.generationSeed(0), variant.templateId().getPath());
+        }
+        for (WaterArenaVariant variant : WaterArenaVariant.values()) {
+            claim(seen, clashes, variant.generationSeed(0), variant.templateId().getPath());
+        }
+        context.expect(clashes.isEmpty(), "Layouts sharing a salt: " + String.join(", ", clashes));
+        context.pass();
+    }
+
+    private static void claim(Map<Long, String> seen, List<String> clashes, long salt, String layout) {
+        String other = seen.putIfAbsent(salt, layout);
+        if (other != null) {
+            clashes.add(other + " and " + layout);
+        }
     }
 
     /**
