@@ -19,11 +19,8 @@ final class ArenaColors {
     /** Blocks per lattice cell of the noise that warps the patches' borders, and how far it shifts them at most. */
     private static final double WARP_SIZE = 6;
     private static final double WARP_BLOCKS = 6;
-    /** Where the spot noise starts to show colour on a white ground: about a quarter of the blocks (test value). */
-    private static final double SPOT_THRESHOLD = 0.6;
     private static final long PATCH_SALT = 0x5bd1e9955bd1e995L;
     private static final long WARP_SALT = 0x4cf5ad432745937fL;
-    private static final long SPOT_SALT = 0x27d4eb2f165667c5L;
 
     private ArenaColors() {
     }
@@ -46,20 +43,6 @@ final class ArenaColors {
                 + (long) Math.floor(wy / PATCH_SIZE) * 0xc2b2ae3d27d4eb4fL
                 + (long) Math.floor(wz / PATCH_SIZE) * 0x165667b19e3779f9L);
         return RAINBOW[(int) Math.floorMod(cell, (long) RAINBOW.length)];
-    }
-
-    /**
-     * Returns the colour of a white ground with coloured spots in the patches' colours.
-     *
-     * @param seed the layout's colour seed
-     * @param x the block's x in the layout's coordinates
-     * @param y the block's height
-     * @param z the block's z in the layout's coordinates
-     * @return white, or the block's {@link #patch} colour inside a spot
-     */
-    static DyeColor spotted(long seed, int x, int y, int z) {
-        double value = noise(seed ^ SPOT_SALT, x / (PATCH_SIZE / 2), y / (PATCH_SIZE / 2), z / (PATCH_SIZE / 2));
-        return value < SPOT_THRESHOLD ? DyeColor.WHITE : patch(seed, x, y, z);
     }
 
     /**

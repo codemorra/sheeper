@@ -204,6 +204,7 @@ public final class GameTestContext implements AutoCloseable {
         set(LavaSheeperConfig.ISLAND_LAYOUT_ENABLED, layout == LavaArenaVariant.ISLAND);
         set(LavaSheeperConfig.VOID_LAYOUT_ENABLED, layout == LavaArenaVariant.VOID);
         set(LavaSheeperConfig.CAVE_LAYOUT_ENABLED, layout == LavaArenaVariant.CAVE);
+        set(LavaSheeperConfig.RAINBOW_LAYOUT_ENABLED, layout == LavaArenaVariant.RAINBOW);
     }
 
     public void rule(GameRules.Key<GameRules.BooleanValue> key, boolean value) {

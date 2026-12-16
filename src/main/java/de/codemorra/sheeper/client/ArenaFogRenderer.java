@@ -521,7 +521,6 @@ public final class ArenaFogRenderer {
         Vec3 camera = frame.camera();
         shader.getUniform("FogVolumeShape").set(1.0F);
         shader.getUniform("FogSwirl").set(1.0F);
-        shader.getUniform("FogDensity").set(BARRIER_DENSITY);
         // Seconds, wrapped so the float keeps enough precision for a smooth drift.
         shader.getUniform("FogTime").set((float) (time % BARRIER_TIME_WRAP / 20.0D));
         // The noise is anchored in the world; a wrapped camera position keeps its float precision.
@@ -533,6 +532,7 @@ public final class ArenaFogRenderer {
                 continue;
             }
             var element = column.element();
+            shader.getUniform("FogDensity").set(BARRIER_DENSITY * element.density());
             shader.getUniform("ArenaFogTint").set(element.red(), element.green(), element.blue(), visibility);
             shader.getUniform("FogBoxMin").set((float) (column.x() - camera.x), (float) (column.bottom() - camera.y),
                     (float) (column.z() - camera.z));

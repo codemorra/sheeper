@@ -22,10 +22,10 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.material.FogType;
 
 /**
- * What is drawn into the arena dimension's empty sky: the rainbow layouts' dome, drawn by {@link ArenaRainbow}, and the
- * sun of the lightning arenas: on the island the vanilla sun disc in a soft halo, in the forest and the desert only a
- * diffuse glow, as through a cloud or haze cover. Both suns stand still away from the zenith and fade as clouds or a
- * sandstorm cover the sky; the void has none.
+ * What is drawn into the arena dimension's empty sky: the rainbow layouts' dome and sheep sun, drawn by
+ * {@link ArenaRainbow}, and the sun of the lightning arenas: on the island the vanilla sun disc in a soft halo, in the
+ * forest and the desert only a diffuse glow, as through a cloud or haze cover. These suns stand still away from the
+ * zenith and fade as clouds or a sandstorm cover the sky; the void has none.
  */
 final class ArenaSky {
     private static final ResourceLocation SUN = ResourceLocations.create("minecraft", "textures/environment/sun.png");

@@ -70,10 +70,11 @@ public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, d
             new Vec3(0.84, 0.92, 1.0), 1.4, 0.4, 0.18);
 
     /**
-     * Rainbow layouts of every element: a thin haze in bright, neutral light; the client gives the haze its rainbow
-     * colour, so the fog tint here stays white (test values).
+     * Rainbow layouts of every element: a thin haze in neutral light, much brighter than the other arenas, so their
+     * colourful world looks cheerful even in its shade; the client gives the haze its rainbow colour, so the fog tint
+     * here stays white (test values).
      */
-    public static final ArenaAtmosphere RAINBOW = new ArenaAtmosphere(WHITE, WHITE, 0.3, 1.1, 0.36);
+    public static final ArenaAtmosphere RAINBOW = new ArenaAtmosphere(WHITE, WHITE, 0.3, 1.2, 0.6);
 
     /** Returns the atmosphere of a lightning arena's layout, before its weather. */
     public static ArenaAtmosphere lightning(LightningArenaVariant layout) {

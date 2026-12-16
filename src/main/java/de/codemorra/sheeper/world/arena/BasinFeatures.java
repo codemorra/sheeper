@@ -25,9 +25,24 @@ package de.codemorra.sheeper.world.arena;
  * @param builtCave whether the portal cave is built, as in a ruin: a straight corridor as wide as the portal and a
  *        rectangular hall with flat ceilings, rather than natural rock; a floor-level one then gets the raised
  *        cave's lanterns, which the layout's template may show
+ * @param flatFloor whether the floor beyond the crater lake's surroundings lies on three broad terraces one block
+ *        apart instead of its gentle relief; the crater's surroundings, the banks sloping down to lava and the
+ *        mountains' foot keep theirs. Not with {@code valleyWater}, whose levels take the floor's place
  */
 record BasinFeatures(boolean craterLake, boolean rockFormations, boolean raisedCave, boolean valleyWater,
-        boolean steepFoot, boolean islandRange, boolean quicksand, boolean builtCave) {
+        boolean steepFoot, boolean islandRange, boolean quicksand, boolean builtCave, boolean flatFloor) {
     /** Everything, with a built portal hall: the lava arena. */
     static final BasinFeatures ALL = new BasinFeatures(true, true, true, false, false, true, false, true);
+
+    /** The parameters without the ones added later, which keep their defaults: the floor keeps its relief. */
+    BasinFeatures(boolean craterLake, boolean rockFormations, boolean raisedCave, boolean valleyWater,
+            boolean steepFoot, boolean islandRange, boolean quicksand, boolean builtCave) {
+        this(craterLake, rockFormations, raisedCave, valleyWater, steepFoot, islandRange, quicksand, builtCave, false);
+    }
+
+    /** Returns these parameters with the floor beyond the crater's surroundings on three terraces. */
+    BasinFeatures withFlatFloor() {
+        return new BasinFeatures(craterLake, rockFormations, raisedCave, valleyWater, steepFoot, islandRange,
+                quicksand, builtCave, true);
+    }
 }

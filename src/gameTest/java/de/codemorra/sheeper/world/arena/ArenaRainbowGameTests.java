@@ -13,8 +13,7 @@ import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.biome.Biome;
 
 /**
- * The rainbow layouts' shared parts: colours from positions alone, the shared portal hall and the biomes that select
- * the rainbow atmosphere. {@link ArenaColors} needs Minecraft's bootstrap for its dye colours, hence GameTests.
+ * The rainbow layouts' shared parts: colours from positions alone and the biomes that select the rainbow atmosphere. {@link ArenaColors} needs Minecraft's bootstrap for its dye colours, hence GameTests.
  */
 public final class ArenaRainbowGameTests {
     private static final long SEED = 0x2f6c9a3b1e5d7084L;
@@ -27,9 +26,6 @@ public final class ArenaRainbowGameTests {
         tests.add(new SheeperGameTests.Scenario("rainbow_bands_stack_from_red_upwards", ArenaRainbowGameTests::bands));
         tests.add(new SheeperGameTests.Scenario("rainbow_patches_are_stable_large_and_complete",
                 ArenaRainbowGameTests::patches));
-        tests.add(new SheeperGameTests.Scenario("rainbow_spots_lie_on_a_mostly_white_ground",
-                ArenaRainbowGameTests::spots));
-        tests.add(new SheeperGameTests.Scenario("rainbow_hall_builds_with_arena_wool", ArenaRainbowGameTests::hall));
         tests.add(new SheeperGameTests.Scenario("rainbow_biomes_select_the_rainbow_atmosphere",
                 ArenaRainbowGameTests::biomes));
     }
@@ -72,48 +68,6 @@ public final class ArenaRainbowGameTests {
         context.expect(same > pairs * 3 / 4, same + " of " + pairs + " neighbours share their colour");
         context.expect(otherSeed > SPAN * SPAN / 2, "Only " + otherSeed + " blocks differ for another seed");
         context.expect(otherHeight > SPAN * SPAN / 2, "Only " + otherHeight + " blocks differ 20 blocks higher");
-        context.pass();
-    }
-
-    private static void spots(GameTestContext context) {
-        int white = 0;
-        for (int x = 0; x < SPAN; x++) {
-            for (int z = 0; z < SPAN; z++) {
-                DyeColor color = ArenaColors.spotted(SEED, x, 64, z);
-                if (color == DyeColor.WHITE) {
-                    white++;
-                } else {
-                    context.expect(color == ArenaColors.patch(SEED, x, 64, z),
-                            "A spot must take its patch's colour at " + x + ", " + z);
-                }
-            }
-        }
-        context.expect(white > SPAN * SPAN / 2 && white < SPAN * SPAN,
-                white + " of " + SPAN * SPAN + " blocks white; the ground must be mostly white with spots");
-        context.pass();
-    }
-
-    private static void hall(GameTestContext context) {
-        PortalHallStyle style = PortalHallStyle.RAINBOW;
-        for (int height = 1; height <= ArenaColors.RAINBOW.length; height++) {
-            context.expect(style.wall(height, height * 31L) == ArenaColors.wool(ArenaColors.band(height - 1, 1)),
-                    "The hall's wall at height " + height + " must be its rainbow band");
-        }
-        context.expect(style.wall(1, 0) == ArenaColors.wool(DyeColor.RED), "The lowest wall row must be red");
-        boolean coloured = false;
-        for (int x = 0; x < SPAN; x++) {
-            for (int z = 0; z < SPAN; z++) {
-                // Cracked or not, the rainbow floor is the spotted arena wool.
-                var floor = style.floor(SEED, x, 64, z, (x + z) % 2 == 0);
-                context.expect(floor == ArenaColors.wool(ArenaColors.spotted(SEED, x, 64, z)),
-                        "The hall's floor must be spotted arena wool at " + x + ", " + z);
-                coloured |= floor != ArenaColors.wool(DyeColor.WHITE);
-            }
-        }
-        context.expect(coloured, "The hall's floor must have coloured spots");
-        context.expect(PortalHallStyle.BLACKSTONE.wall(3, 7) == PortalHallStyle.BLACKSTONE.masonry()[7 % 4]
-                && PortalHallStyle.BLACKSTONE.floor(SEED, 0, 64, 0, true) == PortalHallStyle.BLACKSTONE.crackedFloor(),
-                "Other halls must keep their masonry and floor");
         context.pass();
     }
 

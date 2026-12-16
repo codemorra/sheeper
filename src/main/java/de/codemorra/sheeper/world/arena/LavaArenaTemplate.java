@@ -17,7 +17,7 @@ import net.minecraft.world.level.block.state.properties.DripstoneThickness;
  * The materials of the lava arena's {@link BasinArenaTemplate}: a volcanic caldera with a crater lake in its mountain
  * range, lavafalls, rock formations and decoration, and in the cave layout its rock ceiling.
  */
-final class LavaArenaTemplate extends BasinArenaTemplate {
+class LavaArenaTemplate extends BasinArenaTemplate {
     /**
      * The blocks that give a layout its look.
      *

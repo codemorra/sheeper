@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LanternBlock;
@@ -31,8 +32,8 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
     private static final int HALL_BAND_STEP = 4;
     /** Share of a built hall's floor of cracked blocks, in percent (test value). */
     private static final int HALL_CRACKED_FLOOR_PERCENT = 25;
-    /** Salt of the colour seed of a hall in the {@link PortalHallStyle#RAINBOW rainbow} style. */
-    private static final int HALL_COLOR_SALT = 1114;
+    /** Salt of a rainbow layout's colour seed, which its hall and its own blocks share. */
+    private static final int RAINBOW_COLOR_SALT = 1114;
     /**
      * A built hall's pillars stand against its side walls every this many rows, the first one row in front of the
      * portal's row; wall torches hang on their inner faces this high above the floor.
@@ -96,6 +97,16 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
     /** Returns the wall of the railing along the stairway. */
     protected abstract Block railingWall();
 
+    /** Returns the wall of the railing at a block: {@link #railingWall()} unless a layout varies it. */
+    protected Block railingWall(int x, int y, int z) {
+        return railingWall();
+    }
+
+    /** Returns the stairs at a block of the stairway: {@link #stairs()} unless a layout varies them. */
+    protected Block stairs(int x, int y, int z) {
+        return stairs();
+    }
+
     /** Returns the rock of the mountains at a block, also used for passage roofs and floating debris. */
     protected abstract Block mountainRock(int x, int y, int z);
 
@@ -156,6 +167,11 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
      * they touch the hall's air, or null elsewhere, where the layout's own rock lies.
      */
     protected Block hallRock(PortalHallStyle style, int x, int y, int z) {
+        Block block = plainHallRock(style, x, y, z);
+        return block != null && style.rainbow() ? rainbowWool(x, y, z) : block;
+    }
+
+    private Block plainHallRock(PortalHallStyle style, int x, int y, int z) {
         LavaArenaEntrance entrance = layout.entrance();
         byte kind = layout.entranceAt(x, z);
         int caveFloor = entrance.caveFloor();
@@ -163,8 +179,8 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
             if (y < caveFloor) {
                 return style.belowFloor();
             }
-            return style.floor(layout.hash(0, 0, HALL_COLOR_SALT), x, y, z,
-                    Math.floorMod(layout.hash(x, z, 112), 100) < HALL_CRACKED_FLOOR_PERCENT);
+            return Math.floorMod(layout.hash(x, z, 112), 100) < HALL_CRACKED_FLOOR_PERCENT ? style.crackedFloor()
+                    : style.floor();
         }
         if (kind != LavaArenaEntrance.CAVE && kind != LavaArenaEntrance.CAVE_ROCK) {
             return null;
@@ -178,7 +194,7 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
         if (Math.floorMod(y - caveFloor, HALL_BAND_STEP) == HALL_BAND_STEP - 1) {
             return style.band();
         }
-        return style.wall(y - caveFloor, layout.hash(x ^ (y << 20), z, 21));
+        return pick(style.masonry(), layout.hash(x ^ (y << 20), z, 21));
     }
 
     /**
@@ -202,7 +218,7 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
         boolean pillarRow = !tunnel
                 && Math.floorMod(entrance.back() - layout.shape().axial(x, z), HALL_PILLAR_STEP) == HALL_PILLAR_OFFSET;
         if (pillarRow && againstWall) {
-            return style.pillar();
+            return style.rainbow() ? rainbowWool(x, y, z).defaultBlockState() : style.pillar();
         }
         if (pillarRow && (lateral == wallLeft + 1 || lateral == wallRight - 1)
                 && y == entrance.caveFloor() + HALL_TORCH_HEIGHT) {
@@ -213,9 +229,20 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
         }
         if (againstWall && y == entrance.caveFloor() + 1 && !entrance.isNearBarrier(x, z) && !entrance.isLanding(x, z)
                 && Math.floorMod(layout.hash(x, z, 113), 100) < HALL_RUBBLE_PERCENT) {
-            return style.rubble().defaultBlockState();
+            return style.rainbow() ? ModBlocks.getArenaWoolSlab(rainbowColor(x, y, z)).defaultBlockState()
+                    : style.rubble().defaultBlockState();
         }
         return Blocks.AIR.defaultBlockState();
+    }
+
+    /** Returns the arena wool of a rainbow layout at a block, in its colour patches. */
+    protected Block rainbowWool(int x, int y, int z) {
+        return ArenaColors.wool(rainbowColor(x, y, z));
+    }
+
+    /** Returns the colour of a rainbow layout's patches at a block, the same for every pass over the layout. */
+    protected DyeColor rainbowColor(int x, int y, int z) {
+        return ArenaColors.patch(layout.hash(0, 0, RAINBOW_COLOR_SALT), x, y, z);
     }
 
     /** Returns the decoration above the ground of a column outside the cave, or null. */
@@ -379,7 +406,7 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
                     Direction.fromNormal(entrance.exitX(), 0, entrance.exitZ()));
         }
         if (y == ground && entrance.isStair(x, z)) {
-            return stairs().defaultBlockState().setValue(StairBlock.FACING,
+            return stairs(x, y, z).defaultBlockState().setValue(StairBlock.FACING,
                     Direction.fromNormal(entrance.ascentX(x, z), 0, entrance.ascentZ(x, z)));
         }
         if (y == ground + 1 && entrance.kind(x, z) == LavaArenaEntrance.RAIL) {
@@ -433,7 +460,7 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
 
     /** Returns a railing wall that joins the neighboring railing and the solid blocks beside it. */
     private BlockState railing(int x, int y, int z) {
-        BlockState wall = railingWall().defaultBlockState();
+        BlockState wall = railingWall(x, y, z).defaultBlockState();
         boolean north = joins(x, y, z - 1);
         boolean south = joins(x, y, z + 1);
         boolean west = joins(x - 1, y, z);

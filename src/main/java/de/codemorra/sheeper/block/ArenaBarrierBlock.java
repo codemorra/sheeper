@@ -95,16 +95,30 @@ public final class ArenaBarrierBlock extends BaseEntityBlock {
         // Violet like the lightning portal's storm (test value).
         LIGHTNING(0.62F, 0.48F, 0.96F),
         // Blue-green like the water portal's surface (test value).
-        WATER(0.3F, 0.72F, 0.74F);
+        WATER(0.3F, 0.72F, 0.74F),
+        // The rainbow layouts of every element: a dense white veil, which stands out from their coloured wool (test
+        // values).
+        RAINBOW(1.0F, 1.0F, 1.0F, 2.0F);
 
         private final float red;
         private final float green;
         private final float blue;
+        private final float density;
 
         Element(float red, float green, float blue) {
+            this(red, green, blue, 1);
+        }
+
+        Element(float red, float green, float blue, float density) {
             this.red = red;
             this.green = green;
             this.blue = blue;
+            this.density = density;
+        }
+
+        /** Returns the factor on the barrier fog's density, 1 for the usual veil. */
+        public float density() {
+            return density;
         }
 
         public float red() {

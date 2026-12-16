@@ -50,6 +50,13 @@ final class LavaArenaLayout {
     private static final double EXIT_SPACING = 8;
     /** Blocks by which the island's waterline reaches out or back along the shore. */
     private static final double SHORE_JAG = 2.5;
+    /**
+     * A flat floor's terraces, how wide their areas are in blocks, and how far from the crater lake they begin, beyond
+     * its broken rim.
+     */
+    private static final int FLAT_TERRACES = 3;
+    private static final double FLAT_TERRACE_SIZE = 36;
+    private static final int FLAT_FROM_CRATER = 16;
     /** The island's floor rises in hills up to this many blocks where its noise exceeds the threshold (test values). */
     private static final int ISLAND_HILL_HEIGHT = 3;
     private static final double ISLAND_HILL_FROM = 0.4;
@@ -258,12 +265,12 @@ final class LavaArenaLayout {
     private int furtherLavaColumns;
 
     /**
-     * A lava layout: its skeleton with every part of the basin.
+     * A lava layout: its skeleton with the parts of the basin it declares.
      *
      * @param arenaSeed the arena's seed, from which each layout draws its own arena
      */
     LavaArenaLayout(LavaArenaVariant variant, int area, LavaTerrain terrain, long arenaSeed) {
-        this(variant.skeleton(), area, terrain, variant.generationSeed(arenaSeed), BasinFeatures.ALL);
+        this(variant.skeleton(), area, terrain, variant.generationSeed(arenaSeed), variant.features());
     }
 
     /**
@@ -2198,7 +2205,9 @@ final class LavaArenaLayout {
             // The water keeps far enough away that no bank reaches into the plateau.
             return terraces.height(x, z);
         }
-        int floor = terraces != null ? terraces.height(x, z) : FLOOR + (int) Math.floor(2 * noise(0, x / 32.0, z / 32.0));
+        int floor = terraces != null ? terraces.height(x, z)
+                : features.flatFloor() && craterShore[x][z] >= FLAT_FROM_CRATER ? flatTerrace(x, z)
+                : FLOOR + (int) Math.floor(2 * noise(0, x / 32.0, z / 32.0));
         if (isIsland() && terraces == null) {
             // Low hills rise from the island's floor; the banks below keep them off the lava's edges. An island on a
             // valley's levels keeps its levels.
@@ -2229,6 +2238,17 @@ final class LavaArenaLayout {
                 : (int) Math.floor(Math.max(0, Math.min(2.4, 2.9 - Math.abs(distance - 7) * 0.5)));
         boolean broken = noise(1, x / 14.0, z / 14.0) > 0.62;
         return Math.min(floor, bank) + (broken ? 0 : rim);
+    }
+
+    /**
+     * Returns the height of the terrace a column of a flat floor lies on: one of three, one block apart, in broad
+     * areas.
+     */
+    private int flatTerrace(int x, int z) {
+        // Value noise clusters around its middle; the stretch makes the three terraces about as common.
+        double spread = Math.min(0.999, Math.max(0, (noise(307, x / FLAT_TERRACE_SIZE, z / FLAT_TERRACE_SIZE) - 0.25)
+                / 0.5));
+        return FLOOR + (int) Math.floor(FLAT_TERRACES * spread);
     }
 
     private int columnHeight(int x, int z, int floor) {
