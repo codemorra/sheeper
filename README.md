@@ -53,7 +53,7 @@ Each arena is shaped by its seed: a lava crater lake in the center, rock formati
 - **Void**: a plateau of dark rock above the void with a crumbling edge and leaning or broken spires, surrounded by floating debris out of reach. Players who fall over the edge die; Sheeper mobs stop at it. The portal cave lies in a floating rock, joined to the plateau by a rock arch.
 - **Cave**: a cave under a layered rock ceiling with openings, lavafalls, stalactites, and weeping vines; pillars join the floor to the ceiling. The wall opens in bays of lava sea that fade into fog.
 
-The layout is drawn from the seed among those enabled with `arena.layouts.mountainsEnabled`, `islandEnabled`, `voidEnabled`, and `caveEnabled` in `lava.toml` (all on by default; if none is, the mountains are used). The same seed gives a different arena in each layout, so an arena code reproduces its arena where the same layouts are enabled. Every lava pool has places where its shore is flush with the surface, so players can climb out. In `lava.toml`:
+The layout is drawn from the seed among those enabled with `arena.layouts.mountainsEnabled`, `islandEnabled`, `voidEnabled`, and `caveEnabled` in `lava.toml` (all on by default; if none is, the mountains are used). The same seed gives a different arena in each layout, so an arena code reproduces its arena where the same layouts are enabled. Disabling a layout only moves the seeds that drew it to the other layouts, and a layout added in an update only takes the seeds it wins; every other seed keeps its layout. Every lava pool has places where its shore is flush with the surface, so players can climb out. In `lava.toml`:
 
 - `arena.terrain.craterLakePercent`: share of the floor covered by the crater lake (default 5).
 - `arena.terrain.lavaPercent`: share of the remaining floor covered by side lakes, rivers with rock bridges, and puddles (default 15, `0` disables them).
@@ -68,6 +68,8 @@ A portal resists explosions, fire, pistons, and mobs even while nobody is inside
 
 Inside an arena, every player can run `/sheeper seed` to see its element, seed, and an arena code that can be copied by clicking it. The code keeps the text the activating core carried, if any, and always includes the area, so entering it on a core recreates the same layout at the same area.
 
+An arena code keeps giving the same arena in later versions of the mod, as long as the same layouts are enabled, its settings are the same, and the update does not deliberately change its layout. A code without an area, and the settings an arena captures such as the lava or water share, follow the world's config, whose defaults may change in an update.
+
 After a registered boss is defeated, the entrance closes and visitors have up to 90 seconds to return. The portal stays protected until its five-second collapse has finished and the arena is released. Each second a small, harmless warning blast pushes nearby players back. At the end every block of the portal explodes: each nearby player or mob is hurt and pushed once, as if the portal block closest to it had been mined without shears (`wool.unsafeMiningExplosionStrength`, `0` disables damage and push). The explosion breaks no other blocks and drops nothing.
 
 ### Lightning arena
@@ -81,7 +83,7 @@ Each lightning arena is one of four layouts, drawn from the seed among those ena
 - **Desert**: a sand desert with oases and sandstone pillars, surrounded by quicksand up to the fog, with the portal in a sandstone temple ruin in the quicksand.
 - **Void**: a devastated plateau above the void with obsidian pillars and dark trees; whoever falls over the edge dies.
 
-Rivers and lakes cover `arena.terrain.waterPercent` of the interior (default 15, `0` disables them); in the desert they form oases. New arenas capture these values like lava arenas.
+Rivers and lakes cover `arena.terrain.waterPercent` of the interior (default 15, `0` disables them); in the desert they form oases, always at least two blocks of sand away from the quicksand. New arenas capture these values like lava arenas.
 
 Quicksand has no collision: whoever steps in sinks to its bed and walks on it slowly. Near the shore the head stays free; further out it is submerged, and air runs out as when drowning. To get out, push against the side of the next shallower row or the shore while holding jump. Mobs avoid quicksand. Under `[arena.environment.quicksand]` in `lightning.toml`, `walkSpeedPercent` sets the walking speed on the bed (default 25), `sinkSpeedBlocksPerSecond` how fast entities sink (1.0), and `climbSpeedBlocksPerSecond` how fast they climb out (1.0).
 
@@ -174,6 +176,8 @@ Tests are split by what they need: JUnit tests in `src/test/java` cover isolated
 Pull requests run `verifyPullRequest`. The full suite (`verifyMod`) runs in a manually started workflow and before every release draft; run `./gradlew verifyMod` locally before opening a pull request. The core GameTests of `verifyPullRequest` are listed in `gradle/verification.gradle`.
 
 GameTests use a fresh, controlled test world: a flat world with seed 0 and no structures, defined by the `server.properties` that the Gradle tasks write into the run directory (`gradle/verification.gradle`). Results are written to `build/reports/gametest/results.xml`; targeted runs and `verifyPullRequest` write to `build/reports/gametest-selected/` instead and never replace `verifyMod`.
+
+Fingerprint GameTests (`lava_layouts_match_their_fingerprints`, `lightning_…`, `water_…`) compare every arena layout's blocks, biomes and gameplay data at fixed seeds with the references in `src/gameTest/resources/arena_fingerprints/`, so any change to a layout's output fails them and names the layout, sample and region. On a failure they write the actual fingerprints to `build/reports/gametest-selected/arena-fingerprints/`; a deliberate change is accepted by copying the lines of the changed layouts over their references.
 
 Scheduled test actions run in a fixed order: by tick, and in registration order within a tick (`TickScheduler`). `GameTestContext.awaitCondition` waits for a condition within an explicit tick window and reports the condition, window and state on timeout. `./gradlew checkGameTestTooling` verifies selection, scheduler and test world setup without starting a server.
 
