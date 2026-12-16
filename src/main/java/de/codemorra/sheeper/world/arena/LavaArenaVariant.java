@@ -14,16 +14,21 @@ import net.minecraft.resources.ResourceLocation;
  */
 public enum LavaArenaVariant {
     /** A caldera enclosed by its rim mountains, with the portal cave in a bulge of the range. */
-    MOUNTAINS("lava_mountains", ArenaSkeleton.MOUNTAINS, 0xcb61d7255c9a239cL),
+    MOUNTAINS("lava_mountains", ArenaSkeleton.MOUNTAINS, 0xcb61d7255c9a239cL, BasinFeatures.ALL),
     /** An island in a lava sea that fades into fog, with the portal cave in a stretch of mountains on one side. */
-    ISLAND("lava_island", ArenaSkeleton.ISLAND, 0xa99f0af086acbd91L),
+    ISLAND("lava_island", ArenaSkeleton.ISLAND, 0xa99f0af086acbd91L, BasinFeatures.ALL),
     /** A plateau above the void with a crumbling edge, with the portal cave in a floating rock in front of it. */
-    VOID("lava_void", ArenaSkeleton.VOID, 0x2783e60799edb689L),
+    VOID("lava_void", ArenaSkeleton.VOID, 0x2783e60799edb689L, BasinFeatures.ALL),
     /**
      * A cave under a layered rock ceiling, enclosed by a rock wall that opens in bays of lava sea into the fog, with the
      * portal cave in the wall.
      */
-    CAVE("lava_cave", ArenaSkeleton.CAVE, 0x801278ee82c8d455L);
+    CAVE("lava_cave", ArenaSkeleton.CAVE, 0x801278ee82c8d455L, BasinFeatures.ALL),
+    /**
+     * The mountains in rainbow colours: a caldera of arena wool whose floor lies on three terraces beyond the crater
+     * lake's surroundings, under a rainbow sky.
+     */
+    RAINBOW("lava_rainbow", ArenaSkeleton.MOUNTAINS, 0xcbdd86f9c0a0d6f6L, BasinFeatures.ALL.withFlatFloor());
 
     // Keeps the layout draw independent of the other random choices made from the same seed.
     private static final long LAYOUT_SALT = 0x2f8c61d94b07a3e5L;
@@ -31,11 +36,13 @@ public enum LavaArenaVariant {
     private final ResourceLocation templateId;
     private final ArenaSkeleton skeleton;
     private final long salt;
+    private final BasinFeatures features;
 
-    LavaArenaVariant(String path, ArenaSkeleton skeleton, long salt) {
+    LavaArenaVariant(String path, ArenaSkeleton skeleton, long salt, BasinFeatures features) {
         templateId = ResourceLocations.create(SheeperMod.MODID, path);
         this.skeleton = skeleton;
         this.salt = salt;
+        this.features = features;
     }
 
     /**
@@ -47,9 +54,14 @@ public enum LavaArenaVariant {
         return seed ^ salt;
     }
 
-    /** Returns the skeleton this layout builds on, with every part of the basin ({@link BasinFeatures#ALL}). */
+    /** Returns the skeleton this layout builds on. */
     ArenaSkeleton skeleton() {
         return skeleton;
+    }
+
+    /** Returns the parts of the basin this layout builds: every part, and for the rainbow its terraced floor. */
+    BasinFeatures features() {
+        return features;
     }
 
     /** Returns the template ID that a reservation of this layout stores. */

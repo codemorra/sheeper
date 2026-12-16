@@ -26,7 +26,8 @@ public record LavaArenaSettings(LavaArenaVariant variant, LavaTerrain terrain) i
 
     @Override
     public LavaArenaTemplate template(int area, long seed) {
-        return new LavaArenaTemplate(variant, area, terrain, seed);
+        return variant == LavaArenaVariant.RAINBOW ? new LavaRainbowTemplate(area, terrain, seed)
+                : new LavaArenaTemplate(variant, area, terrain, seed);
     }
 
     @Override

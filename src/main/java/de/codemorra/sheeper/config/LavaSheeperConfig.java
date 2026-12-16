@@ -174,6 +174,12 @@ public final class LavaSheeperConfig {
                     "Existing arenas keep their layout.")
             .define("arena.layouts.caveEnabled", true);
 
+    public static final ForgeConfigSpec.BooleanValue RAINBOW_LAYOUT_ENABLED = BUILDER
+            .comment("Whether new lava arenas may use the rainbow layout: the mountains in coloured wool, with a",
+                    "flatter floor, under a rainbow sky. Changes apply to portals activated afterwards.",
+                    "Existing arenas keep their layout.")
+            .define("arena.layouts.rainbowEnabled", true);
+
     public static final ForgeConfigSpec.BooleanValue GEYSERS_ENABLED = BUILDER
             .comment("Whether lava arenas have geysers: vents in the floor that erupt in an irregular rhythm, hurting",
                     "players above them and launching them up. false places none in new arenas and stops the",
@@ -265,6 +271,9 @@ public final class LavaSheeperConfig {
         }
         if (CAVE_LAYOUT_ENABLED.get()) {
             layouts.add(LavaArenaVariant.CAVE);
+        }
+        if (RAINBOW_LAYOUT_ENABLED.get()) {
+            layouts.add(LavaArenaVariant.RAINBOW);
         }
         return layouts;
     }

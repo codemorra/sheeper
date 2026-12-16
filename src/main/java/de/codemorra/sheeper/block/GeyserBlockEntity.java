@@ -193,21 +193,23 @@ public final class GeyserBlockEntity extends BlockEntity {
         double x = pos.getX() + 0.5;
         double y = pos.getY() + 0.55;
         double z = pos.getZ() + 0.5;
+        BlockState state = getBlockState();
         if (shown == Phase.WARNING) {
             for (int i = 0; i < 2; i++) {
-                level.addParticle(ParticleTypes.CLOUD, x + (random.nextDouble() - 0.5) * 0.6, y,
+                GeyserBlock.steam(level, state, ParticleTypes.CLOUD, x + (random.nextDouble() - 0.5) * 0.6, y,
                         z + (random.nextDouble() - 0.5) * 0.6, 0, 0.08 + random.nextDouble() * 0.06, 0);
             }
         } else {
             // A column about as high as the fountain that hits.
             for (int i = 0; i < 6; i++) {
-                level.addParticle(ParticleTypes.CLOUD, x + (random.nextDouble() - 0.5) * 0.5,
+                GeyserBlock.steam(level, state, ParticleTypes.CLOUD, x + (random.nextDouble() - 0.5) * 0.5,
                         y + random.nextDouble() * FOUNTAIN_HEIGHT * 0.6, z + (random.nextDouble() - 0.5) * 0.5,
                         (random.nextDouble() - 0.5) * 0.05, 0.35 + random.nextDouble() * 0.15,
                         (random.nextDouble() - 0.5) * 0.05);
             }
             if (random.nextInt(3) == 0) {
-                level.addParticle(ParticleTypes.LARGE_SMOKE, x, y + FOUNTAIN_HEIGHT * random.nextDouble(), z, 0, 0.1, 0);
+                GeyserBlock.steam(level, state, ParticleTypes.LARGE_SMOKE, x, y + FOUNTAIN_HEIGHT * random.nextDouble(),
+                        z, 0, 0.1, 0);
             }
         }
         if (--shownRemaining <= 0) {

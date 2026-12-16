@@ -1,5 +1,6 @@
 package de.codemorra.sheeper.world.arena;
 
+import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Block;
@@ -23,8 +24,8 @@ import net.minecraft.world.level.block.state.BlockState;
  * @param wallTorch the wall torches on the pillars' inner faces
  * @param lantern the lanterns hanging on chains before the portal
  * @param rubble the rubble, a bottom slab, along the walls
- * @param rainbow whether arena wool in the rainbow's colours takes the place of the masonry, in bands by height, and of
- *        the floor, white with coloured spots
+ * @param rainbow whether arena wool and its slabs in the layout's colour patches take the place of every block of the
+ *        hall's rock, its pillars and its rubble
  */
 record PortalHallStyle(Block[] masonry, Block band, Block floor, Block crackedFloor, Block belowFloor, Block ceiling,
         BlockState pillar, Block wallTorch, Block lantern, Block rubble, boolean rainbow) {
@@ -64,35 +65,12 @@ record PortalHallStyle(Block[] masonry, Block band, Block floor, Block crackedFl
             Blocks.DEEPSLATE_TILES, basalt(), Blocks.WALL_TORCH, Blocks.LANTERN, Blocks.COBBLED_DEEPSLATE_SLAB);
 
     /**
-     * The rainbow layouts' shared hall: walls of arena wool in one-block rainbow bands, red at the bottom, between
-     * white bands, a white floor with coloured spots, a white ceiling, quartz pillars and fire.
+     * The rainbow layouts' shared hall, all of arena wool in the layout's colour patches: walls, bands, floor, ceiling
+     * and pillars, rubble of wool slabs; lanterns and fire as usual. The blocks given here stand for the patches.
      */
     static final PortalHallStyle RAINBOW = new PortalHallStyle(new Block[] { white() }, white(), white(), white(),
-            white(), white(), Blocks.QUARTZ_PILLAR.defaultBlockState(), Blocks.WALL_TORCH, Blocks.LANTERN,
-            Blocks.QUARTZ_SLAB, true);
-
-    /**
-     * Returns a wall block between the bands.
-     *
-     * @param height the block's height above the hall's floor, from 1
-     * @param roll a stable pseudo-random value for the block
-     */
-    Block wall(int height, long roll) {
-        return rainbow ? ArenaColors.wool(ArenaColors.band(height - 1, 1)) : masonry[(int) (roll % masonry.length)];
-    }
-
-    /**
-     * Returns a block of the hall's floor.
-     *
-     * @param colorSeed the layout's colour seed
-     * @param cracked whether the floor is cracked there, unless the style is the rainbow's
-     */
-    Block floor(long colorSeed, int x, int y, int z, boolean cracked) {
-        if (rainbow) {
-            return ArenaColors.wool(ArenaColors.spotted(colorSeed, x, y, z));
-        }
-        return cracked ? crackedFloor : floor;
-    }
+            white(), white(), white().defaultBlockState(), Blocks.WALL_TORCH, Blocks.LANTERN,
+            ModBlocks.getArenaWoolSlab(DyeColor.WHITE), true);
 
     private static Block white() {
         return ArenaColors.wool(DyeColor.WHITE);
