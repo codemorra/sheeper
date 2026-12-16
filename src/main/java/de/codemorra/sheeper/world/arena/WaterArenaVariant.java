@@ -36,6 +36,13 @@ public enum WaterArenaVariant {
      */
     GROTTO("water_grotto", ArenaBiomes.WATER_GROTTO, 0xebe6162603b4b8fdL,
             // The basin's outline with its portal hall raised in the rock; only the hall and the axis are used.
+            new BasinFeatures(false, false, true, false, true, false, false, true)),
+    /**
+     * The grotto in rainbow colours: its cave of arena wool in large colour patches, pillars, boulders, stalactites and
+     * stalagmites in rainbow bands, without seagrass or kelp; its glowing blocks stay, the water is bluer.
+     */
+    RAINBOW("water_rainbow", ArenaBiomes.WATER_RAINBOW, 0x9d8d948f3052f07bL,
+            // As the grotto, on whose cave it builds.
             new BasinFeatures(false, false, true, false, true, false, false, true));
 
     // Keeps the layout draw independent of the other random choices made from the same seed.

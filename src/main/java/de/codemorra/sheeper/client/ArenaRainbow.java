@@ -34,6 +34,13 @@ final class ArenaRainbow {
     /** The haze's colour while the animation is off: a soft violet. */
     private static final float STATIC_HUE = 0.8F;
     private static final float HAZE_SATURATION = 0.35F;
+    /**
+     * The water fog of the water arena's rainbow layout: seconds per run through the rainbow, its saturation, stronger
+     * than the haze's, and its colour while the animation is off, the biome's blue.
+     */
+    private static final double WATER_FOG_CYCLE_SECONDS = 40;
+    private static final float WATER_FOG_SATURATION = 0.55F;
+    private static final float STATIC_WATER_FOG_HUE = 0.62F;
     /** The streaks' colours, in the rainbow's order, and their saturation. */
     private static final float[] HUES = { 0.0F, 0.07F, 0.15F, 0.3F, 0.5F, 0.6F, 0.72F, 0.8F, 0.9F };
     private static final float DOME_SATURATION = 0.7F;
@@ -89,6 +96,14 @@ final class ArenaRainbow {
         Vec3 tint = new Vec3((rgb >> 16 & 0xFF) / 255.0, (rgb >> 8 & 0xFF) / 255.0, (rgb & 0xFF) / 255.0);
         return new ArenaAtmosphere(tint, atmosphere.lightTint(), atmosphere.fogDensity(), atmosphere.fogLight(),
                 atmosphere.ambientLight());
+    }
+
+    /** Returns the water fog's colour in the water arena's rainbow layout, as RGB at full brightness. */
+    static int waterFog(ClientLevel level) {
+        float hue = SheeperClientConfig.RAINBOW_ANIMATED.get()
+                ? (float) (level.getGameTime() / (WATER_FOG_CYCLE_SECONDS * 20) % 1)
+                : STATIC_WATER_FOG_HUE;
+        return Mth.hsvToRgb(hue, WATER_FOG_SATURATION, 1);
     }
 
     /**
