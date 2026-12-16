@@ -55,8 +55,6 @@ final class WaterReefTemplate extends WaterArenaTemplate {
             Blocks.CHISELED_STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS, Blocks.STONE,
             Blocks.STONE_BRICKS, Blocks.POLISHED_ANDESITE.defaultBlockState(), Blocks.WALL_TORCH, Blocks.LANTERN,
             Blocks.MOSSY_COBBLESTONE_SLAB);
-    /** The basin's outline with its portal hall raised in the rock; only the hall and the outline are used. */
-    private static final BasinFeatures LAGOON = new BasinFeatures(false, false, true, false, true, false, false, true);
 
     private static final Block[] ROCK = { Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.ANDESITE, Blocks.ANDESITE,
             Blocks.TUFF };
@@ -435,9 +433,10 @@ final class WaterReefTemplate extends WaterArenaTemplate {
      * @param seed the arena seed
      */
     WaterReefTemplate(int area, int depth, int ventPercent, long seed) {
-        super(WaterArenaVariant.REEF, new LavaArenaLayout(ArenaSkeleton.MOUNTAINS, area,
+        super(WaterArenaVariant.REEF, new LavaArenaLayout(WaterArenaVariant.REEF.skeleton(), area,
                 new LavaTerrain(LavaArenaLimits.MIN_CRATER_LAKE_PERCENT, 0, false, false, false, 0),
-                WaterArenaVariant.REEF.generationSeed(seed), LAGOON), depth, LavaArenaLayout.FLOOR);
+                WaterArenaVariant.REEF.generationSeed(seed), WaterArenaVariant.REEF.features()), depth,
+                LavaArenaLayout.FLOOR);
         long generationSeed = WaterArenaVariant.REEF.generationSeed(seed);
         int width = layout.width();
         double lagoonRadius = Math.sqrt(layout.shape().area() / Math.PI);

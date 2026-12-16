@@ -25,11 +25,6 @@ import net.minecraft.world.level.block.state.BlockState;
  * shallow sea and in the lake and rivers, kelp further out in the sea.
  */
 final class LightningIslandTemplate extends LightningStoneHallTemplate {
-    /**
-     * An island alone in the open sea, its floor on the valley's levels, with a built portal hall: the lightning
-     * arena's island.
-     */
-    static final BasinFeatures FEATURES = new BasinFeatures(false, false, false, true, false, false, false, true);
 
     private static final Block[] ROCK = { Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.ANDESITE,
             Blocks.ANDESITE };
@@ -88,9 +83,11 @@ final class LightningIslandTemplate extends LightningStoneHallTemplate {
      * @param seed the arena seed
      */
     LightningIslandTemplate(int area, int waterPercent, long seed) {
-        super(LightningArenaVariant.ISLAND.templateId(), new LavaArenaLayout(ArenaSkeleton.ISLAND, area,
-                new LavaTerrain(CLEARING_PERCENT, waterPercent, true, true, false, 0),
-                LightningArenaVariant.ISLAND.generationSeed(seed), FEATURES));
+        super(LightningArenaVariant.ISLAND.templateId(),
+                new LavaArenaLayout(LightningArenaVariant.ISLAND.skeleton(), area,
+                        new LavaTerrain(CLEARING_PERCENT, waterPercent, true, true, false, 0),
+                        LightningArenaVariant.ISLAND.generationSeed(seed),
+                        LightningArenaVariant.ISLAND.features()));
         long generationSeed = LightningArenaVariant.ISLAND.generationSeed(seed);
         circle = new ValleyStoneCircle(layout, (x, z) -> layout.isCraterLake(x, z)
                 && layout.entranceAt(x, z) == LavaArenaEntrance.OPEN && !layout.valleyWater().isDeck(x, z),

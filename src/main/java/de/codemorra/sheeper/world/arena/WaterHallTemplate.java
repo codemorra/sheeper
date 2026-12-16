@@ -48,9 +48,6 @@ final class WaterHallTemplate extends WaterArenaTemplate {
             Blocks.OXIDIZED_CUT_COPPER, Blocks.POLISHED_ANDESITE, Blocks.CRACKED_STONE_BRICKS, Blocks.STONE,
             Blocks.WEATHERED_CUT_COPPER, Blocks.OXIDIZED_COPPER.defaultBlockState(), Blocks.WALL_TORCH, Blocks.LANTERN,
             Blocks.OXIDIZED_CUT_COPPER_SLAB);
-    /** The basin's outline with its portal hall raised in the rock; only the hall and the axis are used. */
-    private static final BasinFeatures GALLERY_HALL = new BasinFeatures(false, false, true, false, true, false, false,
-            true);
 
     private static final Block[] MASONRY = { Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.STONE_BRICKS,
             Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS, Blocks.CRACKED_STONE_BRICKS,
@@ -246,9 +243,9 @@ final class WaterHallTemplate extends WaterArenaTemplate {
      */
     WaterHallTemplate(int area, int depth, int ventPercent, long seed) {
         // The raised portal hall's floor lies halfway down the water, so swimmers leave the water through its mouth.
-        super(WaterArenaVariant.HALL, new LavaArenaLayout(ArenaSkeleton.MOUNTAINS, area,
+        super(WaterArenaVariant.HALL, new LavaArenaLayout(WaterArenaVariant.HALL.skeleton(), area,
                 new LavaTerrain(LavaArenaLimits.MIN_CRATER_LAKE_PERCENT, 0, false, false, false, 0),
-                WaterArenaVariant.HALL.generationSeed(seed), GALLERY_HALL), depth,
+                WaterArenaVariant.HALL.generationSeed(seed), WaterArenaVariant.HALL.features()), depth,
                 LavaArenaEntrance.CAVE_FLOOR + depth / 2);
         long generationSeed = WaterArenaVariant.HALL.generationSeed(seed);
         SplittableRandom random = new SplittableRandom(generationSeed ^ 0x2b7e151628aed2a6L);
