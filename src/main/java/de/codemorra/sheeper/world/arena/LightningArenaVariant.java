@@ -32,7 +32,14 @@ public enum LightningArenaVariant {
     VOID("lightning_void", ArenaSkeleton.VOID, 0x016064500a03e824L,
             // A plateau on the valley's levels with the lava void's floating rock, arch and stairway and a built hall
             // inside the rock.
-            new BasinFeatures(false, false, true, true, false, true, false, true));
+            new BasinFeatures(false, false, true, true, false, true, false, true)),
+    /**
+     * The forest's valley in rainbow colours: a floor on the island's levels with water inland, ringed by plateaus
+     * behind barrier blocks, with the portal hall in the wall behind them, reached through a cut in the ring.
+     */
+    RAINBOW("lightning_rainbow", ArenaSkeleton.MOUNTAINS, 0x0e85808bdba99cd9L,
+            // The forest's valley with a ring of plateaus in place of its foot.
+            new BasinFeatures(false, false, false, true, true, true, false, true).withPlateauRing());
 
     // Keeps the layout draw independent of the other random choices made from the same seed.
     private static final long LAYOUT_SALT = 0x3d6e8a1f52c9b047L;

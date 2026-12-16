@@ -7,7 +7,9 @@ import java.util.Arrays;
  * the interior in patches with irregular edges. Between two levels the floor slopes in steps of one block over one to
  * a few columns, so every part is walkable. An island's three levels lie one block apart, the lowest one block above
  * its sea and its beach, which lies flush with the sea: each covers about a third of the interior in broad areas that
- * rise from the beaches towards the center and the cliffs, with plain one-block steps between them. The portal cave takes the level of the floor in front of its mouth, so
+ * rise from the beaches towards the center and the cliffs, with plain one-block steps between them. A valley ringed by
+ * plateaus lies on the valley's patches and slopes, but with its levels one block apart, as an island's are. The
+ * portal cave takes the level of the floor in front of its mouth, so
  * any level may hold it, and opens onto the floor as it lies. The stone circle stands on a plateau of one level that
  * reaches {@link #PLATEAU_MARGIN} blocks beyond its stones, with an irregular outline; the floor around it slopes
  * gently to the plateau. The layout lowers the floor further along the water's banks.
@@ -67,6 +69,8 @@ final class ValleyTerraces {
     private final int step;
     /** The island's coast, or null in a valley. */
     private final IslandCoast coast;
+    /** Whether a ring of plateaus surrounds the valley, whose levels then lie one block apart. */
+    private final boolean plateauRing;
     private final byte[][] level;
     private final short[][] height;
     private final boolean[][] plateau;
@@ -84,8 +88,9 @@ final class ValleyTerraces {
         ArenaShape shape = layout.shape();
         width = shape.width();
         coast = layout.coast();
+        plateauRing = layout.features().plateauRing();
         base = coast != null ? LavaArenaLayout.LAVA_LEVEL + ISLAND_STEP : LavaArenaLayout.FLOOR;
-        step = coast != null ? ISLAND_STEP : STEP;
+        step = coast != null || plateauRing ? ISLAND_STEP : STEP;
         level = new byte[width][width];
         height = new short[width][width];
         plateau = new boolean[width][width];
@@ -139,7 +144,7 @@ final class ValleyTerraces {
      * of its mouth; on an island where the cave lies on a beach, flush with the sand at the sea's level.
      */
     int caveLift(ArenaShape shape) {
-        int axial = LavaArenaEntrance.lowMouth(shape) - CAVE_SAMPLE;
+        int axial = LavaArenaEntrance.lowMouth(shape, plateauRing) - CAVE_SAMPLE;
         int x = shape.columnX(axial, 0);
         int z = shape.columnZ(axial, 0);
         if (coast != null && !coast.isCliff(x, z)) {

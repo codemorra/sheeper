@@ -89,6 +89,11 @@ final class LavaArenaEntrance {
     private static final int LOW_MOUTH_DEPTH = -3;
     /** Distance of a floor-level cave's mouth beyond the rim on an island, at the island's end (test value). */
     private static final int ISLAND_MOUTH_DEPTH = 4;
+    /**
+     * Distance of a floor-level cave's mouth beyond the rim behind a ring of plateaus, in the wall behind them, at the
+     * end of the cut through the ring (test value).
+     */
+    private static final int RING_MOUTH_DEPTH = 8;
     /** The torches beside a floor-level cave's mouth hang this high above the path. */
     private static final int TORCH_HEIGHT = 2;
 
@@ -115,7 +120,7 @@ final class LavaArenaEntrance {
     private int minAxial = Integer.MAX_VALUE;
 
     LavaArenaEntrance(ArenaShape shape, long seed) {
-        this(shape, seed, true, 0, false, null);
+        this(shape, seed, true, 0, false, null, false);
     }
 
     /**
@@ -128,9 +133,10 @@ final class LavaArenaEntrance {
      * @param stairFloor for a raised cave above a floor on levels, the y of the level's floor at a column: the stairway
      *        then ends on the level where it reaches the floor rather than always at {@link #STAIR_BOTTOM}; null
      *        otherwise
+     * @param behindRing whether a floor-level cave lies in the wall behind a ring of plateaus
      */
     LavaArenaEntrance(ArenaShape shape, long seed, boolean raised, int floorLift, boolean built,
-            IntBinaryOperator stairFloor) {
+            IntBinaryOperator stairFloor, boolean behindRing) {
         this.shape = shape;
         this.seed = seed;
         this.raised = raised;
@@ -142,7 +148,7 @@ final class LavaArenaEntrance {
         surface = new short[width][width];
         ascent = new byte[width][width];
         SplittableRandom random = new SplittableRandom(seed ^ 0x51b6e3c1d2a4f987L);
-        mouth = raised ? (int) Math.ceil(shape.entranceRim() + MOUTH_DEPTH) : lowMouth(shape);
+        mouth = raised ? (int) Math.ceil(shape.entranceRim() + MOUTH_DEPTH) : lowMouth(shape, behindRing);
         tunnelLength = 3 + random.nextInt(MAX_TUNNEL_LENGTH - 2);
         back = mouth + tunnelLength + CHAMBER_LENGTH - 1;
         airLeft = new int[back - mouth + 1];
@@ -163,10 +169,14 @@ final class LavaArenaEntrance {
 
     /**
      * Returns the axial position of a floor-level cave's mouth, known before the cave is built. On an island the mouth
-     * lies out beyond the rim, where the island ends at the portal rock standing in the sea.
+     * lies out beyond the rim, where the island ends at the portal rock standing in the sea; behind a ring of plateaus
+     * it lies in the wall behind them.
+     *
+     * @param behindRing whether a ring of plateaus surrounds the valley
      */
-    static int lowMouth(ArenaShape shape) {
-        int depth = shape.skeleton() == ArenaSkeleton.ISLAND ? ISLAND_MOUTH_DEPTH : LOW_MOUTH_DEPTH;
+    static int lowMouth(ArenaShape shape, boolean behindRing) {
+        int depth = shape.skeleton() == ArenaSkeleton.ISLAND ? ISLAND_MOUTH_DEPTH
+                : behindRing ? RING_MOUTH_DEPTH : LOW_MOUTH_DEPTH;
         return (int) Math.ceil(shape.entranceRim() + depth);
     }
 

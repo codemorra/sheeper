@@ -67,6 +67,30 @@ abstract class LightningBasinTemplate extends BasinArenaTemplate {
 
     protected abstract Block fence();
 
+    /** Returns the bridge's planks at a block: {@link #planks()} unless a layout varies them. */
+    protected Block planks(int x, int y, int z) {
+        return planks();
+    }
+
+    /** Returns the bridge's stairs at a block: {@link #woodStairs()} unless a layout varies them. */
+    protected Block woodStairs(int x, int y, int z) {
+        return woodStairs();
+    }
+
+    /** Returns the bridge's slab at a block: {@link #woodSlab()} unless a layout varies it. */
+    protected Block woodSlab(int x, int y, int z) {
+        return woodSlab();
+    }
+
+    /**
+     * Returns the bridge's railing at a block, joined towards the railing beside it on each side: the layout's
+     * {@link #fence()} unless a layout varies it.
+     */
+    protected BlockState bridgeRail(int x, int y, int z, boolean north, boolean south, boolean west, boolean east) {
+        return fence().defaultBlockState().setValue(FenceBlock.NORTH, north).setValue(FenceBlock.SOUTH, south)
+                .setValue(FenceBlock.WEST, west).setValue(FenceBlock.EAST, east);
+    }
+
     /**
      * Returns the block of a bridge column on a bank or on ground between two arms, at or below its ground, or null off
      * such columns: the deck covers the ground or replaces its top, and grass shows where a worn bridge leaves the bank
@@ -78,7 +102,7 @@ abstract class LightningBasinTemplate extends BasinArenaTemplate {
             return null;
         }
         if (y == water.deck(x, z)) {
-            return planks();
+            return planks(x, y, z);
         }
         return y == ground && water.part(x, z) == ValleyWater.Part.NONE ? Blocks.GRASS_BLOCK
                 : y == ground ? Blocks.DIRT : soil(y, ground);
@@ -95,22 +119,19 @@ abstract class LightningBasinTemplate extends BasinArenaTemplate {
             Direction facing = Direction.fromNormal(water.facingX(x, z), 0, water.facingZ(x, z));
             return switch (water.part(x, z)) {
                 case NONE -> Blocks.AIR.defaultBlockState();
-                case POST -> planks().defaultBlockState();
-                case STEP -> woodStairs().defaultBlockState().setValue(StairBlock.FACING, facing);
-                case EDGE -> woodStairs().defaultBlockState().setValue(StairBlock.FACING, facing)
+                case POST -> planks(x, y, z).defaultBlockState();
+                case STEP -> woodStairs(x, y, z).defaultBlockState().setValue(StairBlock.FACING, facing);
+                case EDGE -> woodStairs(x, y, z).defaultBlockState().setValue(StairBlock.FACING, facing)
                         .setValue(StairBlock.HALF, Half.TOP);
-                case SLAB -> woodSlab().defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP);
+                case SLAB -> woodSlab(x, y, z).defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP);
             };
         }
         if (y == deck + 2 && water.hasTorch(x, z) && water.isRail(x, z)) {
             return torch().defaultBlockState();
         }
         if (y == deck + 1 && water.isRail(x, z)) {
-            return fence().defaultBlockState()
-                    .setValue(FenceBlock.NORTH, water.isRail(x, z - 1))
-                    .setValue(FenceBlock.SOUTH, water.isRail(x, z + 1))
-                    .setValue(FenceBlock.WEST, water.isRail(x - 1, z))
-                    .setValue(FenceBlock.EAST, water.isRail(x + 1, z));
+            return bridgeRail(x, y, z, water.isRail(x, z - 1), water.isRail(x, z + 1), water.isRail(x - 1, z),
+                    water.isRail(x + 1, z));
         }
         return null;
     }

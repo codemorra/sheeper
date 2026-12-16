@@ -81,6 +81,7 @@ public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, d
     public static ArenaAtmosphere lightning(LightningArenaVariant layout) {
         return switch (layout) {
             case FOREST -> LIGHTNING_FOREST;
+            case RAINBOW -> RAINBOW;
             case ISLAND -> LIGHTNING_ISLAND;
             case DESERT -> LIGHTNING_DESERT;
             case VOID -> LIGHTNING_VOID;

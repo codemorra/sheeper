@@ -582,6 +582,12 @@ public final class LightningSheeperConfig {
                     "keep their layout.")
             .define("arena.layouts.voidEnabled", true);
 
+    public static final ForgeConfigSpec.BooleanValue RAINBOW_LAYOUT_ENABLED = BUILDER
+            .comment("Whether new lightning arenas may use the rainbow layout: a valley of coloured wool ringed by",
+                    "plateaus that players cannot enter, under a rainbow sky. Changes apply to portals activated",
+                    "afterwards. Existing arenas keep their layout.")
+            .define("arena.layouts.rainbowEnabled", true);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private LightningSheeperConfig() {
@@ -601,6 +607,9 @@ public final class LightningSheeperConfig {
         }
         if (VOID_LAYOUT_ENABLED.get()) {
             layouts.add(LightningArenaVariant.VOID);
+        }
+        if (RAINBOW_LAYOUT_ENABLED.get()) {
+            layouts.add(LightningArenaVariant.RAINBOW);
         }
         return layouts;
     }

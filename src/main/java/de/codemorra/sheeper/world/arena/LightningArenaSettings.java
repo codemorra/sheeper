@@ -43,6 +43,7 @@ public record LightningArenaSettings(LightningArenaVariant variant, int waterPer
             case ISLAND -> new LightningIslandTemplate(area, waterPercent, seed);
             case DESERT -> new LightningDesertTemplate(area, waterPercent, seed);
             case VOID -> new LightningVoidTemplate(area, waterPercent, seed);
+            case RAINBOW -> new LightningRainbowTemplate(area, waterPercent, seed);
         };
     }
 

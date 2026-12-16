@@ -181,6 +181,7 @@ public final class ArenaAmbience {
             case ISLAND -> ISLAND;
             case DESERT -> DESERT;
             case VOID -> VOID;
+            case RAINBOW -> RAINBOW;
         };
     }
 
