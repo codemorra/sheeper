@@ -327,13 +327,13 @@ final class LavaArenaFalls {
         int z = anchorZ;
         double px = anchorX + 0.5;
         double pz = anchorZ + 0.5;
-        double dirX = Math.cos(angle);
-        double dirZ = Math.sin(angle);
+        double dirX = StrictMath.cos(angle);
+        double dirZ = StrictMath.sin(angle);
         int springAt = -1;
         for (int i = 0; i < 4 * (LavaArenaForms.MAX_FALL_DEPTH + 40); i++) {
             double gradX = rim(shape, x - 1, z) - rim(shape, x + 1, z);
             double gradZ = rim(shape, x, z - 1) - rim(shape, x, z + 1);
-            double length = Math.hypot(gradX, gradZ);
+            double length = StrictMath.hypot(gradX, gradZ);
             if (length > 0.1) {
                 dirX = gradX / length;
                 dirZ = gradZ / length;
@@ -347,8 +347,8 @@ final class LavaArenaFalls {
             }
             if (nx != x && nz != z) {
                 // A diagonal step goes over the corner column nearer to the way, so the lava stays connected.
-                double viaX = Math.hypot(nx + 0.5 - px, z + 0.5 - pz);
-                double viaZ = Math.hypot(x + 0.5 - px, nz + 0.5 - pz);
+                double viaX = StrictMath.hypot(nx + 0.5 - px, z + 0.5 - pz);
+                double viaZ = StrictMath.hypot(x + 0.5 - px, nz + 0.5 - pz);
                 int[] corner = viaX <= viaZ ? new int[] { nx, z } : new int[] { x, nz };
                 if (!shape.contains(corner[0], corner[1]) || contains(way, corner)) {
                     return null;

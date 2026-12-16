@@ -296,7 +296,7 @@ final class LavaArenaDecor {
             for (int dz = -reach; dz <= reach; dz++) {
                 int cx = x + dx;
                 int cz = z + dz;
-                if (Math.hypot(dx, dz) <= radius * (0.75 + 0.5 * random.nextDouble()) && isOpenFloor(cx, cz)
+                if (StrictMath.hypot(dx, dz) <= radius * (0.75 + 0.5 * random.nextDouble()) && isOpenFloor(cx, cz)
                         && floor[cx][cz] == PLAIN && cover[cx][cz] == NONE) {
                     cells.add(new int[] { cx, cz });
                 }
@@ -377,7 +377,7 @@ final class LavaArenaDecor {
         int x = spot[0];
         int z = spot[1];
         for (int[] other : placed) {
-            if (Math.hypot(other[0] - x, other[1] - z) < GEYSER_SPACING) {
+            if (StrictMath.hypot(other[0] - x, other[1] - z) < GEYSER_SPACING) {
                 return false;
             }
         }
@@ -406,8 +406,8 @@ final class LavaArenaDecor {
             }
             cells.add(new int[] { cx, cz });
             heading += (random.nextDouble() - 0.5) * 1.2;
-            px += Math.cos(heading);
-            pz += Math.sin(heading);
+            px += StrictMath.cos(heading);
+            pz += StrictMath.sin(heading);
         }
         if (cells.size() < 5) {
             return false;
@@ -449,20 +449,20 @@ final class LavaArenaDecor {
     /** A fan of scree that widens from the wall's foot down the foot slope towards the arena's center. */
     private boolean screeFan(int[] start) {
         int center = layout.shape().center();
-        double heading = Math.atan2(center - start[1], center - start[0]) + (random.nextDouble() - 0.5) * 0.6;
+        double heading = StrictMath.atan2(center - start[1], center - start[0]) + (random.nextDouble() - 0.5) * 0.6;
         int length = 4 + random.nextInt(6);
         List<int[]> cells = new ArrayList<>();
         for (int step = 0; step <= length; step++) {
             double half = 0.5 + step * 0.45;
-            double px = start[0] + 0.5 + Math.cos(heading) * step;
-            double pz = start[1] + 0.5 + Math.sin(heading) * step;
+            double px = start[0] + 0.5 + StrictMath.cos(heading) * step;
+            double pz = start[1] + 0.5 + StrictMath.sin(heading) * step;
             int reach = (int) Math.ceil(half);
             for (int side = -reach; side <= reach; side++) {
                 if (Math.abs(side) > half * (0.7 + 0.6 * random.nextDouble())) {
                     continue;
                 }
-                int cx = (int) Math.floor(px - Math.sin(heading) * side);
-                int cz = (int) Math.floor(pz + Math.cos(heading) * side);
+                int cx = (int) Math.floor(px - StrictMath.sin(heading) * side);
+                int cz = (int) Math.floor(pz + StrictMath.cos(heading) * side);
                 if (isScreeGround(cx, cz) && entranceDistance[cx][cz] >= PATCH_ENTRANCE_GAP) {
                     cells.add(new int[] { cx, cz });
                 }

@@ -202,8 +202,8 @@ final class LavaArenaForms {
     /** Returns whether the way of a lavafall from the rim along an angle into the mountain is clear. */
     private boolean fallClear(double angle) {
         double radius = shape.rimRadius(angle) - 0.5;
-        return fallClear((int) Math.floor(shape.center() + 0.5 + radius * Math.cos(angle)),
-                (int) Math.floor(shape.center() + 0.5 + radius * Math.sin(angle)), angle);
+        return fallClear((int) Math.floor(shape.center() + 0.5 + radius * StrictMath.cos(angle)),
+                (int) Math.floor(shape.center() + 0.5 + radius * StrictMath.sin(angle)), angle);
     }
 
     /**
@@ -455,7 +455,7 @@ final class LavaArenaForms {
                 }
                 double score = (mountain ? room[x][z] : Math.min(room[x][z], rim)) + 6 * random.nextDouble();
                 if (score > bestScore && (!mountain
-                        || fallClear(Math.atan2(z - shape.center(), x - shape.center())))) {
+                        || fallClear(StrictMath.atan2(z - shape.center(), x - shape.center())))) {
                     bestScore = score;
                     center = new int[] { x, z };
                 }
@@ -484,7 +484,7 @@ final class LavaArenaForms {
         if (nearest > MOUNTAIN_EDGE) {
             return null;
         }
-        double angle = Math.atan2(anchorZ - shape.center(), anchorX - shape.center());
+        double angle = StrictMath.atan2(anchorZ - shape.center(), anchorX - shape.center());
         return fallClear(anchorX, anchorZ, angle) ? new double[] { anchorX, anchorZ, angle } : null;
     }
 
@@ -612,8 +612,8 @@ final class LavaArenaForms {
                         || puddleRoom[x][z] < PUDDLE_BANK_GAP) {
                     continue;
                 }
-                double angle = Math.atan2(z - centerZ, x - centerX);
-                if (Math.hypot(x - centerX, z - centerZ) < radius * LavaArenaLayout.outlineAt(outline, angle)) {
+                double angle = StrictMath.atan2(z - centerZ, x - centerX);
+                if (StrictMath.hypot(x - centerX, z - centerZ) < radius * LavaArenaLayout.outlineAt(outline, angle)) {
                     stamp[x][z] = stampId;
                     cells.add(new int[] { x, z });
                 }
@@ -710,8 +710,8 @@ final class LavaArenaForms {
                     - 1.5 * (noise(depthLattice, turn * depthLattice.length) * 2 - 1);
             // Moves the course inwards until it keeps clear of the stairway and its apron.
             while (true) {
-                int x = (int) Math.round(shape.center() + (base[i] - bend[i]) * Math.cos(angle));
-                int z = (int) Math.round(shape.center() + (base[i] - bend[i]) * Math.sin(angle));
+                int x = (int) Math.round(shape.center() + (base[i] - bend[i]) * StrictMath.cos(angle));
+                int z = (int) Math.round(shape.center() + (base[i] - bend[i]) * StrictMath.sin(angle));
                 if (x < 0 || z < 0 || x >= width || z >= width || base[i] - bend[i] < base[i] / 2) {
                     return 0;
                 }
@@ -740,20 +740,20 @@ final class LavaArenaForms {
             int index = i % RING_SAMPLES;
             double angle = 2 * Math.PI * index / RING_SAMPLES;
             double radius = base[index] - smooth[index];
-            double cx = shape.center() + radius * Math.cos(angle);
-            double cz = shape.center() + radius * Math.sin(angle);
+            double cx = shape.center() + radius * StrictMath.cos(angle);
+            double cz = shape.center() + radius * StrictMath.sin(angle);
             int x = (int) Math.round(cx);
             int z = (int) Math.round(cz);
             if (shape.distanceToRim(x, z) < 1 || room[x][z] < riverWidth / 2 + GAP) {
                 return 0;
             }
             if (i > 0) {
-                along += Math.hypot(cx - previousX, cz - previousZ);
+                along += StrictMath.hypot(cx - previousX, cz - previousZ);
             }
             previousX = cx;
             previousZ = cz;
             // The bridge lies where the course passes closest to the apron.
-            double apart = Math.hypot(cx - apronX, cz - apronZ);
+            double apart = StrictMath.hypot(cx - apronX, cz - apronZ);
             if (i < RING_SAMPLES && apart < nearest) {
                 nearest = apart;
                 entranceAlong = along;
@@ -842,17 +842,17 @@ final class LavaArenaForms {
                     junction = point;
                 }
             }
-            double angle = Math.atan2(junction[1] - shape.center(), junction[0] - shape.center());
+            double angle = StrictMath.atan2(junction[1] - shape.center(), junction[0] - shape.center());
             if (!fallClear(angle)) {
                 continue;
             }
             List<double[]> arm = new ArrayList<>();
             boolean fits = true;
             double end = shape.rimRadius(angle) + 1;
-            for (double radius = Math.hypot(junction[0] - shape.center(), junction[1] - shape.center());
+            for (double radius = StrictMath.hypot(junction[0] - shape.center(), junction[1] - shape.center());
                     radius <= end && fits; radius += 0.5) {
-                double cx = shape.center() + radius * Math.cos(angle);
-                double cz = shape.center() + radius * Math.sin(angle);
+                double cx = shape.center() + radius * StrictMath.cos(angle);
+                double cz = shape.center() + radius * StrictMath.sin(angle);
                 int x = (int) Math.round(cx);
                 int z = (int) Math.round(cz);
                 fits = entranceDistance[x][z] >= ARM_HALF_WIDTH + ENTRANCE_GAP
@@ -883,8 +883,8 @@ final class LavaArenaForms {
         double limit = 2 * Math.PI * shape.rimRadius(start);
         while (length < limit) {
             double radius = shape.rimRadius(angle) - inset;
-            int x = (int) Math.round(shape.center() + radius * Math.cos(angle));
-            int z = (int) Math.round(shape.center() + radius * Math.sin(angle));
+            int x = (int) Math.round(shape.center() + radius * StrictMath.cos(angle));
+            int z = (int) Math.round(shape.center() + radius * StrictMath.sin(angle));
             if (x < 0 || z < 0 || x >= width || z >= width || shape.distanceToRim(x, z) < 1
                     || room[x][z] < riverWidth / 2 + GAP || entranceDistance[x][z] < riverWidth / 2 + ENTRANCE_GAP
                     || !shape.wallAtRim(angle, inset + riverWidth)) {
@@ -930,8 +930,8 @@ final class LavaArenaForms {
             }
             double radius = shape.rimRadius(angle) - depth;
             double half = riverWidth / 2 + 0.6 * (noise(lattice, 40 + s / 9) * 2 - 1);
-            course.add(new double[] { shape.center() + radius * Math.cos(angle),
-                    shape.center() + radius * Math.sin(angle), s, half, 0 });
+            course.add(new double[] { shape.center() + radius * StrictMath.cos(angle),
+                    shape.center() + radius * StrictMath.sin(angle), s, half, 0 });
             angle += direction * 0.5 / Math.max(4, shape.rimRadius(angle) - inset);
         }
         if (arms == 0) {
@@ -974,7 +974,7 @@ final class LavaArenaForms {
                     if (x < 0 || z < 0 || x >= width || z >= width) {
                         continue;
                     }
-                    float outside = (float) (Math.hypot(x - cx, z - cz) - half);
+                    float outside = (float) (StrictMath.hypot(x - cx, z - cz) - half);
                     if (outside < best[x][z]) {
                         best[x][z] = outside;
                         along[x][z] = (float) point[2];
@@ -1093,7 +1093,7 @@ final class LavaArenaForms {
                 int nx = x + dx;
                 int nz = z + dz;
                 if (nx >= 0 && nz >= 0 && nx < width && nz < width && obstacle[nx][nz]
-                        && Math.hypot(dx, dz) < PUDDLE_GAP) {
+                        && StrictMath.hypot(dx, dz) < PUDDLE_GAP) {
                     return false;
                 }
             }
@@ -1110,7 +1110,7 @@ final class LavaArenaForms {
             boolean[][] cells = new boolean[PUDDLE_SPAN][PUDDLE_SPAN];
             for (int dx = 0; dx < PUDDLE_SPAN; dx++) {
                 for (int dz = 0; dz < PUDDLE_SPAN; dz++) {
-                    double distance = Math.hypot(dx - 1.5, dz - 1.5);
+                    double distance = StrictMath.hypot(dx - 1.5, dz - 1.5);
                     cells[dx][dz] = random.nextDouble() < 1.15 - 0.45 * distance;
                 }
             }

@@ -71,7 +71,7 @@ final class ValleyStoneCircle {
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 double reach = ring + CLEARING_MARGIN + (layout.noise(62, x / 6.0, z / 6.0) - 0.5) * 2 * CLEARING_WANDER;
-                clearing[x][z] = mask[x][z] && Math.hypot(x - bestX, z - bestZ) <= reach;
+                clearing[x][z] = mask[x][z] && StrictMath.hypot(x - bestX, z - bestZ) <= reach;
             }
         }
         int count = (int) Math.min(MAX_STONES, Math.floor(2 * Math.PI * ring / (MAX_WIDTH + MIN_GAP)));
@@ -84,12 +84,12 @@ final class ValleyStoneCircle {
             int stoneHeight = MIN_HEIGHT + random.nextInt(MAX_HEIGHT - MIN_HEIGHT + 1);
             boolean fallen = fallable > 0 && random.nextInt(100) < FALLEN_PERCENT;
             boolean worn = random.nextBoolean();
-            int baseX = bestX + (int) Math.round(Math.cos(angle) * ring);
-            int baseZ = bestZ + (int) Math.round(Math.sin(angle) * ring);
+            int baseX = bestX + (int) Math.round(StrictMath.cos(angle) * ring);
+            int baseZ = bestZ + (int) Math.round(StrictMath.sin(angle) * ring);
             // The spoke runs along the axis closer to the angle; the stone's width lies across it.
-            boolean spokeOnX = Math.abs(Math.cos(angle)) >= Math.abs(Math.sin(angle));
-            int spokeX = spokeOnX ? (int) Math.signum(Math.cos(angle)) : 0;
-            int spokeZ = spokeOnX ? 0 : (int) Math.signum(Math.sin(angle));
+            boolean spokeOnX = Math.abs(StrictMath.cos(angle)) >= Math.abs(StrictMath.sin(angle));
+            int spokeX = spokeOnX ? (int) Math.signum(StrictMath.cos(angle)) : 0;
+            int spokeZ = spokeOnX ? 0 : (int) Math.signum(StrictMath.sin(angle));
             int acrossX = spokeOnX ? 0 : 1;
             int acrossZ = spokeOnX ? 1 : 0;
             if (fallen && fits(mask, baseX, baseZ, spokeX, spokeZ, acrossX, acrossZ, stoneHeight, stoneWidth)) {

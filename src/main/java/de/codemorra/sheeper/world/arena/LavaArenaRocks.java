@@ -263,7 +263,7 @@ final class LavaArenaRocks {
             for (int dz = -gap; dz <= gap; dz++) {
                 int nx = x + dx;
                 int nz = z + dz;
-                if (nx >= 0 && nz >= 0 && nx < width && nz < width && Math.hypot(dx, dz) <= gap
+                if (nx >= 0 && nz >= 0 && nx < width && nz < width && StrictMath.hypot(dx, dz) <= gap
                         && base[nx][nz] != NONE) {
                     return false;
                 }
@@ -458,7 +458,7 @@ final class LavaArenaRocks {
             for (int dz = -gap; dz <= gap; dz++) {
                 int nx = x + dx;
                 int nz = z + dz;
-                if (nx >= 0 && nz >= 0 && nx < width && nz < width && Math.hypot(dx, dz) <= gap
+                if (nx >= 0 && nz >= 0 && nx < width && nz < width && StrictMath.hypot(dx, dz) <= gap
                         && base[nx][nz] != NONE) {
                     return false;
                 }
@@ -482,7 +482,7 @@ final class LavaArenaRocks {
         for (int dx = -reach; dx <= reach; dx++) {
             for (int dz = -reach; dz <= reach; dz++) {
                 // Thin pillars keep their single column; wider outlines are roughened.
-                double distance = Math.hypot(dx, dz) * (thin ? 1 : 0.9 + 0.2 * random.nextDouble());
+                double distance = StrictMath.hypot(dx, dz) * (thin ? 1 : 0.9 + 0.2 * random.nextDouble());
                 int surface = surface(x + dx, z + dz);
                 if (distance <= shaft) {
                     int cellTop = kind == STUMP ? surface + stump + random.nextInt(3) : MAX_TOP;
@@ -518,7 +518,7 @@ final class LavaArenaRocks {
                 : MAX_TOP;
         for (int dx = -3; dx <= 3; dx++) {
             for (int dz = -3; dz <= 3; dz++) {
-                double distance = Math.hypot(dx, dz);
+                double distance = StrictMath.hypot(dx, dz);
                 if (distance > radius * (0.8 + 0.4 * random.nextDouble())) {
                     continue;
                 }
@@ -541,14 +541,14 @@ final class LavaArenaRocks {
      */
     private void leaningSpire(int x, int z, double radius, int height, int surface, List<int[]> cells) {
         double angle = 2 * Math.PI * random.nextDouble();
-        double alongX = Math.cos(angle);
-        double alongZ = Math.sin(angle);
+        double alongX = StrictMath.cos(angle);
+        double alongZ = StrictMath.sin(angle);
         double length = 1.6 * radius + 1.5;
         for (int dx = -5; dx <= 5; dx++) {
             for (int dz = -5; dz <= 5; dz++) {
                 double along = dx * alongX + dz * alongZ;
                 double across = -dx * alongZ + dz * alongX;
-                double reach = Math.hypot(along / length, across / radius);
+                double reach = StrictMath.hypot(along / length, across / radius);
                 if (reach > 0.8 + 0.4 * random.nextDouble()) {
                     continue;
                 }
@@ -568,8 +568,8 @@ final class LavaArenaRocks {
      */
     private void fallenTop(int x, int z, double radius, int lost, List<int[]> cells) {
         double angle = 2 * Math.PI * random.nextDouble();
-        double alongX = Math.cos(angle);
-        double alongZ = Math.sin(angle);
+        double alongX = StrictMath.cos(angle);
+        double alongZ = StrictMath.sin(angle);
         int length = Math.max(3, Math.min(7, lost));
         double start = radius + 1.5;
         for (int step = 0; step < length; step++) {
@@ -589,8 +589,8 @@ final class LavaArenaRocks {
         for (int i = 0; i < fragments; i++) {
             double reach = radius + 1 + 2.5 * random.nextDouble();
             double spread = angle + (random.nextDouble() - 0.5) * 2.4;
-            int fx = x + (int) Math.round(reach * Math.cos(spread));
-            int fz = z + (int) Math.round(reach * Math.sin(spread));
+            int fx = x + (int) Math.round(reach * StrictMath.cos(spread));
+            int fz = z + (int) Math.round(reach * StrictMath.sin(spread));
             cells.add(new int[] { fx, fz, surface(fx, fz) + 1, HEAP });
         }
     }
@@ -622,7 +622,7 @@ final class LavaArenaRocks {
         int reach = (int) Math.ceil(radius);
         for (int dx = -reach; dx <= reach; dx++) {
             for (int dz = -reach; dz <= reach; dz++) {
-                double t = Math.hypot(dx, dz) / radius;
+                double t = StrictMath.hypot(dx, dz) / radius;
                 if (t > 1 || random.nextDouble() >= 0.75 - 0.35 * t) {
                     continue;
                 }

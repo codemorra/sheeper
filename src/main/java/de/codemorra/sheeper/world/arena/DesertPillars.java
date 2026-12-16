@@ -206,7 +206,7 @@ final class DesertPillars {
     /** Returns whether a stand of this reach at a column keeps its gap to every other. */
     private boolean crowded(int x, int z, double reach) {
         for (double[] other : stands) {
-            if (Math.hypot(x - other[0], z - other[1]) < reach + other[2] + STAND_GAP + 1) {
+            if (StrictMath.hypot(x - other[0], z - other[1]) < reach + other[2] + STAND_GAP + 1) {
                 return true;
             }
         }
@@ -232,7 +232,7 @@ final class DesertPillars {
                 int px = x + dx;
                 int pz = z + dz;
                 double edge = PATCH_RADIUS + PATCH_WANDER * layout.noise(50, px / 2.0, pz / 2.0);
-                if (Math.hypot(dx, dz) <= edge && isOpenGround(px, pz) && !green[px][pz]) {
+                if (StrictMath.hypot(dx, dz) <= edge && isOpenGround(px, pz) && !green[px][pz]) {
                     patch[px][pz] = true;
                     if ((dx != 0 || dz != 0) && layout.groundAt(px, pz) == ground) {
                         level.add(new int[] { px, pz });

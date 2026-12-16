@@ -567,7 +567,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
      */
     private void placeHolesAndPillars(SplittableRandom random, double lagoonRadius) {
         ArenaShape shape = layout.shape();
-        double towardsEntrance = Math.atan2(shape.outZ(), shape.outX());
+        double towardsEntrance = StrictMath.atan2(shape.outZ(), shape.outX());
         holes.add(new Circle(middle, middle, clearing - 1));
         int count = shape.area() >= THREE_HOLES_FROM_AREA ? 3 : 2;
         double holeRadius = clamp(HOLE_SHARE * lagoonRadius, MIN_HOLE, MAX_HOLE);
@@ -606,8 +606,8 @@ final class WaterReefTemplate extends WaterArenaTemplate {
      */
     private Circle fit(double angle, double radius, double nearest, double rimGap, double entranceGap,
             List<Circle> others) {
-        double dx = Math.cos(angle);
-        double dz = Math.sin(angle);
+        double dx = StrictMath.cos(angle);
+        double dz = StrictMath.sin(angle);
         double farthest = -1;
         for (double along = nearest; along < layout.width(); along++) {
             double x = middle + dx * along;
@@ -633,7 +633,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
             return false;
         }
         for (Circle other : others) {
-            if (Math.hypot(x - other.x, z - other.z) < radius + other.radius + PILLAR_HOLE_GAP) {
+            if (StrictMath.hypot(x - other.x, z - other.z) < radius + other.radius + PILLAR_HOLE_GAP) {
                 return false;
             }
         }
@@ -645,7 +645,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         double nearest = Double.POSITIVE_INFINITY;
         for (Circle pillar : pillars) {
             double ragged = pillar.radius * (0.9 + 0.2 * layout.noise(250, x / 7.0, z / 7.0));
-            nearest = Math.min(nearest, Math.hypot(x + 0.5 - pillar.x, z + 0.5 - pillar.z) - ragged);
+            nearest = Math.min(nearest, StrictMath.hypot(x + 0.5 - pillar.x, z + 0.5 - pillar.z) - ragged);
         }
         return nearest;
     }
@@ -655,13 +655,13 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         double nearest = Double.POSITIVE_INFINITY;
         for (Circle hole : holes) {
             double ragged = hole.radius * (0.85 + 0.3 * layout.noise(260, x / 5.0, z / 5.0));
-            nearest = Math.min(nearest, Math.hypot(x + 0.5 - hole.x, z + 0.5 - hole.z) - ragged);
+            nearest = Math.min(nearest, StrictMath.hypot(x + 0.5 - hole.x, z + 0.5 - hole.z) - ragged);
         }
         return nearest;
     }
 
     private double middleDistance(int x, int z) {
-        return Math.hypot(x + 0.5 - middle, z + 0.5 - middle);
+        return StrictMath.hypot(x + 0.5 - middle, z + 0.5 - middle);
     }
 
     /**
@@ -751,14 +751,14 @@ final class WaterReefTemplate extends WaterArenaTemplate {
                     continue;
                 }
                 double height = (RING_HEIGHT + RING_HEIGHT_SPAN * layout.noise(271, x / 3.0, z / 3.0))
-                        * Math.sin(Math.PI * across);
+                        * StrictMath.sin(Math.PI * across);
                 raise(x, z, (int) Math.round(height));
             }
         }
     }
 
     private boolean inRingGap(int x, int z, double halfAngle) {
-        double angle = Math.atan2(z + 0.5 - middle, x + 0.5 - middle);
+        double angle = StrictMath.atan2(z + 0.5 - middle, x + 0.5 - middle);
         for (double gap : ringGaps) {
             double apart = Math.abs(Math.IEEEremainder(angle - gap, 2 * Math.PI));
             if (apart < halfAngle) {
@@ -794,8 +794,8 @@ final class WaterReefTemplate extends WaterArenaTemplate {
             for (int i = 0; i < lumps; i++) {
                 double angle = random.nextDouble() * 2 * Math.PI;
                 double spread = i == 0 ? 0 : LUMP_SPREAD * (0.4 + 0.6 * random.nextDouble());
-                double lumpX = x + 0.5 + Math.cos(angle) * spread;
-                double lumpZ = z + 0.5 + Math.sin(angle) * spread;
+                double lumpX = x + 0.5 + StrictMath.cos(angle) * spread;
+                double lumpZ = z + 0.5 + StrictMath.sin(angle) * spread;
                 double radius = LUMP_RADIUS + random.nextInt(LUMP_RADIUS_SPAN + 1);
                 int height = LUMP_HEIGHT + random.nextInt(LUMP_HEIGHT_SPAN + 1);
                 boolean steep = random.nextInt(3) == 0;
@@ -816,11 +816,11 @@ final class WaterReefTemplate extends WaterArenaTemplate {
                     continue;
                 }
                 double edge = radius * (0.8 + 0.4 * layout.noise(280, x / 2.5, z / 2.5));
-                double share = Math.hypot(x + 0.5 - lumpX, z + 0.5 - lumpZ) / edge;
+                double share = StrictMath.hypot(x + 0.5 - lumpX, z + 0.5 - lumpZ) / edge;
                 if (share >= 1) {
                     continue;
                 }
-                double profile = steep ? Math.pow(1 - share, 0.6) : Math.sqrt(1 - share * share);
+                double profile = steep ? StrictMath.pow(1 - share, 0.6) : Math.sqrt(1 - share * share);
                 double jag = layout.noise(281, x / 2.0, z / 2.0) - 0.5;
                 raise(x, z, Math.max(1, (int) Math.round(height * profile + jag)));
             }
@@ -937,7 +937,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
             int[] spot = spots.get(random.nextInt(spots.size()));
             double nearest = Double.MAX_VALUE;
             for (int[] other : placed) {
-                nearest = Math.min(nearest, Math.hypot(other[0] - spot[0], other[1] - spot[1]));
+                nearest = Math.min(nearest, StrictMath.hypot(other[0] - spot[0], other[1] - spot[1]));
             }
             if (nearest >= bestDistance) {
                 best = spot;
@@ -1382,7 +1382,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
                 }
                 double toRock = Math.max(0, rockDistance[x][z]);
                 double start = surface() + VAULT_START + VAULT_START_WANDER * layout.noise(230, x / 9.0, z / 9.0);
-                double share = Math.pow(toRock / (toRock + toHole), VAULT_CURVE);
+                double share = StrictMath.pow(toRock / (toRock + toHole), VAULT_CURVE);
                 double jag = UNDERSIDE_JAG * (layout.noise(232, x / 3.0, z / 3.0) - 0.5);
                 double lowest = surface() + VAULT_START;
                 if (entranceDistance[x][z] < OPENING_CLEARANCE) {
@@ -1427,8 +1427,8 @@ final class WaterReefTemplate extends WaterArenaTemplate {
     /** Returns whether a column lies on the crest of a sand ripple, running across the lagoon in a slow curve. */
     private boolean ripple(int x, int z) {
         double angle = Math.PI * layout.noise(211, x / 60.0, z / 60.0);
-        double along = x * Math.cos(angle) + z * Math.sin(angle);
-        return Math.sin(2 * Math.PI * along / RIPPLE_WAVELENGTH) > 0.55;
+        double along = x * StrictMath.cos(angle) + z * StrictMath.sin(angle);
+        return StrictMath.sin(2 * Math.PI * along / RIPPLE_WAVELENGTH) > 0.55;
     }
 
     /**
