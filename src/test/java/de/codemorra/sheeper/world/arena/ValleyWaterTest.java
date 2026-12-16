@@ -36,6 +36,53 @@ class ValleyWaterTest {
         }
     }
 
+    /**
+     * Small arenas leave few columns for a spring, on an island or in the desert amid a wide sea or quicksand: each
+     * still finds one, so no arena stays dry.
+     */
+    @Test
+    void everySmallArenaHoldsWater() {
+        int area = ArenaSizeLimits.MIN_AREA;
+        for (long seed = 1; seed <= 20; seed++) {
+            for (Sample sample : new Sample[] { ValleySamples.sample(area, 15, seed),
+                    ValleySamples.island(area, 15, seed), ValleySamples.desert(area, 15, seed),
+                    ValleySamples.voidPlateau(area, 15, seed) }) {
+                LavaArenaLayout layout = sample.layout();
+                int water = 0;
+                for (int x = 0; x < layout.width(); x++) {
+                    for (int z = 0; z < layout.width(); z++) {
+                        water += layout.valleyWater().isWater(x, z) ? 1 : 0;
+                    }
+                }
+                assertTrue(water > 0, "No water at all: " + sample.description());
+            }
+        }
+    }
+
+    @Test
+    void theDesertsWaterKeepsTwoColumnsOfSandFromTheQuicksand() {
+        for (Sample sample : ValleySamples.DESERTS) {
+            LavaArenaLayout layout = sample.layout();
+            int width = layout.width();
+            for (int x = 0; x < width; x++) {
+                for (int z = 0; z < width; z++) {
+                    if (!layout.valleyWater().isWater(x, z)) {
+                        continue;
+                    }
+                    for (int dx = -2; dx <= 2; dx++) {
+                        for (int dz = -2; dz <= 2; dz++) {
+                            int nx = x + dx;
+                            int nz = z + dz;
+                            assertFalse(Math.hypot(dx, dz) < 3 && nx >= 0 && nz >= 0 && nx < width && nz < width
+                                    && layout.isSea(nx, nz), "Water at " + x + "," + z + " beside the quicksand at "
+                                            + nx + "," + nz + ": " + sample.description());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     void theCraterHollowStaysDry() {
         for (Sample sample : ValleySamples.LAYOUTS) {
