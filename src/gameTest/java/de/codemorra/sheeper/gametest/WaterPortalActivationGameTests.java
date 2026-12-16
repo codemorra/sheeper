@@ -63,6 +63,7 @@ final class WaterPortalActivationGameTests {
         // The code's seed must give the reef, whichever layout it would draw among all of them.
         context.set(WaterSheeperConfig.HALL_LAYOUT_ENABLED, false);
         context.set(WaterSheeperConfig.GROTTO_LAYOUT_ENABLED, false);
+        context.set(WaterSheeperConfig.RAINBOW_LAYOUT_ENABLED, false);
         TestPlayer player = context.player(9, 1, 10);
         PortalFrame coded = LavaPortalActivationGameTests.frame(context, Direction.Axis.X, 3, 3);
         PortalFrame random = LavaPortalActivationGameTests.frame(context, Direction.Axis.X, 9, 3);
