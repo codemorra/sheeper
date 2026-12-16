@@ -91,8 +91,15 @@ final class ValleyWater {
     private static final int FORK_CHANCE = 60;
     /** Water and river sources keep at least this angle away from the entrance axis, in radians. */
     private static final double ENTRANCE_ANGLE = Math.toRadians(60);
-    /** A new river rises at least this many blocks away from other water, so rivers spread over the valley. */
+    /**
+     * A new river rises at least this many blocks away from the lake and other rivers, so rivers spread over the
+     * valley; an island's sea does not count.
+     */
     private static final int SOURCE_GAP = 25;
+    /** A river rises at least this many blocks inside the rim, so it starts in the valley rather than at its edge. */
+    private static final int SPRING_RIM = 12;
+    /** Columns of sand that keep the desert's rivers and lake from its quicksand, at least, on every side. */
+    private static final int QUICKSAND_GAP = 2;
     /** Fewest columns a river is started for. */
     private static final int MIN_RIVER = 40;
     /** Most attempts to start a river, as one may end early. */
@@ -153,6 +160,8 @@ final class ValleyWater {
     private final float[][] footWidth;
     private final float[][] entranceDistance;
     private final float[][] clearingDistance;
+    /** Each column's distance to the desert's quicksand; null in other layouts. */
+    private final float[][] quicksandDistance;
     private final boolean[][] water;
     private final boolean[][] lake;
     /** The level of each water column. */
@@ -251,6 +260,7 @@ final class ValleyWater {
                 }
             }
         }
+        quicksandDistance = sea != null && layout.hasQuicksand() ? LavaArenaLayout.distanceToNearest(sea, true) : null;
         int free = 0;
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
@@ -511,7 +521,7 @@ final class ValleyWater {
                 double widen = wander * layout.noise(42, x / 6.0, z / 6.0);
                 if (!isOpen(x, z) || shape.distanceToRim(x, z) <= -footWidth[x][z]
                         || clearingDistance[x][z] < CLEARING_GAP + widen
-                        || inland && shape.distanceToRim(x, z) < ISLAND_LAKE_RIM + widen) {
+                        || inland && shape.distanceToRim(x, z) < ISLAND_LAKE_RIM + widen || nearQuicksand(x, z)) {
                     continue;
                 }
                 double edge = scale * (0.7 + 0.6 * layout.noise(41, x / 9.0, z / 9.0));
@@ -969,17 +979,54 @@ final class ValleyWater {
         return false;
     }
 
-    /** Returns a spring in the valley, away from the mountains and other water, or null if none is found. */
+    /**
+     * Returns a spring in the valley, away from the mountains and other water, or null if there is none. A few random
+     * tries come first; where they all miss, as on a small island amid a wide sea, the spring is drawn from every
+     * column that fits.
+     */
     private double[] spring() {
-        float[][] toWater = LavaArenaLayout.distanceToNearest(water, true);
+        boolean[][] inlandWater = new boolean[width][width];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                inlandWater[x][z] = water[x][z] && !isSea(x, z);
+            }
+        }
+        float[][] toWater = LavaArenaLayout.distanceToNearest(inlandWater, true);
         for (int attempt = 0; attempt < 60; attempt++) {
             int x = random.nextInt(width);
             int z = random.nextInt(width);
-            if (isOpen(x, z) && shape.distanceToRim(x, z) >= 12 && toWater[x][z] >= SOURCE_GAP) {
+            if (isSpring(x, z, toWater)) {
                 return new double[] { x + 0.5, z + 0.5 };
             }
         }
-        return null;
+        List<int[]> springs = new ArrayList<>();
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (isSpring(x, z, toWater)) {
+                    springs.add(new int[] { x, z });
+                }
+            }
+        }
+        if (springs.isEmpty()) {
+            return null;
+        }
+        int[] chosen = springs.get(random.nextInt(springs.size()));
+        return new double[] { chosen[0] + 0.5, chosen[1] + 0.5 };
+    }
+
+    /**
+     * Returns whether a river may rise at a column. In the desert there is no mountain foot to keep away from: a river
+     * may rise wherever it has room before the quicksand's gap.
+     */
+    private boolean isSpring(int x, int z, float[][] toWater) {
+        double rim = quicksandDistance != null ? riverRadius + 1 : SPRING_RIM;
+        return isOpen(x, z) && shape.distanceToRim(x, z) >= rim && !nearQuicksand(x, z)
+                && toWater[x][z] >= SOURCE_GAP;
+    }
+
+    /** Returns whether a column lies within the gap that keeps fresh water from the desert's quicksand. */
+    private boolean nearQuicksand(int x, int z) {
+        return quicksandDistance != null && quicksandDistance[x][z] < QUICKSAND_GAP + 1;
     }
 
     /**
@@ -1034,7 +1081,8 @@ final class ValleyWater {
                 double dz = cellZ + 0.5 - z;
                 boolean inside = shape.distanceToRim(cellX, cellZ) >= 0 || toSea && isOpen(cellX, cellZ)
                         && shape.distanceToRim(cellX, cellZ) > -footWidth[cellX][cellZ];
-                if (dx * dx + dz * dz <= radius * radius && isOpen(cellX, cellZ) && inside && !water[cellX][cellZ]) {
+                if (dx * dx + dz * dz <= radius * radius && isOpen(cellX, cellZ) && inside && !water[cellX][cellZ]
+                        && !nearQuicksand(cellX, cellZ)) {
                     water[cellX][cellZ] = true;
                     owner[cellX][cellZ] = id;
                     ownerStep[cellX][cellZ] = step;
@@ -1385,8 +1433,8 @@ final class ValleyWater {
                     continue;
                 }
                 flood(cut, label, startX, startZ, ++next);
-                // In a valley the mountains' foot leads around the water; an island's shore or the void's edge does
-                // not, as rivers cross it.
+                // In a valley the mountains' foot leads around the water; an island's shore does not, as rivers cross
+                // it, nor does the void's crumbling edge.
                 boolean interior = true;
                 int[] beside = new int[ValleyTerraces.LEVELS - SEA_LEVEL];
                 List<int[]> cells = new ArrayList<>();
@@ -1418,6 +1466,10 @@ final class ValleyWater {
                         chosen = at;
                     }
                 }
+                if (layout.hasQuicksand() && breaksQuicksandGap(cells, chosen == 0)) {
+                    // Between fresh water and the quicksand the piece stays sand, so neither borders the other.
+                    continue;
+                }
                 for (int[] cell : cells) {
                     water[cell[0]][cell[1]] = true;
                     level[cell[0]][cell[1]] = (byte) (chosen + SEA_LEVEL);
@@ -1428,6 +1480,29 @@ final class ValleyWater {
                 }
             }
         }
+    }
+
+    /**
+     * Returns whether flooding a piece of the desert would bring fresh water and quicksand within
+     * {@link #QUICKSAND_GAP} of each other.
+     *
+     * @param quicksand whether the piece would take in quicksand rather than fresh water
+     */
+    private boolean breaksQuicksandGap(List<int[]> cells, boolean quicksand) {
+        for (int[] cell : cells) {
+            for (int dx = -QUICKSAND_GAP; dx <= QUICKSAND_GAP; dx++) {
+                for (int dz = -QUICKSAND_GAP; dz <= QUICKSAND_GAP; dz++) {
+                    int x = cell[0] + dx;
+                    int z = cell[1] + dz;
+                    // Water of the other kind within the gap.
+                    if (x >= 0 && z >= 0 && x < width && z < width && StrictMath.hypot(dx, dz) < QUICKSAND_GAP + 1
+                            && water[x][z] && isSea(x, z) != quicksand) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /**
