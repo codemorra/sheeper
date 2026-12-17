@@ -38,6 +38,9 @@ uniform float FogLimitClose;
 uniform vec3 FogShelterMin;
 uniform vec3 FogShelterMax;
 uniform vec4 FogLimits;
+// Shape 2 under an open sky (x > 0.5): rays into the sky above the horizon keep its clouds, while the eye is above the
+// height y; only the surface's end below the horizon and anything standing in the fog stay hidden.
+uniform vec2 FogOpenSky;
 uniform vec3 FogLowTint;
 uniform vec2 FogTintBlend;
 uniform vec3 FogBoxMin;
@@ -64,6 +67,9 @@ const float LIMIT_REACH = 256.0;
 const float SURFACE_TOLERANCE = 0.05;
 const int LAYER_SAMPLES = 32;
 const int SHAFT_SAMPLES = 24;
+// Over this rise of a unit ray above the horizon (about fifteen degrees) the open sky's fog fades out: the colours of
+// the sea or the quicksand reach on to the horizon and run out into the sky above it without an edge.
+const float HORIZON_BAND = 0.26;
 
 float hash(vec3 p) {
     p = fract(p * 0.3183099 + 0.1);
@@ -294,6 +300,13 @@ void main() {
                 color += stepLength * fog * mix(FogLowTint, ArenaFogTint.rgb,
                         smoothstep(FogTintBlend.x, FogTintBlend.y, position.y));
             }
+        }
+        if (FogOpenSky.x > 0.5 && RayOrigin.y > FogOpenSky.y && depth >= 1.0) {
+            // Nothing but sky lies behind: the world's end lies below the horizon, where the fog stays. The colour sum
+            // thins alike, so its average stays.
+            float open = 1.0 - smoothstep(0.0, HORIZON_BAND, ray.y);
+            optical *= open;
+            color *= open;
         }
         if (optical <= 0.0) discard;
         float opacity = 1.0 - exp(-optical * FogDensity);

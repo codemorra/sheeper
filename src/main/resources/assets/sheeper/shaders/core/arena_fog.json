@@ -188,6 +188,15 @@
       ]
     },
     {
+      "name": "FogOpenSky",
+      "type": "float",
+      "count": 2,
+      "values": [
+        0,
+        0
+      ]
+    },
+    {
       "name": "FogRamp",
       "type": "float",
       "count": 1,

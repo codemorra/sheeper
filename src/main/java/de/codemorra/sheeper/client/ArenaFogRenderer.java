@@ -380,8 +380,12 @@ public final class ArenaFogRenderer {
         boolean dark = boundary.voidEdge() || ring;
         // A lightning arena's or the open lava sea's edge takes the haze's colour, which follows the layout and the
         // weather, and is the sky's colour.
-        float[] tint = dark ? VOID_EDGE_TINT : boundary.roofed() && LightningArenaWeather.clientLayout() == null
-                ? ROOFED_EDGE_TINT : ArenaDimensionEffects.fogColor();
+        ArenaSky.Dome dome = dark ? null : ArenaSky.dome(LightningArenaWeather.clientLayout());
+        // Under an open sky the fog above the ground's colours takes the sky dome's horizon, so it runs out into the
+        // dome without a band.
+        float[] tint = dark ? VOID_EDGE_TINT : dome != null ? dome.horizon()
+                : boundary.roofed() && LightningArenaWeather.clientLayout() == null ? ROOFED_EDGE_TINT
+                : ArenaDimensionEffects.fogColor();
         shader.getUniform("FogVolumeShape").set(2.0F);
         shader.getUniform("FogSwirl").set(0.0F);
         shader.getUniform("FogDensity").set(EDGE_DENSITY);
@@ -426,6 +430,9 @@ public final class ArenaFogRenderer {
         // Up to where the terrain ends the fog closes up completely; the water void's ring at its drowning part.
         shader.getUniform("FogEnd").set((float) (ring ? ArenaBoundary.WARNING_RING : ArenaEdge.SEA_BEYOND_FOG));
         shader.getUniform("FogLimitClose").set(ring ? (float) ArenaBoundary.WARNING_RING : 0.0F);
+        // Under an open sky the fog leaves the sky above the horizon and its clouds clear (D181); from below the
+        // sea's surface the water's end could show up there, so it stays.
+        shader.getUniform("FogOpenSky").set(dark || boundary.roofed() ? 0.0F : 1.0F, (float) sea);
         ArenaCave shelter = ring ? ArenaCave.client() : null;
         if (shelter != null) {
             // The portal hall lies in the ring, but stays clear of it.
