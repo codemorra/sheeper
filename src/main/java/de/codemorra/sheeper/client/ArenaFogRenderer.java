@@ -132,6 +132,8 @@ public final class ArenaFogRenderer {
     /** The scene's depth before the water is drawn, so the island's edge fog reaches through the sea to its floor. */
     private static RenderTarget seaFloorCopy;
     private static boolean capturedSeaFloor;
+    /** A framebuffer that only reads OptiFine's scene depth for the sea floor's copy, created on first use. */
+    private static int optiFineDepthReader;
     private static FogFrame pendingOptiFineFrame;
     private static float terrainFogStart = Float.MAX_VALUE;
     private static float terrainFogEnd = Float.MAX_VALUE;
@@ -183,12 +185,20 @@ public final class ArenaFogRenderer {
 
     /**
      * Copies the depth of the opaque and cut-out blocks before the translucent water writes its surface into it, while
-     * the player is on the island, whose clear sea would otherwise show its floor's end beyond the edge fog.
+     * the player is on the island, whose clear sea would otherwise show its floor's end beyond the edge fog. Under
+     * OptiFine's internal shader the copy comes from OptiFine's scene depth, as OptiFine keeps a depth before the water
+     * only for packs that read one. Real packs get none: their own depth before the water as well as a copy of ours
+     * flickered under the water's surface with Complementary.
      */
     private static void captureSeaFloor(Camera camera) {
         capturedSeaFloor = false;
         Minecraft minecraft = Minecraft.getInstance();
-        if (!canRender(minecraft, camera) || OptiFineShaderDepth.isActive() || !hasClearSea(minecraft.level)) {
+        if (!canRender(minecraft, camera) || !hasClearSea(minecraft.level)) {
+            return;
+        }
+        if (OptiFineShaderDepth.isActive()) {
+            int sceneDepth = ShaderPacks.optiFineInternal() ? OptiFineShaderDepth.sceneTexture() : 0;
+            capturedSeaFloor = sceneDepth != 0 && copyOptiFineDepth(sceneDepth);
             return;
         }
         RenderTarget main = minecraft.getMainRenderTarget();
@@ -222,6 +232,58 @@ public final class ArenaFogRenderer {
         }
     }
 
+    /**
+     * Copies OptiFine's scene depth texture into the sea floor's copy, sized like it, the way OptiFine itself keeps its
+     * depth before the water; returns whether the copy was made.
+     */
+    private static boolean copyOptiFineDepth(int sceneDepth) {
+        int previousRead = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        int previousDraw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        int previousTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        int[] previousViewport = new int[4];
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, previousViewport);
+        try {
+            GlStateManager._bindTexture(sceneDepth);
+            int width = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
+            int height = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
+            if (width <= 0 || height <= 0) {
+                return false;
+            }
+            if (seaFloorCopy == null || seaFloorCopy.width != width || seaFloorCopy.height != height) {
+                if (seaFloorCopy != null) {
+                    seaFloorCopy.destroyBuffers();
+                }
+                // Creating the target binds and clears its own framebuffer and sets the viewport; both are restored.
+                seaFloorCopy = new TextureTarget(width, height, true, Minecraft.ON_OSX);
+            }
+            if (optiFineDepthReader == 0) {
+                optiFineDepthReader = GlStateManager.glGenFramebuffers();
+            }
+            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, optiFineDepthReader);
+            GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT, GL11.GL_TEXTURE_2D,
+                    sceneDepth, 0);
+            try {
+                GL11.glReadBuffer(GL11.GL_NONE);
+                if (GL30.glCheckFramebufferStatus(GL30.GL_READ_FRAMEBUFFER) != GL30.GL_FRAMEBUFFER_COMPLETE) {
+                    return false;
+                }
+                GlStateManager._bindTexture(seaFloorCopy.getDepthTextureId());
+                GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+                return true;
+            } finally {
+                // OptiFine recreates its textures on resize; the reader must not keep a deleted one attached.
+                GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT, GL11.GL_TEXTURE_2D, 0,
+                        0);
+            }
+        } finally {
+            GlStateManager._bindTexture(previousTexture);
+            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousRead);
+            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
+            GlStateManager._viewport(previousViewport[0], previousViewport[1], previousViewport[2],
+                    previousViewport[3]);
+        }
+    }
+
     /** Returns whether the player is in a lightning island's arena, whose edge lies in a clear sea. */
     private static boolean hasClearSea(ClientLevel level) {
         ArenaBoundary boundary = edgeBoundary(level);
@@ -247,8 +309,8 @@ public final class ArenaFogRenderer {
         }
         capturedDepth = false;
         int depthTexture = optiFine ? OptiFineShaderDepth.sceneTexture() : depthCopy.getDepthTextureId();
-        // Without a copy before the water, the fog ends at the sea's surface as before.
-        int seaFloorTexture = !optiFine && capturedSeaFloor ? seaFloorCopy.getDepthTextureId() : depthTexture;
+        // Without a copy before the water, as under real shader packs, the fog ends at the sea's surface.
+        int seaFloorTexture = capturedSeaFloor ? seaFloorCopy.getDepthTextureId() : depthTexture;
         capturedSeaFloor = false;
         if (depthTexture == 0) {
             return;
