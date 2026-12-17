@@ -155,17 +155,17 @@ public final class LavaSheeperConfig {
                     "Changes apply to portals activated afterwards. Existing arenas keep their layout.")
             .define("arena.layouts.islandEnabled", true);
 
-    public static final ForgeConfigSpec.BooleanValue VOID_LAYOUT_ENABLED = BUILDER
-            .comment("Whether new lava arenas may use the void layout: a plateau above the void with a crumbling edge,",
-                    "where players who fall over the edge die. Changes apply to portals activated afterwards.",
-                    "Existing arenas keep their layout.")
-            .define("arena.layouts.voidEnabled", true);
-
     public static final ForgeConfigSpec.BooleanValue CAVE_LAYOUT_ENABLED = BUILDER
             .comment("Whether new lava arenas may use the cave layout: a cave under a rock ceiling with lavafalls, whose",
                     "wall opens in bays of lava sea into fog. Changes apply to portals activated afterwards.",
                     "Existing arenas keep their layout.")
             .define("arena.layouts.caveEnabled", true);
+
+    public static final ForgeConfigSpec.BooleanValue VOID_LAYOUT_ENABLED = BUILDER
+            .comment("Whether new lava arenas may use the void layout: a plateau above the void with a crumbling edge,",
+                    "where players who fall over the edge die. Changes apply to portals activated afterwards.",
+                    "Existing arenas keep their layout.")
+            .define("arena.layouts.voidEnabled", true);
 
     public static final ForgeConfigSpec.BooleanValue RAINBOW_LAYOUT_ENABLED = BUILDER
             .comment("Whether new lava arenas may use the rainbow layout: the mountains in coloured wool, with a",
@@ -253,6 +253,7 @@ public final class LavaSheeperConfig {
 
     /** Returns the layouts that new lava arenas may use; empty if all are disabled. */
     public static List<LavaArenaVariant> enabledLayouts() {
+        // In the order players see them listed: the special layouts last, the void before the rainbow.
         List<LavaArenaVariant> layouts = new ArrayList<>();
         if (MOUNTAINS_LAYOUT_ENABLED.get()) {
             layouts.add(LavaArenaVariant.MOUNTAINS);
@@ -260,11 +261,11 @@ public final class LavaSheeperConfig {
         if (ISLAND_LAYOUT_ENABLED.get()) {
             layouts.add(LavaArenaVariant.ISLAND);
         }
-        if (VOID_LAYOUT_ENABLED.get()) {
-            layouts.add(LavaArenaVariant.VOID);
-        }
         if (CAVE_LAYOUT_ENABLED.get()) {
             layouts.add(LavaArenaVariant.CAVE);
+        }
+        if (VOID_LAYOUT_ENABLED.get()) {
+            layouts.add(LavaArenaVariant.VOID);
         }
         if (RAINBOW_LAYOUT_ENABLED.get()) {
             layouts.add(LavaArenaVariant.RAINBOW);
