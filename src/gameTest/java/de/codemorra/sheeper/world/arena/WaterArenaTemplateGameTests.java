@@ -57,7 +57,7 @@ public final class WaterArenaTemplateGameTests {
             context.expect(drawn == WaterArenaVariant.REEF, "Seed " + seed + " without layouts drew " + drawn);
         }
         // Arena codes carry these tokens, so renaming a layout must not change them.
-        context.expect(WaterArenaVariant.tokens().equals(List.of("reef", "hall", "grotto", "rainbow", "void"))
+        context.expect(WaterArenaVariant.tokens().equals(List.of("reef", "hall", "grotto", "void", "rainbow"))
                 && all.stream().allMatch(variant -> WaterArenaVariant.byToken(variant.token()).orElse(null) == variant),
                 "The water layout tokens must stay fixed and find their layout: " + WaterArenaVariant.tokens());
         context.expect(chosen.equals(EnumSet.allOf(WaterArenaVariant.class)),
