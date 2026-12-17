@@ -231,6 +231,11 @@ public final class LightningArenaWeatherVisuals {
         return level == weatherLevel && sky != null ? sky.cloudStrikeY(x, z, level.getGameTime()) : Double.NaN;
     }
 
+    /** Returns the cloud cover's share, from 0 when sunny to 1 once darkened; 0 outside every lightning arena. */
+    static float cloudCover(ClientLevel level) {
+        return level == weatherLevel ? clouds : 0;
+    }
+
     /** Returns the share of the sky left clear, from 1 when sunny to 0 under the full cloud cover or sandstorm. */
     static float clearSky(ClientLevel level) {
         return level == weatherLevel ? (1 - clouds) * (1 - sand) : 0;

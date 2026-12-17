@@ -202,14 +202,29 @@ final class ArenaSky {
                 level.getBiome(Minecraft.getInstance().gameRenderer.getMainCamera().getBlockPosition()));
     }
 
+    /**
+     * Returns how far a lightning layout's dome covers a shader pack's sky in this frame, from 0 to 1: as far as the
+     * cloud cover has gathered, so the pack's sky, sun and depthless clouds fade into the darkened dome; 0 where the
+     * layout has no dome.
+     */
+    private static float weatherDomeOverPack() {
+        ClientLevel level = Minecraft.getInstance().level;
+        LightningArenaVariant layout = layout();
+        if (!ArenaRainbow.drawnOverPack() || level == null || layout == null || dome(layout) == null) {
+            return 0;
+        }
+        return LightningArenaWeatherVisuals.cloudCover(level);
+    }
+
     /** Returns whether anything of the arena's sky is due over a shader pack's finished image in this frame. */
     static boolean overPack() {
-        return rainbowOverPack() || lavaDomeOverPack();
+        return rainbowOverPack() || lavaDomeOverPack() || weatherDomeOverPack() > 0.01F;
     }
 
     /**
      * Draws what is due of the arena's sky over a shader pack's finished image, where its scene depth shows nothing
-     * but sky, with the world's camera of that frame: the rainbow sky, or the lava's dome.
+     * but sky, with the world's camera of that frame: the rainbow sky, the lava's dome, or a lightning layout's dome as
+     * far as its cloud cover has gathered.
      *
      * @param view the camera's rotation, as the sky is drawn with it
      * @param projection the world's projection
@@ -230,10 +245,12 @@ final class ArenaSky {
         try {
             PoseStack poseStack = new PoseStack();
             poseStack.last().pose().multiply(view);
+            LightningArenaVariant layout = layout();
             if (rainbowOverPack()) {
-                renderRainbow(level, poseStack, layout(), partialTick, sceneDepth);
+                renderRainbow(level, poseStack, layout, partialTick, sceneDepth);
             } else {
-                drawDome(poseStack.last().pose(), dome(null), PACK_OPACITY,
+                drawDome(poseStack.last().pose(), dome(layout),
+                        layout == null ? PACK_OPACITY : weatherDomeOverPack(),
                         () -> ArenaRainbow.skyOnlyColorShader(sceneDepth));
             }
         } finally {
@@ -304,9 +321,9 @@ final class ArenaSky {
                 Mth.lerp(share, from[2], to[2]) };
     }
 
-    /** Draws the dome opaque behind everything else of the sky, from below the horizon up to the zenith. */
     /**
-     * Draws the dome, opaque or laid over what lies beneath with the given opacity.
+     * Draws the dome from below the horizon up to the zenith, opaque or laid over what lies beneath with the given
+     * opacity.
      *
      * @param shader the colour shader to draw with
      */
