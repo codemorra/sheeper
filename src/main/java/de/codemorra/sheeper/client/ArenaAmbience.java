@@ -83,7 +83,7 @@ public final class ArenaAmbience {
     private static final Soundscape DESERT = new Soundscape(
             List.of(new Loop(SoundEvents.ELYTRA_FLYING, 0.1F, 0.6F)), List.of());
     /**
-     * Void, of lava and lightning alike: silence, without the element's own sounds, broken now and then by an eerie
+     * Void, of lava, lightning and water alike: silence, without the element's own sounds, broken now and then by an eerie
      * cave sound; the weather stages bring their own sounds.
      */
     private static final Soundscape VOID = new Soundscape(List.of(),
@@ -136,7 +136,7 @@ public final class ArenaAmbience {
             } else if (layout != null) {
                 soundscape = lightning(layout);
                 strength = 1 - STORM_MASK * LightningArenaWeatherVisuals.storminess(level);
-            } else if (biome.is(ArenaBiomes.LAVA_VOID)) {
+            } else if (biome.is(ArenaBiomes.LAVA_VOID) || biome.is(ArenaBiomes.WATER_VOID)) {
                 soundscape = VOID;
                 strength = 1;
             } else if (ArenaBiomes.isWater(biome)) {

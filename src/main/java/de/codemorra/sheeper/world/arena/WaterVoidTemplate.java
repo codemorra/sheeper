@@ -21,7 +21,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
  */
 final class WaterVoidTemplate extends WaterArenaTemplate {
     /** Blocks of water beyond the arena's circle, on every side: the warning ring, then the drowning ring. */
-    static final int RING = 10;
+    static final int RING = ArenaBoundary.WATER_RING;
 
     /** Dark rock of the plateaus and the floating rock: mostly deepslate, then cobbled deepslate and some tuff. */
     private static final Block[] ROCK = { Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE,
@@ -360,11 +360,17 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
         return containsColumn(x, z) && isInside(x, z);
     }
 
-    /** The barriers' inside: from above the barrier floor up to below its ceiling, without a side bound. */
+    /**
+     * The barriers' inside, from above the barrier floor up to below its ceiling, with the arena's circle as the edge of
+     * its ring of water; the barriers bound the sides.
+     */
     @Override
     public ArenaBoundary boundary(BlockPos origin) {
+        double[] circle = new double[ArenaEdge.COEFFICIENTS];
+        circle[0] = radius;
+        ArenaEdge edge = new ArenaEdge(origin.getX() + center + 0.5, origin.getZ() + center + 0.5, circle);
         return new ArenaBoundary(origin.getX(), origin.getZ(), origin.getX() + width - 1, origin.getZ() + width - 1,
-                origin.getY() + bottom - RING, origin.getY() + top + RING + 1, null, false, false);
+                origin.getY() + bottom - RING, origin.getY() + top + RING + 1, edge, false, false, true);
     }
 
     @Override

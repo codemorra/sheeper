@@ -21,7 +21,8 @@ import net.minecraftforge.fml.common.Mod;
 /**
  * The sight under water in the water arenas of the arena dimension: every player sees equally far from the moment the
  * camera submerges, as vanilla does only after its slow build-up of water vision, and the fog takes the colour that
- * vanilla reaches at full water vision. Blindness and darkness keep their own fog.
+ * vanilla reaches at full water vision. Blindness and darkness keep their own fog. In the water void the view reaches
+ * the render distance under a light haze.
  */
 @Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public final class WaterArenaSight {
@@ -32,6 +33,11 @@ public final class WaterArenaSight {
     public static final float SIGHT = 64.0F;
     /** Vanilla's underwater fog starts behind the camera. */
     private static final float FOG_START = -8.0F;
+    /**
+     * In the water void the view reaches the render distance under a light haze that starts this far away, at most
+     * half the render distance, so the whole arena can be overlooked (D177, test value).
+     */
+    private static final float VOID_HAZE_START = 32.0F;
 
     private WaterArenaSight() {
     }
@@ -42,6 +48,14 @@ public final class WaterArenaSight {
             return;
         }
         float renderDistance = Minecraft.getInstance().gameRenderer.getRenderDistance();
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level.getBiome(new BlockPos(event.getCamera().getPosition())).is(ArenaBiomes.WATER_VOID)) {
+            event.setNearPlaneDistance(Math.min(VOID_HAZE_START, renderDistance / 2));
+            event.setFarPlaneDistance(renderDistance);
+            event.setFogShape(FogShape.CYLINDER);
+            event.setCanceled(true);
+            return;
+        }
         event.setNearPlaneDistance(FOG_START);
         event.setFarPlaneDistance(Math.min(SIGHT, renderDistance));
         // Like vanilla, a fog reaching past the render distance follows the render distance's cylinder.

@@ -3,6 +3,7 @@ package de.codemorra.sheeper.event;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.ArenaConfinement;
+import de.codemorra.sheeper.world.arena.WaterArenaAir;
 import de.codemorra.sheeper.world.arena.ArenaTravel;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.server.level.ServerLevel;
@@ -49,6 +50,7 @@ public final class SheeperArenaEvents {
         if (event.phase == TickEvent.Phase.END && event.player instanceof ServerPlayer player) {
             ArenaConfinement.enforce(player);
             ArenaConfinement.synchronize(player);
+            WaterArenaAir.drown(player);
         }
     }
 

@@ -89,6 +89,7 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningAre
                 buffer.writeBoolean(boundary.voidEdge());
             }
             buffer.writeBoolean(boundary.roofed());
+            buffer.writeBoolean(boundary.waterRing());
         }
     }
 
@@ -140,7 +141,8 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningAre
             voidEdge = buffer.readBoolean();
         }
         boolean roofed = buffer.readBoolean();
-        var boundary = new ArenaBoundary(minX, minZ, maxX, maxZ, bottom, ceiling, edge, voidEdge, roofed);
+        boolean waterRing = buffer.readBoolean();
+        var boundary = new ArenaBoundary(minX, minZ, maxX, maxZ, bottom, ceiling, edge, voidEdge, roofed, waterRing);
         long spanX = (long) boundary.maxX() - boundary.minX();
         long spanZ = (long) boundary.maxZ() - boundary.minZ();
         if (spanX < 0 || spanZ < 0 || spanX > MAX_SPAN || spanZ > MAX_SPAN || boundary.ceiling() <= boundary.bottom()) {

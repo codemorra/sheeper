@@ -204,6 +204,34 @@
       ]
     },
     {
+      "name": "FogLimitClose",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "FogShelterMin",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "FogShelterMax",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
       "name": "FogLowTint",
       "type": "float",
       "count": 3,

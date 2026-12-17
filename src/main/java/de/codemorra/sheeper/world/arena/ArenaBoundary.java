@@ -5,6 +5,7 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * The invisible bounds that keep players and Sheeper mobs inside a placed arena (D61): a ceiling at a fixed
@@ -22,9 +23,16 @@ import net.minecraft.world.phys.AABB;
  * @param edge the fog edge in world coordinates; null within mountains
  * @param voidEdge whether the edge borders the void: it then carries black fog all around but no side bound
  * @param roofed whether a rock ceiling covers the arena, as in the cave layout, which keeps it darker
+ * @param waterRing whether a ring of water {@link #WATER_RING} blocks wide surrounds the arena beyond its edge, above
+ *        its ceiling and below its floor, inside barriers that stand at the bounds (D178): darkening over its first
+ *        {@link #WARNING_RING} blocks, pitch black and drowning beyond; it then sets no side bound
  */
 public record ArenaBoundary(int minX, int minZ, int maxX, int maxZ, int bottom, int ceiling,
-        @Nullable ArenaEdge edge, boolean voidEdge, boolean roofed) {
+        @Nullable ArenaEdge edge, boolean voidEdge, boolean roofed, boolean waterRing) {
+    /** Width of the water void's ring of water beyond its edge, above and below. */
+    public static final int WATER_RING = 10;
+    /** Width of the ring's inner part, which only darkens; beyond it players drown. */
+    public static final int WARNING_RING = 5;
     /** Ceiling height above the origin. Every crest rises above it, so nobody can climb over or see out. */
     static final int CEILING = LavaArenaLayout.FLOOR + 24;
     /** Floor height above the origin: the top face of the bedrock layer. */
@@ -33,6 +41,12 @@ public record ArenaBoundary(int minX, int minZ, int maxX, int maxZ, int bottom, 
     public static final int OPEN_BOTTOM = -(1 << 20);
     /** Keeps a body that rests exactly against a plane inside despite floating point noise. */
     private static final double TOLERANCE = 1.0E-4D;
+
+    /** Bounds without a ring of water. */
+    public ArenaBoundary(int minX, int minZ, int maxX, int maxZ, int bottom, int ceiling, @Nullable ArenaEdge edge,
+            boolean voidEdge, boolean roofed) {
+        this(minX, minZ, maxX, maxZ, bottom, ceiling, edge, voidEdge, roofed, false);
+    }
 
     /**
      * Returns the bounds of a lava arena template of the given size placed at the origin.
@@ -55,7 +69,25 @@ public record ArenaBoundary(int minX, int minZ, int maxX, int maxZ, int bottom, 
 
     /** Returns whether the arena has a side bound: an edge that does not border the void. */
     public boolean hasSideBound() {
-        return edge != null && !voidEdge;
+        return edge != null && !voidEdge && !waterRing;
+    }
+
+    /**
+     * Returns how far a point lies in the ring of water: beyond the edge, below the arena's floor or above its
+     * ceiling, whichever is furthest; 0 inside the arena or without a ring. The arena's floor and ceiling lie the
+     * ring's width inside the bounds.
+     *
+     * @param point the point, such as a player's eyes
+     * @param shelter a box where the ring does not reach, such as the portal hall, or null
+     */
+    public double ringDepth(Vec3 point, @Nullable ArenaCave shelter) {
+        if (!waterRing || edge == null || shelter != null && shelter.distanceTo(point) <= 0) {
+            return 0;
+        }
+        double side = Math.max(0, edge.distance(point.x, point.z));
+        double below = bottom + WATER_RING - point.y;
+        double above = point.y - (ceiling - WATER_RING);
+        return Math.max(side, Math.max(0, Math.max(below, above)));
     }
 
     /** Returns whether a horizontal position lies above the arena's footprint. */

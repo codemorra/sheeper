@@ -92,6 +92,16 @@ public final class ArenaEdge {
     }
 
     /**
+     * Returns how far a point lies beyond the fog edge along the direction from its center, as the fog measures it;
+     * negative inside.
+     */
+    public double distance(double x, double z) {
+        double dx = x - centerX;
+        double dz = z - centerZ;
+        return StrictMath.hypot(dx, dz) - radiusAt(StrictMath.atan2(dz, dx));
+    }
+
+    /**
      * Returns whether a point lies within the fog edge pushed outwards by a margin.
      *
      * @param grow the margin in blocks, 0 for the fog edge itself
