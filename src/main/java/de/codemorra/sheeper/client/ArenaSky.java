@@ -79,9 +79,6 @@ final class ArenaSky {
     private static final int DOME_SEGMENTS = 32;
     private static final int DOME_RINGS = 8;
 
-    /** The time of day of every rainbow layout, whose sheep stands where vanilla's sun stands then (about 15:25). */
-    static final long RAINBOW_TIME = 9412;
-
     /**
      * A sun: the time of day at which it stands where vanilla's sun stands then, on its path from east to west, and
      * which shader packs are given for their light and shadows (D186); whether its disc shows; and its glow: radius
@@ -95,7 +92,7 @@ final class ArenaSky {
     /** At 14:00, high in the west and slightly warm. */
     private static final Sun FOREST = new Sun(8000, true, 90, 1.0F, 0.97F, 0.9F, 0.3F);
     /** At about 15:25, golden. */
-    private static final Sun DESERT = new Sun(RAINBOW_TIME, true, 90, 1.0F, 0.94F, 0.82F, 0.35F);
+    private static final Sun DESERT = new Sun(9412, true, 90, 1.0F, 0.94F, 0.82F, 0.35F);
     /** The reef's time of day, 16:00, whose sun also slants its light shafts. */
     static final long REEF_TIME = 10000;
     /** At 16:00, lower and warmer, seen through the reef's roof. */
@@ -171,16 +168,11 @@ final class ArenaSky {
     }
 
     /**
-     * Returns the time of day of the sky at the camera, which a shader pack is given: the rainbow layouts' or the
-     * sun's, or -1 where no sun shines.
+     * Returns the time of day of the sun at the camera, which a shader pack is given, or -1 for the dimension's own
+     * noon where no sun shines and under the rainbow's sheep, which stands apart from vanilla's sun path.
      */
     static long sunTime(ClientLevel level) {
-        LightningArenaVariant layout = layout();
-        if (layout == LightningArenaVariant.RAINBOW || layout == null && ArenaBiomes.isRainbow(
-                level.getBiome(Minecraft.getInstance().gameRenderer.getMainCamera().getBlockPosition()))) {
-            return RAINBOW_TIME;
-        }
-        Sun sun = sun(level, layout);
+        Sun sun = sun(level, layout());
         return sun == null ? -1 : sun.time();
     }
 

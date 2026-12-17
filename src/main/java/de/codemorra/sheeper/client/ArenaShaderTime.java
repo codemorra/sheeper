@@ -78,8 +78,8 @@ final class ArenaShaderTime {
 
     /**
      * Returns the time a shader pack is to see at the camera: midnight in a cave or void layout, the sun's time under a
-     * sky with a sun (the lightning forest, island, desert and rainbow, every rainbow layout and the reef), or -1 for
-     * the dimension's own noon, always without a shader pack.
+     * sky with a sun (the lightning forest, island and desert and the reef), or -1 for the dimension's own noon: in
+     * every other layout, the rainbow layouts included, and always without a shader pack.
      */
     private static long wantedTime(ClientLevel level) {
         ArenaBoundary boundary = ArenaConfinement.clientBoundary();
