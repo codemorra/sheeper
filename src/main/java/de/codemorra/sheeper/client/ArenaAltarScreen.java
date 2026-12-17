@@ -18,6 +18,7 @@ import de.codemorra.sheeper.network.ModNetwork;
 import de.codemorra.sheeper.util.ResourceLocations;
 import de.codemorra.sheeper.world.arena.ArenaCode;
 import de.codemorra.sheeper.world.arena.ArenaCodes;
+import de.codemorra.sheeper.world.arena.WaterArenaLimits;
 import de.codemorra.sheeper.world.arena.LavaArenaLimits;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -355,7 +356,7 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
                 // Vanilla's drag first sets the unrounded value and calls this; Forge rounds only afterwards and then
                 // sees no change, so the value is rounded to the step here.
                 if (!updating && draft != null) {
-                    change(with(draft, row.key(), snap(getValue(), bounds, row.step())));
+                    change(with(draft, row.key(), snap(getValue(), current(row), row.step())));
                 }
             }
         });
@@ -376,10 +377,11 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
                 return;
             }
             Integer value = text.isEmpty() ? null : Integer.valueOf(text);
-            if (value == null || !bounds.contains(value)) {
+            ArenaCodes.Bounds allowed = current(row);
+            if (value == null || !allowed.contains(value)) {
                 problem(Component.translatable("gui.sheeper.arena_altar.out_of_bounds",
-                        Component.translatable("gui.sheeper.arena_altar." + row.key()), bounds.min(),
-                        bounds.max()));
+                        Component.translatable("gui.sheeper.arena_altar." + row.key()), allowed.min(),
+                        allowed.max()));
                 return;
             }
             change(with(draft, row.key(), value));
@@ -407,6 +409,29 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
             // Allowed but unusual: random arenas never get this value, so it shows in yellow, not as an error.
             number.setTextColor(hint != null && hint.outside(draft) ? UNUSUAL_COLOUR : FIELD_COLOUR);
         });
+    }
+
+    /**
+     * Returns a row's bounds for the draft: the vent density's minimum follows the chosen layout, such as the water
+     * void's, which has no other air.
+     */
+    private ArenaCodes.Bounds current(ValueRow row) {
+        ArenaCodes.Bounds bounds = row.bounds();
+        if (!row.key().equals("vent_percent") || draft == null) {
+            return bounds;
+        }
+        return new ArenaCodes.Bounds(Math.max(bounds.min(), WaterArenaLimits.minVentPercent(draft.layout())),
+                bounds.max());
+    }
+
+    /** Returns a water code's vent density raised to its layout's minimum, as when switching to the water void. */
+    private static ArenaCode withLayoutMinimum(ArenaCode code) {
+        if (code.values() instanceof ArenaCode.WaterValues water
+                && water.ventPercent() < WaterArenaLimits.minVentPercent(code.layout())) {
+            return new ArenaCode(code.element(), code.seedText(), code.area(), code.layout(),
+                    new ArenaCode.WaterValues(water.depth(), WaterArenaLimits.minVentPercent(code.layout())));
+        }
+        return code;
     }
 
     /** Returns the lava forms a code allows, in list order; none for other elements. */
@@ -539,7 +564,7 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
      * text and cursor.
      */
     private void change(ArenaCode changed) {
-        draft = changed;
+        draft = withLayoutMinimum(changed);
         status = null;
         updating = true;
         try {

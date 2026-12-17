@@ -221,6 +221,7 @@
   "arena_code.sheeper.problem.water_percent": "the water share must be a whole number from %s to %s",
   "arena_code.sheeper.problem.depth": "the water depth must be a whole number from %s to %s",
   "arena_code.sheeper.problem.vent_percent": "the air vent density must be a whole number from %s to %s",
+  "arena_code.sheeper.problem.void_vent_percent": "the void layout needs an air vent density from %s to %s, as its water holds no other air",
   "advancements.sheeper.arena_layouts.root.title": "Arena Layouts",
   "advancements.sheeper.arena_layouts.root.description": "Enter an arena. Every layout you enter can be chosen at an arena altar.",
   "advancements.sheeper.arena_layouts.lava_mountains.title": "Lava Mountains",

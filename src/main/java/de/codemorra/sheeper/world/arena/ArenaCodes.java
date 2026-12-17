@@ -177,7 +177,9 @@ public final class ArenaCodes {
         WaterArenaVariant variant = token == null
                 ? WaterArenaVariant.forSeed(layoutDraw, WaterSheeperConfig.enabledLayouts(), special)
                 : WaterArenaVariant.byToken(token).orElseThrow(() -> unknown(code));
-        return new WaterArenaSettings(variant, water.depth(), water.ventPercent());
+        // A drawn layout raises the density to its minimum; a code naming the layout already holds it.
+        return new WaterArenaSettings(variant, water.depth(), Math.max(water.ventPercent(),
+                WaterArenaLimits.minVentPercent(Optional.of(variant.token()))));
     }
 
     private static IllegalArgumentException unknown(ArenaCode code) {
@@ -249,6 +251,7 @@ public final class ArenaCodes {
             case WATER_PERCENT -> Component.translatable(key, 0, LightningArenaSettings.MAX_WATER_PERCENT);
             case DEPTH -> Component.translatable(key, WaterDepthSettings.MIN_DEPTH, WaterDepthSettings.MAX_DEPTH);
             case GEYSER_PERCENT, VENT_PERCENT -> Component.translatable(key, 0, 100);
+            case VOID_VENT_PERCENT -> Component.translatable(key, WaterArenaLimits.MIN_VOID_VENT_PERCENT, 100);
             default -> Component.translatable(key);
         };
     }

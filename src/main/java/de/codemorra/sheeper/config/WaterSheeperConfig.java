@@ -8,6 +8,7 @@ import de.codemorra.sheeper.world.arena.ArenaAreaSettings;
 import de.codemorra.sheeper.world.arena.ArenaSizeLimits;
 import de.codemorra.sheeper.world.arena.WaterArenaVariant;
 import de.codemorra.sheeper.world.arena.WaterArenaAir;
+import de.codemorra.sheeper.world.arena.WaterArenaLimits;
 import de.codemorra.sheeper.world.arena.WaterDepthSettings;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -452,8 +453,10 @@ public final class WaterSheeperConfig {
     public static final ForgeConfigSpec.IntValue AIR_VENT_DENSITY = BUILDER
             .comment("How many air vents new water arenas get, in percent of the highest sensible density",
                     "(one vent per " + WaterArenaAir.AREA_PER_VENT_AT_FULL_DENSITY + " blocks squared of floor). 0 places no vents;",
-                    "where the floor offers no room, fewer vents are placed. A player in the water column above a vent",
-                    "regains air and rises gently. New arenas capture this value; existing arenas keep their vents.")
+                    "where the floor offers no room, fewer vents are placed. The void layout, whose water holds no other",
+                    "air, uses at least " + WaterArenaLimits.MIN_VOID_VENT_PERCENT + " and gets at least one vent per plateau.",
+                    "A player in the water column above a vent regains air and rises gently. New arenas capture this",
+                    "value; existing arenas keep their vents.")
             .defineInRange("arena.environment.airVents.densityPercent", 50, 0, 100);
 
     public static final ForgeConfigSpec.DoubleValue AIR_SUPPLY_SECONDS = BUILDER

@@ -79,7 +79,9 @@ public record ArenaCode(ArenaPortalBlock.Type element, String seedText, int area
         GEYSER_PERCENT,
         WATER_PERCENT,
         DEPTH,
-        VENT_PERCENT
+        VENT_PERCENT,
+        /** The vent density lies below the layout's minimum, such as the water void's. */
+        VOID_VENT_PERCENT
     }
 
     /**
@@ -239,6 +241,9 @@ public record ArenaCode(ArenaPortalBlock.Type element, String seedText, int area
                 Integer vents = number(rest.get(1), 0, 100);
                 if (depth == null || vents == null) {
                     return invalid(depth == null ? Problem.DEPTH : Problem.VENT_PERCENT);
+                }
+                if (vents < WaterArenaLimits.minVentPercent(layout)) {
+                    return invalid(Problem.VOID_VENT_PERCENT);
                 }
                 values = new WaterValues(depth, vents);
             }

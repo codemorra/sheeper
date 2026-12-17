@@ -11,6 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.material.FogType;
 import net.minecraftforge.api.distmarker.Dist;
@@ -61,6 +62,20 @@ public final class WaterArenaSight {
         // Like vanilla, a fog reaching past the render distance follows the render distance's cylinder.
         event.setFogShape(SIGHT > renderDistance ? FogShape.CYLINDER : FogShape.SPHERE);
         event.setCanceled(true);
+    }
+
+    /**
+     * Returns how far players see under water at a position in a water arena: to the render distance in the water void,
+     * otherwise the arena's fixed sight.
+     *
+     * @param level the client level
+     * @param pos   a position in the arena
+     * @return the sight in blocks
+     */
+    public static double sightAt(Level level, BlockPos pos) {
+        return level.getBiome(pos).is(ArenaBiomes.WATER_VOID)
+                ? Minecraft.getInstance().gameRenderer.getRenderDistance()
+                : SIGHT;
     }
 
     /**

@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.SplittableRandom;
+
+import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -18,7 +20,8 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
  * enclose the water right
  * behind its last block. The lava void's floating rock with its deepslate shrine stands at the circle on the entrance
  * axis, its hall's floor about halfway down, its mouth dry before the barrier; the rock arch with its flooded stairway
- * runs inwards from it and ends in the open water.
+ * runs inwards from it and ends in the open water. Air vents lie buried only under the plateaus' tops, at least one in
+ * each while the density is above zero, as the water holds no other air (D179).
  */
 final class WaterVoidTemplate extends WaterArenaTemplate {
     /** Blocks of water beyond the arena's circle, on every side: the warning ring, then the drowning ring. */
@@ -72,6 +75,8 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
     private static final double UNDERSIDE_BASE = 2;
     private static final double UNDERSIDE_SHARE = 0.8;
     private static final double UNDERSIDE_RELIEF = 3;
+    /** Vents lie within this share of a plateau's radius from its middle, over rock at least two blocks thick. */
+    private static final double VENT_REACH = 0.6;
 
     private record Plateau(double x, double z, double radius, int top, double[] wander) {
         /** Returns the plateau's radius in the direction of a column, its outline wandering around the radius. */
@@ -97,6 +102,9 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
     /** Plateau columns: the y of their top and of their lowest block; -1 elsewhere. */
     private final short[][] plateauTop;
     private final short[][] plateauBottom;
+    /** The plateau of a column, by its index, or -1; and whether an air vent lies buried under its top. */
+    private final byte[][] plateauIndex;
+    private final boolean[][] vent;
     /** Columns of the barrier's wall: outside the water but beside it. */
     private final boolean[][] wall;
     private final List<Plateau> plateaus = new ArrayList<>();
@@ -105,9 +113,10 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
     /**
      * @param area the interior's target area
      * @param depth blocks of water between the arena's floor and its ceiling inside the rings
+     * @param ventPercent the air vent density in percent of the highest sensible density
      * @param seed the arena seed
      */
-    WaterVoidTemplate(int area, int depth, long seed) {
+    WaterVoidTemplate(int area, int depth, int ventPercent, long seed) {
         // The portal hall's floor lies halfway down the water, as in the hall and the grotto.
         super(WaterArenaVariant.VOID, new LavaArenaLayout(ArenaSkeleton.VOID, layoutArea(area, seed),
                 new LavaTerrain(LavaArenaLimits.MIN_CRATER_LAKE_PERCENT, 0, false, false, false, 0),
@@ -153,6 +162,11 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
             }
         }
 
+        plateauIndex = new byte[width][width];
+        vent = new boolean[width][width];
+        for (byte[] row : plateauIndex) {
+            Arrays.fill(row, (byte) -1);
+        }
         plateauTop = new short[width][width];
         plateauBottom = new short[width][width];
         for (short[] row : plateauTop) {
@@ -165,6 +179,7 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
         planPlateaus(new SplittableRandom(generationSeed ^ 0x2545f4914f6cdd1dL), area, clearing,
                 LavaArenaLayout.distanceToNearest(way, true));
         shapePlateaus();
+        placeVents(ventPercent);
     }
 
     /**
@@ -287,11 +302,95 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
                     double hang = UNDERSIDE_BASE + UNDERSIDE_SHARE * plateau.radius();
                     double relief = (layout.noise(300 + index, x / 3.0, z / 3.0) - 0.5) * UNDERSIDE_RELIEF;
                     int lowest = (int) Math.round(plateau.top() - 1 - hang * StrictMath.pow(1 - q, 1.3) + relief);
+                    plateauIndex[x][z] = (byte) index;
                     plateauTop[x][z] = (short) plateau.top();
                     plateauBottom[x][z] = (short) Math.max(bottom, Math.min(plateau.top(), lowest));
                 }
             }
         }
+    }
+
+    /**
+     * Buries the air vents under the plateaus' tops: as many as the density asks of the arena's area, but at least one
+     * per plateau while it is above zero. Each plateau gets its first vent near its middle; the others go to the
+     * plateau with the most room per vent, each as far from that plateau's vents as its rock allows.
+     */
+    private void placeVents(int percent) {
+        if (percent <= 0 || plateaus.isEmpty()) {
+            return;
+        }
+        int count = plateaus.size();
+        int wanted = Math.max(count,
+                Math.round(interiorArea * percent / 100f / WaterArenaAir.AREA_PER_VENT_AT_FULL_DENSITY));
+        List<List<int[]>> spots = new ArrayList<>();
+        List<List<int[]>> placed = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            spots.add(new ArrayList<>());
+            placed.add(new ArrayList<>());
+        }
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                int index = plateauIndex[x][z];
+                if (index < 0 || plateauBottom[x][z] > plateauTop[x][z] - 2) {
+                    continue;
+                }
+                Plateau plateau = plateaus.get(index);
+                double dx = x - plateau.x();
+                double dz = z - plateau.z();
+                if (StrictMath.hypot(dx, dz) <= VENT_REACH * plateau.radiusTowards(dx, dz)) {
+                    spots.get(index).add(new int[] { x, z });
+                }
+            }
+        }
+        for (int i = 0; i < wanted; i++) {
+            int index = i < count ? i : roomiest(spots, placed);
+            if (index < 0 || spots.get(index).isEmpty()) {
+                continue;
+            }
+            Plateau plateau = plateaus.get(index);
+            int[] best = null;
+            double bestRoom = Double.NEGATIVE_INFINITY;
+            for (int[] spot : spots.get(index)) {
+                double room = Double.MAX_VALUE;
+                for (int[] other : placed.get(index)) {
+                    room = Math.min(room, StrictMath.hypot(spot[0] - other[0], spot[1] - other[1]));
+                }
+                // The first vent lies nearest the middle.
+                double score = placed.get(index).isEmpty()
+                        ? -StrictMath.hypot(spot[0] - plateau.x(), spot[1] - plateau.z()) : room;
+                if (score > bestRoom) {
+                    bestRoom = score;
+                    best = spot;
+                }
+            }
+            spots.get(index).remove(best);
+            placed.get(index).add(best);
+            vent[best[0]][best[1]] = true;
+        }
+    }
+
+    /** Returns the plateau with the most free spots per vent, or -1 if none has a spot left. */
+    private static int roomiest(List<List<int[]>> spots, List<List<int[]>> placed) {
+        int best = -1;
+        double bestRoom = 0;
+        for (int i = 0; i < spots.size(); i++) {
+            double room = spots.get(i).size() / (double) (placed.get(i).size() + 1);
+            if (room > bestRoom) {
+                bestRoom = room;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    /** Returns whether an air vent lies buried under a column's plateau top. */
+    boolean hasVent(int x, int z) {
+        return vent[x][z];
+    }
+
+    /** Returns the plateau of a column, by its index, or -1 without a plateau. */
+    int plateauAt(int x, int z) {
+        return plateauIndex[x][z];
     }
 
     /** Returns the highest y a plateau's top may reach: the top of the water's lower half. */
@@ -386,6 +485,10 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
         boolean inWater = y >= bottom - RING && y <= top + RING;
         if (inWater && distanceSquared(x, z) <= square(radius + RING)) {
             if (plateauTop[x][z] >= 0 && y >= plateauBottom[x][z] && y <= plateauTop[x][z]) {
+                if (vent[x][z] && y == plateauTop[x][z] - 1) {
+                    // Buried under the top, so its bubbles rise from the plateau above it.
+                    return ModBlocks.AIR_VENT.get().defaultBlockState();
+                }
                 return mountainRock(x, y, z).defaultBlockState();
             }
             return fluid();

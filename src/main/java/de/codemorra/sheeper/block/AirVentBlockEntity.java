@@ -12,14 +12,14 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
 
 /**
  * Draws an air vent's column of rising bubbles on the client: from the floor above the buried vent up through the
  * water. It keeps no state worth saving; the column is measured again now and then, as nothing in an arena changes it.
  */
 public final class AirVentBlockEntity extends BlockEntity {
-    /** The column is drawn while a player is as close to any part of it as the water arena's fog lets players see. */
-    private static final double VISIBLE_DISTANCE = WaterArenaSight.SIGHT;
     /** The floor and the water above the vent are searched this many blocks up, again after this many ticks. */
     private static final int MAX_REACH = 96;
     private static final int MEASURE_INTERVAL = 40;
@@ -28,6 +28,11 @@ public final class AirVentBlockEntity extends BlockEntity {
     private int columnBottom;
     private int columnHeight;
     private int untilMeasure;
+    /**
+     * The column is drawn while a player is as close to any part of it as the water arena's fog lets players see:
+     * farther in the water void, whose view reaches the render distance. Measured with the column.
+     */
+    private double visibleDistance = WaterArenaSight.SIGHT;
 
     public AirVentBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.AIR_VENT.get(), pos, state);
@@ -41,6 +46,8 @@ public final class AirVentBlockEntity extends BlockEntity {
         if (--untilMeasure <= 0) {
             untilMeasure = MEASURE_INTERVAL;
             measure(level, pos);
+            visibleDistance = DistExecutor.unsafeCallWhenOn(Dist.CLIENT,
+                    () -> () -> WaterArenaSight.sightAt(level, pos));
         }
         double x = pos.getX() + 0.5;
         double z = pos.getZ() + 0.5;
@@ -69,7 +76,7 @@ public final class AirVentBlockEntity extends BlockEntity {
                     player.getEyeY() - (columnBottom + columnHeight)));
             double dx = player.getX() - x;
             double dz = player.getZ() - z;
-            if (dx * dx + dy * dy + dz * dz <= VISIBLE_DISTANCE * VISIBLE_DISTANCE) {
+            if (dx * dx + dy * dy + dz * dz <= visibleDistance * visibleDistance) {
                 return true;
             }
         }
