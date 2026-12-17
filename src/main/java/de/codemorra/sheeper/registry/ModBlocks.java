@@ -18,6 +18,7 @@ import de.codemorra.sheeper.block.RainbowGeyserBlock;
 import de.codemorra.sheeper.block.QuicksandSlabBlock;
 import de.codemorra.sheeper.block.SheeperWoolBlock;
 import de.codemorra.sheeper.block.SheeperCarpetBlock;
+import de.codemorra.sheeper.block.WaterBarrierBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SlabBlock;
@@ -61,6 +62,16 @@ public class ModBlocks {
     // Mined like the enchanting table it resembles; the cores on it stay with the players working there.
     public static final RegistryObject<ArenaAltarBlock> ARENA_ALTAR = BLOCKS.register("arena_altar",
             () -> new ArenaAltarBlock(BlockBehaviour.Properties.copy(Blocks.ENCHANTING_TABLE)));
+
+    // No item: only the water void's template places it, as the wall of its ring. Unbreakable in Survival like
+    // bedrock; water can neither flow into it nor wash it away.
+    public static final RegistryObject<WaterBarrierBlock> WATER_BARRIER = BLOCKS.register("water_barrier",
+            () -> new WaterBarrierBlock(BlockBehaviour.Properties.of(Material.BARRIER).strength(-1.0F, 3600000.0F)
+                    .noOcclusion().noLootTable()
+                    .isValidSpawn((state, level, pos, type) -> false)
+                    .isRedstoneConductor((state, level, pos) -> false)
+                    .isSuffocating((state, level, pos) -> false)
+                    .isViewBlocking((state, level, pos) -> false)));
 
     // No item: only water arena templates place air vents, buried under the floor. Unlike sand it does not fall.
     public static final RegistryObject<AirVentBlock> AIR_VENT = BLOCKS.register("air_vent",
