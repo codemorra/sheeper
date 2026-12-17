@@ -491,6 +491,13 @@ public final class WaterSheeperConfig {
                     "layouts. Changes apply to portals activated afterwards. Existing arenas keep their layout.")
             .define("arena.layouts.rainbowEnabled", true);
 
+    public static final ForgeConfigSpec.BooleanValue VOID_LAYOUT_ENABLED = BUILDER
+            .comment("Whether new water arenas may use the void layout: a round arena flooded from floor to ceiling,",
+                    "with small floating plateaus over its lower half, inside a ring of water that darkens into black",
+                    "and drowns, enclosed by barriers. A special layout, drawn like the rainbow layout. Changes apply",
+                    "to portals activated afterwards. Existing arenas keep their layout.")
+            .define("arena.layouts.voidEnabled", true);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private WaterSheeperConfig() {
@@ -510,6 +517,9 @@ public final class WaterSheeperConfig {
         }
         if (RAINBOW_LAYOUT_ENABLED.get()) {
             layouts.add(WaterArenaVariant.RAINBOW);
+        }
+        if (VOID_LAYOUT_ENABLED.get()) {
+            layouts.add(WaterArenaVariant.VOID);
         }
         return layouts;
     }

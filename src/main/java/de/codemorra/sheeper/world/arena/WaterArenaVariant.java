@@ -44,7 +44,15 @@ public enum WaterArenaVariant {
      */
     RAINBOW("water_rainbow", ArenaBiomes.WATER_RAINBOW, 0x9d8d948f3052f07bL,
             // As the grotto, on whose cave it builds.
-            new BasinFeatures(false, false, true, false, true, false, false, true));
+            new BasinFeatures(false, false, true, false, true, false, false, true)),
+    /**
+     * A round arena flooded from floor to ceiling, with small floating plateaus over its lower half, inside a ring of
+     * water that darkens into black and drowns, enclosed by barriers; the void's floating rock with its shrine stands
+     * at the circle, its flooded stairway ending in the open water.
+     */
+    VOID("water_void", ArenaBiomes.WATER_VOID, 0x5f3a9c1e7d2b4860L,
+            // The lava void's floating rock with its built hall, arch and stairway; only these are used.
+            new BasinFeatures(false, false, true, false, false, true, false, true));
 
     // Keeps the layout draw independent of the other random choices made from the same seed.
     private static final long LAYOUT_SALT = 0x6a94d3e17b0c25f8L;
@@ -61,9 +69,12 @@ public enum WaterArenaVariant {
         this.features = features;
     }
 
-    /** Returns the skeleton every water layout builds on: the mountains' basin, lifted by the water depth. */
+    /**
+     * Returns the skeleton the layout builds on, lifted by the water depth: the void's for the void layout, whose
+     * floating rock it uses, the mountains' basin for the others.
+     */
     ArenaSkeleton skeleton() {
-        return ArenaSkeleton.MOUNTAINS;
+        return this == VOID ? ArenaSkeleton.VOID : ArenaSkeleton.MOUNTAINS;
     }
 
     /** Returns the parts of the basin this layout uses. */
@@ -127,6 +138,6 @@ public enum WaterArenaVariant {
 
     /** Returns whether the layout is a special one, drawn with its own share and rarer than the normal ones. */
     public boolean isSpecial() {
-        return this == RAINBOW;
+        return this == RAINBOW || this == VOID;
     }
 }
