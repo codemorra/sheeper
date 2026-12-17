@@ -9,8 +9,12 @@ import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.KelpBlock;
+import net.minecraft.world.level.block.SeaPickleBlock;
+import net.minecraft.world.level.block.TallSeagrassBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 /**
  * The water arena's void layout (D177, D178): a round arena flooded from its floor to its ceiling, with no surface and
@@ -21,7 +25,8 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
  * behind its last block. The lava void's floating rock with its deepslate shrine stands at the circle on the entrance
  * axis, its hall's floor about halfway down, its mouth dry before the barrier; the rock arch with its flooded stairway
  * runs inwards from it and ends in the open water. Air vents lie buried only under the plateaus' tops, at least one in
- * each while the density is above zero, as the water holds no other air (D179).
+ * each while the density is above zero, as the water holds no other air (D179). The tops are seabed: sand, gravel
+ * and clay with corals, seagrass and kelp, lit by groups of sea pickles and one or two sea lanterns buried flush.
  */
 final class WaterVoidTemplate extends WaterArenaTemplate {
     /** Blocks of water beyond the arena's circle, on every side: the warning ring, then the drowning ring. */
@@ -75,8 +80,74 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
     private static final double UNDERSIDE_BASE = 2;
     private static final double UNDERSIDE_SHARE = 0.8;
     private static final double UNDERSIDE_RELIEF = 3;
+    /**
+     * A plateau's top falls from its highest point by up to the rim drop towards its outline and by up to the relief in
+     * mounds and hollows of the relief's scale, never by more than the deepest drop (test values).
+     */
+    private static final double TOP_RIM_DROP = 2;
+    private static final double TOP_RELIEF = 2.2;
+    private static final double TOP_RELIEF_SCALE = 4;
+    private static final int MAX_TOP_DROP = 3;
     /** Vents lie within this share of a plateau's radius from its middle, over rock at least two blocks thick. */
     private static final double VENT_REACH = 0.6;
+
+    /** A plateau top's seabed: sand, with patches of gravel and of clay where their noise exceeds these (test values). */
+    private static final double GRAVEL_FROM = 0.68;
+    private static final double CLAY_FROM = 0.76;
+    /**
+     * Beyond this share of its radius a plateau's top shows bare rock in patches where their noise exceeds the threshold,
+     * so its rim is broken up by dark rock (test values).
+     */
+    private static final double RIM_SHARE = 0.8;
+    private static final double RIM_ROCK_FROM = 0.55;
+    /**
+     * Decoration, each in patches drawn by noise and then rolled in percent per column (test values): coral blocks and
+     * corals or fans in coral patches, groups of sea pickles, kelp groves, and seagrass anywhere else.
+     */
+    private static final double CORAL_PATCH_FROM = 0.7;
+    private static final int CORAL_BLOCK_PERCENT = 25;
+    private static final int CORAL_PERCENT = 70;
+    private static final double PICKLE_PATCH_FROM = 0.76;
+    private static final int PICKLE_PERCENT = 45;
+    private static final double KELP_GROVE_FROM = 0.62;
+    private static final int KELP_PERCENT = 40;
+    private static final int SEAGRASS_PERCENT = 30;
+    private static final int TALL_SEAGRASS_PERCENT = 8;
+    /** Kelp grows this many blocks tall, keeping this much water above its tip below the arena's ceiling (test values). */
+    private static final int MIN_KELP = 3;
+    private static final int MAX_KELP = 9;
+    private static final int KELP_HEADROOM = 3;
+    /**
+     * Sea lanterns buried flush in a plateau's top: one, two from this radius, within this share of the radius from its
+     * middle and at least this share of the radius apart (test values).
+     */
+    private static final double SECOND_LANTERN_RADIUS = 7;
+    private static final double LANTERN_REACH = 0.7;
+    private static final double LANTERN_GAP_SHARE = 0.8;
+
+    /** The five living coral kinds: plant, fan and block of each, chosen in broad patches, as in the reef. */
+    private static final Block[] CORAL_PLANTS = { Blocks.TUBE_CORAL, Blocks.BRAIN_CORAL, Blocks.BUBBLE_CORAL,
+            Blocks.FIRE_CORAL, Blocks.HORN_CORAL };
+    private static final Block[] CORAL_FANS = { Blocks.TUBE_CORAL_FAN, Blocks.BRAIN_CORAL_FAN,
+            Blocks.BUBBLE_CORAL_FAN, Blocks.FIRE_CORAL_FAN, Blocks.HORN_CORAL_FAN };
+    private static final Block[] CORAL_BLOCKS = { Blocks.TUBE_CORAL_BLOCK, Blocks.BRAIN_CORAL_BLOCK,
+            Blocks.BUBBLE_CORAL_BLOCK, Blocks.FIRE_CORAL_BLOCK, Blocks.HORN_CORAL_BLOCK };
+
+    /** A plateau top's block: bare rock, a seabed material, a coral block or a sea lantern. */
+    private static final byte BARE = 0;
+    private static final byte SAND = 1;
+    private static final byte GRAVEL = 2;
+    private static final byte CLAY = 3;
+    private static final byte CORAL_BLOCK = 4;
+    private static final byte LANTERN = 5;
+    /** The decoration standing on a plateau column's top. */
+    private static final byte NO_DECOR = 0;
+    private static final byte SEAGRASS = 1;
+    private static final byte TALL_SEAGRASS = 2;
+    private static final byte KELP = 3;
+    private static final byte CORAL = 4;
+    private static final byte CORAL_FAN = 5;
+    private static final byte PICKLES = 6;
 
     private record Plateau(double x, double z, double radius, int top, double[] wander) {
         /** Returns the plateau's radius in the direction of a column, its outline wandering around the radius. */
@@ -105,6 +176,10 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
     /** The plateau of a column, by its index, or -1; and whether an air vent lies buried under its top. */
     private final byte[][] plateauIndex;
     private final boolean[][] vent;
+    /** A plateau column's top block and decoration, and for kelp the y of its tip. */
+    private final byte[][] seabed;
+    private final byte[][] decor;
+    private final short[][] kelpTip;
     /** Columns of the barrier's wall: outside the water but beside it. */
     private final boolean[][] wall;
     private final List<Plateau> plateaus = new ArrayList<>();
@@ -180,6 +255,10 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
                 LavaArenaLayout.distanceToNearest(way, true));
         shapePlateaus();
         placeVents(ventPercent);
+        seabed = new byte[width][width];
+        decor = new byte[width][width];
+        kelpTip = new short[width][width];
+        decoratePlateaus(new SplittableRandom(generationSeed ^ 0x7f4a7c15d1b54a32L));
     }
 
     /**
@@ -217,7 +296,7 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
     /**
      * Spreads the plateaus over the arena: each the best of its candidates, furthest from the plateaus before it, the
      * clearing, the stairway and the circle; a plateau that finds no room shrinks, and is left out at its smallest.
-     * Their tops lie on heights spread evenly over the lower half of the water, in a shuffled order.
+     * Their tops' highest points lie on heights spread evenly over the lower half of the water, in a shuffled order.
      */
     private void planPlateaus(SplittableRandom random, int area, double clearing, float[][] toWay) {
         int count = Math.max(MIN_PLATEAUS, Math.min(MAX_PLATEAUS, Math.round(area / (float) AREA_PER_PLATEAU)));
@@ -226,7 +305,8 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
         int[] tops = new int[count];
         for (int i = 0; i < count; i++) {
             double share = (i + random.nextDouble()) / count;
-            tops[i] = bottom + 1 + (int) Math.floor(share * (highest - bottom));
+            // The lowest plateau's top may still fall by its deepest drop without leaving the arena.
+            tops[i] = bottom + 1 + MAX_TOP_DROP + (int) Math.floor(share * (highest - bottom - MAX_TOP_DROP));
         }
         for (int i = count - 1; i > 0; i--) {
             int j = random.nextInt(i + 1);
@@ -286,8 +366,9 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
     }
 
     /**
-     * Lays out each plateau's columns: a level top over an underside that tapers from its middle to its outline, below
-     * the arena's floor into the ring's warning part where a low plateau needs the room.
+     * Lays out each plateau's columns: a top in mounds and hollows that falls off towards its outline, over an underside
+     * that tapers from its middle to a rim two blocks thick, below the arena's floor into the ring's warning part where a low
+     * plateau needs the room.
      */
     private void shapePlateaus() {
         for (int index = 0; index < plateaus.size(); index++) {
@@ -305,11 +386,15 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
                     double hang = UNDERSIDE_BASE + UNDERSIDE_SHARE * plateau.radius();
                     double relief = (layout.noise(300 + index, x / 3.0, z / 3.0) - 0.5) * UNDERSIDE_RELIEF;
                     int lowest = (int) Math.round(plateau.top() - 1 - hang * StrictMath.pow(1 - q, 1.3) + relief);
+                    double fall = TOP_RIM_DROP * q * q
+                            + TOP_RELIEF * layout.noise(310 + index, x / TOP_RELIEF_SCALE, z / TOP_RELIEF_SCALE);
+                    int surface = plateau.top() - (int) Math.min(MAX_TOP_DROP, Math.round(fall));
                     plateauIndex[x][z] = (byte) index;
-                    plateauTop[x][z] = (short) plateau.top();
+                    plateauTop[x][z] = (short) surface;
                     // A low plateau's underside may hang into the ring's warning part, never into its drowning part.
+                    // At least two blocks thick, so the seabed on its top has rock to rest on up to its outline.
                     plateauBottom[x][z] = (short) Math.max(bottom - ArenaBoundary.WARNING_RING,
-                            Math.min(plateau.top(), lowest));
+                            Math.min(surface - 1, lowest));
                 }
             }
         }
@@ -372,6 +457,136 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
             placed.get(index).add(best);
             vent[best[0]][best[1]] = true;
         }
+    }
+
+    /**
+     * Covers the plateaus' tops as a seabed and decorates them: sand with gravel and clay, coral patches, groups of sea
+     * pickles, kelp groves and seagrass, then one or two sea lanterns per plateau. Patches of the rim stay bare rock;
+     * nothing grows on a vent, and no kelp or lantern beside one.
+     */
+    private void decoratePlateaus(SplittableRandom random) {
+        List<List<int[]>> lanternSpots = new ArrayList<>();
+        for (int i = 0; i < plateaus.size(); i++) {
+            lanternSpots.add(new ArrayList<>());
+        }
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                int index = plateauIndex[x][z];
+                if (index < 0) {
+                    continue;
+                }
+                Plateau plateau = plateaus.get(index);
+                double dx = x - plateau.x();
+                double dz = z - plateau.z();
+                double q = StrictMath.hypot(dx, dz) / plateau.radiusTowards(dx, dz);
+                if (q > RIM_SHARE && layout.noise(329, x / 3.0, z / 3.0) > RIM_ROCK_FROM) {
+                    continue;
+                }
+                seabed[x][z] = layout.noise(320, x / 5.0, z / 5.0) > GRAVEL_FROM ? GRAVEL
+                        : layout.noise(321, x / 4.0, z / 4.0) > CLAY_FROM ? CLAY : SAND;
+                if (vent[x][z]) {
+                    continue;
+                }
+                boolean besideVent = besideVent(x, z);
+                if (q <= LANTERN_REACH && !besideVent) {
+                    lanternSpots.get(index).add(new int[] { x, z });
+                }
+                int roll = (int) Math.floorMod(layout.hash(x, z, 322), 100L);
+                if (layout.noise(323, x / 3.0, z / 3.0) > CORAL_PATCH_FROM) {
+                    if (roll < CORAL_BLOCK_PERCENT) {
+                        seabed[x][z] = CORAL_BLOCK;
+                    } else if (roll < CORAL_PERCENT) {
+                        decor[x][z] = roll % 2 == 0 ? CORAL : CORAL_FAN;
+                    }
+                } else if (layout.noise(325, x / 2.5, z / 2.5) > PICKLE_PATCH_FROM) {
+                    decor[x][z] = roll < PICKLE_PERCENT ? PICKLES : NO_DECOR;
+                } else if (layout.noise(326, x / 4.0, z / 4.0) > KELP_GROVE_FROM && roll < KELP_PERCENT
+                        && !besideVent && top - plateauTop[x][z] - KELP_HEADROOM >= MIN_KELP) {
+                    int tallest = Math.min(MAX_KELP, top - plateauTop[x][z] - KELP_HEADROOM);
+                    decor[x][z] = KELP;
+                    kelpTip[x][z] = (short) (plateauTop[x][z] + MIN_KELP
+                            + Math.floorMod(layout.hash(x, z, 327), tallest - MIN_KELP + 1));
+                } else if (roll < SEAGRASS_PERCENT) {
+                    decor[x][z] = roll < TALL_SEAGRASS_PERCENT ? TALL_SEAGRASS : SEAGRASS;
+                }
+            }
+        }
+        for (int index = 0; index < plateaus.size(); index++) {
+            Plateau plateau = plateaus.get(index);
+            List<int[]> spots = lanternSpots.get(index);
+            List<int[]> placed = new ArrayList<>();
+            int count = plateau.radius() >= SECOND_LANTERN_RADIUS ? 2 : 1;
+            while (placed.size() < count && !spots.isEmpty()) {
+                int[] spot = spots.remove(random.nextInt(spots.size()));
+                if (placed.stream().allMatch(other -> StrictMath.hypot(spot[0] - other[0], spot[1] - other[1])
+                        >= LANTERN_GAP_SHARE * plateau.radius())) {
+                    placed.add(spot);
+                    seabed[spot[0]][spot[1]] = LANTERN;
+                    decor[spot[0]][spot[1]] = NO_DECOR;
+                }
+            }
+        }
+    }
+
+    /** Returns whether a vent lies in one of a column's eight neighbours. */
+    private boolean besideVent(int x, int z) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                int nx = x + dx;
+                int nz = z + dz;
+                if ((dx != 0 || dz != 0) && nx >= 0 && nz >= 0 && nx < width && nz < width && vent[nx][nz]) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns a plateau's block: its top's seabed, sand of the same patch below it where the rock is thick enough to
+     * hold it, and dark rock beneath.
+     */
+    private BlockState plateauBlock(int x, int y, int z) {
+        int surface = plateauTop[x][z];
+        byte kind = seabed[x][z];
+        if (y == surface) {
+            return switch (kind) {
+                case SAND -> Blocks.SAND.defaultBlockState();
+                case GRAVEL -> Blocks.GRAVEL.defaultBlockState();
+                case CLAY -> Blocks.CLAY.defaultBlockState();
+                case CORAL_BLOCK -> CORAL_BLOCKS[coralKind(x, z)].defaultBlockState();
+                case LANTERN -> Blocks.SEA_LANTERN.defaultBlockState();
+                default -> mountainRock(x, y, z).defaultBlockState();
+            };
+        }
+        if (y == surface - 1 && kind != BARE && plateauBottom[x][z] < y) {
+            return (kind == GRAVEL ? Blocks.GRAVEL : kind == CLAY ? Blocks.CLAY : Blocks.SAND).defaultBlockState();
+        }
+        return mountainRock(x, y, z).defaultBlockState();
+    }
+
+    /** Returns the decoration above a plateau column's top, or null where there is none at that height. */
+    private BlockState decorationAt(int x, int y, int z) {
+        int above = y - plateauTop[x][z];
+        return switch (decor[x][z]) {
+            case SEAGRASS -> above == 1 ? Blocks.SEAGRASS.defaultBlockState() : null;
+            case TALL_SEAGRASS -> above > 2 ? null : Blocks.TALL_SEAGRASS.defaultBlockState()
+                    .setValue(TallSeagrassBlock.HALF, above == 1 ? DoubleBlockHalf.LOWER : DoubleBlockHalf.UPPER);
+            // Fully grown, so it never grows towards the ceiling.
+            case KELP -> y < kelpTip[x][z] ? Blocks.KELP_PLANT.defaultBlockState()
+                    : y == kelpTip[x][z] ? Blocks.KELP.defaultBlockState().setValue(KelpBlock.AGE, KelpBlock.MAX_AGE)
+                    : null;
+            case CORAL -> above == 1 ? CORAL_PLANTS[coralKind(x, z)].defaultBlockState() : null;
+            case CORAL_FAN -> above == 1 ? CORAL_FANS[coralKind(x, z)].defaultBlockState() : null;
+            case PICKLES -> above == 1 ? Blocks.SEA_PICKLE.defaultBlockState().setValue(SeaPickleBlock.PICKLES,
+                    1 + (int) Math.floorMod(layout.hash(x, z, 328), (long) SeaPickleBlock.MAX_PICKLES)) : null;
+            default -> null;
+        };
+    }
+
+    /** Returns the coral kind of a column, the same over broad patches. */
+    private int coralKind(int x, int z) {
+        return (int) Math.min(CORAL_BLOCKS.length - 1, layout.noise(324, x / 6.0, z / 6.0) * CORAL_BLOCKS.length);
     }
 
     /** Returns the plateau with the most free spots per vent, or -1 if none has a spot left. */
@@ -494,7 +709,13 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
                     // Buried under the top, so its bubbles rise from the plateau above it.
                     return ModBlocks.AIR_VENT.get().defaultBlockState();
                 }
-                return mountainRock(x, y, z).defaultBlockState();
+                return plateauBlock(x, y, z);
+            }
+            if (plateauTop[x][z] >= 0 && y > plateauTop[x][z]) {
+                BlockState decoration = decorationAt(x, y, z);
+                if (decoration != null) {
+                    return decoration;
+                }
             }
             return fluid();
         }
