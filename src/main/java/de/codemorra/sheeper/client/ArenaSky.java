@@ -90,7 +90,7 @@ final class ArenaSky {
     // Test values throughout.
     private static final Sun ISLAND = new Sun(40, 210, true, 60, 1.0F, 0.97F, 0.88F, 0.25F);
     private static final Sun FOREST = new Sun(30, 210, false, 90, 1.0F, 0.98F, 0.92F, 0.3F);
-    private static final Sun DESERT = new Sun(30, 210, false, 90, 1.0F, 0.94F, 0.82F, 0.35F);
+    private static final Sun DESERT = new Sun(30, 210, true, 90, 1.0F, 0.94F, 0.82F, 0.35F);
 
     private ArenaSky() {
     }
