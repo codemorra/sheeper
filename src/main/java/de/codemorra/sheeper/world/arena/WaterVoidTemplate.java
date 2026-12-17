@@ -285,7 +285,10 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
         return room;
     }
 
-    /** Lays out each plateau's columns: a level top over an underside that tapers from its middle to its outline. */
+    /**
+     * Lays out each plateau's columns: a level top over an underside that tapers from its middle to its outline, below
+     * the arena's floor into the ring's warning part where a low plateau needs the room.
+     */
     private void shapePlateaus() {
         for (int index = 0; index < plateaus.size(); index++) {
             Plateau plateau = plateaus.get(index);
@@ -304,7 +307,9 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
                     int lowest = (int) Math.round(plateau.top() - 1 - hang * StrictMath.pow(1 - q, 1.3) + relief);
                     plateauIndex[x][z] = (byte) index;
                     plateauTop[x][z] = (short) plateau.top();
-                    plateauBottom[x][z] = (short) Math.max(bottom, Math.min(plateau.top(), lowest));
+                    // A low plateau's underside may hang into the ring's warning part, never into its drowning part.
+                    plateauBottom[x][z] = (short) Math.max(bottom - ArenaBoundary.WARNING_RING,
+                            Math.min(plateau.top(), lowest));
                 }
             }
         }
