@@ -24,24 +24,26 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 /**
- * Lets shader packs light the cave and void layouts by the moon instead of the sun (D185). Packs take the sun's angle
- * from the dimension's fixed time, noon in every arena, and light the void's plateaus and the cave under its roof with
- * full sunlight. While a shader pack is in use and the player is in such an arena, the client's level carries a copy
- * of the dimension type fixed at midnight; the server, gameplay and the open layouts keep noon. The level's dimension
- * type is final, so it is swapped by reflection, before every frame; a failure only leaves the sun in place.
+ * Gives shader packs the arena's time of day. Packs take the sun's angle, and with it their light and shadows, from the
+ * dimension's fixed time, noon in every arena. While a shader pack is in use the client's level carries a copy of the
+ * dimension type fixed at another time: midnight in the cave and void layouts, which the moon lights instead of full
+ * sunlight (D185), and under the skies with a sun their sun's time, at which vanilla's sun stands where the arena
+ * draws it, so the shadows fall away from it (D186). The server, gameplay and every other case keep noon. The level's dimension type is final,
+ * so it is swapped by reflection, before every frame; a failure only leaves the noon in place.
  */
 @Mod.EventBusSubscriber(modid = SheeperMod.MODID, value = Dist.CLIENT)
-final class ArenaShaderNight {
+final class ArenaShaderTime {
     private static final long MIDNIGHT = 18000;
     @Nullable
     private static Field dimensionType = findDimensionType();
-    /** The level carrying the midnight copy, and its own dimension type to restore; null while none does. */
+    /** The level carrying a copy, its copy's time and its own dimension type to restore; null while none does. */
     @Nullable
-    private static ClientLevel nightLevel;
+    private static ClientLevel shiftedLevel;
+    private static long shiftedTime;
     @Nullable
-    private static Holder<DimensionType> dayType;
+    private static Holder<DimensionType> ownType;
 
-    private ArenaShaderNight() {
+    private ArenaShaderTime() {
     }
 
     @SubscribeEvent
@@ -50,45 +52,51 @@ final class ArenaShaderNight {
             return;
         }
         ClientLevel level = Minecraft.getInstance().level;
-        if (nightLevel != null && nightLevel != level) {
+        if (shiftedLevel != null && shiftedLevel != level) {
             // A level left behind is discarded with its copy.
-            nightLevel = null;
-            dayType = null;
+            shiftedLevel = null;
+            ownType = null;
         }
-        boolean night = level != null && wantsNight(level);
-        if (night == (nightLevel != null)) {
+        long time = level == null ? -1 : wantedTime(level);
+        if (shiftedLevel != null && time == shiftedTime || shiftedLevel == null && time < 0) {
             return;
         }
-        if (night) {
-            Holder<DimensionType> day = level.dimensionTypeRegistration();
-            if (set(level, Holder.direct(atMidnight(day.value())))) {
-                nightLevel = level;
-                dayType = day;
+        if (shiftedLevel != null) {
+            set(shiftedLevel, ownType);
+            shiftedLevel = null;
+            ownType = null;
+        }
+        if (time >= 0) {
+            Holder<DimensionType> own = level.dimensionTypeRegistration();
+            if (set(level, Holder.direct(at(own.value(), time)))) {
+                shiftedLevel = level;
+                shiftedTime = time;
+                ownType = own;
             }
-        } else {
-            set(nightLevel, dayType);
-            nightLevel = null;
-            dayType = null;
         }
     }
 
-    /** Returns whether the camera is in a cave or void layout while a shader pack is in use. */
-    private static boolean wantsNight(ClientLevel level) {
+    /**
+     * Returns the time a shader pack is to see at the camera: midnight in a cave or void layout, the sun's time under a
+     * sky with a sun (the lightning forest, island, desert and rainbow, every rainbow layout and the reef), or -1 for
+     * the dimension's own noon, always without a shader pack.
+     */
+    private static long wantedTime(ClientLevel level) {
         ArenaBoundary boundary = ArenaConfinement.clientBoundary();
         if (!SheeperArenas.DIMENSION.equals(level.dimension()) || boundary == null || !ShaderPacks.inUse()) {
-            return false;
+            return -1;
         }
         LightningArenaVariant layout = LightningArenaWeather.clientLayout();
-        if (layout != null) {
-            return layout == LightningArenaVariant.VOID;
+        if (layout == LightningArenaVariant.VOID || layout == null && (boundary.roofed() || boundary.voidEdge()
+                || level.getBiome(Minecraft.getInstance().gameRenderer.getMainCamera().getBlockPosition())
+                        .is(ArenaBiomes.WATER_VOID))) {
+            return MIDNIGHT;
         }
-        return boundary.roofed() || boundary.voidEdge() || level
-                .getBiome(Minecraft.getInstance().gameRenderer.getMainCamera().getBlockPosition())
-                .is(ArenaBiomes.WATER_VOID);
+        return ArenaSky.sunTime(level);
     }
 
-    private static DimensionType atMidnight(DimensionType type) {
-        return new DimensionType(OptionalLong.of(MIDNIGHT), type.hasSkyLight(), type.hasCeiling(), type.ultraWarm(),
+    private static DimensionType at(DimensionType type, long time) {
+        return new DimensionType(OptionalLong.of(time), type.hasSkyLight(), type.hasCeiling(), type.ultraWarm(),
                 type.natural(), type.coordinateScale(), type.bedWorks(), type.respawnAnchorWorks(), type.minY(),
                 type.height(), type.logicalHeight(), type.infiniburn(), type.effectsLocation(), type.ambientLight(),
                 type.monsterSettings());
@@ -124,7 +132,6 @@ final class ArenaShaderNight {
 
     private static void disable(Exception exception) {
         dimensionType = null;
-        SheeperMod.LOGGER.warn("Could not give shader packs a night sky in the arena's cave and void layouts",
-                exception);
+        SheeperMod.LOGGER.warn("Could not give shader packs the arenas' time of day", exception);
     }
 }
