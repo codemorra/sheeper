@@ -22,7 +22,8 @@ uniform float FogDensity;
 // through the water to its floor in SeaFloorDepth, so the fog hides the sea floor's end.
 // 3: a ground mist in the box from FogBoxMin to FogBoxMax of strength FogFade.x, full below FogLimits.x and thinning
 // out to the share FogFade.y of it over FogLimits.y blocks above; from FogLimits.z it fades out to nothing over
-// FogLimits.w blocks, unless that ramp is 0. FogSwirl makes it drift unevenly.
+// FogLimits.w blocks, unless that ramp is 0. FogSwirl makes it drift unevenly. If FogPolarC.z > 0, it lies only
+// inside the closed curve of shape 2, fading out over EDGE_SOFTNESS blocks on either side of it.
 // 4: a shaft of light: a horizontal disc of radius FogCylinder.z around FogCylinder.xy at FogHeights.y, shifted by
 // FogBoxMin.xy per block it falls, from FogHeights.y down to FogHeights.x. It is densest along its axis; above the
 // water's surface at FogBoxMin.z it stays even, below it fades over FogBoxMax.x blocks. The terrain's fog hides it
@@ -66,6 +67,7 @@ const float LIMIT_REACH = 256.0;
 // How far from a sea's surface a ray's end still counts as on it: less than to a block top just above the water.
 const float SURFACE_TOLERANCE = 0.05;
 const int LAYER_SAMPLES = 32;
+const float EDGE_SOFTNESS = 2.0;
 const int SHAFT_SAMPLES = 24;
 // Over this rise of a unit ray above the horizon (about fifteen degrees) the open sky's fog fades out: the colours of
 // the sea or the quicksand reach on to the horizon and run out into the sky above it without an edge.
@@ -226,6 +228,10 @@ void main() {
             }
             if (FogSwirl > 0.0) {
                 fog *= mix(1.0, banks(position + NoiseOrigin), FogSwirl);
+            }
+            if (FogPolarC.z > 0.0) {
+                vec2 around = position.xz - FogCylinder.xy;
+                fog *= 1.0 - smoothstep(-EDGE_SOFTNESS, EDGE_SOFTNESS, length(around) - edgeRadius(around));
             }
             optical += stepLength * fog;
         }
