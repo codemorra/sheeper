@@ -488,18 +488,18 @@ public final class WaterSheeperConfig {
                     "layouts. Changes apply to portals activated afterwards. Existing arenas keep their layout.")
             .define("arena.layouts.grottoEnabled", true);
 
-    public static final ForgeConfigSpec.BooleanValue RAINBOW_LAYOUT_ENABLED = BUILDER
-            .comment("Whether new water arenas may use the rainbow layout: the grotto in coloured wool, without",
-                    "seagrass or kelp, in bluer water under a rainbow sky. Drawn like the other",
-                    "layouts. Changes apply to portals activated afterwards. Existing arenas keep their layout.")
-            .define("arena.layouts.rainbowEnabled", true);
-
     public static final ForgeConfigSpec.BooleanValue VOID_LAYOUT_ENABLED = BUILDER
             .comment("Whether new water arenas may use the void layout: a round arena flooded from floor to ceiling,",
                     "with small floating plateaus over its lower half, inside a ring of water that darkens into black",
                     "and drowns, enclosed by barriers. A special layout, drawn like the rainbow layout. Changes apply",
                     "to portals activated afterwards. Existing arenas keep their layout.")
             .define("arena.layouts.voidEnabled", true);
+
+    public static final ForgeConfigSpec.BooleanValue RAINBOW_LAYOUT_ENABLED = BUILDER
+            .comment("Whether new water arenas may use the rainbow layout: the grotto in coloured wool, without",
+                    "seagrass or kelp, in bluer water under a rainbow sky. Drawn like the other",
+                    "layouts. Changes apply to portals activated afterwards. Existing arenas keep their layout.")
+            .define("arena.layouts.rainbowEnabled", true);
 
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
@@ -508,6 +508,7 @@ public final class WaterSheeperConfig {
 
     /** Returns the layouts that new water arenas may use; empty if all are disabled. */
     public static List<WaterArenaVariant> enabledLayouts() {
+        // In the order players see them listed: the special layouts last, the void before the rainbow.
         List<WaterArenaVariant> layouts = new ArrayList<>();
         if (REEF_LAYOUT_ENABLED.get()) {
             layouts.add(WaterArenaVariant.REEF);
@@ -518,11 +519,11 @@ public final class WaterSheeperConfig {
         if (GROTTO_LAYOUT_ENABLED.get()) {
             layouts.add(WaterArenaVariant.GROTTO);
         }
-        if (RAINBOW_LAYOUT_ENABLED.get()) {
-            layouts.add(WaterArenaVariant.RAINBOW);
-        }
         if (VOID_LAYOUT_ENABLED.get()) {
             layouts.add(WaterArenaVariant.VOID);
+        }
+        if (RAINBOW_LAYOUT_ENABLED.get()) {
+            layouts.add(WaterArenaVariant.RAINBOW);
         }
         return layouts;
     }

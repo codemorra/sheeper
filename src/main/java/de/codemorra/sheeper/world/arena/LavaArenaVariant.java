@@ -1,6 +1,7 @@
 package de.codemorra.sheeper.world.arena;
 
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -95,9 +96,17 @@ public enum LavaArenaVariant {
         return name().toLowerCase(Locale.ROOT);
     }
 
-    /** Returns the tokens of every layout, in declaration order. */
+    /**
+     * Returns the tokens of every layout in the order players see them listed: the special layouts last, the void
+     * before the rainbow. The declaration order stays, as the random draw depends on it.
+     */
     public static List<String> tokens() {
-        return Arrays.stream(values()).map(LavaArenaVariant::token).toList();
+        return Arrays.stream(values()).sorted(Comparator.comparingInt(LavaArenaVariant::listRank))
+                .map(LavaArenaVariant::token).toList();
+    }
+
+    private int listRank() {
+        return this == RAINBOW ? 2 : this == VOID ? 1 : 0;
     }
 
     /** Finds the layout of a token; empty for an unknown token. */
