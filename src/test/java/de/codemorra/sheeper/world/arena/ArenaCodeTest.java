@@ -16,7 +16,7 @@ class ArenaCodeTest {
     private static final List<String> LAVA_LAYOUTS = List.of("mountains", "island", "void", "cave", "rainbow");
     private static final List<String> LIGHTNING_LAYOUTS = List.of("forest", "island", "desert", "void", "rainbow");
     // WaterArenaVariant needs the registries, so its tokens are written out here.
-    private static final List<String> WATER_LAYOUTS = List.of("reef", "hall", "grotto", "rainbow");
+    private static final List<String> WATER_LAYOUTS = List.of("reef", "hall", "grotto", "rainbow", "void");
     private static final ArenaCode LAVA_DEFAULTS = new ArenaCode(ArenaPortalBlock.Type.LAVA, "0", 11000,
             Optional.empty(), new ArenaCode.LavaValues(15, 5, true, true, true, 40));
     private static final ArenaCode LIGHTNING_DEFAULTS = new ArenaCode(ArenaPortalBlock.Type.LIGHTNING, "0", 11000,
@@ -117,6 +117,18 @@ class ArenaCodeTest {
         // The bounds themselves are allowed.
         assertEquals("1@2500@cave@50@30@l@100", lava("1@2500@cave@50@30@l@100").text());
         assertEquals("1@20000@cave@0@5@l@0", lava("1@20000@cave@0@5@l@0").text());
+    }
+
+    @Test
+    void theWaterVoidNeedsItsVentMinimumWhileOtherLayoutsAllowNone() {
+        assertProblem(ArenaCode.Problem.VOID_VENT_PERCENT, "1@3000@void@26@9", WATER_DEFAULTS, WATER_LAYOUTS);
+        assertProblem(ArenaCode.Problem.VOID_VENT_PERCENT, "1@3000@VOID@26@0", WATER_DEFAULTS, WATER_LAYOUTS);
+        assertEquals("1@3000@void@26@10",
+                ArenaCode.parse("1@3000@void@26@10", WATER_DEFAULTS, WATER_LAYOUTS).code().text());
+        for (String layout : new String[] { "reef", "hall", "grotto", "rainbow", "random" }) {
+            String text = "1@3000@" + layout + "@26@0";
+            assertEquals(text, ArenaCode.parse(text, WATER_DEFAULTS, WATER_LAYOUTS).code().text());
+        }
     }
 
     @Test

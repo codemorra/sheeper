@@ -9,6 +9,7 @@ import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.registry.ModItems;
 import de.codemorra.sheeper.world.arena.PortalActivation;
 import de.codemorra.sheeper.world.arena.PortalFrame;
+import de.codemorra.sheeper.world.arena.WaterArenaLimits;
 import de.codemorra.sheeper.world.arena.WaterArenaSettings;
 import de.codemorra.sheeper.world.arena.WaterArenaVariant;
 import net.minecraft.core.Direction;
@@ -23,6 +24,8 @@ final class WaterPortalActivationGameTests {
     static void add(List<SheeperGameTests.Scenario> tests) {
         tests.add(new SheeperGameTests.Scenario("water_portal_takes_the_depth_from_the_code_then_the_config",
                 WaterPortalActivationGameTests::depthPrecedence));
+        tests.add(new SheeperGameTests.Scenario("water_void_draw_raises_the_vent_density_to_its_minimum",
+                WaterPortalActivationGameTests::voidVentMinimum));
     }
 
     private static ItemStack core(Item item, String code) {
@@ -72,6 +75,31 @@ final class WaterPortalActivationGameTests {
         context.expect(drawn.depth() == 25, "Without a depth in the code the depth range must apply: " + drawn);
         WaterArenaSettings configured = activate(context, player, fixed, null, "A core without code");
         context.expect(configured.depth() == 25, "Without code the depth range must apply: " + configured);
+        context.pass();
+    }
+
+    /** A drawn water void raises a lower vent density from the config or from a code without layout to its minimum. */
+    private static void voidVentMinimum(GameTestContext context) {
+        context.fixedArea(ArenaPortalBlock.Type.WATER, 2500);
+        context.set(WaterSheeperConfig.AIR_VENT_DENSITY, 0);
+        context.set(WaterSheeperConfig.REEF_LAYOUT_ENABLED, false);
+        context.set(WaterSheeperConfig.HALL_LAYOUT_ENABLED, false);
+        context.set(WaterSheeperConfig.GROTTO_LAYOUT_ENABLED, false);
+        context.set(WaterSheeperConfig.RAINBOW_LAYOUT_ENABLED, false);
+        context.set(WaterSheeperConfig.VOID_LAYOUT_ENABLED, true);
+        TestPlayer player = context.player(9, 1, 10);
+        PortalFrame random = LavaPortalActivationGameTests.frame(context, Direction.Axis.X, 3, 3);
+        PortalFrame coded = LavaPortalActivationGameTests.frame(context, Direction.Axis.X, 9, 3);
+
+        WaterArenaSettings configured = activate(context, player, random, null, "A core without code");
+        context.expect(configured.variant() == WaterArenaVariant.VOID
+                        && configured.ventPercent() == WaterArenaLimits.MIN_VOID_VENT_PERCENT,
+                "A drawn void must raise the configured density of 0 to its minimum: " + configured);
+        WaterArenaSettings fromCode = activate(context, player, coded, "Tiefe@2500@random@25@0",
+                "A core whose code leaves the layout open");
+        context.expect(fromCode.variant() == WaterArenaVariant.VOID
+                        && fromCode.ventPercent() == WaterArenaLimits.MIN_VOID_VENT_PERCENT,
+                "A drawn void must raise the code's density of 0 to its minimum: " + fromCode);
         context.pass();
     }
 }

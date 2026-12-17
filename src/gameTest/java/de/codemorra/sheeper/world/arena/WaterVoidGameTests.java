@@ -3,6 +3,7 @@ package de.codemorra.sheeper.world.arena;
 import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.SheeperGameTests;
 import de.codemorra.sheeper.gametest.TestPlayer;
+import de.codemorra.sheeper.registry.ModBlocks;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -33,6 +34,8 @@ public final class WaterVoidGameTests {
                 WaterVoidGameTests::scalesAndRepeats));
         tests.add(new SheeperGameTests.Scenario("water_void_plateaus_lie_in_the_lower_half_off_the_clearing",
                 WaterVoidGameTests::plateaus));
+        tests.add(new SheeperGameTests.Scenario("water_void_buries_a_vent_under_every_plateau",
+                WaterVoidGameTests::ventPerPlateau));
         tests.add(new SheeperGameTests.Scenario("water_void_water_is_sealed_without_air_pockets",
                 WaterVoidGameTests::sealed));
         tests.add(new SheeperGameTests.Scenario("water_void_holds_mobs_where_its_ring_begins",
@@ -53,7 +56,12 @@ public final class WaterVoidGameTests {
     }
 
     private static WaterVoidTemplate template(int area, int depth, long seed) {
-        return (WaterVoidTemplate) new WaterArenaSettings(WaterArenaVariant.VOID, depth, 50).template(area, seed);
+        return template(area, depth, 50, seed);
+    }
+
+    private static WaterVoidTemplate template(int area, int depth, int ventPercent, long seed) {
+        return (WaterVoidTemplate) new WaterArenaSettings(WaterArenaVariant.VOID, depth, ventPercent)
+                .template(area, seed);
     }
 
     private static String name(WaterVoidTemplate template) {
@@ -88,8 +96,8 @@ public final class WaterVoidGameTests {
     }
 
     /**
-     * Every plateau lies wholly in the lower half of the water, inside the circle and off the clearing in the middle,
-     * where the boss appears; there is at least one.
+     * Every plateau's top lies in the lower half of the water and its underside no deeper than the ring's warning part,
+     * inside the circle and off the clearing in the middle, where the boss appears; there is at least one.
      */
     private static void plateaus(GameTestContext context) {
         for (WaterVoidTemplate template : samples()) {
@@ -104,13 +112,50 @@ public final class WaterVoidGameTests {
                         continue;
                     }
                     String column = "The " + name + "'s plateau column " + x + ", " + z;
-                    context.expect(top <= highest && template.plateauBottomAt(x, z) >= template.bottom(),
-                            column + " must lie between the floor " + template.bottom() + " and " + highest
+                    int lowest = template.bottom() - ArenaBoundary.WARNING_RING;
+                    context.expect(top <= highest && template.plateauBottomAt(x, z) >= lowest,
+                            column + " must lie between the warning ring's end " + lowest + " and " + highest
                                     + ", lies from " + template.plateauBottomAt(x, z) + " to " + top);
                     context.expect(template.isInside(x, z), column + " must lie inside the circle");
                     context.expect(Math.hypot(x - center, z - center) > CLEARING,
                             column + " must keep off the clearing of radius " + CLEARING);
                 }
+            }
+        }
+        context.pass();
+    }
+
+    /**
+     * Above zero density every plateau buries at least one vent right under its top, over rock to rest on: at the
+     * lowest density and in the arena whose lowest plateau once was too thin for one (a copied arena code).
+     */
+    private static void ventPerPlateau(GameTestContext context) {
+        List<WaterVoidTemplate> templates = List.of(
+                template(ArenaSizeLimits.MIN_AREA, WaterDepthSettings.MIN_DEPTH, 1, 23),
+                template(ArenaSizeLimits.MAX_AREA, WaterDepthSettings.MAX_DEPTH, 1, Long.MAX_VALUE),
+                template(11000, 20, 50, -1497776566848439930L));
+        for (WaterVoidTemplate template : templates) {
+            String name = name(template);
+            boolean[] vented = new boolean[template.plateauCount()];
+            for (int x = 0; x < template.size().getX(); x++) {
+                for (int z = 0; z < template.size().getZ(); z++) {
+                    if (!template.hasVent(x, z)) {
+                        continue;
+                    }
+                    int plateau = template.plateauAt(x, z);
+                    int top = template.plateauTopAt(x, z);
+                    context.expect(plateau >= 0 && template.plateauBottomAt(x, z) < top - 1,
+                            "The " + name + "'s vent at " + x + ", " + z + " must lie on a plateau over its rock");
+                    vented[plateau] = true;
+                    BlockState vent = template.blockAt(x, top - 1, z);
+                    context.expect(vent.is(ModBlocks.AIR_VENT.get()) && template.blockAt(x, top + 1, z)
+                                    .getFluidState().is(FluidTags.WATER),
+                            "The " + name + "'s vent at " + x + ", " + z + " must lie under the top, below water, is "
+                                    + vent);
+                }
+            }
+            for (int plateau = 0; plateau < vented.length; plateau++) {
+                context.expect(vented[plateau], "The " + name + "'s plateau " + plateau + " must have a vent");
             }
         }
         context.pass();
