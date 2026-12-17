@@ -1,5 +1,7 @@
 package de.codemorra.sheeper.client;
 
+import javax.annotation.Nullable;
+
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -15,6 +17,7 @@ import de.codemorra.sheeper.util.ResourceLocations;
 import de.codemorra.sheeper.world.arena.ArenaAtmosphere;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.animal.Sheep;
@@ -83,8 +86,97 @@ final class ArenaRainbow {
     private static final int GLOW_SEGMENTS = 48;
     /** Ticks per wool colour, as a jeb_ sheep changes them. */
     private static final int TICKS_PER_COLOR = 25;
+    /** Vanilla's sky shaders, drawing only where a shader pack's scene depth shows sky; null until loaded. */
+    @Nullable
+    private static ShaderInstance overPackColorShader;
+    @Nullable
+    private static ShaderInstance overPackTexShader;
+    /** The scene depth while the sky is drawn over a shader pack's image, 0 while it is drawn into the vanilla sky. */
+    private static int overPackDepth;
 
     private ArenaRainbow() {
+    }
+
+    static void setOverPackColorShader(ShaderInstance shader) {
+        overPackColorShader = shader;
+    }
+
+    static void setOverPackTexShader(ShaderInstance shader) {
+        overPackTexShader = shader;
+    }
+
+    /**
+     * Returns whether the rainbow sky is drawn over a shader pack's finished image instead of into the vanilla sky: a
+     * pack draws its own sky over the vanilla sky's colours and gives a textured sun, as the sheep's head, a glow of its
+     * own.
+     */
+    static boolean drawnOverPack() {
+        return ShaderPacks.inUse() && overPackColorShader != null && overPackTexShader != null;
+    }
+
+    /**
+     * Draws the sky as {@link #renderSky}, but over a shader pack's finished image and only where its scene depth shows
+     * nothing but sky.
+     *
+     * @param sceneDepth the shader pack's scene depth texture
+     */
+    static void renderSkyOverPack(ClientLevel level, PoseStack poseStack, float share, float light, float partialTick,
+            int sceneDepth) {
+        overPackDepth = sceneDepth;
+        try {
+            drawBackdrop(poseStack.last().pose(), share);
+            renderSky(level, poseStack, share, light, partialTick);
+        } finally {
+            overPackDepth = 0;
+        }
+    }
+
+    /**
+     * Covers the pack's sky with the haze's colour, which the vanilla sky is cleared to and the dome's translucent
+     * colours lie on: a cube around the camera at the sky's distance.
+     */
+    private static void drawBackdrop(Matrix4f pose, float share) {
+        float[] fog = ArenaDimensionEffects.fogColor();
+        RenderSystem.disableTexture();
+        RenderSystem.disableCull();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShader(ArenaRainbow::colorShader);
+        BufferBuilder buffer = Tesselator.getInstance().getBuilder();
+        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        float[][] corners = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } };
+        for (int axis = 0; axis < 3; axis++) {
+            for (int side = -1; side <= 1; side += 2) {
+                for (float[] corner : corners) {
+                    float[] position = new float[3];
+                    position[axis] = side * DISTANCE;
+                    position[(axis + 1) % 3] = corner[0] * DISTANCE;
+                    position[(axis + 2) % 3] = corner[1] * DISTANCE;
+                    buffer.vertex(pose, position[0], position[1], position[2]).color(fog[0], fog[1], fog[2], share)
+                            .endVertex();
+                }
+            }
+        }
+        BufferUploader.drawWithShader(buffer.end());
+        RenderSystem.enableCull();
+        RenderSystem.disableBlend();
+        RenderSystem.enableTexture();
+    }
+
+    private static ShaderInstance colorShader() {
+        return overPackShader(overPackColorShader, GameRenderer.getPositionColorShader());
+    }
+
+    private static ShaderInstance texShader() {
+        return overPackShader(overPackTexShader, GameRenderer.getPositionTexShader());
+    }
+
+    private static ShaderInstance overPackShader(@Nullable ShaderInstance overPack, ShaderInstance vanilla) {
+        if (overPackDepth == 0 || overPack == null) {
+            return vanilla;
+        }
+        overPack.setSampler("SceneDepth", overPackDepth);
+        return overPack;
     }
 
     /** Returns an atmosphere with its haze in the rainbow's current colour. */
@@ -148,7 +240,7 @@ final class ArenaRainbow {
             }
         }
         RenderSystem.disableTexture();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        RenderSystem.setShader(ArenaRainbow::colorShader);
         BufferBuilder buffer = Tesselator.getInstance().getBuilder();
         buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         for (int ring = 0; ring < RINGS; ring++) {
@@ -234,7 +326,7 @@ final class ArenaRainbow {
         poseStack.mulPose(Vector3f.XP.rotationDegrees(SUN_ZENITH));
         Matrix4f pose = poseStack.last().pose();
         drawGlow(pose, share * light);
-        RenderSystem.setShader(GameRenderer::getPositionTexShader);
+        RenderSystem.setShader(ArenaRainbow::texShader);
         float[] wool = woolColor(ticks);
         RenderSystem.setShaderTexture(0, FUR);
         RenderSystem.setShaderColor(wool[0] * light, wool[1] * light, wool[2] * light, share);
@@ -250,7 +342,7 @@ final class ArenaRainbow {
     /** Draws the glow around the sun, added onto the sky as vanilla adds its sun, fading out to its rim. */
     private static void drawGlow(Matrix4f pose, float strength) {
         RenderSystem.disableTexture();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        RenderSystem.setShader(ArenaRainbow::colorShader);
         RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE,
                 GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
         BufferBuilder buffer = Tesselator.getInstance().getBuilder();

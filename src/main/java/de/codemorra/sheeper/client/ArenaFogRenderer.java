@@ -141,7 +141,7 @@ public final class ArenaFogRenderer {
 
     private record FogFrame(ClientLevel level, int depthTexture, Matrix4f inverse,
             Vector4f eye, Vec3 camera, float partialTick, List<ArenaBarrierFog.Column> barriers,
-            int seaFloorTexture) {
+            int seaFloorTexture, Matrix4f view, Matrix4f projection) {
     }
 
     private ArenaFogRenderer() {
@@ -329,7 +329,8 @@ public final class ArenaFogRenderer {
         }
         eye.mul(1.0F / eye.w());
         var frame = new FogFrame(minecraft.level, depthTexture, inverse, eye, camera.getPosition(),
-                event.getPartialTick(), ArenaBarrierFog.take(), seaFloorTexture);
+                event.getPartialTick(), ArenaBarrierFog.take(), seaFloorTexture,
+                event.getPoseStack().last().pose().copy(), event.getProjectionMatrix().copy());
         if (optiFine) {
             pendingOptiFineFrame = frame;
         } else {
@@ -369,6 +370,7 @@ public final class ArenaFogRenderer {
         ClientLevel level = minecraft.level;
         return level != null && shader != null && WaterArenaVisuals.canBlendFog(camera)
                 && (!ArenaBarrierFog.isEmpty() || edgeBoundary(level) != null || mistBoundary(level) != null
+                        || ArenaSky.rainbowOverPack()
                         || !lightShafts(level).isEmpty()
                         || SheeperClientConfig.LIGHTNING_FOG_INTENSITY.get() > 0
                         && !LightningWeatherVisuals.visibleArenas(level).isEmpty()
@@ -383,6 +385,9 @@ public final class ArenaFogRenderer {
         shader.setSampler("SeaFloorDepth", frame.seaFloorTexture());
         ShaderInstance previous = RenderSystem.getShader();
         minecraft.getMainRenderTarget().bindWrite(false);
+        // Under the fog, as the vanilla sky lies under it.
+        ArenaSky.renderRainbowOverPack(frame.level(), minecraft.gameRenderer.getMainCamera(), frame.view(),
+                frame.projection(), frame.depthTexture(), frame.partialTick());
         RenderSystem.disableDepthTest();
         RenderSystem.depthMask(false);
         RenderSystem.enableBlend();
