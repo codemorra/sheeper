@@ -1,5 +1,7 @@
 package de.codemorra.sheeper.client;
 
+import javax.annotation.Nullable;
+
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -86,8 +88,7 @@ final class ArenaSky {
     }
 
     static void render(ClientLevel level, PoseStack poseStack, Camera camera, float partialTick) {
-        LightningArenaVariant layout = ArenaConfinement.clientBoundary() == null ? null
-                : LightningArenaWeather.clientLayout();
+        LightningArenaVariant layout = layout();
         if (camera.getFluidInCamera() != FogType.NONE) {
             return;
         }
@@ -95,18 +96,8 @@ final class ArenaSky {
         if (dome != null) {
             drawDome(poseStack.last().pose(), dome);
         }
-        float rainbow = ArenaDimensionEffects.rainbow();
-        if (rainbow > 0.01F) {
-            float share = rainbow;
-            double light = ArenaDimensionEffects.fogLight();
-            if (layout == LightningArenaVariant.RAINBOW) {
-                // The lightning rainbow's sky stays behind its clouds, which alone darken it by covering it.
-                light = ArenaDimensionEffects.skyLight();
-            } else if (layout != null) {
-                // Clouds and sandstorms cover it as they cover the sun.
-                share *= LightningArenaWeatherVisuals.clearSky(level);
-            }
-            ArenaRainbow.renderSky(level, poseStack, share, (float) Math.min(1, light), partialTick);
+        if (ArenaDimensionEffects.rainbow() > 0.01F && !ArenaRainbow.drawnOverPack()) {
+            renderRainbow(level, poseStack, layout, partialTick, 0);
         }
         if (layout == null) {
             return;
@@ -151,6 +142,71 @@ final class ArenaSky {
         RenderSystem.disableBlend();
         RenderSystem.depthMask(true);
         poseStack.popPose();
+    }
+
+    @Nullable
+    private static LightningArenaVariant layout() {
+        return ArenaConfinement.clientBoundary() == null ? null : LightningArenaWeather.clientLayout();
+    }
+
+    /**
+     * Draws the rainbow sky, in the vanilla sky or, with a scene depth, over a shader pack's finished image.
+     *
+     * @param overPackDepth the shader pack's scene depth texture, or 0 to draw into the vanilla sky
+     */
+    private static void renderRainbow(ClientLevel level, PoseStack poseStack, @Nullable LightningArenaVariant layout,
+            float partialTick, int overPackDepth) {
+        float share = ArenaDimensionEffects.rainbow();
+        double light = ArenaDimensionEffects.fogLight();
+        if (layout == LightningArenaVariant.RAINBOW) {
+            // The lightning rainbow's sky stays behind its clouds, which alone darken it by covering it.
+            light = ArenaDimensionEffects.skyLight();
+        } else if (layout != null) {
+            // Clouds and sandstorms cover it as they cover the sun.
+            share *= LightningArenaWeatherVisuals.clearSky(level);
+        }
+        float clampedLight = (float) Math.min(1, light);
+        if (overPackDepth == 0) {
+            ArenaRainbow.renderSky(level, poseStack, share, clampedLight, partialTick);
+        } else {
+            ArenaRainbow.renderSkyOverPack(level, poseStack, share, clampedLight, partialTick, overPackDepth);
+        }
+    }
+
+    /** Returns whether the rainbow sky is due over a shader pack's finished image in this frame. */
+    static boolean rainbowOverPack() {
+        return ArenaRainbow.drawnOverPack() && ArenaDimensionEffects.rainbow() > 0.01F;
+    }
+
+    /**
+     * Draws the rainbow sky over a shader pack's finished image, where its scene depth shows nothing but sky, with the
+     * world's camera of that frame.
+     *
+     * @param view the camera's rotation, as the sky is drawn with it
+     * @param projection the world's projection
+     * @param sceneDepth the shader pack's scene depth texture
+     */
+    static void renderRainbowOverPack(ClientLevel level, Camera camera, Matrix4f view, Matrix4f projection,
+            int sceneDepth, float partialTick) {
+        if (!rainbowOverPack() || camera.getFluidInCamera() != FogType.NONE) {
+            return;
+        }
+        Matrix4f previousProjection = RenderSystem.getProjectionMatrix();
+        PoseStack modelView = RenderSystem.getModelViewStack();
+        modelView.pushPose();
+        modelView.setIdentity();
+        RenderSystem.applyModelViewMatrix();
+        RenderSystem.setProjectionMatrix(projection);
+        RenderSystem.disableDepthTest();
+        try {
+            PoseStack poseStack = new PoseStack();
+            poseStack.last().pose().multiply(view);
+            renderRainbow(level, poseStack, layout(), partialTick, sceneDepth);
+        } finally {
+            RenderSystem.setProjectionMatrix(previousProjection);
+            modelView.popPose();
+            RenderSystem.applyModelViewMatrix();
+        }
     }
 
     /**

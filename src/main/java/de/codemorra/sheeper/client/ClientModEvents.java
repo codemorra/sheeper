@@ -94,6 +94,12 @@ public class ClientModEvents {
         event.registerShader(new ShaderInstance(event.getResourceManager(),
                 ResourceLocations.create(SheeperMod.MODID, "lightning_shelter_glow"),
                 DefaultVertexFormat.POSITION_COLOR), LightningWorldRender::setGlowShader);
+        event.registerShader(new ShaderInstance(event.getResourceManager(),
+                ResourceLocations.create(SheeperMod.MODID, "arena_sky_color"),
+                DefaultVertexFormat.POSITION_COLOR), ArenaRainbow::setOverPackColorShader);
+        event.registerShader(new ShaderInstance(event.getResourceManager(),
+                ResourceLocations.create(SheeperMod.MODID, "arena_sky_tex"),
+                DefaultVertexFormat.POSITION_TEX), ArenaRainbow::setOverPackTexShader);
     }
 
     /** Binds the vapor provider to the shared vanilla smoke sprite animation. */
