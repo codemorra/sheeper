@@ -14,7 +14,8 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
  * The water arena's void layout (D177, D178): a round arena flooded from its floor to its ceiling, with no surface and
  * no air outside the portal hall. Small floating plateaus at different heights spread over its lower half, none in the
  * clearing in the middle, their undersides jagged dark rock tapering downwards. Around the arena's circle a ring of
- * water ten blocks wide surrounds it on every side, above and below too; vanilla barriers enclose the water right
+ * water {@link ArenaBoundary#WATER_RING} blocks wide surrounds it on every side, above and below too; vanilla barriers
+ * enclose the water right
  * behind its last block. The lava void's floating rock with its deepslate shrine stands at the circle on the entrance
  * axis, its hall's floor about halfway down, its mouth dry before the barrier; the rock arch with its flooded stairway
  * runs inwards from it and ends in the open water.
