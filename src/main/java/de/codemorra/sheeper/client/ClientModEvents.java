@@ -12,6 +12,8 @@ import de.codemorra.sheeper.registry.ModEntities;
 import de.codemorra.sheeper.registry.ModMenuTypes;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.client.ConfigScreenHandler;
 import de.codemorra.sheeper.client.renderer.ArenaAltarRenderer;
 import de.codemorra.sheeper.client.renderer.ArenaBarrierRenderer;
 import de.codemorra.sheeper.client.renderer.ElementalSheeperRenderer;
@@ -66,6 +68,12 @@ public class ClientModEvents {
     public static void registerItemColors(RegisterColorHandlersEvent.Item event) {
         event.register((stack, tintIndex) -> QuicksandScreenOverlay.TINT, ModBlocks.QUICKSAND.get(),
                 ModBlocks.QUICKSAND_SLAB.get());
+    }
+
+    /** Opens the client config's own screen from the mod list's config button. */
+    public static void registerConfigScreen(FMLJavaModLoadingContext context) {
+        context.registerExtensionPoint(ConfigScreenHandler.ConfigScreenFactory.class,
+                () -> new ConfigScreenHandler.ConfigScreenFactory((minecraft, parent) -> new SheeperConfigScreen(parent)));
     }
 
     @SubscribeEvent
