@@ -1,0 +1,481 @@
+package de.codemorra.sheeper.world.arena;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.SplittableRandom;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+
+/**
+ * The water arena's void layout (D177, D178): a round arena flooded from its floor to its ceiling, with no surface and
+ * no air outside the portal hall. Small floating plateaus at different heights spread over its lower half, none in the
+ * clearing in the middle, their undersides jagged dark rock tapering downwards. Around the arena's circle a ring of
+ * water ten blocks wide surrounds it on every side, above and below too; vanilla barriers enclose the water right
+ * behind its last block. The lava void's floating rock with its deepslate shrine stands at the circle on the entrance
+ * axis, its hall's floor about halfway down, its mouth dry before the barrier; the rock arch with its flooded stairway
+ * runs inwards from it and ends in the open water.
+ */
+final class WaterVoidTemplate extends WaterArenaTemplate {
+    /** Blocks of water beyond the arena's circle, on every side: the warning ring, then the drowning ring. */
+    static final int RING = 10;
+
+    /** Dark rock of the plateaus and the floating rock: mostly deepslate, then cobbled deepslate and some tuff. */
+    private static final Block[] ROCK = { Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE,
+            Blocks.COBBLED_DEEPSLATE, Blocks.COBBLED_DEEPSLATE, Blocks.TUFF };
+
+    /** Columns that carry nothing of the portal's structure. */
+    private static final byte OPEN = 0;
+    /** The floating rock: the portal hall, its terrace and the rock around them, placed as the layout builds it. */
+    private static final byte ROCK_PART = 1;
+    /** The arch and the stairway beyond the plateau's rim, placed as the layout builds them. */
+    private static final byte ARCH = 2;
+    /** The stairway inside the plateau's rim, whose plateau gives way to water: only a thin arch below its steps. */
+    private static final byte STEP = 3;
+
+    /** Blocks of rock below a step inside the plateau's rim, so the stairway still hangs together (test value). */
+    private static final int STEP_THICKNESS = 2;
+
+    /**
+     * Plateaus: one per this much area, between these counts, with radii from the minimum up to the minimum plus the
+     * circle's radius divided by the divisor, at most the maximum (test values).
+     */
+    private static final int AREA_PER_PLATEAU = 1400;
+    private static final int MIN_PLATEAUS = 5;
+    private static final int MAX_PLATEAUS = 9;
+    private static final double MIN_PLATEAU_RADIUS = 4;
+    private static final double MAX_PLATEAU_RADIUS = 10;
+    private static final double PLATEAU_RADIUS_DIVISOR = 8;
+    /** A plateau's outline wanders by up to this share of its radius (test value). */
+    private static final double OUTLINE_WANDER = 0.15;
+    /**
+     * Plateaus keep this much open water between each other, from the clearing, from the stairway and the floating
+     * rock and inside the arena's circle (test values).
+     */
+    private static final double PLATEAU_GAP = 5;
+    private static final double WAY_GAP = 4;
+    private static final double EDGE_GAP = 1;
+    /** Candidates drawn per plateau, of which the one furthest from the others is kept (test value). */
+    private static final int CANDIDATES = 48;
+    /** The clearing's radius by the area, within bounds, as in the other water layouts (D140). */
+    private static final double CLEARING_SHARE = 0.1;
+    private static final double MIN_CLEARING = 9;
+    private static final double MAX_CLEARING = 12;
+    /**
+     * A plateau's underside hangs down at its middle by the base plus this share of its radius, tapering to its outline,
+     * roughened by up to the relief (test values).
+     */
+    private static final double UNDERSIDE_BASE = 2;
+    private static final double UNDERSIDE_SHARE = 0.8;
+    private static final double UNDERSIDE_RELIEF = 3;
+
+    private record Plateau(double x, double z, double radius, int top, double[] wander) {
+        /** Returns the plateau's radius in the direction of a column, its outline wandering around the radius. */
+        double radiusTowards(double dx, double dz) {
+            double angle = StrictMath.atan2(dz, dx);
+            double share = 1;
+            for (int k = 0; k < wander.length / 2; k++) {
+                share += wander[2 * k] * StrictMath.cos((k + 1) * angle)
+                        + wander[2 * k + 1] * StrictMath.sin((k + 1) * angle);
+            }
+            return radius * share;
+        }
+    }
+
+    private final int width;
+    private final int center;
+    /** The arena's circle around the center column, at the floating rock's front. */
+    private final double radius;
+    /** The lowest and the highest y of the arena's water inside its rings. */
+    private final int bottom;
+    private final int top;
+    private final byte[][] part;
+    /** Plateau columns: the y of their top and of their lowest block; -1 elsewhere. */
+    private final short[][] plateauTop;
+    private final short[][] plateauBottom;
+    /** Columns of the barrier's wall: outside the water but beside it. */
+    private final boolean[][] wall;
+    private final List<Plateau> plateaus = new ArrayList<>();
+    private final int interiorArea;
+
+    /**
+     * @param area the interior's target area
+     * @param depth blocks of water between the arena's floor and its ceiling inside the rings
+     * @param seed the arena seed
+     */
+    WaterVoidTemplate(int area, int depth, long seed) {
+        // The portal hall's floor lies halfway down the water, as in the hall and the grotto.
+        super(WaterArenaVariant.VOID, new LavaArenaLayout(ArenaSkeleton.VOID, layoutArea(area, seed),
+                new LavaTerrain(LavaArenaLimits.MIN_CRATER_LAKE_PERCENT, 0, false, false, false, 0),
+                WaterArenaVariant.VOID.generationSeed(seed), WaterArenaVariant.VOID.features()), depth,
+                LavaArenaEntrance.CAVE_FLOOR + depth / 2);
+        long generationSeed = WaterArenaVariant.VOID.generationSeed(seed);
+        ArenaShape shape = layout.shape();
+        width = layout.width();
+        center = shape.center();
+        radius = shape.bulgeFront();
+        top = surface();
+        bottom = top - depth + 1;
+        if (center < Math.ceil(radius) + RING + 2) {
+            throw new IllegalStateException("Water void exceeds its footprint");
+        }
+
+        part = new byte[width][width];
+        boolean[][] way = new boolean[width][width];
+        boolean[][] water = new boolean[width][width];
+        int inside = 0;
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                part[x][z] = partOf(x, z);
+                way[x][z] = part[x][z] != OPEN;
+                water[x][z] = distanceSquared(x, z) <= square(radius + RING);
+                if (isInside(x, z)) {
+                    inside++;
+                }
+            }
+        }
+        interiorArea = inside;
+        wall = new boolean[width][width];
+        for (int x = 1; x < width - 1; x++) {
+            for (int z = 1; z < width - 1; z++) {
+                if (water[x][z]) {
+                    continue;
+                }
+                for (int dx = -1; dx <= 1 && !wall[x][z]; dx++) {
+                    for (int dz = -1; dz <= 1 && !wall[x][z]; dz++) {
+                        wall[x][z] = water[x + dx][z + dz];
+                    }
+                }
+            }
+        }
+
+        plateauTop = new short[width][width];
+        plateauBottom = new short[width][width];
+        for (short[] row : plateauTop) {
+            Arrays.fill(row, (short) -1);
+        }
+        for (short[] row : plateauBottom) {
+            Arrays.fill(row, (short) -1);
+        }
+        double clearing = Math.max(MIN_CLEARING, Math.min(MAX_CLEARING, CLEARING_SHARE * Math.sqrt(area)));
+        planPlateaus(new SplittableRandom(generationSeed ^ 0x2545f4914f6cdd1dL), area, clearing,
+                LavaArenaLayout.distanceToNearest(way, true));
+        shapePlateaus();
+    }
+
+    /**
+     * Returns the area of the lava void layout whose floating rock's front lies on the circle of the target area: the
+     * rim on the entrance axis grows with the root of the layout's area, so one trial shape of the same seed gives the
+     * scale; the rock's front lies a fixed distance beyond the rim.
+     */
+    private static int layoutArea(int area, long seed) {
+        ArenaShape trial = new ArenaShape(ArenaSkeleton.VOID, area, WaterArenaVariant.VOID.generationSeed(seed));
+        double beyondRim = trial.bulgeFront() - trial.entranceRim();
+        double scale = trial.entranceRim() / Math.sqrt(area / Math.PI);
+        double rim = Math.max(ArenaShape.MIN_ENTRANCE_RIM, Math.sqrt(area / Math.PI) - beyondRim);
+        double fitted = rim / scale;
+        return Math.max(1, (int) Math.round(Math.PI * fitted * fitted));
+    }
+
+    /** Returns which part of the portal's structure a column carries. */
+    private byte partOf(int x, int z) {
+        byte kind = layout.entranceAt(x, z);
+        boolean beyondRim = layout.mountainDepth(x, z) > 0;
+        if (kind == LavaArenaEntrance.CAVE || kind == LavaArenaEntrance.CAVE_ROCK
+                || kind == LavaArenaEntrance.TERRACE) {
+            return ROCK_PART;
+        }
+        if (kind != LavaArenaEntrance.OPEN && kind != LavaArenaEntrance.APRON) {
+            return beyondRim ? ARCH : STEP;
+        }
+        if (beyondRim && layout.shape().isInBulge(x, z) && !layout.isVoidColumn(x, z)
+                && (layout.debris() == null || !layout.debris().isColumn(x, z))) {
+            return ROCK_PART;
+        }
+        return OPEN;
+    }
+
+    /**
+     * Spreads the plateaus over the arena: each the best of its candidates, furthest from the plateaus before it, the
+     * clearing, the stairway and the circle; a plateau that finds no room shrinks, and is left out at its smallest.
+     * Their tops lie on heights spread evenly over the lower half of the water, in a shuffled order.
+     */
+    private void planPlateaus(SplittableRandom random, int area, double clearing, float[][] toWay) {
+        int count = Math.max(MIN_PLATEAUS, Math.min(MAX_PLATEAUS, Math.round(area / (float) AREA_PER_PLATEAU)));
+        double largest = Math.min(MAX_PLATEAU_RADIUS, MIN_PLATEAU_RADIUS + radius / PLATEAU_RADIUS_DIVISOR);
+        int highest = halfTop();
+        int[] tops = new int[count];
+        for (int i = 0; i < count; i++) {
+            double share = (i + random.nextDouble()) / count;
+            tops[i] = bottom + 1 + (int) Math.floor(share * (highest - bottom));
+        }
+        for (int i = count - 1; i > 0; i--) {
+            int j = random.nextInt(i + 1);
+            int swap = tops[i];
+            tops[i] = tops[j];
+            tops[j] = swap;
+        }
+        for (int i = 0; i < count; i++) {
+            double size = MIN_PLATEAU_RADIUS + random.nextDouble() * (largest - MIN_PLATEAU_RADIUS);
+            double[] wander = new double[6];
+            for (int k = 0; k < wander.length; k++) {
+                wander[k] = (random.nextDouble() * 2 - 1) * OUTLINE_WANDER / (k / 2 + 1) / 1.5;
+            }
+            Plateau best = null;
+            while (best == null && size >= MIN_PLATEAU_RADIUS) {
+                double bestScore = Double.NEGATIVE_INFINITY;
+                double reach = size * (1 + OUTLINE_WANDER);
+                double inner = clearing + reach + PLATEAU_GAP;
+                double outer = radius - EDGE_GAP - reach;
+                for (int c = 0; c < CANDIDATES && outer > inner; c++) {
+                    double angle = random.nextDouble() * 2 * Math.PI;
+                    // Uniform over the annulus's area.
+                    double distance = Math.sqrt(inner * inner + random.nextDouble() * (outer * outer - inner * inner));
+                    double px = center + distance * StrictMath.cos(angle);
+                    double pz = center + distance * StrictMath.sin(angle);
+                    double score = score(px, pz, reach, toWay);
+                    if (score >= 0 && score > bestScore) {
+                        bestScore = score;
+                        best = new Plateau(px, pz, size, tops[i], wander);
+                    }
+                }
+                size -= 1;
+            }
+            if (best != null) {
+                plateaus.add(best);
+            }
+        }
+    }
+
+    /**
+     * Returns how much room a candidate leaves to the other plateaus beyond the gap between them, or a negative value if
+     * it comes too close to one of them or to the stairway and the floating rock.
+     */
+    private double score(double px, double pz, double reach, float[][] toWay) {
+        int cx = (int) Math.round(px);
+        int cz = (int) Math.round(pz);
+        if (cx < 0 || cz < 0 || cx >= width || cz >= width || toWay[cx][cz] < reach + WAY_GAP) {
+            return -1;
+        }
+        double room = Double.MAX_VALUE;
+        for (Plateau other : plateaus) {
+            double between = StrictMath.hypot(px - other.x(), pz - other.z())
+                    - reach - other.radius() * (1 + OUTLINE_WANDER) - PLATEAU_GAP;
+            room = Math.min(room, between);
+        }
+        return room;
+    }
+
+    /** Lays out each plateau's columns: a level top over an underside that tapers from its middle to its outline. */
+    private void shapePlateaus() {
+        for (int index = 0; index < plateaus.size(); index++) {
+            Plateau plateau = plateaus.get(index);
+            double reach = plateau.radius() * (1 + OUTLINE_WANDER);
+            for (int x = (int) Math.floor(plateau.x() - reach); x <= Math.ceil(plateau.x() + reach); x++) {
+                for (int z = (int) Math.floor(plateau.z() - reach); z <= Math.ceil(plateau.z() + reach); z++) {
+                    double dx = x - plateau.x();
+                    double dz = z - plateau.z();
+                    double outline = plateau.radiusTowards(dx, dz);
+                    double q = StrictMath.hypot(dx, dz) / outline;
+                    if (q > 1 || !isInside(x, z)) {
+                        continue;
+                    }
+                    double hang = UNDERSIDE_BASE + UNDERSIDE_SHARE * plateau.radius();
+                    double relief = (layout.noise(300 + index, x / 3.0, z / 3.0) - 0.5) * UNDERSIDE_RELIEF;
+                    int lowest = (int) Math.round(plateau.top() - 1 - hang * StrictMath.pow(1 - q, 1.3) + relief);
+                    plateauTop[x][z] = (short) plateau.top();
+                    plateauBottom[x][z] = (short) Math.max(bottom, Math.min(plateau.top(), lowest));
+                }
+            }
+        }
+    }
+
+    /** Returns the highest y a plateau's top may reach: the top of the water's lower half. */
+    private int halfTop() {
+        return bottom + depth / 2 - 1;
+    }
+
+    private double distanceSquared(int x, int z) {
+        double dx = x - center;
+        double dz = z - center;
+        return dx * dx + dz * dz;
+    }
+
+    private static double square(double value) {
+        return value * value;
+    }
+
+    /** Returns whether a column lies inside the arena's circle. */
+    boolean isInside(int x, int z) {
+        return distanceSquared(x, z) <= radius * radius;
+    }
+
+    /** Returns the arena's circle's radius around the center column. */
+    double radius() {
+        return radius;
+    }
+
+    /** Returns the y of the lowest water inside the rings. */
+    int bottom() {
+        return bottom;
+    }
+
+    /** Returns the plateaus' count. */
+    int plateauCount() {
+        return plateaus.size();
+    }
+
+    /** Returns the y of a column's plateau top, or -1 without a plateau. */
+    int plateauTopAt(int x, int z) {
+        return plateauTop[x][z];
+    }
+
+    /** Returns the y of a column's lowest plateau block, or -1 without a plateau. */
+    int plateauBottomAt(int x, int z) {
+        return plateauBottom[x][z];
+    }
+
+    @Override
+    public int area() {
+        return interiorArea;
+    }
+
+    /** Every column of the footprint, as the water's rings and the barrier around them reach into its corners. */
+    @Override
+    public boolean containsColumn(int x, int z) {
+        return x >= 0 && z >= 0 && x < width && z < width;
+    }
+
+    @Override
+    public boolean isInsideShell(int x, int z) {
+        return x > 0 && z > 0 && x < width - 1 && z < width - 1;
+    }
+
+    /** Mobs stop at the arena's circle and never swim into its rings (D178). */
+    @Override
+    public boolean holdsMobs(int x, int z) {
+        return containsColumn(x, z) && isInside(x, z);
+    }
+
+    /** The barriers' inside: from above the barrier floor up to below its ceiling, without a side bound. */
+    @Override
+    public ArenaBoundary boundary(BlockPos origin) {
+        return new ArenaBoundary(origin.getX(), origin.getZ(), origin.getX() + width - 1, origin.getZ() + width - 1,
+                origin.getY() + bottom - RING, origin.getY() + top + RING + 1, null, false, false);
+    }
+
+    @Override
+    public BlockState blockAt(int x, int y, int z) {
+        if (!containsColumn(x, z)) {
+            return Blocks.AIR.defaultBlockState();
+        }
+        BlockState structure = part[x][z] == OPEN ? null : structureBlock(x, y, z);
+        if (structure != null) {
+            return structure;
+        }
+        boolean inWater = y >= bottom - RING && y <= top + RING;
+        if (inWater && distanceSquared(x, z) <= square(radius + RING)) {
+            if (plateauTop[x][z] >= 0 && y >= plateauBottom[x][z] && y <= plateauTop[x][z]) {
+                return mountainRock(x, y, z).defaultBlockState();
+            }
+            return fluid();
+        }
+        boolean hull = y == bottom - RING - 1 || y == top + RING + 1;
+        if (wall[x][z] && y >= bottom - RING - 1 && y <= top + RING + 1
+                || hull && distanceSquared(x, z) <= square(radius + RING)) {
+            return Blocks.BARRIER.defaultBlockState();
+        }
+        return Blocks.AIR.defaultBlockState();
+    }
+
+    /**
+     * Returns the block of the portal's structure at a block, or null where its column holds water or nothing: the
+     * floating rock and the arch as the layout builds them, lifted by the depth; steps inside the plateau's rim keep only
+     * a thin arch below them. Torches outside the hall give way to water, and blocks that can hold water hold it.
+     */
+    private BlockState structureBlock(int x, int y, int z) {
+        int layoutY = y - depth;
+        if (layoutY <= 0) {
+            return null;
+        }
+        if (part[x][z] == STEP && layoutY < layout.groundAt(x, z) - STEP_THICKNESS) {
+            return null;
+        }
+        BlockState block = super.blockAt(x, layoutY, z);
+        if (layout.entrance().isCaveAir(x, layoutY, z)) {
+            // The hall stays dry.
+            return block;
+        }
+        if (block.isAir() || block.is(Blocks.SOUL_TORCH) || block.is(Blocks.SOUL_WALL_TORCH)
+                || block.is(Blocks.TORCH) || block.is(Blocks.WALL_TORCH)) {
+            return null;
+        }
+        return block.hasProperty(BlockStateProperties.WATERLOGGED)
+                ? block.setValue(BlockStateProperties.WATERLOGGED, true) : block;
+    }
+
+    @Override
+    protected Block portalFrame() {
+        return Blocks.OBSIDIAN;
+    }
+
+    /** Obsidian, with crying obsidian in the corners, as in the other void layouts. */
+    @Override
+    protected Block portalFrame(int x, int y, int z) {
+        return isPortalCorner(x, y, z) ? Blocks.CRYING_OBSIDIAN : Blocks.OBSIDIAN;
+    }
+
+    @Override
+    protected Block stairs() {
+        return Blocks.COBBLED_DEEPSLATE_STAIRS;
+    }
+
+    @Override
+    protected Block railingWall() {
+        return Blocks.COBBLED_DEEPSLATE_WALL;
+    }
+
+    @Override
+    protected Block mountainRock(int x, int y, int z) {
+        return pick(ROCK, layout.hash(x ^ (y << 20), z, 20));
+    }
+
+    @Override
+    protected Block fallRoof(int x, int y, int z) {
+        return mountainRock(x, y, z);
+    }
+
+    @Override
+    protected Block solid(int x, int y, int z, int ground) {
+        byte kind = layout.entranceAt(x, z);
+        if (kind == LavaArenaEntrance.CAVE || kind == LavaArenaEntrance.CAVE_ROCK) {
+            // The shrine's masonry where it touches the hall's air; the rest is the floating rock's.
+            Block hall = hallRock(PortalHallStyle.DEEPSLATE, x, y, z);
+            return hall != null ? hall : floatingRock(x, y, z);
+        }
+        if (kind != LavaArenaEntrance.OPEN && kind != LavaArenaEntrance.APRON) {
+            // Terrace, landings, worn steps, the railing's base and the arch below them.
+            return y == ground ? Blocks.POLISHED_DEEPSLATE : mountainRock(x, y, z);
+        }
+        return floatingRock(x, y, z);
+    }
+
+    /** The floating rock's own rock, with veins of obsidian and some crying obsidian, as the other voids'. */
+    private Block floatingRock(int x, int y, int z) {
+        Block vein = obsidianVein(x, y, z);
+        return vein != null ? vein : mountainRock(x, y, z);
+    }
+
+    @Override
+    protected BlockState caveAir(int x, int y, int z) {
+        return hallAir(PortalHallStyle.DEEPSLATE, x, y, z);
+    }
+
+    @Override
+    protected BlockState decoration(int x, int y, int z, int ground) {
+        return null;
+    }
+}

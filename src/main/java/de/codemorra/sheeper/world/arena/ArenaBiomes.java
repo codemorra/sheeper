@@ -39,6 +39,11 @@ public final class ArenaBiomes {
     /** The water arena's grotto: dark blue water, lit only by its glowing blocks (test values). */
     public static final ResourceKey<Biome> WATER_GROTTO = key("water_arena_grotto");
     /**
+     * The water arena's void: water dark almost to black, without biome sounds, as the voids share theirs from the
+     * client (test values).
+     */
+    public static final ResourceKey<Biome> WATER_VOID = key("water_arena_void");
+    /**
      * The lava arena's rainbow layout: no biome sounds, as the rainbow layouts share theirs from the client; the
      * client animates the sky and haze of all three.
      */
@@ -53,7 +58,8 @@ public final class ArenaBiomes {
 
     /** Returns whether a biome belongs to a water arena, in any of its layouts. */
     public static boolean isWater(Holder<Biome> biome) {
-        return biome.is(WATER) || biome.is(WATER_HALL) || biome.is(WATER_GROTTO) || biome.is(WATER_RAINBOW);
+        return biome.is(WATER) || biome.is(WATER_HALL) || biome.is(WATER_GROTTO) || biome.is(WATER_RAINBOW)
+                || biome.is(WATER_VOID);
     }
 
     /** Returns whether a biome belongs to a rainbow layout, of any element. */
