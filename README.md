@@ -177,7 +177,7 @@ Water and Lightning both build a local arena. An opening wave pushes players out
 | `<world>/serverconfig/sheeper/lightning.toml` | Lightning boss settings, attacks, and their enable switches; lightning arena area, layouts, water share, and quicksand |
 | `config/sheeper-client.toml` | Local fog, visuals, particles, sound volumes, and the rainbow layouts' sky animation and melody |
 
-In multiplayer, the server controls gameplay settings and each client controls its presentation. Durations use seconds and damage uses health points.
+The client settings can also be changed in game: the Config button of Sheeper in the Mods list opens a screen with every option of `config/sheeper-client.toml`, its explanation on hovering the label; changes apply at once as each option describes and are saved when the screen closes. In multiplayer, the server controls gameplay settings and each client controls its presentation. Durations use seconds and damage uses health points.
 
 Each world loads its gameplay files on startup. Forge also applies file changes it detects while the world is running. Reopen the world or restart the server to ensure saved edits are loaded. Boss size and maximum health update on subsequent server ticks. Arenas retain the layout they captured, and timers captured when an action starts keep their current countdown. Clients receive live arena and boss updates through the game's existing synchronization.
 

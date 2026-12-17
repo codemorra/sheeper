@@ -21,7 +21,9 @@ import com.mojang.logging.LogUtils;
 import net.minecraft.world.entity.animal.Sheep;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import org.slf4j.Logger;
 
@@ -60,6 +62,9 @@ public class SheeperMod {
         context.registerConfig(ModConfig.Type.SERVER, WaterSheeperConfig.SPEC, WaterSheeperConfig.FILE_NAME);
         context.registerConfig(ModConfig.Type.SERVER, LightningSheeperConfig.SPEC, LightningSheeperConfig.FILE_NAME);
         context.registerConfig(ModConfig.Type.CLIENT, SheeperClientConfig.SPEC);
+        if (FMLEnvironment.dist == Dist.CLIENT) {
+            de.codemorra.sheeper.client.ClientModEvents.registerConfigScreen(context);
+        }
         LOGGER.info("SheeperMod initialized");
     }
 
