@@ -20,17 +20,23 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
  * The water arena's void layout (D177, D178): a round arena flooded from its floor to its ceiling, with no surface and
  * no air outside the portal hall. Small floating plateaus at different heights spread over its lower half, none in the
  * clearing in the middle, their undersides jagged dark rock tapering downwards. Around the arena's circle a ring of
- * water {@link ArenaBoundary#WATER_RING} blocks wide surrounds it on every side, above and below too; vanilla barriers
- * enclose the water right
- * behind its last block. The lava void's floating rock with its deepslate shrine stands at the circle on the entrance
- * axis, its hall's floor about halfway down, its mouth dry before the barrier; the rock arch with its flooded stairway
- * runs inwards from it and ends in the open water. Air vents lie buried only under the plateaus' tops, at least one in
+ * water {@link ArenaBoundary#WATER_RING} blocks wide surrounds it on every side, above and below too. At its sides a
+ * wall of {@link de.codemorra.sheeper.block.WaterBarrierBlock water barriers} stands right behind its last block, and
+ * the water runs on through it for {@link #BEYOND} blocks more, so its end lies deep in the ring's black fog; vanilla
+ * barriers enclose the water right behind that and right above and below it. The lava void's floating rock with its deepslate shrine stands at the circle on the
+ * entrance axis, its hall's floor about halfway down, its mouth dry before the barrier; the rock arch with its flooded
+ * stairway runs inwards from it and ends in the open water. Air vents lie buried only under the plateaus' tops, at least one in
  * each while the density is above zero, as the water holds no other air (D179). The tops are seabed: sand, gravel
  * and clay with corals, seagrass and kelp, lit by groups of sea pickles and one or two sea lanterns buried flush.
  */
 final class WaterVoidTemplate extends WaterArenaTemplate {
     /** Blocks of water beyond the arena's circle, on every side: the warning ring, then the drowning ring. */
     static final int RING = ArenaBoundary.WATER_RING;
+    /**
+     * Blocks of water beyond the ring's wall at its sides: the water's end lies this deep in the closed black fog
+     * instead of right at the wall, where it showed to a player swimming up to it. Above and below it never showed.
+     */
+    static final int BEYOND = 8;
 
     /** Dark rock of the plateaus and the floating rock: mostly deepslate, then cobbled deepslate and some tuff. */
     private static final Block[] ROCK = { Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE, Blocks.DEEPSLATE,
@@ -180,8 +186,12 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
     private final byte[][] seabed;
     private final byte[][] decor;
     private final short[][] kelpTip;
-    /** Columns of the barrier's wall: outside the water but beside it. */
+    /**
+     * Columns of the ring's wall, outside its water but beside it, and of the vanilla barriers, outside the water beyond
+     * the wall but beside it.
+     */
     private final boolean[][] wall;
+    private final boolean[][] rim;
     private final List<Plateau> plateaus = new ArrayList<>();
     private final int interiorArea;
 
@@ -204,38 +214,29 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
         radius = shape.bulgeFront();
         top = surface();
         bottom = top - depth + 1;
-        if (center < Math.ceil(radius) + RING + 2) {
+        if (center < Math.ceil(radius) + RING + BEYOND + 2) {
             throw new IllegalStateException("Water void exceeds its footprint");
         }
 
         part = new byte[width][width];
         boolean[][] way = new boolean[width][width];
         boolean[][] water = new boolean[width][width];
+        boolean[][] beyond = new boolean[width][width];
         int inside = 0;
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 part[x][z] = partOf(x, z);
                 way[x][z] = part[x][z] != OPEN;
                 water[x][z] = distanceSquared(x, z) <= square(radius + RING);
+                beyond[x][z] = distanceSquared(x, z) <= square(radius + RING + BEYOND);
                 if (isInside(x, z)) {
                     inside++;
                 }
             }
         }
         interiorArea = inside;
-        wall = new boolean[width][width];
-        for (int x = 1; x < width - 1; x++) {
-            for (int z = 1; z < width - 1; z++) {
-                if (water[x][z]) {
-                    continue;
-                }
-                for (int dx = -1; dx <= 1 && !wall[x][z]; dx++) {
-                    for (int dz = -1; dz <= 1 && !wall[x][z]; dz++) {
-                        wall[x][z] = water[x + dx][z + dz];
-                    }
-                }
-            }
-        }
+        wall = around(water);
+        rim = around(beyond);
 
         plateauIndex = new byte[width][width];
         vent = new boolean[width][width];
@@ -276,6 +277,21 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
     }
 
     /** Returns which part of the portal's structure a column carries. */
+    /** Returns the columns outside the given ones but beside one of them, diagonally too. */
+    private boolean[][] around(boolean[][] inside) {
+        boolean[][] around = new boolean[width][width];
+        for (int x = 1; x < width - 1; x++) {
+            for (int z = 1; z < width - 1; z++) {
+                for (int dx = -1; dx <= 1 && !inside[x][z] && !around[x][z]; dx++) {
+                    for (int dz = -1; dz <= 1 && !around[x][z]; dz++) {
+                        around[x][z] = inside[x + dx][z + dz];
+                    }
+                }
+            }
+        }
+        return around;
+    }
+
     private byte partOf(int x, int z) {
         byte kind = layout.entranceAt(x, z);
         boolean beyondRim = layout.mountainDepth(x, z) > 0;
@@ -719,9 +735,15 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
             }
             return fluid();
         }
+        if (inWater && wall[x][z]) {
+            return ModBlocks.WATER_BARRIER.get().defaultBlockState();
+        }
+        if (inWater && distanceSquared(x, z) <= square(radius + RING + BEYOND)) {
+            return fluid();
+        }
         boolean hull = y == bottom - RING - 1 || y == top + RING + 1;
-        if (wall[x][z] && y >= bottom - RING - 1 && y <= top + RING + 1
-                || hull && distanceSquared(x, z) <= square(radius + RING)) {
+        if (rim[x][z] && y >= bottom - RING - 1 && y <= top + RING + 1
+                || hull && distanceSquared(x, z) <= square(radius + RING + BEYOND)) {
             return Blocks.BARRIER.defaultBlockState();
         }
         return Blocks.AIR.defaultBlockState();
