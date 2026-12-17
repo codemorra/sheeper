@@ -34,6 +34,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderGuiEvent;
@@ -81,6 +82,8 @@ public final class ArenaFogRenderer {
     private static final float[] VOID_EDGE_TINT = { 0.0F, 0.0F, 0.0F };
     /** The void's fog closes in overhead from this far above the arena's ceiling. */
     private static final double VOID_FOG_ABOVE_CEILING = 8.0D;
+    /** The water rainbow's fog over a shader pack is this opaque at the sight's end, as vanilla's fog nearly is. */
+    private static final double RAINBOW_WATER_OPACITY = 0.95D;
     /**
      * The water void's ring closes up completely over its warning part's last blocks, so the drowning part beyond lies
      * in pitch black (test value).
@@ -399,6 +402,7 @@ public final class ArenaFogRenderer {
                 && (!ArenaBarrierFog.isEmpty() || edgeBoundary(level) != null || mistBoundary(level) != null
                         || heatBoundary(level) != null
                         || ArenaSky.overPack()
+                        || rainbowWaterOverPack(level, camera)
                         || !lightShafts(level).isEmpty()
                         || SheeperClientConfig.LIGHTNING_FOG_INTENSITY.get() > 0
                         && !LightningWeatherVisuals.visibleArenas(level).isEmpty()
@@ -451,6 +455,7 @@ public final class ArenaFogRenderer {
                             bounds.maximumY() + 1);
                 }
             }
+            drawRainbowWater(frame);
             drawEdge(frame);
             drawMist(frame, time);
             drawHeatHaze(frame, time);
@@ -462,6 +467,42 @@ public final class ArenaFogRenderer {
             RenderSystem.enableDepthTest();
             RenderSystem.setShader(() -> previous);
         }
+    }
+
+    /**
+     * Returns whether the water rainbow's fog is due over a shader pack's image: while a real pack is in use and the
+     * camera is under water in the water rainbow, where the pack draws its own water fog in its own colour.
+     */
+    private static boolean rainbowWaterOverPack(ClientLevel level, Camera camera) {
+        return ShaderPacks.inUse() && camera.getFluidInCamera() == FogType.WATER
+                && SheeperArenas.DIMENSION.equals(level.dimension())
+                && level.getBiome(new BlockPos(camera.getPosition())).is(ArenaBiomes.WATER_RAINBOW);
+    }
+
+    /**
+     * Lays the water rainbow's fog in its changing colour over a shader pack's image, thickening with the distance as
+     * the fog does without packs, to near opacity at the sight's end.
+     */
+    private static void drawRainbowWater(FogFrame frame) {
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        float[] color = rainbowWaterOverPack(frame.level(), camera)
+                ? WaterArenaSight.rainbowFogColor(frame.level()) : null;
+        if (color == null) {
+            return;
+        }
+        float reach = (float) UNFADED;
+        shader.getUniform("FogVolumeShape").set(3.0F);
+        shader.getUniform("FogSwirl").set(0.0F);
+        shader.getUniform("FogDensity").set((float) (Math.log(1 / (1 - RAINBOW_WATER_OPACITY))
+                / WaterArenaSight.SIGHT));
+        shader.getUniform("ArenaFogTint").set(color[0], color[1], color[2], 1.0F);
+        // Even all around the camera: a box beyond every view, without a ramp, top fade or edge.
+        shader.getUniform("FogBoxMin").set(-reach, -reach, -reach);
+        shader.getUniform("FogBoxMax").set(reach, reach, reach);
+        shader.getUniform("FogFade").set(1.0F, 1.0F);
+        shader.getUniform("FogLimits").set(0.0F, 1.0F, 0.0F, 0.0F);
+        shader.getUniform("FogPolarC").set(0.0F, 0.0F, 0.0F);
+        drawScreenQuad();
     }
 
     /** Draws the fog beyond the edge of the lava arena the player is in, if its layout has one. */
