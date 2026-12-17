@@ -4,8 +4,6 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 
-import de.codemorra.sheeper.config.LavaSheeperConfig;
-import de.codemorra.sheeper.config.LightningSheeperConfig;
 import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.GameTestGroup;
 import de.codemorra.sheeper.gametest.SheeperGameTests;
@@ -19,20 +17,26 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** Checks generated layouts without building large variants into the shared test world. */
 public final class ArenaTemplateGameTests {
+    /**
+     * Generation settings of the samples, written out so that a changed config default does not change them; that the
+     * same seed gives the same arena is checked against stored fingerprints in {@link ArenaFingerprintGameTests}.
+     */
+    private static final LavaTerrain TERRAIN = new LavaTerrain(15, 10, true, true, true, 400);
+    private static final int WATER_PERCENT = 15;
     private ArenaTemplateGameTests() {
     }
 
     public static void add(List<SheeperGameTests.Scenario> tests) {
-        tests.add(new SheeperGameTests.Scenario("seeded_lava_arena_scales_and_repeats", ArenaTemplateGameTests::layouts));
-        tests.add(new SheeperGameTests.Scenario("seeded_lightning_arena_scales_and_repeats",
+        tests.add(new SheeperGameTests.Scenario("seeded_lava_arena_scales_and_changes_with_the_seed", ArenaTemplateGameTests::layouts));
+        tests.add(new SheeperGameTests.Scenario("seeded_lightning_arena_scales_and_changes_with_the_seed",
                 context -> lightningLayouts(context, LightningArenaVariant.FOREST)).in(GameTestGroup.LIGHTNING));
-        tests.add(new SheeperGameTests.Scenario("seeded_lightning_island_scales_and_repeats",
+        tests.add(new SheeperGameTests.Scenario("seeded_lightning_island_scales_and_changes_with_the_seed",
                 context -> lightningLayouts(context, LightningArenaVariant.ISLAND)).in(GameTestGroup.LIGHTNING));
-        tests.add(new SheeperGameTests.Scenario("seeded_lightning_desert_scales_and_repeats",
+        tests.add(new SheeperGameTests.Scenario("seeded_lightning_desert_scales_and_changes_with_the_seed",
                 context -> lightningLayouts(context, LightningArenaVariant.DESERT)).in(GameTestGroup.LIGHTNING));
-        tests.add(new SheeperGameTests.Scenario("seeded_lightning_void_scales_and_repeats",
+        tests.add(new SheeperGameTests.Scenario("seeded_lightning_void_scales_and_changes_with_the_seed",
                 context -> lightningLayouts(context, LightningArenaVariant.VOID)).in(GameTestGroup.LIGHTNING));
-        tests.add(new SheeperGameTests.Scenario("seeded_lightning_rainbow_scales_and_repeats",
+        tests.add(new SheeperGameTests.Scenario("seeded_lightning_rainbow_scales_and_changes_with_the_seed",
                 context -> lightningLayouts(context, LightningArenaVariant.RAINBOW)).in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("built_portal_halls_lead_from_the_arrival_out_of_the_cave",
                 ArenaTemplateGameTests::portalHalls).in(GameTestGroup.LIGHTNING));
@@ -40,16 +44,13 @@ public final class ArenaTemplateGameTests {
 
     private static void layouts(GameTestContext context) {
         int smallArea = ArenaSizeLimits.MIN_AREA;
-        // The configured terrain, further lava forms included.
-        LavaTerrain terrain = LavaSheeperConfig.terrain();
+        // Every further lava form and geysers, set here rather than taken from the config.
+        LavaTerrain terrain = TERRAIN;
         LavaArenaTemplate first = new LavaArenaTemplate(LavaArenaVariant.MOUNTAINS, smallArea, terrain, 23);
-        LavaArenaTemplate same = new LavaArenaTemplate(LavaArenaVariant.MOUNTAINS, smallArea, terrain, 23);
         LavaArenaTemplate different = new LavaArenaTemplate(LavaArenaVariant.MOUNTAINS, smallArea, terrain, 23 + (1L << 48));
-        context.expect(first.id().equals(same.id()) && first.id().equals(different.id()),
-                "The stable template ID must survive a seed change");
-        long signature = terrainSignature(first);
-        context.expect(signature == terrainSignature(same) && signature != terrainSignature(different),
-                "The same seed must reproduce terrain and features, and a different seed must change them");
+        context.expect(first.id().equals(different.id()), "The stable template ID must survive a seed change");
+        context.expect(terrainSignature(first) != terrainSignature(different),
+                "A different seed must change terrain and features");
 
         int defaultArea = 10000;
         int maxArea = ArenaSizeLimits.MAX_AREA;
@@ -63,10 +64,8 @@ public final class ArenaTemplateGameTests {
         // The rainbow layout, which builds on the mountains, through its own template.
         LavaArenaSettings rainbow = new LavaArenaSettings(LavaArenaVariant.RAINBOW, terrain);
         LavaArenaTemplate rainbowFirst = rainbow.template(smallArea, 23);
-        long rainbowSignature = terrainSignature(rainbowFirst);
-        context.expect(rainbowSignature == terrainSignature(rainbow.template(smallArea, 23))
-                && rainbowSignature != terrainSignature(rainbow.template(smallArea, 23 + (1L << 48))),
-                "The same seed must reproduce the rainbow layout, and a different seed must change it");
+        context.expect(terrainSignature(rainbowFirst) != terrainSignature(rainbow.template(smallArea, 23 + (1L << 48))),
+                "A different seed must change the rainbow layout");
         verifyLayout(context, rainbowFirst, smallArea, Blocks.LAVA);
         verifyLayout(context, rainbow.template(defaultArea, Long.MIN_VALUE), defaultArea, Blocks.LAVA);
         verifyLayout(context, new LavaArenaSettings(LavaArenaVariant.RAINBOW,
@@ -76,19 +75,17 @@ public final class ArenaTemplateGameTests {
     }
 
     /**
-     * A lightning layout, the forest valley, the island, the desert or the void: the same seed rebuilds it block for block, and trees,
+     * A lightning layout, the forest valley, the island, the desert or the void: a different seed changes it, and trees,
      * stones, logs and water still leave the floor walkable from the arrival, from the smallest to the largest area
      * and up to the largest water share.
      */
     private static void lightningLayouts(GameTestContext context, LightningArenaVariant variant) {
         int smallArea = ArenaSizeLimits.MIN_AREA;
-        int water = LightningSheeperConfig.WATER_PERCENT.get();
+        int water = WATER_PERCENT;
         var first = new LightningArenaSettings(variant, water).template(smallArea, 23);
-        var same = new LightningArenaSettings(variant, water).template(smallArea, 23);
         var different = new LightningArenaSettings(variant, water).template(smallArea, 23 + (1L << 48));
-        long signature = terrainSignature(first);
-        context.expect(signature == terrainSignature(same) && signature != terrainSignature(different),
-                "The same seed must reproduce the " + variant + " layout, and a different seed must change it");
+        context.expect(terrainSignature(first) != terrainSignature(different),
+                "A different seed must change the " + variant + " layout");
         verifyLayout(context, first, smallArea, Blocks.WATER);
         verifyLayout(context, different, smallArea, Blocks.WATER);
         int defaultArea = 10000;

@@ -21,13 +21,13 @@ public final class WaterArenaTemplateGameTests {
 
     public static void add(List<SheeperGameTests.Scenario> tests) {
         // The layouts are named here, because their enum needs the registries, which listing the tests lacks.
-        tests.add(new SheeperGameTests.Scenario("seeded_water_reef_scales_and_repeats",
+        tests.add(new SheeperGameTests.Scenario("seeded_water_reef_scales_and_changes_with_the_seed",
                 context -> layouts(context, WaterArenaVariant.REEF)));
-        tests.add(new SheeperGameTests.Scenario("seeded_water_hall_scales_and_repeats",
+        tests.add(new SheeperGameTests.Scenario("seeded_water_hall_scales_and_changes_with_the_seed",
                 context -> layouts(context, WaterArenaVariant.HALL)));
-        tests.add(new SheeperGameTests.Scenario("seeded_water_grotto_scales_and_repeats",
+        tests.add(new SheeperGameTests.Scenario("seeded_water_grotto_scales_and_changes_with_the_seed",
                 context -> layouts(context, WaterArenaVariant.GROTTO)));
-        tests.add(new SheeperGameTests.Scenario("seeded_water_rainbow_scales_and_repeats",
+        tests.add(new SheeperGameTests.Scenario("seeded_water_rainbow_scales_and_changes_with_the_seed",
                 context -> layouts(context, WaterArenaVariant.RAINBOW)));
         tests.add(new SheeperGameTests.Scenario("water_layout_draw_keeps_to_the_enabled_layouts",
                 WaterArenaTemplateGameTests::layoutDraw));
@@ -72,7 +72,7 @@ public final class WaterArenaTemplateGameTests {
     }
 
     /**
-     * A water layout: the same seed rebuilds it block for block, and from the smallest to the largest area and depth it
+     * A water layout: a different seed changes it, and from the smallest to the largest area and depth it
      * meets its area, reaches its depth exactly, keeps its portal room dry with a way into the water, and buries air
      * vents only as its density asks.
      */
@@ -80,12 +80,10 @@ public final class WaterArenaTemplateGameTests {
         int smallArea = ArenaSizeLimits.MIN_AREA;
         var settings = new WaterArenaSettings(variant, WaterDepthSettings.MIN_DEPTH, 100);
         WaterArenaTemplate first = settings.template(smallArea, 23);
-        WaterArenaTemplate same = settings.template(smallArea, 23);
         WaterArenaTemplate different = settings.template(smallArea, 23 + (1L << 48));
         long signature = ArenaTemplateGameTests.terrainSignature(first);
-        context.expect(signature == ArenaTemplateGameTests.terrainSignature(same)
-                && signature != ArenaTemplateGameTests.terrainSignature(different),
-                "The same seed must reproduce the " + variant + " layout, and a different seed must change it");
+        context.expect(signature != ArenaTemplateGameTests.terrainSignature(different),
+                "A different seed must change the " + variant + " layout");
         verify(context, variant, first, smallArea, WaterDepthSettings.MIN_DEPTH, 100);
         verify(context, variant, different, smallArea, WaterDepthSettings.MIN_DEPTH, 100);
         int defaultArea = 10000;
