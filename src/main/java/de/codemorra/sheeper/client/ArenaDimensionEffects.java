@@ -97,8 +97,9 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
     public boolean renderClouds(ClientLevel level, int ticks, float partialTick, PoseStack poseStack, double camX,
             double camY, double camZ, Matrix4f projectionMatrix) {
         // The lava's skies stay without clouds: over a shader pack their dome hides the pack's clouds anyway.
-        // The lightning arenas' cloud cover takes the vanilla clouds' place as it gathers.
-        float shown = 1 - LightningArenaWeatherVisuals.cloudCover(level);
+        // The lightning arenas' cloud cover takes the vanilla clouds' place as it gathers; the rainbow layouts' sky
+        // shows no clouds.
+        float shown = (1 - LightningArenaWeatherVisuals.cloudCover(level)) * (1 - rainbow);
         if (!hasOpenSky(level) || ArenaSky.lavaSky() || shown <= 0.01F) {
             return true;
         }
