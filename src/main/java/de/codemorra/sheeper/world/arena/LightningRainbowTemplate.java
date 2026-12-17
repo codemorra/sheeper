@@ -16,9 +16,10 @@ import net.minecraft.world.level.block.state.properties.WallSide;
  * The lightning arena's rainbow layout: the forest's valley built of arena wool in large colour patches, its floor on
  * the island's three levels one block apart with a lake and rivers inland, ringed by plateaus that rise in a cliff at
  * the rim, with the wall behind them up to a crest above the ceiling. Barrier blocks stand on the plateaus' edge up to
- * the ceiling, so visitors stay on the floor; the portal hall lies in the wall behind the plateaus, reached through a
- * cut in the ring. Bridges are wool slabs, stairs and walls; the hall and the portal's barrier are the rainbow
- * layouts' own, and the whole arena lies in their lightning biome.
+ * the ceiling, but for the leaves of plateau crowns reaching into their plane, so visitors stay on the floor; the
+ * portal hall lies in the wall behind the plateaus, reached through a cut in the ring. Bridges are wool slabs, stairs
+ * and walls; the hall and the portal's barrier are the rainbow layouts' own, and the whole arena lies in their
+ * lightning biome.
  * <p>
  * Its contents follow the forest's, of wool: a stone circle on the clearing whose monoliths are concrete in
  * rainbow bands from their foot ({@link ValleyStoneCircle}); trees with brown trunks and round crowns of one colour
@@ -68,10 +69,14 @@ final class LightningRainbowTemplate extends LightningBasinTemplate {
         return circle.isClearing(x, z);
     }
 
-    /** Barrier blocks above the columns along the ring's edge, up to the ceiling; otherwise as the valley places it. */
+    /**
+     * Barrier blocks above the columns along the ring's edge, up to the ceiling, but where a plateau tree's crown
+     * reaches into the barrier's plane, whose leaves close it as well; otherwise as the valley places it.
+     */
     @Override
     public BlockState blockAt(int x, int y, int z) {
-        if (layout.isRingBarrier(x, z) && y > layout.groundAt(x, z) && y <= ArenaBoundary.CEILING) {
+        if (layout.isRingBarrier(x, z) && y > layout.groundAt(x, z) && y <= ArenaBoundary.CEILING
+                && forest.leavesTrunk(x, y, z) < 0) {
             return Blocks.BARRIER.defaultBlockState();
         }
         return super.blockAt(x, y, z);
