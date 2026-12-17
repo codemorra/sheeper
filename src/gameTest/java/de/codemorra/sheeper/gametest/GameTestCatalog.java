@@ -87,13 +87,13 @@ public final class GameTestCatalog {
         register(scenarios, TestIsolationGameTests::add);
         register(scenarios, ReportingGameTests::add);
         register(scenarios, ArenaDimensionGameTests::add, ARENA);
-        register(scenarios, ArenaTemplateGameTests::add, LAVA, ARENA);
+        register(scenarios, ArenaTemplateGameTests::add, LAVA);
         register(scenarios, ArenaSlotGameTests::add, ARENA);
         register(scenarios, LavaArenaBoundaryGameTests::add, LAVA, ARENA);
         register(scenarios, LavaArenaBiomeGameTests::add, LAVA, ARENA);
         register(scenarios, ArenaSeedGameTests::add, LAVA, ARENA);
-        register(scenarios, ArenaLayoutUnlockGameTests::add, ARENA);
-        register(scenarios, ArenaAltarGameTests::add, ITEMS, ARENA);
+        register(scenarios, ArenaLayoutUnlockGameTests::add, GENERAL);
+        register(scenarios, ArenaAltarGameTests::add, ITEMS);
         register(scenarios, LightningArenaWeatherGameTests::add, LIGHTNING, ARENA);
         register(scenarios, WaterArenaSettingsGameTests::add, WATER, ARENA);
         register(scenarios, WaterArenaTemplateGameTests::add, WATER);
