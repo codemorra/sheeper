@@ -41,6 +41,7 @@ import de.codemorra.sheeper.world.arena.ArenaTemplateGameTests;
 import de.codemorra.sheeper.world.arena.WaterArenaAirGameTests;
 import de.codemorra.sheeper.world.arena.WaterArenaSettingsGameTests;
 import de.codemorra.sheeper.world.arena.WaterArenaTemplateGameTests;
+import de.codemorra.sheeper.world.arena.WaterVoidGameTests;
 
 /**
  * The single list of required Sheeper GameTests and their groups. Tests are
@@ -99,6 +100,8 @@ public final class GameTestCatalog {
         register(scenarios, ArenaFingerprintGameTests::add);
         register(scenarios, ArenaRainbowGameTests::add, GENERAL);
         register(scenarios, WaterArenaAirGameTests::add, WATER, ARENA);
+        register(scenarios, WaterVoidGameTests::add, WATER);
+        register(scenarios, WaterVoidGameTests::addArena, WATER, ARENA);
         register(scenarios, LavaPortalGameTests::add, LAVA, PORTAL);
         register(scenarios, LavaPortalActivationGameTests::add, LAVA, PORTAL);
         register(scenarios, WaterPortalActivationGameTests::add, WATER, PORTAL);

@@ -57,7 +57,7 @@ public final class WaterArenaTemplateGameTests {
             context.expect(drawn == WaterArenaVariant.REEF, "Seed " + seed + " without layouts drew " + drawn);
         }
         // Arena codes carry these tokens, so renaming a layout must not change them.
-        context.expect(WaterArenaVariant.tokens().equals(List.of("reef", "hall", "grotto", "rainbow"))
+        context.expect(WaterArenaVariant.tokens().equals(List.of("reef", "hall", "grotto", "rainbow", "void"))
                 && all.stream().allMatch(variant -> WaterArenaVariant.byToken(variant.token()).orElse(null) == variant),
                 "The water layout tokens must stay fixed and find their layout: " + WaterArenaVariant.tokens());
         context.expect(chosen.equals(EnumSet.allOf(WaterArenaVariant.class)),
@@ -66,7 +66,7 @@ public final class WaterArenaTemplateGameTests {
             context.expect(WaterArenaVariant.byTemplateId(variant.templateId()).orElse(null) == variant,
                     "The saved template ID of " + variant + " must find its layout");
         }
-        context.expect(WaterArenaVariant.byTemplateId(ResourceLocations.create("sheeper", "water_void")).isEmpty(),
+        context.expect(WaterArenaVariant.byTemplateId(ResourceLocations.create("sheeper", "water_basin")).isEmpty(),
                 "An unknown template ID must find no layout");
         context.pass();
     }
@@ -155,7 +155,7 @@ public final class WaterArenaTemplateGameTests {
      * The arrival stands dry, and a walk from it over dry ground, through the barrier, reaches a block beside the
      * water at the height of the feet or one below.
      */
-    private static void verifyWayIntoTheWater(GameTestContext context, String name, WaterArenaTemplate template) {
+    static void verifyWayIntoTheWater(GameTestContext context, String name, WaterArenaTemplate template) {
         boolean[][][] standing = ArenaTemplateGameTests.standing(template);
         BlockPos arrival = template.arrival();
         context.expect(standing[arrival.getX()][arrival.getZ()][arrival.getY()]
