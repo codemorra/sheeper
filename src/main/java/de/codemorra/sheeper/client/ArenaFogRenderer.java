@@ -17,6 +17,7 @@ import com.mojang.math.Matrix4f;
 import com.mojang.math.Vector4f;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.config.SheeperClientConfig;
+import de.codemorra.sheeper.world.arena.ArenaBiomes;
 import de.codemorra.sheeper.world.arena.ArenaEdge;
 import de.codemorra.sheeper.world.arena.ArenaLightShaft;
 import de.codemorra.sheeper.world.arena.ArenaBoundary;
@@ -30,6 +31,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
@@ -98,6 +101,30 @@ public final class ArenaFogRenderer {
     private static final float MIST_TOP_SHARE = 0.3F;
     /** From there it fades out to nothing over these blocks, among the trees (test value). */
     private static final double MIST_TOP_FADE = 6.0D;
+    /** Full haze per block in the lava mountains' and island's heat haze over the floor (test value). */
+    private static final float HEAT_DENSITY = 0.02F;
+    /**
+     * The heat haze is full up to this far above the basin floor's height, then thins out over the ramp's blocks to
+     * the share, and fades out to nothing over the fade's blocks (test values).
+     */
+    private static final double HEAT_TOP_ABOVE_FLOOR = 1.0D;
+    private static final double HEAT_RAMP = 4.0D;
+    private static final float HEAT_TOP_SHARE = 0.25F;
+    private static final double HEAT_TOP_FADE = 8.0D;
+    /** The heat haze's colour: the haze's own colour turned this far towards the lava's glow (test values). */
+    private static final float[] HEAT_GLOW = { 0.85F, 0.38F, 0.12F };
+    private static final float HEAT_GLOW_SHARE = 0.5F;
+    /**
+     * In the cave one haze fills the whole height: this share of the full haze over the floor and under the roof, and
+     * this share in the middle between them (test values).
+     */
+    private static final float CAVE_HEAT_EDGE_SHARE = 0.75F;
+    private static final float CAVE_HEAT_MIDDLE_SHARE = 0.4F;
+    /** Under the roof the haze thickens again from this far below the ceiling over the ramp's blocks (test values). */
+    private static final double ROOF_HEAT_DEPTH = 14.0D;
+    private static final double ROOF_HEAT_RAMP = 10.0D;
+    /** The roof's share starts this small, so its layer has no visible lower bound (test value). */
+    private static final float ROOF_HEAT_START_SHARE = 0.02F;
     /** The level of the sea, quicksand or lava below the arena's ceiling, where the edge fog takes their colour. */
     private static final double SEA_BELOW_CEILING = 26.0D;
     /** Blocks above the quicksand over which the edge fog turns from its colour into the haze (test value). */
@@ -370,6 +397,7 @@ public final class ArenaFogRenderer {
         ClientLevel level = minecraft.level;
         return level != null && shader != null && WaterArenaVisuals.canBlendFog(camera)
                 && (!ArenaBarrierFog.isEmpty() || edgeBoundary(level) != null || mistBoundary(level) != null
+                        || heatBoundary(level) != null
                         || ArenaSky.rainbowOverPack()
                         || !lightShafts(level).isEmpty()
                         || SheeperClientConfig.LIGHTNING_FOG_INTENSITY.get() > 0
@@ -425,6 +453,7 @@ public final class ArenaFogRenderer {
             }
             drawEdge(frame);
             drawMist(frame, time);
+            drawHeatHaze(frame, time);
             drawLightShafts(frame, time);
             drawBarriers(frame, time);
         } finally {
@@ -481,12 +510,7 @@ public final class ArenaFogRenderer {
         } else {
             shader.getUniform("FogTintBlend").set(0.0F, 0.0F);
         }
-        shader.getUniform("FogCylinder").set((float) (edge.centerX() - camera.x), (float) (edge.centerZ() - camera.z),
-                0.0F);
-        double[] radius = edge.coefficients();
-        shader.getUniform("FogPolarA").set((float) radius[0], (float) radius[1], (float) radius[2], (float) radius[3]);
-        shader.getUniform("FogPolarB").set((float) radius[4], (float) radius[5], (float) radius[6], (float) radius[7]);
-        shader.getUniform("FogPolarC").set((float) radius[8], (float) edge.minRadius(), (float) edge.maxRadius());
+        setEdgeCurve(edge, camera);
         // The water void's ring reaches below its floor too, so nothing clips its fog from below.
         float floor = ring ? (float) -UNFADED : (float) (boundary.bottom() - 1 - camera.y);
         // The island's sea is clear: where the view ends on its surface, the fog goes on through it to its floor.
@@ -549,6 +573,7 @@ public final class ArenaFogRenderer {
         shader.getUniform("FogVolumeShape").set(3.0F);
         shader.getUniform("FogSwirl").set(1.0F);
         shader.getUniform("FogDensity").set((float) (MIST_DENSITY * intensity));
+        shader.getUniform("FogPolarC").set(0.0F, 0.0F, 0.0F);
         shader.getUniform("ArenaFogTint").set(tint[0], tint[1], tint[2], 1.0F);
         shader.getUniform("FogTime").set((float) (time % BARRIER_TIME_WRAP / 20.0D));
         shader.getUniform("NoiseOrigin").set((float) (camera.x % NOISE_WRAP), (float) (camera.y % NOISE_WRAP),
@@ -562,6 +587,74 @@ public final class ArenaFogRenderer {
                 (float) (thinned - camera.y), (float) MIST_TOP_FADE);
         shader.getUniform("FogFade").set(mist, MIST_TOP_SHARE);
         drawScreenQuad();
+    }
+
+    /**
+     * Draws the heat haze over the floor of the lava mountains, island and cave: glowing towards the lava's colour, full
+     * close over the floor and its lava, thinning out above, drifting in swirls. In the cave it fills the whole height,
+     * thinner in the middle than over the floor and under the roof. The edge's fog in the cave's openings lies beyond
+     * the arena's bounds.
+     */
+    private static void drawHeatHaze(FogFrame frame, double time) {
+        ArenaBoundary boundary = heatBoundary(frame.level());
+        double intensity = SheeperClientConfig.LAVA_FOG_INTENSITY.get();
+        if (boundary == null || intensity <= 0) {
+            return;
+        }
+        Vec3 camera = frame.camera();
+        float[] fog = ArenaDimensionEffects.fogColor();
+        double floor = boundary.ceiling() - EDGE_FADE_BELOW_CEILING;
+        double full = floor + HEAT_TOP_ABOVE_FLOOR;
+        double thinned = full + HEAT_RAMP;
+        shader.getUniform("FogVolumeShape").set(3.0F);
+        shader.getUniform("FogSwirl").set(1.0F);
+        shader.getUniform("FogDensity").set((float) (HEAT_DENSITY * intensity));
+        shader.getUniform("ArenaFogTint").set(Mth.lerp(HEAT_GLOW_SHARE, fog[0], HEAT_GLOW[0]),
+                Mth.lerp(HEAT_GLOW_SHARE, fog[1], HEAT_GLOW[1]), Mth.lerp(HEAT_GLOW_SHARE, fog[2], HEAT_GLOW[2]),
+                1.0F);
+        shader.getUniform("FogTime").set((float) (time % BARRIER_TIME_WRAP / 20.0D));
+        shader.getUniform("NoiseOrigin").set((float) (camera.x % NOISE_WRAP), (float) (camera.y % NOISE_WRAP),
+                (float) (camera.z % NOISE_WRAP));
+        shader.getUniform("FogBoxMin").set((float) (boundary.minX() - camera.x),
+                (float) (boundary.originY() - camera.y), (float) (boundary.minZ() - camera.z));
+        // Inside the edge only: beyond it, as in the cave's side passages, the edge's own fog takes over.
+        if (boundary.edge() != null) {
+            setEdgeCurve(boundary.edge(), camera);
+        } else {
+            shader.getUniform("FogPolarC").set(0.0F, 0.0F, 0.0F);
+        }
+        boolean cave = boundary.roofed();
+        // In the cave the floor's haze keeps the middle's share up to the roof, which ends the rays itself.
+        shader.getUniform("FogBoxMax").set((float) (boundary.maxX() + 1 - camera.x),
+                (float) ((cave ? boundary.ceiling() : thinned + HEAT_TOP_FADE) - camera.y),
+                (float) (boundary.maxZ() + 1 - camera.z));
+        shader.getUniform("FogLimits").set((float) (full - camera.y), (float) HEAT_RAMP, (float) (thinned - camera.y),
+                cave ? 0.0F : (float) HEAT_TOP_FADE);
+        shader.getUniform("FogFade").set(cave ? CAVE_HEAT_EDGE_SHARE : 1.0F,
+                cave ? CAVE_HEAT_MIDDLE_SHARE / CAVE_HEAT_EDGE_SHARE : HEAT_TOP_SHARE);
+        drawScreenQuad();
+        if (cave) {
+            // Thickening upwards on top of the middle's share, up to the share over the floor under the roof.
+            double start = boundary.ceiling() - ROOF_HEAT_DEPTH;
+            shader.getUniform("FogBoxMin").set((float) (boundary.minX() - camera.x), (float) (start - camera.y),
+                    (float) (boundary.minZ() - camera.z));
+            shader.getUniform("FogBoxMax").set((float) (boundary.maxX() + 1 - camera.x),
+                    (float) (boundary.ceiling() - camera.y), (float) (boundary.maxZ() + 1 - camera.z));
+            shader.getUniform("FogLimits").set((float) (start - camera.y), (float) ROOF_HEAT_RAMP, 0.0F, 0.0F);
+            shader.getUniform("FogFade").set(ROOF_HEAT_START_SHARE,
+                    (CAVE_HEAT_EDGE_SHARE - CAVE_HEAT_MIDDLE_SHARE) / ROOF_HEAT_START_SHARE);
+            drawScreenQuad();
+        }
+    }
+
+    /** Sets the edge's curve around its centre, relative to the camera. */
+    private static void setEdgeCurve(ArenaEdge edge, Vec3 camera) {
+        shader.getUniform("FogCylinder").set((float) (edge.centerX() - camera.x), (float) (edge.centerZ() - camera.z),
+                0.0F);
+        double[] radius = edge.coefficients();
+        shader.getUniform("FogPolarA").set((float) radius[0], (float) radius[1], (float) radius[2], (float) radius[3]);
+        shader.getUniform("FogPolarB").set((float) radius[4], (float) radius[5], (float) radius[6], (float) radius[7]);
+        shader.getUniform("FogPolarC").set((float) radius[8], (float) edge.minRadius(), (float) edge.maxRadius());
     }
 
     /** Draws the shafts of daylight through the roof of the arena the player is in, in streaks drifting slowly. */
@@ -612,6 +705,18 @@ public final class ArenaFogRenderer {
         ArenaBoundary boundary = ArenaConfinement.clientBoundary();
         return boundary != null && SheeperArenas.DIMENSION.equals(level.dimension())
                 && LightningArenaWeather.clientLayout() == LightningArenaVariant.FOREST ? boundary : null;
+    }
+
+    /** Returns the boundary of the lava mountains, island or cave the player is in, which have heat haze, or null. */
+    @Nullable
+    private static ArenaBoundary heatBoundary(ClientLevel level) {
+        ArenaBoundary boundary = ArenaConfinement.clientBoundary();
+        if (boundary == null || !SheeperArenas.DIMENSION.equals(level.dimension())
+                || LightningArenaWeather.clientLayout() != null || boundary.voidEdge() || boundary.waterRing()) {
+            return null;
+        }
+        Holder<Biome> biome = level.getBiome(Minecraft.getInstance().gameRenderer.getMainCamera().getBlockPosition());
+        return ArenaBiomes.isWater(biome) || ArenaBiomes.isRainbow(biome) ? null : boundary;
     }
 
     @Nullable
