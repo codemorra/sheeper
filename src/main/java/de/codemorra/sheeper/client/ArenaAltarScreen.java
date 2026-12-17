@@ -628,12 +628,12 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
         }
     }
 
-    /** Returns the help lines, wrapped so the tooltip fits small windows. */
+    /** Returns the help lines, wrapped so the tooltip fits small windows: how the altar works, not its values. */
     private List<FormattedCharSequence> helpLines() {
         List<FormattedCharSequence> lines = new ArrayList<>();
         lines.add(Component.translatable("gui.sheeper.arena_altar.help.title").withStyle(ChatFormatting.GOLD)
                 .getVisualOrderText());
-        for (String key : List.of("seed", "area", "layout", "values", "forms", "code", "cost")) {
+        for (String key : List.of("values", "cost", "unlock", "core")) {
             lines.addAll(font.split(Component.translatable("gui.sheeper.arena_altar.help." + key), HELP_WIDTH));
         }
         return lines;
@@ -739,6 +739,9 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
             renderTooltip(pose, helpLines(), mouseX, mouseY);
         } else if (randomHint(mouseX, mouseY) != null) {
             renderTooltip(pose, font.split(randomHint(mouseX, mouseY), HELP_WIDTH), mouseX, mouseY);
+        } else if (labelUnder(mouseX, mouseY) != null) {
+            renderTooltip(pose, font.split(Component.translatable("gui.sheeper.arena_altar.tooltip."
+                    + labelUnder(mouseX, mouseY)), HELP_WIDTH), mouseX, mouseY);
         } else if (copyButton != null && copyButton.isMouseOver(mouseX, mouseY)) {
             renderTooltip(pose, copyButton.getMessage(), mouseX, mouseY);
         } else if (layoutButton != null && !layoutButton.active && layoutButton.isMouseOver(mouseX, mouseY)) {
@@ -857,6 +860,37 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
         pose.popPose();
     }
 
+    /** Returns the key of the value's label under the mouse, its row's height high, or null over none. */
+    @Nullable
+    private String labelUnder(int mouseX, int mouseY) {
+        if (view == null) {
+            return null;
+        }
+        List<String> keys = labelKeys(view);
+        for (int index = 0; index < keys.size(); index++) {
+            if (overLabel(keys.get(index), LABEL_X, FIRST_ROW_Y + index * ROW_STEP, mouseX, mouseY)) {
+                return keys.get(index);
+            }
+        }
+        return overLabel("code", 8, CODE_Y, mouseX, mouseY) ? "code" : null;
+    }
+
+    private boolean overLabel(String key, int x, int y, int mouseX, int mouseY) {
+        int width = font.width(Component.translatable("gui.sheeper.arena_altar." + key));
+        return mouseX >= leftPos + x && mouseX < leftPos + x + width && mouseY >= topPos + y
+                && mouseY < topPos + y + ROW_HEIGHT;
+    }
+
+    /** Returns the keys of the value labels from the top down. */
+    private static List<String> labelKeys(ArenaAltarView state) {
+        List<String> keys = new ArrayList<>(List.of("seed", "area", "layout"));
+        valueRows(state).forEach(row -> keys.add(row.key()));
+        if (state.element() == ArenaPortalBlock.Type.LAVA) {
+            keys.add("forms");
+        }
+        return keys;
+    }
+
     /** Returns the note on a value outside its random range under the mouse, null if there is none. */
     @Nullable
     private Component randomHint(int mouseX, int mouseY) {
@@ -893,16 +927,10 @@ public final class ArenaAltarScreen extends AbstractContainerScreen<ArenaAltarMe
             }
             return;
         }
-        List<String> keys = new ArrayList<>(List.of("seed", "area", "layout"));
-        valueRows(view).forEach(row -> keys.add(row.key()));
-        if (view.element() == ArenaPortalBlock.Type.LAVA) {
-            keys.add("forms");
-        }
+        List<String> keys = labelKeys(view);
         for (int index = 0; index < keys.size(); index++) {
-            if (keys.get(index) != null) {
-                font.draw(pose, Component.translatable("gui.sheeper.arena_altar." + keys.get(index)), LABEL_X,
-                        FIRST_ROW_Y + index * ROW_STEP + 6, LABEL_COLOUR);
-            }
+            font.draw(pose, Component.translatable("gui.sheeper.arena_altar." + keys.get(index)), LABEL_X,
+                    FIRST_ROW_Y + index * ROW_STEP + 6, LABEL_COLOUR);
         }
         font.draw(pose, Component.translatable("gui.sheeper.arena_altar.code"), 8, CODE_Y + 6, LABEL_COLOUR);
         int y = STATUS_Y;
