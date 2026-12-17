@@ -139,6 +139,12 @@ public final class LightningArenaWeatherVisuals {
             sand = Mth.approach(sand, target.sand(), BLEND_PER_TICK);
             wind = Mth.approach(wind, target.wind(), BLEND_PER_TICK);
         }
+        if (inArenas) {
+            // Shader packs light the world by the sun and the level's rain and leave the lightmap, which the weather
+            // darkens, aside: they see the cloud cover as rain. The server never rains in the arenas, which have no
+            // skylight, so the client's level is free to carry it; the arenas' own rain and sky ignore it.
+            level.setRainLevel(layout != null && ShaderPacks.inUse() ? clouds : 0);
+        }
         Vec3 camera = minecraft.gameRenderer.getMainCamera().getPosition();
         float exposure = sky == null ? 0 : sky.intensityAt(level.getGameTime(), camera.x, camera.y, camera.z);
         WindSound.update(minecraft, wind * exposure * WIND_VOLUME);
