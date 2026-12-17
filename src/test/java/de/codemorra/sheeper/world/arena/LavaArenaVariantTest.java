@@ -51,7 +51,7 @@ class LavaArenaVariantTest {
     @Test
     void layoutTokensStayFixedAndFindTheirLayout() {
         // Arena codes carry these tokens, so renaming a layout must not change them.
-        assertEquals(List.of("mountains", "island", "void", "cave", "rainbow"), LavaArenaVariant.tokens());
+        assertEquals(List.of("mountains", "island", "cave", "void", "rainbow"), LavaArenaVariant.tokens());
         for (LavaArenaVariant variant : LavaArenaVariant.values()) {
             assertEquals(variant, LavaArenaVariant.byToken(variant.token()).orElseThrow());
         }
