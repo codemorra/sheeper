@@ -97,7 +97,9 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
     public boolean renderClouds(ClientLevel level, int ticks, float partialTick, PoseStack poseStack, double camX,
             double camY, double camZ, Matrix4f projectionMatrix) {
         // The lava's skies stay without clouds: over a shader pack their dome hides the pack's clouds anyway.
-        if (!hasOpenSky(level) || ArenaSky.lavaSky()) {
+        // The lightning arenas' cloud cover takes the vanilla clouds' place as it gathers.
+        float shown = 1 - LightningArenaWeatherVisuals.cloudCover(level);
+        if (!hasOpenSky(level) || ArenaSky.lavaSky() || shown <= 0.01F) {
             return true;
         }
         // The terrain's haze, which vanilla also lays over the clouds, measures only the horizontal distance and would
@@ -112,9 +114,9 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
         Vec3 light = atmosphere.lightTint();
         // The weather's dimming alone: the haze's light against the same light without the weather.
         float weather = skyLight > 0 ? (float) Math.min(1, atmosphere.fogLight() / skyLight) : 1;
-        // Vanilla draws its clouds with the shader colour as left, and resets it to white afterwards.
+        // Vanilla draws its clouds blended, with the shader colour as left, and resets it to white afterwards.
         RenderSystem.setShaderColor((float) light.x * weather, (float) light.y * weather, (float) light.z * weather,
-                1);
+                shown);
         return false;
     }
 
