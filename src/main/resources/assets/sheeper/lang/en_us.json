@@ -355,7 +355,7 @@
   "config.sheeper.client.arenas.lightning.particles.windLineDensityMultiplier": "Wind lines",
   "config.sheeper.client.arenas.lightning.sound.rumbleVolumeMultiplier": "Thunder rumble volume",
   "config.sheeper.client.arenas.rainbow": "Rainbow Arenas",
-  "config.sheeper.client.arenas.rainbow.sky.animated": "Animated sky",
+  "config.sheeper.client.arenas.rainbow.colors.animated": "Changing colors",
   "config.sheeper.client.arenas.rainbow.sound.musicEnabled": "Rainbow melody",
   "config.sheeper.client.lightning": "Lightning Attacks",
   "config.sheeper.client.lightning.particles.ringArcSpacingBlocks": "Ring arc spacing (blocks)",

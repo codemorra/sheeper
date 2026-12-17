@@ -1,5 +1,7 @@
 package de.codemorra.sheeper.client;
 
+import javax.annotation.Nullable;
+
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.world.arena.ArenaBiomes;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
@@ -90,20 +92,39 @@ public final class WaterArenaSight {
         }
         ClientLevel level = Minecraft.getInstance().level;
         Holder<Biome> biome = level.getBiome(new BlockPos(camera.getPosition()));
-        int color = biome.is(ArenaBiomes.WATER_RAINBOW) ? ArenaRainbow.waterFog(level)
-                : biome.value().getWaterFogColor();
+        float[] lit = lit(biome.is(ArenaBiomes.WATER_RAINBOW) ? ArenaRainbow.waterFog(level)
+                : biome.value().getWaterFogColor());
+        if (lit != null) {
+            event.setRed(lit[0]);
+            event.setGreen(lit[1]);
+            event.setBlue(lit[2]);
+        }
+    }
+
+    /**
+     * Returns the water rainbow's fog colour as it is lit under water, for a shader pack's image, whose own water fog
+     * keeps the pack's colour; null for a colour without light.
+     */
+    @Nullable
+    static float[] rainbowFogColor(ClientLevel level) {
+        return lit(ArenaRainbow.waterFog(level));
+    }
+
+    /**
+     * Returns an RGB colour lit as the fog's: its brightest channel at the atmosphere's light, never above a colour
+     * channel's maximum of 1; null for black.
+     */
+    @Nullable
+    private static float[] lit(int color) {
         float red = (color >> 16 & 255) / 255.0F;
         float green = (color >> 8 & 255) / 255.0F;
         float blue = (color & 255) / 255.0F;
         float brightest = Math.max(red, Math.max(green, blue));
         if (brightest <= 0) {
-            return;
+            return null;
         }
-        // The brightest channel ends at the atmosphere's light, never above a colour channel's maximum of 1.
         float light = (float) Math.min(1, ArenaDimensionEffects.fogLight()) / brightest;
-        event.setRed(red * light);
-        event.setGreen(green * light);
-        event.setBlue(blue * light);
+        return new float[] { red * light, green * light, blue * light };
     }
 
     /** Returns whether the camera is in the water of a water arena, without blindness or darkness. */
