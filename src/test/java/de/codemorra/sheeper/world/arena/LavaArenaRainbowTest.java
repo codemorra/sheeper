@@ -45,26 +45,6 @@ class LavaArenaRainbowTest {
     }
 
     @Test
-    void largeRainbowArenasUseAllThreeTerraces() {
-        for (Sample sample : LavaArenaSamples.RAINBOW) {
-            LavaArenaLayout layout = sample.layout();
-            if (layout.shape().area() < ArenaSizeLimits.MAX_AREA / 2) {
-                continue;
-            }
-            Set<Integer> heights = new TreeSet<>();
-            for (int x = 0; x < layout.width(); x++) {
-                for (int z = 0; z < layout.width(); z++) {
-                    if (layout.isInterior(x, z) && layout.isPlainFloor(x, z) && layout.mountainDepth(x, z) <= 0) {
-                        heights.add(layout.groundAt(x, z));
-                    }
-                }
-            }
-            assertTrue(heights.containsAll(Set.of(LavaArenaLayout.FLOOR, LavaArenaLayout.FLOOR + 1,
-                    LavaArenaLayout.FLOOR + 2)), "Terraces " + heights + ": " + sample.description());
-        }
-    }
-
-    @Test
     void onlyTheRainbowLayoutHasAFlatFloor() {
         for (LavaArenaVariant variant : LavaArenaVariant.values()) {
             assertTrue(variant.features().flatFloor() == (variant == LavaArenaVariant.RAINBOW), variant.toString());

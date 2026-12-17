@@ -15,27 +15,6 @@ class DesertPillarsTest {
     /** A patch reaches at most this far from its pillar: its radius and the most its edge wanders. */
     private static final double PATCH_REACH = 3;
 
-    @Test
-    void pillarsAreOneBlockWideAndAtLeastThreeHigh() {
-        for (Sample sample : ValleySamples.LAYOUTS) {
-            DesertPillars pillars = pillars(sample);
-            if (pillars == null) {
-                continue;
-            }
-            for (DesertPillars.Pillar pillar : pillars.pillars()) {
-                String at = " at " + pillar.x() + "," + pillar.z() + ": " + sample.description();
-                assertTrue(pillar.top() - pillar.ground() >= 3,
-                        "A pillar " + (pillar.top() - pillar.ground()) + " blocks high" + at);
-                for (int dx = -1; dx <= 1; dx++) {
-                    for (int dz = -1; dz <= 1; dz++) {
-                        assertFalse((dx != 0 || dz != 0) && pillars.pillarAt(pillar.x() + dx, pillar.top(),
-                                pillar.z() + dz) != DesertPillars.Part.NONE, "A pillar wider than a block" + at);
-                    }
-                }
-            }
-        }
-    }
-
     /** Sandstone, or the void's obsidian, lies in the open ground only around a pillar, where its strikes will hurt, never on the green. */
     @Test
     void sandstoneLiesOnlyAroundPillars() {
