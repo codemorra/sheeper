@@ -132,10 +132,10 @@ class LavaArenaTemplate extends BasinArenaTemplate {
         return isPortalCorner(x, y, z) ? Blocks.CRYING_OBSIDIAN : Blocks.OBSIDIAN;
     }
 
-    /** Above the void, the debris shows the floating rock's veins of obsidian. */
+    /** Above the void, the debris shows the floating rock's veins of obsidian and crying obsidian on every rock. */
     @Override
     protected Block debrisRock(int x, int y, int z) {
-        return floatingRock(x, y, z);
+        return weepingDebrisRock(x, y, z, floatingRock(x, y, z));
     }
 
     /**

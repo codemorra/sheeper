@@ -133,6 +133,16 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
         return mountainRock(x, y, z);
     }
 
+    /**
+     * Returns the rock of a void layout's floating debris, or crying obsidian at every rock's
+     * {@link LavaArenaDebris#isCryingSpot crying spot}.
+     *
+     * @param rock the debris' rock at the block otherwise
+     */
+    protected Block weepingDebrisRock(int x, int y, int z, Block rock) {
+        return layout.debris().isCryingSpot(x, y, z) ? Blocks.CRYING_OBSIDIAN : rock;
+    }
+
     /** Returns whether a block of the return portal's frame is a corner, which touches the opening only diagonally. */
     protected boolean isPortalCorner(int x, int y, int z) {
         LavaArenaEntrance entrance = layout.entrance();
