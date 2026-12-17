@@ -109,7 +109,7 @@ public final class SheeperClientConfig {
 
     /** When the reef's shafts of daylight show (D182). */
     public enum LightShafts {
-        /** Only without a shader pack, which draws light shafts of its own. */
+        /** Only without a shader pack, which draws light shafts of its own; OptiFine's internal shader is none. */
         AUTO,
         ON,
         OFF
@@ -117,8 +117,8 @@ public final class SheeperClientConfig {
 
     public static final ForgeConfigSpec.EnumValue<LightShafts> WATER_LIGHT_SHAFTS = BUILDER
             .comment("When the reef shows its shafts of daylight through the roof's holes: AUTO only without an active",
-                    "shader pack (OptiFine or Oculus), which usually draws light shafts of its own; ON always; OFF never.",
-                    "Takes effect immediately.")
+                    "shader pack (OptiFine or Oculus), which usually draws light shafts of its own, also with OptiFine's",
+                    "internal shader; ON always; OFF never. Takes effect immediately.")
             .defineEnum("arenas.water.lightShafts.mode", LightShafts.AUTO);
 
     /** Local lava arena presentation; ash and ambient sounds follow the vanilla particle and sound settings. */
