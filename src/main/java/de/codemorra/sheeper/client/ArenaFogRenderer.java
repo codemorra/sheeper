@@ -147,11 +147,11 @@ public final class ArenaFogRenderer {
     private static final float[] SHAFT_TINT = { 0.86F, 1.0F, 0.94F };
     private static final double SHAFT_FADE_DEPTH = 18.0D;
     /**
-     * The light falls this far from the vertical, towards this direction from east to south, as on an afternoon; one
-     * direction for every shaft, so they all fall in parallel (test values).
+     * The light falls as far from the vertical as the reef's sun stands from the zenith, towards the east, away from
+     * that sun in the west; one direction for every shaft, so they all fall in parallel.
      */
-    private static final double SHAFT_TILT = Math.toRadians(18.0D);
-    private static final double SHAFT_AZIMUTH = Math.toRadians(20.0D);
+    private static final double SHAFT_TILT = Math.toRadians(ArenaSky.sunAngle(ArenaSky.REEF_TIME));
+    private static final double SHAFT_AZIMUTH = 0;
 
     private static ShaderInstance shader;
     private static RenderTarget depthCopy;

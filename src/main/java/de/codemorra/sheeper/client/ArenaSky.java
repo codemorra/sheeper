@@ -79,18 +79,27 @@ final class ArenaSky {
     private static final int DOME_SEGMENTS = 32;
     private static final int DOME_RINGS = 8;
 
+    /** The time of day of every rainbow layout, whose sheep stands where vanilla's sun stands then (about 15:25). */
+    static final long RAINBOW_TIME = 9412;
+
     /**
-     * Where the sun stands, in degrees from the zenith and around the vertical, whether its disc shows, and its glow:
-     * radius at the sky's distance and colour with its alpha at the centre.
+     * A sun: the time of day at which it stands where vanilla's sun stands then, on its path from east to west, and
+     * which shader packs are given for their light and shadows (D186); whether its disc shows; and its glow: radius
+     * at the sky's distance and colour with its alpha at the centre.
      */
-    private record Sun(float zenith, float azimuth, boolean disc, float glowRadius, float red, float green, float blue,
-            float alpha) {
+    private record Sun(long time, boolean disc, float glowRadius, float red, float green, float blue, float alpha) {
     }
 
-    // Test values throughout.
-    private static final Sun ISLAND = new Sun(40, 210, true, 60, 1.0F, 0.97F, 0.88F, 0.25F);
-    private static final Sun FOREST = new Sun(30, 210, false, 90, 1.0F, 0.98F, 0.92F, 0.3F);
-    private static final Sun DESERT = new Sun(30, 210, true, 90, 1.0F, 0.94F, 0.82F, 0.35F);
+    // Test values throughout. A clear, slightly cool morning sun at 9:00, in the east.
+    private static final Sun ISLAND = new Sun(3000, true, 60, 1.0F, 0.98F, 0.92F, 0.25F);
+    /** At 14:00, high in the west and slightly warm. */
+    private static final Sun FOREST = new Sun(8000, true, 90, 1.0F, 0.97F, 0.9F, 0.3F);
+    /** At about 15:25, golden. */
+    private static final Sun DESERT = new Sun(RAINBOW_TIME, true, 90, 1.0F, 0.94F, 0.82F, 0.35F);
+    /** The reef's time of day, 16:00, whose sun also slants its light shafts. */
+    static final long REEF_TIME = 10000;
+    /** At 16:00, lower and warmer, seen through the reef's roof. */
+    private static final Sun REEF = new Sun(REEF_TIME, true, 60, 1.0F, 0.9F, 0.74F, 0.3F);
 
     private ArenaSky() {
     }
@@ -107,23 +116,13 @@ final class ArenaSky {
         if (ArenaDimensionEffects.rainbow() > 0.01F && !ArenaRainbow.drawnOverPack()) {
             renderRainbow(level, poseStack, layout, partialTick, 0);
         }
-        if (layout == null) {
-            return;
-        }
-        Sun sun = switch (layout) {
-            case ISLAND -> ISLAND;
-            case FOREST -> FOREST;
-            case DESERT -> DESERT;
-            // The rainbow's sheep sun stands in the rainbow sky instead.
-            case VOID, RAINBOW -> null;
-        };
+        Sun sun = sun(level, layout);
         float clear = LightningArenaWeatherVisuals.clearSky(level);
         if (sun == null || clear <= 0.01F) {
             return;
         }
         poseStack.pushPose();
-        poseStack.mulPose(Vector3f.YP.rotationDegrees(sun.azimuth()));
-        poseStack.mulPose(Vector3f.XP.rotationDegrees(sun.zenith()));
+        turnToSun(poseStack, sun.time());
         Matrix4f pose = poseStack.last().pose();
         RenderSystem.depthMask(false);
         RenderSystem.enableBlend();
@@ -150,6 +149,54 @@ final class ArenaSky {
         RenderSystem.disableBlend();
         RenderSystem.depthMask(true);
         poseStack.popPose();
+    }
+
+    /**
+     * Turns the pose to where vanilla's sun stands at a time of day, as vanilla turns its sky: what is drawn straight up
+     * from there stands at the sun.
+     */
+    static void turnToSun(PoseStack poseStack, long time) {
+        poseStack.mulPose(Vector3f.YP.rotationDegrees(-90));
+        poseStack.mulPose(Vector3f.XP.rotationDegrees((float) sunAngle(time)));
+    }
+
+    /**
+     * Returns how far vanilla's sun has turned from the zenith at a time of day, in degrees: from 0 at noon towards the
+     * west in the afternoon, and towards 360 in the morning, as vanilla's DimensionType.timeOfDay gives it.
+     */
+    static double sunAngle(long time) {
+        double day = Mth.frac(time / 24000.0D - 0.25D);
+        double eased = 0.5D - Math.cos(day * Math.PI) / 2.0D;
+        return (day * 2.0D + eased) / 3.0D * 360;
+    }
+
+    /**
+     * Returns the time of day of the sky at the camera, which a shader pack is given: the rainbow layouts' or the
+     * sun's, or -1 where no sun shines.
+     */
+    static long sunTime(ClientLevel level) {
+        LightningArenaVariant layout = layout();
+        if (layout == LightningArenaVariant.RAINBOW || layout == null && ArenaBiomes.isRainbow(
+                level.getBiome(Minecraft.getInstance().gameRenderer.getMainCamera().getBlockPosition()))) {
+            return RAINBOW_TIME;
+        }
+        Sun sun = sun(level, layout);
+        return sun == null ? -1 : sun.time();
+    }
+
+    /** Returns the sun over the camera's arena, or null where none shines or the rainbow's sheep stands instead. */
+    @Nullable
+    private static Sun sun(ClientLevel level, @Nullable LightningArenaVariant layout) {
+        if (layout == null) {
+            return dome(null) != null && level.getBiome(Minecraft.getInstance().gameRenderer.getMainCamera()
+                    .getBlockPosition()).is(ArenaBiomes.WATER) ? REEF : null;
+        }
+        return switch (layout) {
+            case ISLAND -> ISLAND;
+            case FOREST -> FOREST;
+            case DESERT -> DESERT;
+            case VOID, RAINBOW -> null;
+        };
     }
 
     @Nullable

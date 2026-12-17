@@ -39,30 +39,31 @@ public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, d
             new Vec3(1.0, 0.84, 0.66), 1, 0.5, 0.2);
 
     /**
-     * Forest: a clear, slightly bluish haze in neutral light, a little brighter than the dimension's usual light, as on
-     * a bright day under a thin cloud cover (test values).
+     * Forest: a clear, slightly bluish haze in the slightly warm light of the early afternoon, a little brighter than
+     * the dimension's usual light, as on a bright day under a thin cloud cover (test values).
      */
-    public static final ArenaAtmosphere LIGHTNING_FOREST = new ArenaAtmosphere(new Vec3(0.86, 0.92, 1.0), WHITE, 0.3,
-            1.05, 0.33);
+    public static final ArenaAtmosphere LIGHTNING_FOREST = new ArenaAtmosphere(new Vec3(0.86, 0.92, 1.0),
+            new Vec3(1.0, 0.98, 0.94), 0.3, 1.05, 0.33);
     /**
-     * Island: a clear, light blue sky and thin haze in the full, golden daylight of a sunny day; without skylight in the
-     * dimension the ambient light alone makes it as bright as the overworld at noon (test values).
+     * Island: a clear, light blue sky and thin haze in the full, fresh light of a sunny morning, less golden than the
+     * desert's afternoon; without skylight in the dimension the ambient light alone makes it as bright as the
+     * overworld at noon (test values).
      */
     public static final ArenaAtmosphere LIGHTNING_ISLAND = new ArenaAtmosphere(new Vec3(0.82, 0.92, 1.0),
-            new Vec3(1.0, 0.93, 0.78), 0.2, 1.15, 0.85);
-    /** Desert: a warm, sandy haze in the island's full, golden daylight (test values). */
+            new Vec3(1.0, 0.96, 0.88), 0.2, 1.15, 0.85);
+    /** Desert: a warm, sandy haze in the full, golden light of the afternoon, as bright as the island (test values). */
     public static final ArenaAtmosphere LIGHTNING_DESERT = new ArenaAtmosphere(new Vec3(1.0, 0.88, 0.7),
-            LIGHTNING_ISLAND.lightTint, 0.45, 0.9, LIGHTNING_ISLAND.ambientLight);
+            new Vec3(1.0, 0.93, 0.78), 0.45, 0.9, LIGHTNING_ISLAND.ambientLight);
     /** Void: the lava void's pitch black haze, which hides the world's end, in a cool, slightly dimmer light. */
     public static final ArenaAtmosphere LIGHTNING_VOID = new ArenaAtmosphere(WHITE, new Vec3(0.9, 0.93, 0.98), 1, 0,
             0.24);
 
     /**
-     * Reef: a clear blue-green haze over the water, a mist in the air under the roof and around its holes, in slightly
-     * cool light (test values).
+     * Reef: a clear blue-green haze over the water, a mist in the air under the roof and around its holes, in the
+     * slightly warm light of the late afternoon (test values).
      */
     public static final ArenaAtmosphere WATER_REEF = new ArenaAtmosphere(new Vec3(0.72, 0.96, 1.0),
-            new Vec3(0.92, 1.0, 1.0), 1.2, 1, AMBIENT_LIGHT);
+            new Vec3(0.96, 0.98, 0.93), 1.2, 1, AMBIENT_LIGHT);
     /** Sunken hall: a dimmer, greenish haze and light, a little less ambient light (test values). */
     public static final ArenaAtmosphere WATER_HALL = new ArenaAtmosphere(new Vec3(0.66, 0.9, 0.76),
             new Vec3(0.88, 0.97, 0.9), 1.2, 0.7, 0.24);

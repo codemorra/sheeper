@@ -11,7 +11,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Matrix4f;
-import com.mojang.math.Vector3f;
 import de.codemorra.sheeper.config.SheeperClientConfig;
 import de.codemorra.sheeper.util.ResourceLocations;
 import de.codemorra.sheeper.world.arena.ArenaAtmosphere;
@@ -76,8 +75,6 @@ final class ArenaRainbow {
             "textures/entity/sheep/sheep.png");
     private static final ResourceLocation FUR = ResourceLocations.create("minecraft",
             "textures/entity/sheep/sheep_fur.png");
-    private static final float SUN_ZENITH = 35;
-    private static final float SUN_AZIMUTH = 210;
     private static final float FACE_SIZE = 12.6F;
     private static final float WOOL_SIZE = 18.9F;
     /** The sun's glow: its radius at the sky's distance and its warm white colour with its alpha at the centre. */
@@ -331,8 +328,7 @@ final class ArenaRainbow {
      */
     private static void drawSheep(PoseStack poseStack, float ticks, float share, float light) {
         poseStack.pushPose();
-        poseStack.mulPose(Vector3f.YP.rotationDegrees(SUN_AZIMUTH));
-        poseStack.mulPose(Vector3f.XP.rotationDegrees(SUN_ZENITH));
+        ArenaSky.turnToSun(poseStack, ArenaSky.RAINBOW_TIME);
         Matrix4f pose = poseStack.last().pose();
         drawGlow(pose, share * light);
         RenderSystem.setShader(ArenaRainbow::texShader);
