@@ -27,7 +27,8 @@ public final class ArenaTemplateGameTests {
     }
 
     public static void add(List<SheeperGameTests.Scenario> tests) {
-        tests.add(new SheeperGameTests.Scenario("seeded_lava_arena_scales_and_changes_with_the_seed", ArenaTemplateGameTests::layouts));
+        tests.add(new SheeperGameTests.Scenario("seeded_lava_arena_scales_and_changes_with_the_seed", ArenaTemplateGameTests::layouts)
+                .in(GameTestGroup.LAVA));
         tests.add(new SheeperGameTests.Scenario("seeded_lightning_arena_scales_and_changes_with_the_seed",
                 context -> lightningLayouts(context, LightningArenaVariant.FOREST)).in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("seeded_lightning_island_scales_and_changes_with_the_seed",
@@ -39,7 +40,7 @@ public final class ArenaTemplateGameTests {
         tests.add(new SheeperGameTests.Scenario("seeded_lightning_rainbow_scales_and_changes_with_the_seed",
                 context -> lightningLayouts(context, LightningArenaVariant.RAINBOW)).in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("built_portal_halls_lead_from_the_arrival_out_of_the_cave",
-                ArenaTemplateGameTests::portalHalls).in(GameTestGroup.LIGHTNING));
+                ArenaTemplateGameTests::portalHalls).in(GameTestGroup.LAVA, GameTestGroup.LIGHTNING));
     }
 
     private static void layouts(GameTestContext context) {

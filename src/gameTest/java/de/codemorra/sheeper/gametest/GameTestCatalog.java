@@ -85,7 +85,8 @@ public final class GameTestCatalog {
         register(scenarios, TestIsolationGameTests::add);
         register(scenarios, ReportingGameTests::add);
         register(scenarios, ArenaDimensionGameTests::add, ARENA);
-        register(scenarios, ArenaTemplateGameTests::add, LAVA);
+        // Lava and lightning layouts: each scenario names its own element.
+        register(scenarios, ArenaTemplateGameTests::add);
         register(scenarios, ArenaSlotGameTests::add, ARENA);
         register(scenarios, LavaArenaBiomeGameTests::add, LAVA, ARENA);
         register(scenarios, ArenaSeedGameTests::add, LAVA, ARENA);
