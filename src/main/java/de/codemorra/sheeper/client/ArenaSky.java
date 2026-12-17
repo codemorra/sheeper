@@ -11,6 +11,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Matrix4f;
 import com.mojang.math.Vector3f;
 import de.codemorra.sheeper.util.ResourceLocations;
+import de.codemorra.sheeper.world.arena.ArenaBoundary;
 import de.codemorra.sheeper.world.arena.ArenaConfinement;
 import de.codemorra.sheeper.world.arena.LightningArenaVariant;
 import de.codemorra.sheeper.world.arena.LightningArenaWeather;
@@ -25,7 +26,9 @@ import net.minecraft.world.level.material.FogType;
  * What is drawn into the arena dimension's empty sky: the rainbow layouts' dome and sheep sun, drawn by
  * {@link ArenaRainbow}, and the sun of the lightning arenas: on the island the vanilla sun disc in a soft halo, in the
  * forest and the desert only a diffuse glow, as through a cloud or haze cover. These suns stand still away from the
- * zenith and fade as clouds or a sandstorm cover the sky; the void has none.
+ * zenith and fade as clouds or a sandstorm cover the sky; the void has none. Under the open sky of an arena with a fog
+ * edge (the lava sea's island, the lightning island and desert) a dome runs from the fog's colour at the horizon to a
+ * deeper colour overhead, so the sky above the edge's fog is not one flat colour.
  */
 final class ArenaSky {
     private static final ResourceLocation SUN = ResourceLocations.create("minecraft", "textures/environment/sun.png");
@@ -33,6 +36,27 @@ final class ArenaSky {
     private static final float DISTANCE = 100;
     private static final float SUN_SIZE = 30;
     private static final int GLOW_SEGMENTS = 48;
+    /**
+     * The dome's colour overhead as a share of the fog's colour per channel, reached along a curve over the elevation
+     * (test values): deeper blue over the island, a darker sand over the desert.
+     */
+    private static final float[] ISLAND_ZENITH = { 0.55F, 0.7F, 0.95F };
+    private static final float[] DESERT_ZENITH = { 0.8F, 0.76F, 0.7F };
+    /**
+     * Over the lava sea the sky glows: at the horizon the fog's colour turned this far towards the lava's glow,
+     * overhead this far and brightened by the factor (test values).
+     */
+    private static final float[] LAVA_GLOW = { 0.78F, 0.33F, 0.1F };
+    private static final float LAVA_HORIZON_GLOW = 0.6F;
+    private static final float LAVA_ZENITH_GLOW = 0.3F;
+    private static final float LAVA_ZENITH_BRIGHTNESS = 1.25F;
+    private static final float ZENITH_CURVE = 0.6F;
+    /** Over the desert the bright band above the horizon stays narrower (test value). */
+    private static final float DESERT_ZENITH_CURVE = 0.4F;
+    /** The dome reaches this far below the horizon in degrees, where the edge's fog covers its rim. */
+    private static final float DOME_BELOW = 20;
+    private static final int DOME_SEGMENTS = 32;
+    private static final int DOME_RINGS = 8;
 
     /**
      * Where the sun stands, in degrees from the zenith and around the vertical, whether its disc shows, and its glow:
@@ -55,6 +79,10 @@ final class ArenaSky {
                 : LightningArenaWeather.clientLayout();
         if (camera.getFluidInCamera() != FogType.NONE) {
             return;
+        }
+        Dome dome = dome(layout);
+        if (dome != null) {
+            drawDome(poseStack.last().pose(), dome);
         }
         float rainbow = ArenaDimensionEffects.rainbow();
         if (rainbow > 0.01F) {
@@ -112,6 +140,101 @@ final class ArenaSky {
         RenderSystem.disableBlend();
         RenderSystem.depthMask(true);
         poseStack.popPose();
+    }
+
+    /**
+     * The sky dome's colours at the horizon and overhead, and the curve's exponent over the elevation: the smaller, the
+     * sooner the sky darkens above the horizon.
+     */
+    record Dome(float[] horizon, float[] zenith, float curve) {
+    }
+
+    /**
+     * Returns the sky dome of the arena the player is in, or null where none is drawn: every layout without a fog edge
+     * under an open sky. Its horizon is also the colour of the edge's fog above the ground's own colours, so the fog
+     * runs out into the dome without a band.
+     *
+     * @param layout the lightning arena's layout, or null in other arenas
+     */
+    static Dome dome(LightningArenaVariant layout) {
+        ArenaBoundary boundary = ArenaConfinement.clientBoundary();
+        if (boundary == null || boundary.edge() == null || boundary.voidEdge() || boundary.waterRing()
+                || boundary.roofed()) {
+            return null;
+        }
+        float[] fog = ArenaDimensionEffects.fogColor();
+        if (layout == null) {
+            float[] zenith = mix(fog, LAVA_GLOW, LAVA_ZENITH_GLOW);
+            for (int i = 0; i < 3; i++) {
+                zenith[i] = Math.min(1, zenith[i] * LAVA_ZENITH_BRIGHTNESS);
+            }
+            return new Dome(mix(fog, LAVA_GLOW, LAVA_HORIZON_GLOW), zenith, ZENITH_CURVE);
+        }
+        float[] share = switch (layout) {
+            case ISLAND -> ISLAND_ZENITH;
+            case DESERT -> DESERT_ZENITH;
+            default -> null;
+        };
+        return share == null ? null
+                : new Dome(fog.clone(), new float[] { fog[0] * share[0], fog[1] * share[1], fog[2] * share[2] },
+                        layout == LightningArenaVariant.DESERT ? DESERT_ZENITH_CURVE : ZENITH_CURVE);
+    }
+
+    private static float[] mix(float[] from, float[] to, float share) {
+        return new float[] { Mth.lerp(share, from[0], to[0]), Mth.lerp(share, from[1], to[1]),
+                Mth.lerp(share, from[2], to[2]) };
+    }
+
+    /** Draws the dome opaque behind everything else of the sky, from below the horizon up to the zenith. */
+    private static void drawDome(Matrix4f pose, Dome dome) {
+        RenderSystem.depthMask(false);
+        RenderSystem.disableBlend();
+        RenderSystem.disableTexture();
+        // Seen from inside, whichever way its strip winds.
+        RenderSystem.disableCull();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        // Its own colours only, whatever colour earlier sky or fog drawing left set.
+        RenderSystem.setShaderColor(1, 1, 1, 1);
+        BufferBuilder buffer = Tesselator.getInstance().getBuilder();
+        buffer.begin(VertexFormat.Mode.TRIANGLE_STRIP, DefaultVertexFormat.POSITION_COLOR);
+        for (int ring = 0; ring < DOME_RINGS; ring++) {
+            float low = elevation(ring);
+            float high = elevation(ring + 1);
+            for (int i = 0; i <= DOME_SEGMENTS; i++) {
+                float angle = i * Mth.TWO_PI / DOME_SEGMENTS;
+                // Degenerate joins keep one strip across the rings.
+                if (ring > 0 && i == 0) {
+                    domeVertex(buffer, pose, low, angle, dome);
+                }
+                domeVertex(buffer, pose, low, angle, dome);
+                domeVertex(buffer, pose, high, angle, dome);
+                if (ring < DOME_RINGS - 1 && i == DOME_SEGMENTS) {
+                    domeVertex(buffer, pose, high, angle, dome);
+                }
+            }
+        }
+        BufferUploader.drawWithShader(buffer.end());
+        RenderSystem.enableCull();
+        RenderSystem.enableTexture();
+        RenderSystem.depthMask(true);
+    }
+
+    /** Returns a ring's elevation in radians: the lowest below the horizon, the others spread up to the zenith. */
+    private static float elevation(int ring) {
+        if (ring == 0) {
+            return -DOME_BELOW * Mth.DEG_TO_RAD;
+        }
+        return (ring - 1) / (float) (DOME_RINGS - 1) * Mth.HALF_PI;
+    }
+
+    private static void domeVertex(BufferBuilder buffer, Matrix4f pose, float elevation, float angle, Dome dome) {
+        float up = (float) Math.pow(Math.max(0, Mth.sin(elevation)), dome.curve());
+        float horizontal = Mth.cos(elevation) * DISTANCE;
+        buffer.vertex(pose, Mth.cos(angle) * horizontal, Mth.sin(elevation) * DISTANCE, Mth.sin(angle) * horizontal)
+                .color(Mth.lerp(up, dome.horizon()[0], dome.zenith()[0]),
+                        Mth.lerp(up, dome.horizon()[1], dome.zenith()[1]),
+                        Mth.lerp(up, dome.horizon()[2], dome.zenith()[2]), 1.0F)
+                .endVertex();
     }
 
     /** A disc around the sun, brightest at its centre and fading out linearly to its rim. */
