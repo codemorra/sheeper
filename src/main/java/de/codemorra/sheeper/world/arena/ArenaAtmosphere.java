@@ -44,9 +44,12 @@ public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, d
      */
     public static final ArenaAtmosphere LIGHTNING_FOREST = new ArenaAtmosphere(new Vec3(0.86, 0.92, 1.0), WHITE, 0.3,
             1.05, 0.33);
-    /** Island: a clear, light blue sky and thin haze in the full, slightly warm daylight of a sunny day (test values). */
+    /**
+     * Island: a clear, light blue sky and thin haze in the full, golden daylight of a sunny day; without skylight in the
+     * dimension the ambient light alone makes it as bright as the overworld at noon (test values).
+     */
     public static final ArenaAtmosphere LIGHTNING_ISLAND = new ArenaAtmosphere(new Vec3(0.82, 0.92, 1.0),
-            new Vec3(1.0, 0.99, 0.95), 0.2, 1.15, 0.42);
+            new Vec3(1.0, 0.93, 0.78), 0.2, 1.15, 0.85);
     /** Desert: a warm, sandy haze and a bright, slightly warm light (test values). */
     public static final ArenaAtmosphere LIGHTNING_DESERT = new ArenaAtmosphere(new Vec3(1.0, 0.88, 0.7),
             new Vec3(1.0, 0.97, 0.92), 0.45, 0.9, 0.34);
