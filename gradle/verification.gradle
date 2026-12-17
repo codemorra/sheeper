@@ -160,6 +160,11 @@ ext.recordGameTestExit = { Task task, List<String> verifiers ->
     }
 }
 
+// Upper bound of one GameTest server run, the full suite or a selection of it. The full suite's server run
+// took about 10.5 minutes on 2026-12-17 (186 tests, about half of it waiting for arena cleanup between arena
+// tests); the bound leaves about half of that again as margin and still stops a hanging server.
+ext.gameTestServerTimeout = java.time.Duration.ofMinutes(16)
+
 // Configure lazily: ForgeGradle creates its run tasks after evaluating the build.
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     dependsOn 'gameTestClasses'
@@ -167,7 +172,7 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     doLast { recordGameTestExit(it, [':verifyGameTestResults']) }
     // The cheap tooling check must fail before the long server run starts.
     mustRunAfter 'build', 'checkGameTestTooling'
-    timeout = java.time.Duration.ofMinutes(10)
+    timeout = gameTestServerTimeout
     doFirst {
         // Only generated test state is removed. Development worlds/configs in run/ stay intact.
         delete layout.buildDirectory.dir('gametest/run'), layout.buildDirectory.dir('reports/gametest')
@@ -308,7 +313,7 @@ tasks.matching { it.name == 'runSelectedGameTestServer' }.configureEach {
     doLast { recordGameTestExit(it, [':verifySelectedGameTests', ':verifyPullRequest']) }
     // The cheap checks of verifyPullRequest must fail before the server run starts.
     mustRunAfter 'build', 'checkGameTestTooling'
-    timeout = java.time.Duration.ofMinutes(10)
+    timeout = gameTestServerTimeout
     doFirst {
         delete selectedRunDirectory, selectedReportDirectory
         prepareGameTestWorld(selectedRunDirectory)
