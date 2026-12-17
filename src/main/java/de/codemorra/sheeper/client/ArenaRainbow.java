@@ -163,6 +163,15 @@ final class ArenaRainbow {
         RenderSystem.enableTexture();
     }
 
+    /**
+     * Returns the colour shader that draws only where a shader pack's scene depth shows sky; only while
+     * {@link #drawnOverPack} holds.
+     */
+    static ShaderInstance skyOnlyColorShader(int sceneDepth) {
+        overPackColorShader.setSampler("SceneDepth", sceneDepth);
+        return overPackColorShader;
+    }
+
     private static ShaderInstance colorShader() {
         return overPackShader(overPackColorShader, GameRenderer.getPositionColorShader());
     }

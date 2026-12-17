@@ -398,7 +398,7 @@ public final class ArenaFogRenderer {
         return level != null && shader != null && WaterArenaVisuals.canBlendFog(camera)
                 && (!ArenaBarrierFog.isEmpty() || edgeBoundary(level) != null || mistBoundary(level) != null
                         || heatBoundary(level) != null
-                        || ArenaSky.rainbowOverPack()
+                        || ArenaSky.overPack()
                         || !lightShafts(level).isEmpty()
                         || SheeperClientConfig.LIGHTNING_FOG_INTENSITY.get() > 0
                         && !LightningWeatherVisuals.visibleArenas(level).isEmpty()
@@ -414,7 +414,7 @@ public final class ArenaFogRenderer {
         ShaderInstance previous = RenderSystem.getShader();
         minecraft.getMainRenderTarget().bindWrite(false);
         // Under the fog, as the vanilla sky lies under it.
-        ArenaSky.renderRainbowOverPack(frame.level(), minecraft.gameRenderer.getMainCamera(), frame.view(),
+        ArenaSky.renderOverPack(frame.level(), minecraft.gameRenderer.getMainCamera(), frame.view(),
                 frame.projection(), frame.depthTexture(), frame.partialTick());
         RenderSystem.disableDepthTest();
         RenderSystem.depthMask(false);

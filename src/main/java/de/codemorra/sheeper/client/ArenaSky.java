@@ -1,5 +1,7 @@
 package de.codemorra.sheeper.client;
 
+import java.util.function.Supplier;
+
 import javax.annotation.Nullable;
 
 import com.mojang.blaze3d.platform.GlStateManager;
@@ -22,6 +24,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -64,6 +67,11 @@ final class ArenaSky {
     private static final float MOUNTAINS_ZENITH_GLOW = 0.15F;
     private static final float MOUNTAINS_ZENITH_BRIGHTNESS = 1.15F;
     private static final float ZENITH_CURVE = 0.6F;
+    /**
+     * Over the lava mountains and sea the dome covers a shader pack's sky with this opacity; the pack's own clouds go
+     * under, the vanilla clouds stay in front (test value).
+     */
+    private static final float PACK_OPACITY = 0.6F;
     /** Over the desert the bright band above the horizon stays narrower (test value). */
     private static final float DESERT_ZENITH_CURVE = 0.4F;
     /** The dome reaches this far below the horizon in degrees, where the edge's fog covers its rim. */
@@ -94,7 +102,7 @@ final class ArenaSky {
         }
         Dome dome = dome(layout);
         if (dome != null) {
-            drawDome(poseStack.last().pose(), dome);
+            drawDome(poseStack.last().pose(), dome, 1, GameRenderer::getPositionColorShader);
         }
         if (ArenaDimensionEffects.rainbow() > 0.01F && !ArenaRainbow.drawnOverPack()) {
             renderRainbow(level, poseStack, layout, partialTick, 0);
@@ -174,21 +182,38 @@ final class ArenaSky {
     }
 
     /** Returns whether the rainbow sky is due over a shader pack's finished image in this frame. */
-    static boolean rainbowOverPack() {
+    private static boolean rainbowOverPack() {
         return ArenaRainbow.drawnOverPack() && ArenaDimensionEffects.rainbow() > 0.01F;
     }
 
     /**
-     * Draws the rainbow sky over a shader pack's finished image, where its scene depth shows nothing but sky, with the
-     * world's camera of that frame.
+     * Returns whether the lava mountains' or sea's dome covers a shader pack's sky in this frame. The pack builds its
+     * sky for a blue overworld and turns the lava's colours grey and brown, so the dome is laid over its finished image;
+     * the pack's clouds leave no depth to tell them from the sky and go under with it.
+     */
+    private static boolean lavaDomeOverPack() {
+        ClientLevel level = Minecraft.getInstance().level;
+        return ArenaRainbow.drawnOverPack() && level != null && layout() == null && dome(null) != null
+                && !ArenaBiomes.isWater(
+                        level.getBiome(Minecraft.getInstance().gameRenderer.getMainCamera().getBlockPosition()));
+    }
+
+    /** Returns whether anything of the arena's sky is due over a shader pack's finished image in this frame. */
+    static boolean overPack() {
+        return rainbowOverPack() || lavaDomeOverPack();
+    }
+
+    /**
+     * Draws what is due of the arena's sky over a shader pack's finished image, where its scene depth shows nothing
+     * but sky, with the world's camera of that frame: the rainbow sky, or the lava's dome.
      *
      * @param view the camera's rotation, as the sky is drawn with it
      * @param projection the world's projection
      * @param sceneDepth the shader pack's scene depth texture
      */
-    static void renderRainbowOverPack(ClientLevel level, Camera camera, Matrix4f view, Matrix4f projection,
+    static void renderOverPack(ClientLevel level, Camera camera, Matrix4f view, Matrix4f projection,
             int sceneDepth, float partialTick) {
-        if (!rainbowOverPack() || camera.getFluidInCamera() != FogType.NONE) {
+        if (!overPack() || camera.getFluidInCamera() != FogType.NONE) {
             return;
         }
         Matrix4f previousProjection = RenderSystem.getProjectionMatrix();
@@ -201,7 +226,12 @@ final class ArenaSky {
         try {
             PoseStack poseStack = new PoseStack();
             poseStack.last().pose().multiply(view);
-            renderRainbow(level, poseStack, layout(), partialTick, sceneDepth);
+            if (rainbowOverPack()) {
+                renderRainbow(level, poseStack, layout(), partialTick, sceneDepth);
+            } else {
+                drawDome(poseStack.last().pose(), dome(null), PACK_OPACITY,
+                        () -> ArenaRainbow.skyOnlyColorShader(sceneDepth));
+            }
         } finally {
             RenderSystem.setProjectionMatrix(previousProjection);
             modelView.popPose();
@@ -271,13 +301,23 @@ final class ArenaSky {
     }
 
     /** Draws the dome opaque behind everything else of the sky, from below the horizon up to the zenith. */
-    private static void drawDome(Matrix4f pose, Dome dome) {
+    /**
+     * Draws the dome, opaque or laid over what lies beneath with the given opacity.
+     *
+     * @param shader the colour shader to draw with
+     */
+    private static void drawDome(Matrix4f pose, Dome dome, float opacity, Supplier<ShaderInstance> shader) {
         RenderSystem.depthMask(false);
-        RenderSystem.disableBlend();
+        if (opacity < 1) {
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+        } else {
+            RenderSystem.disableBlend();
+        }
         RenderSystem.disableTexture();
         // Seen from inside, whichever way its strip winds.
         RenderSystem.disableCull();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        RenderSystem.setShader(shader);
         // Its own colours only, whatever colour earlier sky or fog drawing left set.
         RenderSystem.setShaderColor(1, 1, 1, 1);
         BufferBuilder buffer = Tesselator.getInstance().getBuilder();
@@ -289,16 +329,17 @@ final class ArenaSky {
                 float angle = i * Mth.TWO_PI / DOME_SEGMENTS;
                 // Degenerate joins keep one strip across the rings.
                 if (ring > 0 && i == 0) {
-                    domeVertex(buffer, pose, low, angle, dome);
+                    domeVertex(buffer, pose, low, angle, dome, opacity);
                 }
-                domeVertex(buffer, pose, low, angle, dome);
-                domeVertex(buffer, pose, high, angle, dome);
+                domeVertex(buffer, pose, low, angle, dome, opacity);
+                domeVertex(buffer, pose, high, angle, dome, opacity);
                 if (ring < DOME_RINGS - 1 && i == DOME_SEGMENTS) {
-                    domeVertex(buffer, pose, high, angle, dome);
+                    domeVertex(buffer, pose, high, angle, dome, opacity);
                 }
             }
         }
         BufferUploader.drawWithShader(buffer.end());
+        RenderSystem.disableBlend();
         RenderSystem.enableCull();
         RenderSystem.enableTexture();
         RenderSystem.depthMask(true);
@@ -312,13 +353,14 @@ final class ArenaSky {
         return (ring - 1) / (float) (DOME_RINGS - 1) * Mth.HALF_PI;
     }
 
-    private static void domeVertex(BufferBuilder buffer, Matrix4f pose, float elevation, float angle, Dome dome) {
+    private static void domeVertex(BufferBuilder buffer, Matrix4f pose, float elevation, float angle, Dome dome,
+            float opacity) {
         float up = (float) Math.pow(Math.max(0, Mth.sin(elevation)), dome.curve());
         float horizontal = Mth.cos(elevation) * DISTANCE;
         buffer.vertex(pose, Mth.cos(angle) * horizontal, Mth.sin(elevation) * DISTANCE, Mth.sin(angle) * horizontal)
                 .color(Mth.lerp(up, dome.horizon()[0], dome.zenith()[0]),
                         Mth.lerp(up, dome.horizon()[1], dome.zenith()[1]),
-                        Mth.lerp(up, dome.horizon()[2], dome.zenith()[2]), 1.0F)
+                        Mth.lerp(up, dome.horizon()[2], dome.zenith()[2]), opacity)
                 .endVertex();
     }
 
