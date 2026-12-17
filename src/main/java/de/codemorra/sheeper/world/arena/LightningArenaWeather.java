@@ -10,9 +10,11 @@ import javax.annotation.Nullable;
  */
 public enum LightningArenaWeather {
     SUNNY,
+    // Wind comes first: the quietest sign, which the desert's sandstorm and the void, with nothing but wind before the
+    // storm, build on.
+    WIND,
     DARKENED,
     RAIN,
-    WIND,
     STORM;
 
     /** On the client, the weather stage of the arena the local player is in; sunny outside every arena. */
