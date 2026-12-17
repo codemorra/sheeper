@@ -268,7 +268,7 @@ def pullRequestGameTests = [
         'configs_are_world_local',
         'arena_instances_protect_terrain_and_entrances',
         'lava_portal_shared_round_trip',
-        'seeded_lava_arena_scales_and_repeats',
+        'seeded_lava_arena_scales_and_changes_with_the_seed',
         'lava_portal_returns_players_after_death'
 ]
 
