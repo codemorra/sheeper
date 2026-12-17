@@ -9,6 +9,7 @@ import de.codemorra.sheeper.block.ArenaAltarBlockEntity;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
+import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.SheeperGameTests;
 import de.codemorra.sheeper.gametest.TestPlayer;
@@ -19,6 +20,7 @@ import de.codemorra.sheeper.util.ResourceLocations;
 import de.codemorra.sheeper.world.arena.ArenaCode;
 import de.codemorra.sheeper.world.arena.ArenaCodes;
 import de.codemorra.sheeper.world.arena.ArenaLayoutUnlocks;
+import de.codemorra.sheeper.world.arena.WaterArenaLimits;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -59,6 +61,8 @@ public final class ArenaAltarGameTests {
                 ArenaAltarGameTests::removesDisabledExtrasForFree));
         tests.add(new SheeperGameTests.Scenario("arena_altar_offers_every_allowed_lava_form",
                 ArenaAltarGameTests::offersEveryAllowedLavaForm));
+        tests.add(new SheeperGameTests.Scenario("arena_altar_refuses_a_water_void_below_its_vent_minimum",
+                ArenaAltarGameTests::refusesAWaterVoidBelowItsVentMinimum));
     }
 
     /** Onlookers see the core that has lain on the altar longest; when it is taken, the next oldest follows. */
@@ -297,6 +301,28 @@ public final class ArenaAltarGameTests {
                 .values();
         context.expect(allowed.lakes() && allowed.rivers() && !allowed.puddles() && allowed.geyserPercent() == 0,
                 "A new core must leave out forbidden forms and geysers: " + allowed);
+        context.pass();
+    }
+
+    /** The menu refuses a water void code below the vent minimum the screen keeps to, and applies it at the minimum. */
+    private static void refusesAWaterVoidBelowItsVentMinimum(GameTestContext context) {
+        context.set(ArenaConfig.UNLOCK_REQUIRED, false);
+        context.set(WaterSheeperConfig.VOID_LAYOUT_ENABLED, true);
+        TestPlayer player = context.player(4, 1, 4);
+        player.setGameMode(GameType.CREATIVE);
+        ArenaAltarMenu menu = open(context, player, new ItemStack(ModItems.WATER_CORE.get()));
+        ArenaCode defaults = ArenaCodes.defaults(ArenaPortalBlock.Type.WATER, "Tiefe");
+        int depth = ((ArenaCode.WaterValues) defaults.values()).depth();
+        int minimum = WaterArenaLimits.MIN_VOID_VENT_PERCENT;
+        ArenaCode below = new ArenaCode(defaults.element(), "Tiefe", defaults.area(), Optional.of("void"),
+                new ArenaCode.WaterValues(depth, minimum - 1));
+        menu.apply(player, below.text());
+        context.expect(ElementalCoreItem.arenaCode(menu.core()).isEmpty(),
+                "A water void below the vent minimum must be refused: " + menu.core().getTag());
+        ArenaCode atMinimum = new ArenaCode(defaults.element(), "Tiefe", defaults.area(), Optional.of("void"),
+                new ArenaCode.WaterValues(depth, minimum));
+        menu.apply(player, atMinimum.text());
+        context.expect(atMinimum.equals(stored(menu)), "The vent minimum itself must be applied: " + stored(menu));
         context.pass();
     }
 
