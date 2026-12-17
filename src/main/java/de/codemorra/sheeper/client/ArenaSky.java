@@ -192,10 +192,14 @@ final class ArenaSky {
      * the pack's clouds leave no depth to tell them from the sky and go under with it.
      */
     private static boolean lavaDomeOverPack() {
+        return ArenaRainbow.drawnOverPack() && lavaSky();
+    }
+
+    /** Returns whether the camera is under the lava mountains' or sea's open sky, which shows no clouds. */
+    static boolean lavaSky() {
         ClientLevel level = Minecraft.getInstance().level;
-        return ArenaRainbow.drawnOverPack() && level != null && layout() == null && dome(null) != null
-                && !ArenaBiomes.isWater(
-                        level.getBiome(Minecraft.getInstance().gameRenderer.getMainCamera().getBlockPosition()));
+        return level != null && layout() == null && dome(null) != null && !ArenaBiomes.isWater(
+                level.getBiome(Minecraft.getInstance().gameRenderer.getMainCamera().getBlockPosition()));
     }
 
     /** Returns whether anything of the arena's sky is due over a shader pack's finished image in this frame. */

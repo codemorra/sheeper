@@ -96,7 +96,8 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
     @Override
     public boolean renderClouds(ClientLevel level, int ticks, float partialTick, PoseStack poseStack, double camX,
             double camY, double camZ, Matrix4f projectionMatrix) {
-        if (!hasOpenSky(level)) {
+        // The lava's skies stay without clouds: over a shader pack their dome hides the pack's clouds anyway.
+        if (!hasOpenSky(level) || ArenaSky.lavaSky()) {
             return true;
         }
         // The terrain's haze, which vanilla also lays over the clouds, measures only the horizontal distance and would
