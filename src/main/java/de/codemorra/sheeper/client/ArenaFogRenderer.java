@@ -519,9 +519,17 @@ public final class ArenaFogRenderer {
         }
     }
 
-    /** Returns the light shafts of the arena the player is in, or none outside the arena dimension. */
+    /**
+     * Returns the light shafts of the arena the player is in, or none outside the arena dimension and where the client
+     * config hides them, by default while a shader pack draws its own.
+     */
     private static List<ArenaLightShaft> lightShafts(ClientLevel level) {
-        return SheeperArenas.DIMENSION.equals(level.dimension()) ? ArenaLightShaft.client() : List.of();
+        boolean shown = switch (SheeperClientConfig.WATER_LIGHT_SHAFTS.get()) {
+            case ON -> true;
+            case OFF -> false;
+            case AUTO -> !ShaderPacks.inUse();
+        };
+        return shown && SheeperArenas.DIMENSION.equals(level.dimension()) ? ArenaLightShaft.client() : List.of();
     }
 
     /** Returns the boundary of the forest the player is in, whose valley has ground mist, or null elsewhere. */

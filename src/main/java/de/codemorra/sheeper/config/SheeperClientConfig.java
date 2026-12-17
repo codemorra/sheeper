@@ -107,6 +107,20 @@ public final class SheeperClientConfig {
                     "colours; the colour of the water and of its fog comes from the layout's biome.")
             .defineInRange("arenas.water.tint.strengthMultiplier", 1.0, 0.0, 2.0);
 
+    /** When the reef's shafts of daylight show (D182). */
+    public enum LightShafts {
+        /** Only without a shader pack, which draws light shafts of its own. */
+        AUTO,
+        ON,
+        OFF
+    }
+
+    public static final ForgeConfigSpec.EnumValue<LightShafts> WATER_LIGHT_SHAFTS = BUILDER
+            .comment("When the reef shows its shafts of daylight through the roof's holes: AUTO only without an active",
+                    "shader pack (OptiFine or Oculus), which usually draws light shafts of its own; ON always; OFF never.",
+                    "Takes effect immediately.")
+            .defineEnum("arenas.water.lightShafts.mode", LightShafts.AUTO);
+
     /** Local lava arena presentation; ash and ambient sounds follow the vanilla particle and sound settings. */
     public static final ForgeConfigSpec.DoubleValue LAVA_FOG_INTENSITY = BUILDER
             .comment("Density multiplier for the haze in lava arenas. Higher values make it denser. 0 hides it.")
