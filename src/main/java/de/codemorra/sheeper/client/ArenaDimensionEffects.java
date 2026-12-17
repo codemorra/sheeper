@@ -1,5 +1,7 @@
 package de.codemorra.sheeper.client;
 
+import com.mojang.blaze3d.shaders.FogShape;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Matrix4f;
 import com.mojang.math.Vector3f;
@@ -19,6 +21,9 @@ import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.FogRenderer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
@@ -39,6 +44,12 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
     /** Where the full haze becomes opaque; it starts at a tenth of that distance. */
     private static final float HAZE_DISTANCE = 160.0F;
     private static final float HAZE_START = 0.1F;
+    /**
+     * Vanilla clouds float this high over every arena: above the highest block any arena template reaches (placed at
+     * y 96, 80 blocks high plus at most 32 of water) and the edge's fog, about as far above the arenas' floors as the
+     * overworld's clouds above its sea.
+     */
+    private static final float CLOUD_HEIGHT = 232;
 
     /** Blended over time, so crossing into or out of an arena or its cave never switches colours abruptly. */
     private static ArenaAtmosphere atmosphere = ArenaAtmosphere.NEUTRAL;
@@ -49,9 +60,12 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
     private static double skyLight = 1;
     /** The last computed fog colour; fog volumes take it, so they show the same weather and layout as the haze. */
     private static float[] fogColor = { 0.5F, 0.5F, 0.5F };
+    /** The terrain's haze while the clouds are drawn with their own, or null outside that. */
+    private static float[] hazeBeforeClouds;
+    private static FogShape hazeShapeBeforeClouds = FogShape.SPHERE;
 
     public ArenaDimensionEffects() {
-        super(Float.NaN, false, SkyType.NONE, false, false);
+        super(CLOUD_HEIGHT, false, SkyType.NONE, false, false);
     }
 
     @Override
@@ -75,9 +89,62 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
         return false;
     }
 
+    /**
+     * Lets vanilla draw its clouds only over an arena with an open sky (D181), lit like the arena: tinted by its light
+     * and, in a lightning arena, darkened as the weather darkens the haze. The game's cloud option applies as usual.
+     */
+    @Override
+    public boolean renderClouds(ClientLevel level, int ticks, float partialTick, PoseStack poseStack, double camX,
+            double camY, double camZ, Matrix4f projectionMatrix) {
+        if (!hasOpenSky(level)) {
+            return true;
+        }
+        // The terrain's haze, which vanilla also lays over the clouds, measures only the horizontal distance and would
+        // leave only the clouds right above the arena: the clouds fade out as far away as in the overworld instead.
+        // renderSnowAndRain, which vanilla calls right after the clouds, restores the haze.
+        float renderDistance = Minecraft.getInstance().gameRenderer.getRenderDistance();
+        hazeBeforeClouds = new float[] { RenderSystem.getShaderFogStart(), RenderSystem.getShaderFogEnd() };
+        hazeShapeBeforeClouds = RenderSystem.getShaderFogShape();
+        RenderSystem.setShaderFogStart(renderDistance - Mth.clamp(renderDistance / 10, 4, 64));
+        RenderSystem.setShaderFogEnd(renderDistance);
+        RenderSystem.setShaderFogShape(FogShape.CYLINDER);
+        Vec3 light = atmosphere.lightTint();
+        // The weather's dimming alone: the haze's light against the same light without the weather.
+        float weather = skyLight > 0 ? (float) Math.min(1, atmosphere.fogLight() / skyLight) : 1;
+        // Vanilla draws its clouds with the shader colour as left, and resets it to white afterwards.
+        RenderSystem.setShaderColor((float) light.x * weather, (float) light.y * weather, (float) light.z * weather,
+                1);
+        return false;
+    }
+
+    /**
+     * Returns whether the camera's arena has an open sky: the lava mountains, island and rainbow, the lightning layouts
+     * but the void, and the reef; not the void, cave and closed water layouts, and nowhere outside an arena.
+     */
+    static boolean hasOpenSky(ClientLevel level) {
+        ArenaBoundary boundary = ArenaConfinement.clientBoundary();
+        if (!SheeperArenas.DIMENSION.equals(level.dimension()) || boundary == null || boundary.voidEdge()
+                || boundary.roofed() || boundary.waterRing()) {
+            return false;
+        }
+        LightningArenaVariant layout = LightningArenaWeather.clientLayout();
+        if (layout != null) {
+            return layout != LightningArenaVariant.VOID;
+        }
+        Holder<Biome> biome = level.getBiome(Minecraft.getInstance().gameRenderer.getMainCamera().getBlockPosition());
+        // Of the water layouts only the reef's roof opens to the sky.
+        return !ArenaBiomes.isWater(biome) || biome.is(ArenaBiomes.WATER);
+    }
+
     @Override
     public boolean renderSnowAndRain(ClientLevel level, int ticks, float partialTick, LightTexture lightTexture,
             double cameraX, double cameraY, double cameraZ) {
+        if (hazeBeforeClouds != null) {
+            RenderSystem.setShaderFogStart(hazeBeforeClouds[0]);
+            RenderSystem.setShaderFogEnd(hazeBeforeClouds[1]);
+            RenderSystem.setShaderFogShape(hazeShapeBeforeClouds);
+            hazeBeforeClouds = null;
+        }
         return true;
     }
 

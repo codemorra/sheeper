@@ -11,24 +11,28 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Matrix4f;
 import com.mojang.math.Vector3f;
 import de.codemorra.sheeper.util.ResourceLocations;
+import de.codemorra.sheeper.world.arena.ArenaBiomes;
 import de.codemorra.sheeper.world.arena.ArenaBoundary;
 import de.codemorra.sheeper.world.arena.ArenaConfinement;
 import de.codemorra.sheeper.world.arena.LightningArenaVariant;
 import de.codemorra.sheeper.world.arena.LightningArenaWeather;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.material.FogType;
 
 /**
  * What is drawn into the arena dimension's empty sky: the rainbow layouts' dome and sheep sun, drawn by
  * {@link ArenaRainbow}, and the sun of the lightning arenas: on the island the vanilla sun disc in a soft halo, in the
  * forest and the desert only a diffuse glow, as through a cloud or haze cover. These suns stand still away from the
- * zenith and fade as clouds or a sandstorm cover the sky; the void has none. Under the open sky of an arena with a fog
- * edge (the lava sea's island, the lightning island and desert) a dome runs from the fog's colour at the horizon to a
- * deeper colour overhead, so the sky above the edge's fog is not one flat colour.
+ * zenith and fade as clouds or a sandstorm cover the sky; the void has none. Under every open sky but the rainbow
+ * layouts' a dome runs from the fog's colour at the horizon to a deeper colour overhead, so the sky is not one flat
+ * colour.
  */
 final class ArenaSky {
     private static final ResourceLocation SUN = ResourceLocations.create("minecraft", "textures/environment/sun.png");
@@ -42,6 +46,9 @@ final class ArenaSky {
      */
     private static final float[] ISLAND_ZENITH = { 0.55F, 0.7F, 0.95F };
     private static final float[] DESERT_ZENITH = { 0.8F, 0.76F, 0.7F };
+    /** Over the forest a clearer blue than its grey haze, over the reef a deeper sea blue (test values). */
+    private static final float[] FOREST_ZENITH = { 0.62F, 0.74F, 0.95F };
+    private static final float[] REEF_ZENITH = { 0.6F, 0.8F, 0.95F };
     /**
      * Over the lava sea the sky glows: at the horizon the fog's colour turned this far towards the lava's glow,
      * overhead this far and brightened by the factor (test values).
@@ -50,6 +57,10 @@ final class ArenaSky {
     private static final float LAVA_HORIZON_GLOW = 0.6F;
     private static final float LAVA_ZENITH_GLOW = 0.3F;
     private static final float LAVA_ZENITH_BRIGHTNESS = 1.25F;
+    /** Over the lava mountains the same glow, but fainter (test values). */
+    private static final float MOUNTAINS_HORIZON_GLOW = 0.3F;
+    private static final float MOUNTAINS_ZENITH_GLOW = 0.15F;
+    private static final float MOUNTAINS_ZENITH_BRIGHTNESS = 1.15F;
     private static final float ZENITH_CURVE = 0.6F;
     /** Over the desert the bright band above the horizon stays narrower (test value). */
     private static final float DESERT_ZENITH_CURVE = 0.4F;
@@ -150,34 +161,52 @@ final class ArenaSky {
     }
 
     /**
-     * Returns the sky dome of the arena the player is in, or null where none is drawn: every layout without a fog edge
-     * under an open sky. Its horizon is also the colour of the edge's fog above the ground's own colours, so the fog
-     * runs out into the dome without a band.
+     * Returns the sky dome of the arena the player is in, or null where none is drawn: under a closed or dark sky and
+     * in the rainbow layouts. Where the arena has a fog edge, its horizon is also the colour of the edge's fog above the
+     * ground's own colours, so the fog runs out into the dome without a band.
      *
      * @param layout the lightning arena's layout, or null in other arenas
      */
     static Dome dome(LightningArenaVariant layout) {
+        ClientLevel level = Minecraft.getInstance().level;
         ArenaBoundary boundary = ArenaConfinement.clientBoundary();
-        if (boundary == null || boundary.edge() == null || boundary.voidEdge() || boundary.waterRing()
-                || boundary.roofed()) {
+        if (level == null || !ArenaDimensionEffects.hasOpenSky(level)) {
             return null;
         }
         float[] fog = ArenaDimensionEffects.fogColor();
         if (layout == null) {
-            float[] zenith = mix(fog, LAVA_GLOW, LAVA_ZENITH_GLOW);
-            for (int i = 0; i < 3; i++) {
-                zenith[i] = Math.min(1, zenith[i] * LAVA_ZENITH_BRIGHTNESS);
+            Holder<Biome> biome = level
+                    .getBiome(Minecraft.getInstance().gameRenderer.getMainCamera().getBlockPosition());
+            if (ArenaBiomes.isRainbow(biome)) {
+                return null;
             }
-            return new Dome(mix(fog, LAVA_GLOW, LAVA_HORIZON_GLOW), zenith, ZENITH_CURVE);
+            if (ArenaBiomes.isWater(biome)) {
+                return shaded(fog, REEF_ZENITH, ZENITH_CURVE);
+            }
+            return boundary.edge() != null ? glowing(fog, LAVA_HORIZON_GLOW, LAVA_ZENITH_GLOW, LAVA_ZENITH_BRIGHTNESS)
+                    : glowing(fog, MOUNTAINS_HORIZON_GLOW, MOUNTAINS_ZENITH_GLOW, MOUNTAINS_ZENITH_BRIGHTNESS);
         }
-        float[] share = switch (layout) {
-            case ISLAND -> ISLAND_ZENITH;
-            case DESERT -> DESERT_ZENITH;
+        return switch (layout) {
+            case ISLAND -> shaded(fog, ISLAND_ZENITH, ZENITH_CURVE);
+            case DESERT -> shaded(fog, DESERT_ZENITH, DESERT_ZENITH_CURVE);
+            case FOREST -> shaded(fog, FOREST_ZENITH, ZENITH_CURVE);
             default -> null;
         };
-        return share == null ? null
-                : new Dome(fog.clone(), new float[] { fog[0] * share[0], fog[1] * share[1], fog[2] * share[2] },
-                        layout == LightningArenaVariant.DESERT ? DESERT_ZENITH_CURVE : ZENITH_CURVE);
+    }
+
+    /** A dome from the fog's colour at the horizon to a share of it per channel overhead. */
+    private static Dome shaded(float[] fog, float[] zenithShare, float curve) {
+        return new Dome(fog.clone(),
+                new float[] { fog[0] * zenithShare[0], fog[1] * zenithShare[1], fog[2] * zenithShare[2] }, curve);
+    }
+
+    /** A dome over lava: the fog's colour turned towards the lava's glow, overhead less but brightened. */
+    private static Dome glowing(float[] fog, float horizonGlow, float zenithGlow, float zenithBrightness) {
+        float[] zenith = mix(fog, LAVA_GLOW, zenithGlow);
+        for (int i = 0; i < 3; i++) {
+            zenith[i] = Math.min(1, zenith[i] * zenithBrightness);
+        }
+        return new Dome(mix(fog, LAVA_GLOW, horizonGlow), zenith, ZENITH_CURVE);
     }
 
     private static float[] mix(float[] from, float[] to, float share) {
