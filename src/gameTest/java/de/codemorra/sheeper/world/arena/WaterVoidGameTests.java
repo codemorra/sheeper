@@ -12,6 +12,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -163,8 +164,9 @@ public final class WaterVoidGameTests {
 
     /**
      * No water touches open air outside the portal hall, no air stands in the water's volume outside it, and every
-     * block there that can hold water holds it; the water ends the ring's width beyond the circle, below the floor
-     * and above the ceiling, with a barrier right behind.
+     * block there that can hold water holds it. At the sides a wall of water barriers stands right behind the ring's
+     * last water and the water runs on through it for {@link WaterVoidTemplate#BEYOND} blocks to vanilla barriers;
+     * below the floor and above the ceiling the water ends the ring's width away with a vanilla barrier right behind.
      */
     private static void sealed(GameTestContext context) {
         for (WaterVoidTemplate template : samples()) {
@@ -172,13 +174,14 @@ public final class WaterVoidGameTests {
             ArenaCave hall = template.portalCave(BlockPos.ZERO);
             int center = template.center().getX();
             int ring = ArenaBoundary.WATER_RING;
-            int reach = (int) Math.ceil(template.radius()) + ring + 2;
+            int beyond = WaterVoidTemplate.BEYOND;
+            int reach = (int) Math.ceil(template.radius()) + ring + beyond + 2;
             int low = template.bottom() - ring - 2;
             int high = template.surface() + ring + 2;
             String failure = null;
             for (int x = center - reach; x <= center + reach && failure == null; x++) {
                 for (int z = center - reach; z <= center + reach && failure == null; z++) {
-                    boolean inDisc = Math.hypot(x - center, z - center) <= template.radius() + ring;
+                    boolean inDisc = Math.hypot(x - center, z - center) <= template.radius() + ring + beyond;
                     for (int y = low; y <= high && failure == null; y++) {
                         failure = sealFailure(template, hall, x, y, z,
                                 inDisc && y >= template.bottom() - ring && y <= template.surface() + ring);
@@ -191,11 +194,16 @@ public final class WaterVoidGameTests {
             int middle = (template.bottom() + template.surface()) / 2;
             int last = (int) Math.floor(template.radius() + ring);
             BlockPos edge = new BlockPos(center + away.getStepX() * last, middle, center + away.getStepZ() * last);
-            expectEnd(context, template, edge, edge.relative(away), name + " beyond the circle");
+            expectEnd(context, template, edge, edge.relative(away), ModBlocks.WATER_BARRIER.get(),
+                    name + "'s ring beyond the circle");
+            int end = (int) Math.floor(template.radius() + ring + beyond);
+            BlockPos farthest = new BlockPos(center + away.getStepX() * end, middle, center + away.getStepZ() * end);
+            expectEnd(context, template, farthest, farthest.relative(away), Blocks.BARRIER,
+                    name + " beyond its water barriers");
             BlockPos lowest = new BlockPos(center, template.bottom() - ring, center);
-            expectEnd(context, template, lowest, lowest.below(), name + " below the floor");
+            expectEnd(context, template, lowest, lowest.below(), Blocks.BARRIER, name + " below the floor");
             BlockPos highestWater = new BlockPos(center, template.surface() + ring, center);
-            expectEnd(context, template, highestWater, highestWater.above(), name + " above the ceiling");
+            expectEnd(context, template, highestWater, highestWater.above(), Blocks.BARRIER, name + " above the ceiling");
         }
         context.pass();
     }
@@ -235,11 +243,11 @@ public final class WaterVoidGameTests {
     }
 
     private static void expectEnd(GameTestContext context, WaterVoidTemplate template, BlockPos water, BlockPos barrier,
-            String where) {
+            Block expected, String where) {
         BlockState last = template.blockAt(water.getX(), water.getY(), water.getZ());
         BlockState behind = template.blockAt(barrier.getX(), barrier.getY(), barrier.getZ());
-        context.expect(last.getFluidState().is(FluidTags.WATER) && behind.is(Blocks.BARRIER),
-                "The " + where + " must end in water at " + water + " with a barrier behind it, found " + last
+        context.expect(last.getFluidState().is(FluidTags.WATER) && behind.is(expected),
+                "The " + where + " must end in water at " + water + " with " + expected + " behind it, found " + last
                         + " and " + behind);
     }
 
