@@ -22,7 +22,8 @@ import net.minecraft.world.level.block.state.BlockState;
  * varied size, denser in some parts of the plateau than in others; sparse grass and dead bushes grow on it, no flowers.
  * The layout's own biome darkens the grass with a brownish tone, the foliage and the water.
  *
- * <p>The floating rock shows veins of obsidian and some crying obsidian. Inside it lies a built shrine like the desert's
+ * <p>The floating rock and the debris show veins of obsidian and some crying obsidian, every piece of debris at least
+ * one block of crying obsidian on its underside. Inside it lies a built shrine like the desert's
  * temple: a straight corridor and a rectangular hall with flat ceilings, walls of deepslate bricks, partly cracked,
  * with bands of polished deepslate, a ceiling of deepslate tiles and a floor of polished deepslate with cracked tiles.
  * Pillars of chiseled deepslate stand along the hall's side walls and carry soul torches; two soul lanterns hang on
@@ -140,6 +141,12 @@ final class LightningVoidTemplate extends LightningBasinTemplate {
     @Override
     protected Block fallRoof(int x, int y, int z) {
         return mountainRock(x, y, z);
+    }
+
+    /** As in the lava void, the debris shows the floating rock's veins of obsidian and crying obsidian on every rock. */
+    @Override
+    protected Block debrisRock(int x, int y, int z) {
+        return weepingDebrisRock(x, y, z, floatingRock(x, y, z));
     }
 
     /** The floating rock's own rock, with veins of obsidian and some crying obsidian. */
