@@ -85,8 +85,14 @@ final class ArenaEncounterGameTests {
         });
     }
 
-    /** Places the boss beside the arrival within the same chunk, which is the one that certainly ticks entities. */
-    private static int bossOffset(TestPlayer fighter) {
+    /**
+     * Places the boss beside the arrival within the same chunk, which is the one that certainly ticks entities: the
+     * neighbouring chunk may stay without entity ticking, and the arrival's x varies with the arena's seed.
+     *
+     * @param fighter the player at the arrival
+     * @return the x offset from the player, 2 or -2
+     */
+    static int bossOffset(TestPlayer fighter) {
         int x = fighter.blockPosition().getX();
         return (x + 2) >> 4 == x >> 4 ? 2 : -2;
     }
