@@ -24,15 +24,15 @@ import net.minecraft.world.phys.Vec3;
  * @param voidEdge whether the edge borders the void: it then carries black fog all around but no side bound
  * @param roofed whether a rock ceiling covers the arena, as in the cave layout, which keeps it darker
  * @param waterRing whether a ring of water {@link #WATER_RING} blocks wide surrounds the arena beyond its edge, above
- *        its ceiling and below its floor, inside barriers that stand at the bounds (D178): darkening over its first
- *        {@link #WARNING_RING} blocks, pitch black and drowning beyond; it then sets no side bound
+ *        its ceiling and below its floor, inside barriers that stand at the bounds (D178): darkening into pitch black over
+ *        its first {@link #WARNING_RING} blocks, drowning beyond; it then sets no side bound
  */
 public record ArenaBoundary(int minX, int minZ, int maxX, int maxZ, int bottom, int ceiling,
         @Nullable ArenaEdge edge, boolean voidEdge, boolean roofed, boolean waterRing) {
     /** Width of the water void's ring of water beyond its edge, above and below. */
-    public static final int WATER_RING = 10;
-    /** Width of the ring's inner part, which only darkens; beyond it players drown. */
-    public static final int WARNING_RING = 5;
+    public static final int WATER_RING = 15;
+    /** Width of the ring's inner part, which only darkens into black; beyond it players drown. */
+    public static final int WARNING_RING = 10;
     /** Ceiling height above the origin. Every crest rises above it, so nobody can climb over or see out. */
     static final int CEILING = LavaArenaLayout.FLOOR + 24;
     /** Floor height above the origin: the top face of the bedrock layer. */

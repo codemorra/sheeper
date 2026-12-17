@@ -79,7 +79,7 @@ public final class ArenaFogRenderer {
     /** The void's fog closes in overhead from this far above the arena's ceiling. */
     private static final double VOID_FOG_ABOVE_CEILING = 8.0D;
     /**
-     * The water void's ring closes up completely over these blocks beyond its warning part, so the drowning part lies
+     * The water void's ring closes up completely over its warning part's last blocks, so the drowning part beyond lies
      * in pitch black (test value).
      */
     private static final double RING_CLOSE = 2.0D;
@@ -421,11 +421,11 @@ public final class ArenaFogRenderer {
         // The island's sea is clear: where the view ends on its surface, the fog goes on through it to its floor.
         shader.getUniform("FogHeights").set(floor, layout == LightningArenaVariant.ISLAND && !dark
                 ? (float) (sea + WATER_SURFACE) : floor);
-        shader.getUniform("FogRamp").set((float) (ring ? ArenaBoundary.WARNING_RING : ArenaEdge.FOG_RAMP));
-        // Up to where the terrain ends the fog closes up completely; the water void's ring beyond its warning part.
-        shader.getUniform("FogEnd").set((float) (ring ? ArenaBoundary.WARNING_RING + RING_CLOSE
-                : ArenaEdge.SEA_BEYOND_FOG));
-        shader.getUniform("FogLimitClose").set(ring ? (float) (ArenaBoundary.WARNING_RING + RING_CLOSE) : 0.0F);
+        shader.getUniform("FogRamp").set((float) (ring ? ArenaBoundary.WARNING_RING - RING_CLOSE
+                : ArenaEdge.FOG_RAMP));
+        // Up to where the terrain ends the fog closes up completely; the water void's ring at its drowning part.
+        shader.getUniform("FogEnd").set((float) (ring ? ArenaBoundary.WARNING_RING : ArenaEdge.SEA_BEYOND_FOG));
+        shader.getUniform("FogLimitClose").set(ring ? (float) ArenaBoundary.WARNING_RING : 0.0F);
         ArenaCave shelter = ring ? ArenaCave.client() : null;
         if (shelter != null) {
             // The portal hall lies in the ring, but stays clear of it.
@@ -438,13 +438,13 @@ public final class ArenaFogRenderer {
             shader.getUniform("FogShelterMax").set(0.0F, 0.0F, 0.0F);
         }
         if (ring) {
-            // Darkness all around: darkening over the warning part beyond the circle, below the floor and above the
-            // ceiling, each the ring's width inside the barriers.
+            // Darkness all around: darkening into black over the warning part beyond the circle, below the floor and
+            // above the ceiling, each the ring's width inside the barriers.
             shader.getUniform("FogFade").set((float) UNFADED, (float) (UNFADED + 1));
             shader.getUniform("FogLimits").set((float) (boundary.bottom() + ArenaBoundary.WATER_RING - camera.y),
-                    (float) ArenaBoundary.WARNING_RING,
+                    (float) (ArenaBoundary.WARNING_RING - RING_CLOSE),
                     (float) (boundary.ceiling() - ArenaBoundary.WATER_RING - camera.y),
-                    (float) ArenaBoundary.WARNING_RING);
+                    (float) (ArenaBoundary.WARNING_RING - RING_CLOSE));
         } else if (dark) {
             // Darkness all around: unfaded beyond the edge, closing in overhead and below the plateau.
             shader.getUniform("FogFade").set((float) UNFADED, (float) (UNFADED + 1));
