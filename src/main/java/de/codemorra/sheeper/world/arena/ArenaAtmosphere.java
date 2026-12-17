@@ -71,6 +71,13 @@ public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, d
             new Vec3(0.84, 0.92, 1.0), 1.4, 0.4, 0.18);
 
     /**
+     * Water void: a thin, dark blue-black haze in cool, dim light, so the plateaus' lights stand out in the dark water
+     * (test values).
+     */
+    public static final ArenaAtmosphere WATER_VOID = new ArenaAtmosphere(new Vec3(0.4, 0.55, 0.8),
+            new Vec3(0.84, 0.9, 1.0), 0.3, 0.25, 0.2);
+
+    /**
      * Rainbow layouts of every element: a thin haze in neutral light, much brighter than the other arenas, so their
      * colourful world looks cheerful even in its shade; the client gives the haze its rainbow colour, so the fog tint
      * here stays white (test values).
@@ -112,6 +119,9 @@ public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, d
         }
         if (biome.is(ArenaBiomes.WATER_GROTTO)) {
             return WATER_GROTTO;
+        }
+        if (biome.is(ArenaBiomes.WATER_VOID)) {
+            return WATER_VOID;
         }
         if (ArenaBiomes.isRainbow(biome)) {
             return RAINBOW;

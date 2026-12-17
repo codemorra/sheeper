@@ -15,6 +15,8 @@ uniform float FogDensity;
 // FogLimits.z over FogLimits.w blocks, everywhere, unless its ramp is 0. The curve's radius is r(t) = a0 + sum(ak cos kt + bk sin kt) for k = 1..4 with
 // FogPolarA = (a0, a1, b1, a2), FogPolarB = (b2, a3, b3, a4), FogPolarC.x = b4; FogPolarC.yz bound the radius.
 // Between FogRamp and FogEnd beyond the curve the fog closes up completely, so the end of the terrain stays hidden.
+// If FogLimitClose > 0, the fog above and below also closes up completely between its ramp and FogLimitClose blocks
+// beyond its limit. If FogShelterMax.x > FogShelterMin.x, no fog lies in the box between them.
 // If FogTintBlend.y > FogTintBlend.x, the fog takes FogLowTint below FogTintBlend.x and blends into ArenaFogTint up to
 // FogTintBlend.y. If FogHeights.y > FogHeights.x, it is the height of a clear sea's surface: rays ending there go on
 // through the water to its floor in SeaFloorDepth, so the fog hides the sea floor's end.
@@ -32,6 +34,9 @@ uniform vec3 FogPolarC;
 uniform vec2 FogFade;
 uniform float FogRamp;
 uniform float FogEnd;
+uniform float FogLimitClose;
+uniform vec3 FogShelterMin;
+uniform vec3 FogShelterMax;
 uniform vec4 FogLimits;
 uniform vec3 FogLowTint;
 uniform vec2 FogTintBlend;
@@ -268,10 +273,20 @@ void main() {
             float fog = beyond > 0.0 ? (smoothstep(0.0, FogRamp, beyond)
                     + smoothstep(FogRamp, FogEnd, beyond) * END_DENSITY) * edgeFade(position.y) : 0.0;
             if (FogLimits.y > 0.0) {
-                fog = max(fog, smoothstep(0.0, FogLimits.y, FogLimits.x - position.y));
+                float below = FogLimits.x - position.y;
+                float closed = FogLimitClose > FogLimits.y
+                        ? smoothstep(FogLimits.y, FogLimitClose, below) * END_DENSITY : 0.0;
+                fog = max(fog, smoothstep(0.0, FogLimits.y, below) + closed);
             }
             if (FogLimits.w > 0.0) {
-                fog = max(fog, smoothstep(0.0, FogLimits.w, position.y - FogLimits.z));
+                float above = position.y - FogLimits.z;
+                float closed = FogLimitClose > FogLimits.w
+                        ? smoothstep(FogLimits.w, FogLimitClose, above) * END_DENSITY : 0.0;
+                fog = max(fog, smoothstep(0.0, FogLimits.w, above) + closed);
+            }
+            if (FogShelterMax.x > FogShelterMin.x && all(greaterThanEqual(position, FogShelterMin))
+                    && all(lessThanEqual(position, FogShelterMax))) {
+                fog = 0.0;
             }
             optical += stepLength * fog;
             if (blended) {
