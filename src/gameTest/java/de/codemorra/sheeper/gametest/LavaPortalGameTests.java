@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import de.codemorra.sheeper.SheeperMod;
@@ -11,15 +12,21 @@ import de.codemorra.sheeper.block.ArenaPortalBlock;
 import de.codemorra.sheeper.block.SheeperWoolBlock;
 import de.codemorra.sheeper.event.SheeperArenaEvents;
 import de.codemorra.sheeper.registry.ModBlocks;
+import de.codemorra.sheeper.registry.ModEntities;
 import de.codemorra.sheeper.registry.ModItems;
 import de.codemorra.sheeper.util.ResourceLocations;
 import de.codemorra.sheeper.world.arena.ArenaLayoutUnlocks;
 import de.codemorra.sheeper.world.arena.ArenaPlacement;
 import de.codemorra.sheeper.world.arena.ArenaProtection;
 import de.codemorra.sheeper.world.arena.ArenaSlotGameTests;
+import de.codemorra.sheeper.world.arena.ArenaSizeLimits;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.ArenaTravel;
+import de.codemorra.sheeper.world.arena.LavaArenaBoundaryGameTests;
+import de.codemorra.sheeper.world.arena.LavaArenaSettings;
 import de.codemorra.sheeper.world.arena.LavaArenaVariant;
+import de.codemorra.sheeper.world.arena.LavaTerrain;
+import de.codemorra.sheeper.world.arena.LightningArenaSettings;
 import de.codemorra.sheeper.world.arena.LightningArenaVariant;
 import de.codemorra.sheeper.world.arena.PortalFrame;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
@@ -48,6 +55,8 @@ final class LavaPortalGameTests {
     private static final int TRANSFER_TICKS = 20;
     /** Time a player's portal cooldown may take to expire after the previous transfer. */
     private static final int COOLDOWN_TICKS = 20;
+    /** Timeout of a scene that builds a layout, returns through its portal and then checks its bounds. */
+    private static final int RETURN_AND_BOUNDS_TICKS = 300;
 
     private LavaPortalGameTests() {
     }
@@ -59,58 +68,46 @@ final class LavaPortalGameTests {
                 LavaPortalGameTests::savedReturn));
         tests.add(new SheeperGameTests.Scenario("lava_portal_returns_players_after_death",
                 LavaPortalGameTests::deathReturn));
-        tests.add(new SheeperGameTests.Scenario("lava_arena_return_portal_leads_back_without_bouncing", 250,
-                context -> returnPortal(context, null)));
-        tests.add(new SheeperGameTests.Scenario("lightning_arena_return_portal_leads_back_without_bouncing", 250,
-                context -> {
-                    context.fixedArea(ArenaPortalBlock.Type.LIGHTNING, 2500);
-                    context.onlyLayout(LightningArenaVariant.FOREST);
-                    returnPortal(context, "lightning_forest", new ItemStack(ModItems.LIGHTNING_CORE.get()),
-                            Blocks.MOSSY_COBBLESTONE);
-                }).in(GameTestGroup.LIGHTNING));
-        tests.add(new SheeperGameTests.Scenario("lightning_island_return_portal_leads_back_without_bouncing", 250,
-                context -> {
-                    context.fixedArea(ArenaPortalBlock.Type.LIGHTNING, 2500);
-                    context.onlyLayout(LightningArenaVariant.ISLAND);
-                    returnPortal(context, "lightning_island", new ItemStack(ModItems.LIGHTNING_CORE.get()),
-                            Blocks.MOSSY_COBBLESTONE);
-                }).in(GameTestGroup.LIGHTNING));
+        // Each layout's arena is built once for its return portal and its bounds, with the seeds and settings the
+        // bound checks have always used.
+        tests.add(new SheeperGameTests.Scenario("lava_mountains_return_portal_and_ceiling_hold", RETURN_AND_BOUNDS_TICKS,
+                context -> lavaReturn(context, LavaArenaVariant.MOUNTAINS, 53, Blocks.POLISHED_BASALT,
+                        reservation -> LavaArenaBoundaryGameTests.ceilingHolds(context, reservation, context::pass))));
+        tests.add(new SheeperGameTests.Scenario("lava_island_return_portal_and_side_bound_hold", RETURN_AND_BOUNDS_TICKS,
+                context -> lavaReturn(context, LavaArenaVariant.ISLAND, 61, Blocks.POLISHED_BASALT,
+                        reservation -> LavaArenaBoundaryGameTests.sideBoundHolds(context, reservation,
+                                new LavaArenaSettings(LavaArenaVariant.MOUNTAINS, LavaTerrain.craterOnly(20)),
+                                context::pass))));
+        // Above the void the return portal stands in obsidian, crying only at the corners.
+        tests.add(new SheeperGameTests.Scenario("lava_void_return_portal_and_edge_hold", RETURN_AND_BOUNDS_TICKS,
+                context -> lavaReturn(context, LavaArenaVariant.VOID, 63, Blocks.OBSIDIAN,
+                        reservation -> LavaArenaBoundaryGameTests.voidEdgeHolds(context, reservation,
+                                ModEntities.LAVA_SHEEPER.get(), context::pass))));
+        tests.add(new SheeperGameTests.Scenario("lava_cave_return_portal_and_ceiling_hold", RETURN_AND_BOUNDS_TICKS,
+                context -> lavaReturn(context, LavaArenaVariant.CAVE, 67, Blocks.POLISHED_BASALT,
+                        reservation -> LavaArenaBoundaryGameTests.caveCeilingHolds(context, reservation, context::pass))));
+        tests.add(new SheeperGameTests.Scenario("lightning_forest_return_portal_and_ceiling_hold", RETURN_AND_BOUNDS_TICKS,
+                context -> lightningReturn(context, LightningArenaVariant.FOREST, 53, Blocks.MOSSY_COBBLESTONE,
+                        reservation -> LavaArenaBoundaryGameTests.ceilingHolds(context, reservation, context::pass)))
+                .in(GameTestGroup.LIGHTNING));
+        tests.add(new SheeperGameTests.Scenario("lightning_island_return_portal_ceiling_and_side_bound_hold",
+                RETURN_AND_BOUNDS_TICKS,
+                context -> lightningReturn(context, LightningArenaVariant.ISLAND, 61, Blocks.MOSSY_COBBLESTONE,
+                        reservation -> LavaArenaBoundaryGameTests.ceilingHolds(context, reservation,
+                                () -> LavaArenaBoundaryGameTests.sideBoundHolds(context, reservation,
+                                        new LightningArenaSettings(LightningArenaVariant.FOREST, 15), context::pass))))
+                .in(GameTestGroup.LIGHTNING));
+        // The ruin's return portal stands in a frame of chiseled sandstone; the desert has no bound of its own to check.
         tests.add(new SheeperGameTests.Scenario("lightning_desert_return_portal_leads_back_without_bouncing", 250,
-                context -> {
-                    context.fixedArea(ArenaPortalBlock.Type.LIGHTNING, 2500);
-                    context.onlyLayout(LightningArenaVariant.DESERT);
-                    // The ruin's return portal stands in a frame of chiseled sandstone.
-                    returnPortal(context, "lightning_desert", new ItemStack(ModItems.LIGHTNING_CORE.get()),
-                            Blocks.CHISELED_SANDSTONE);
-                }).in(GameTestGroup.LIGHTNING));
-        tests.add(new SheeperGameTests.Scenario("lightning_void_return_portal_leads_back_without_bouncing", 250,
-                context -> {
-                    context.fixedArea(ArenaPortalBlock.Type.LIGHTNING, 2500);
-                    context.onlyLayout(LightningArenaVariant.VOID);
-                    // The shrine's return portal stands in obsidian, crying only at the corners.
-                    returnPortal(context, "lightning_void", new ItemStack(ModItems.LIGHTNING_CORE.get()),
-                            Blocks.OBSIDIAN);
-                }).in(GameTestGroup.LIGHTNING));
-        tests.add(new SheeperGameTests.Scenario("lava_island_return_portal_leads_back_without_bouncing", 250,
-                context -> {
-                    // The only enabled layout, so the portal's seed must choose the island.
-                    context.onlyLayout(LavaArenaVariant.ISLAND);
-                    returnPortal(context, "lava_island");
-                }));
-        tests.add(new SheeperGameTests.Scenario("lava_void_return_portal_leads_back_without_bouncing", 250,
-                context -> {
-                    // The only enabled layout, so the portal's seed must choose the void.
-                    context.onlyLayout(LavaArenaVariant.VOID);
-                    // Above the void the return portal stands in obsidian, crying only at the corners.
-                    context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
-                    returnPortal(context, "lava_void", LavaPortalActivationGameTests.core(1, null), Blocks.OBSIDIAN);
-                }));
-        tests.add(new SheeperGameTests.Scenario("lava_cave_return_portal_leads_back_without_bouncing", 250,
-                context -> {
-                    // The only enabled layout, so the portal's seed must choose the cave.
-                    context.onlyLayout(LavaArenaVariant.CAVE);
-                    returnPortal(context, "lava_cave");
-                }));
+                context -> lightningReturn(context, LightningArenaVariant.DESERT, 53, Blocks.CHISELED_SANDSTONE,
+                        reservation -> context.pass()))
+                .in(GameTestGroup.LIGHTNING));
+        // The shrine's return portal stands in obsidian, crying only at the corners.
+        tests.add(new SheeperGameTests.Scenario("lightning_void_return_portal_and_edge_hold", RETURN_AND_BOUNDS_TICKS,
+                context -> lightningReturn(context, LightningArenaVariant.VOID, 63, Blocks.OBSIDIAN,
+                        reservation -> LavaArenaBoundaryGameTests.voidEdgeHolds(context, reservation,
+                                ModEntities.LIGHTNING_SHEEPER.get(), context::pass)))
+                .in(GameTestGroup.LIGHTNING));
         tests.add(new SheeperGameTests.Scenario("lava_arena_return_portal_leads_to_its_own_entrance", 310,
                 LavaPortalGameTests::foreignReturnPortal));
         tests.add(new SheeperGameTests.Scenario("lava_arena_return_command_is_for_operators",
@@ -318,18 +315,39 @@ final class LavaPortalGameTests {
     }
 
     /**
-     * @param layout the path of the template ID the arena must be built from, or null for any layout
+     * Opens a lava portal to the only enabled layout with the bound checks' settings (crater lake 20 %, no further
+     * lava, no geysers) at the smallest area and runs {@link #returnPortal}.
      */
-    private static void returnPortal(GameTestContext context, String layout) {
-        context.fixedArea(ArenaPortalBlock.Type.LAVA, 2500);
-        returnPortal(context, layout, LavaPortalActivationGameTests.core(1, null), Blocks.POLISHED_BASALT);
+    private static void lavaReturn(GameTestContext context, LavaArenaVariant layout, long seed, Block frameBlock,
+            Consumer<ArenaSlots.Reservation> then) {
+        context.fixedArea(ArenaPortalBlock.Type.LAVA, ArenaSizeLimits.MIN_AREA);
+        context.onlyLayout(layout);
+        returnPortal(context, "lava_" + layout.token(), LavaPortalActivationGameTests.core(1,
+                seed + "@" + ArenaSizeLimits.MIN_AREA + "@" + layout.token() + "@0@20@-@0"), frameBlock, then);
+    }
+
+    /**
+     * Opens a lightning portal to the only enabled layout with a water share of 15 % at the smallest area and runs
+     * {@link #returnPortal}.
+     */
+    private static void lightningReturn(GameTestContext context, LightningArenaVariant layout, long seed,
+            Block frameBlock, Consumer<ArenaSlots.Reservation> then) {
+        context.fixedArea(ArenaPortalBlock.Type.LIGHTNING, ArenaSizeLimits.MIN_AREA);
+        context.onlyLayout(layout);
+        returnPortal(context, "lightning_" + layout.token(), LavaPortalActivationGameTests.core(
+                ModItems.LIGHTNING_CORE.get(), seed + "@" + ArenaSizeLimits.MIN_AREA + "@" + layout.token() + "@15"),
+                frameBlock, then);
     }
 
     /**
      * Travels through a portal opened with the core, checks the return portal in its element's frame behind the
      * arrival and returns through it without bouncing.
+     *
+     * @param layout the path of the template ID the arena must be built from
+     * @param then continues with the arena, which stays reserved, once the visitor is back at the entry portal
      */
-    private static void returnPortal(GameTestContext context, String layout, ItemStack core, Block frameBlock) {
+    private static void returnPortal(GameTestContext context, String layout, ItemStack core, Block frameBlock,
+            Consumer<ArenaSlots.Reservation> then) {
         PortalFrame frame = TestPortals.activateWith(context, 11, 12, core);
         BlockPos entry = frame.anchor();
         TestPlayer player = context.player(context.level, TestPortals.opening(frame));
@@ -339,10 +357,8 @@ final class LavaPortalGameTests {
             ArenaPlacement placement = ArenaProtection.placementAt(arenas, player.blockPosition());
             context.expect(placement != null && player.blockPosition().equals(placement.arrival()),
                     "The visitor must arrive at the arena's arrival: " + ArenaPortalStates.player("visitor", player));
-            if (layout != null) {
-                String built = ArenaSlots.get(arenas).reservationForPortal(entry).orElseThrow().template().getPath();
-                context.expect(built.equals(layout), "The arena must have the layout " + layout + ", not " + built);
-            }
+            String built = ArenaSlots.get(arenas).reservationForPortal(entry).orElseThrow().template().getPath();
+            context.expect(built.equals(layout), "The arena must have the layout " + layout + ", not " + built);
             Direction facing = placement.arrivalFacing();
             context.expect(Math.abs(Mth.wrapDegrees(player.getYRot() - facing.toYRot())) < 0.01F,
                     "The visitor must face the cave exit " + facing + ", yaw " + player.getYRot());
@@ -374,7 +390,7 @@ final class LavaPortalGameTests {
                                 context.expect(player.position().distanceToSqr(Vec3.atBottomCenterOf(entry)) <= 16,
                                         "The return portal must lead back to the entry portal: "
                                                 + ArenaPortalStates.player("visitor", player));
-                                context.pass();
+                                then.accept(ArenaSlots.get(arenas).reservationForPortal(entry).orElseThrow());
                             });
                         });
             });
