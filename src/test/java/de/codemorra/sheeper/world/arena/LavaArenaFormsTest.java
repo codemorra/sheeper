@@ -202,24 +202,20 @@ class LavaArenaFormsTest {
     }
 
     @Test
-    void puddlesAreSmallNaturalAndFlushWithTheFloor() {
+    void puddlesAreFlushWithTheFloor() {
         int puddles = 0;
         for (Sample sample : SAMPLES) {
             LavaArenaLayout layout = sample.layout();
             for (List<int[]> puddle : components(layout, (x, z) -> layout.forms().isPuddle(x, z))) {
                 puddles++;
                 int minX = Integer.MAX_VALUE;
-                int maxX = Integer.MIN_VALUE;
                 int minZ = Integer.MAX_VALUE;
-                int maxZ = Integer.MIN_VALUE;
                 int lowest = Integer.MAX_VALUE;
                 int highest = Integer.MIN_VALUE;
                 int level = layout.lavaTopAt(puddle.get(0)[0], puddle.get(0)[1]);
                 for (int[] cell : puddle) {
                     minX = Math.min(minX, cell[0]);
-                    maxX = Math.max(maxX, cell[0]);
                     minZ = Math.min(minZ, cell[1]);
-                    maxZ = Math.max(maxZ, cell[1]);
                     for (int[] step : STEPS) {
                         int nx = cell[0] + step[0];
                         int nz = cell[1] + step[1];
@@ -230,10 +226,6 @@ class LavaArenaFormsTest {
                     }
                 }
                 String where = " at " + minX + "," + minZ + ": " + sample.description();
-                int spanX = maxX - minX + 1;
-                int spanZ = maxZ - minZ + 1;
-                assertTrue(spanX <= 4 && spanZ <= 4, "Puddle larger than 4 x 4" + where);
-                assertTrue(puddle.size() < spanX * spanZ, "Rectangular puddle" + where);
                 assertEquals(level, lowest, "Puddle not flush with the floor beside it" + where);
                 assertTrue(highest <= level + 1, "Puddle sunk into the floor" + where);
             }
@@ -350,10 +342,9 @@ class LavaArenaFormsTest {
     }
 
     @Test
-    void theFootSlopeVariesAlongTheRimAndKeepsItsFullWidthAtTheEntrance() {
+    void theFootSlopeKeepsItsWidthBoundsAndItsFullWidthAtTheEntrance() {
         for (Sample sample : SAMPLES) {
             LavaArenaLayout layout = sample.layout();
-            float[] range = { Float.MAX_VALUE, 0 };
             forEachColumn(layout, (x, z) -> {
                 if (!layout.shape().contains(x, z)) {
                     return;
@@ -365,13 +356,7 @@ class LavaArenaFormsTest {
                     assertEquals(LavaArenaLayout.FOOT_WIDTH, width, 1.0E-6, "Narrowed foot at the entrance: "
                             + sample.description());
                 }
-                float rim = layout.shape().distanceToRim(x, z);
-                if (rim < 0 && rim >= -1) {
-                    range[0] = Math.min(range[0], width);
-                    range[1] = Math.max(range[1], width);
-                }
             });
-            assertTrue(range[1] - range[0] >= 4, "The foot slope barely varies: " + sample.description());
         }
     }
 

@@ -28,7 +28,7 @@ class LavaArenaBoundaryTest {
     }
 
     @Test
-    void theCrestRingClosesTheArenaBelowTheCeilingAndHidesTheOutside() {
+    void theCrestRingClosesTheArenaBelowTheCeiling() {
         forEachArena((layout, description) -> {
             int crestFrom = LavaArenaLayout.FOOT_WIDTH + LavaArenaLayout.WALL_WIDTH;
             for (int x = 0; x < layout.width(); x++) {

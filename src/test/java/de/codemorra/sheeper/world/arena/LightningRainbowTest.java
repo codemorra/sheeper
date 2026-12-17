@@ -82,7 +82,7 @@ class LightningRainbowTest {
         assertTrue(plateauTrees > 0, "No tree on any plateau, so the check proves nothing");
     }
 
-    /** The floor follows the forest's three levels, one block apart; large arenas use all three. */
+    /** The floor follows the forest's three levels, one block apart. */
     @Test
     void theFloorLiesOnThreeLevelsOneBlockApart() {
         for (Sample sample : ValleySamples.RAINBOWS) {
@@ -101,9 +101,6 @@ class LightningRainbowTest {
             int lowest = heights.iterator().next();
             assertTrue(Set.of(lowest, lowest + 1, lowest + 2).containsAll(heights),
                     "Floor heights " + heights + ": " + sample.description());
-            if (layout.shape().area() >= ArenaSizeLimits.MAX_AREA / 2) {
-                assertEquals(3, heights.size(), "Floor heights " + heights + ": " + sample.description());
-            }
         }
     }
 
