@@ -50,9 +50,9 @@ public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, d
      */
     public static final ArenaAtmosphere LIGHTNING_ISLAND = new ArenaAtmosphere(new Vec3(0.82, 0.92, 1.0),
             new Vec3(1.0, 0.93, 0.78), 0.2, 1.15, 0.85);
-    /** Desert: a warm, sandy haze and a bright, slightly warm light (test values). */
+    /** Desert: a warm, sandy haze in the island's full, golden daylight (test values). */
     public static final ArenaAtmosphere LIGHTNING_DESERT = new ArenaAtmosphere(new Vec3(1.0, 0.88, 0.7),
-            new Vec3(1.0, 0.97, 0.92), 0.45, 0.9, 0.34);
+            LIGHTNING_ISLAND.lightTint, 0.45, 0.9, LIGHTNING_ISLAND.ambientLight);
     /** Void: the lava void's pitch black haze, which hides the world's end, in a cool, slightly dimmer light. */
     public static final ArenaAtmosphere LIGHTNING_VOID = new ArenaAtmosphere(WHITE, new Vec3(0.9, 0.93, 0.98), 1, 0,
             0.24);
