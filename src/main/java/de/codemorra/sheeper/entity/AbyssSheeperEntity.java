@@ -505,7 +505,28 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
         return defaultAttack.isClosingOnTarget();
     }
 
-    /** Checks a horizontal circle around the center of the saved spawn block. */
+    /**
+     * Returns whether the boss keeps to its home zone because no fight runs: it waits for its fight or recovers after
+     * every fighter has left.
+     */
+    public boolean isKeptHome() {
+        return level instanceof ServerLevel server && ArenaBosses.entry(server, this)
+                .filter(entry -> entry.stage() != ArenaEntry.Stage.FIGHT).isPresent();
+    }
+
+    /** Returns the horizontal radius of the home zone around the arena's center: its layout's middle clearing. */
+    public double getHomeRadius() {
+        ArenaWaterBody body = waterBody();
+        return body == null ? 0 : body.homeRadius();
+    }
+
+    /** Returns whether the whole body would stand within the home zone at this horizontal feet position. */
+    public boolean isWithinHome(double x, double z) {
+        double reach = getHomeRadius() - getBbWidth() / 2;
+        return reach > 0 && horizontalDistanceSquared(x, z) <= reach * reach;
+    }
+
+    /** Checks a horizontal circle around the arena's center that reaches its water's edge. */
     public boolean isWithinMovementArea(double x, double z) {
         return horizontalDistanceSquared(x, z) <= getMovementRadius() * getMovementRadius();
     }

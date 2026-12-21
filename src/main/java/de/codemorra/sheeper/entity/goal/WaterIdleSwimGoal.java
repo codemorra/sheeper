@@ -14,7 +14,9 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Quietly roams the flooded arena while no combat target is present. Reuses
- * full-body water navigation, without combat orbiting or sprint boosts.
+ * full-body water navigation, without combat orbiting or sprint boosts. While no
+ * fight runs, the boss swims back to its home zone at once and then roams only
+ * inside it.
  */
 public final class WaterIdleSwimGoal extends Goal {
     private final AbyssSheeperEntity boss;
@@ -60,8 +62,9 @@ public final class WaterIdleSwimGoal extends Goal {
         }
         long now = boss.level.getGameTime();
         double speed = WaterSheeperConfig.WATER_MOVEMENT_SPEED.get() * WaterSheeperConfig.WATER_IDLE_SPEED.get();
-        if (boss.getNavigation().isDone() && now >= nextPlanTick) {
-            Path path = choosePath();
+        boolean returning = boss.isKeptHome() && !boss.isWithinHome(boss.getX(), boss.getZ());
+        if (boss.getNavigation().isDone() && (now >= nextPlanTick || returning)) {
+            Path path = returning ? chooseReturnPath() : choosePath();
             if (boss.tryBubbleRecovery(path != null)) {
                 return;
             }
@@ -89,7 +92,8 @@ public final class WaterIdleSwimGoal extends Goal {
      */
     @Nullable
     private Path choosePath() {
-        double leg = Math.min(12, Math.max(3, boss.getMovementRadius() / 3));
+        boolean home = boss.isKeptHome();
+        double leg = Math.min(12, Math.max(3, (home ? boss.getHomeRadius() : boss.getMovementRadius()) / 3));
         double offset = (int) (boss.getBbWidth() + 1.0F) * 0.5D;
         int pathAttempts = 0;
         for (int attempt = 0; attempt < 16 && pathAttempts < 4; attempt++) {
@@ -100,12 +104,12 @@ public final class WaterIdleSwimGoal extends Goal {
             BlockPos node = new BlockPos(desired.x - offset, desired.y, desired.z - offset);
             Vec3 destination = new Vec3(node.getX() + offset, node.getY(), node.getZ() + offset);
             if (destination.distanceToSqr(boss.position()) < 1 || !boss.canSwimAt(destination)
-                    || !boss.isWithinMovementArea(destination.x, destination.z)) {
+                    || !allows(destination, home)) {
                 continue;
             }
             pathAttempts++;
             Path path = boss.getNavigation().createPath(node, 0);
-            if (path != null && path.getNodeCount() > 1 && pathInsideArena(path)
+            if (path != null && path.getNodeCount() > 1 && pathInside(path, home)
                     && path.getEntityPosAtNode(boss, path.getNodeCount() - 1).distanceToSqr(boss.position()) >= 1) {
                 return path;
             }
@@ -114,13 +118,55 @@ public final class WaterIdleSwimGoal extends Goal {
     }
 
     /**
-     * Rechecks whole-body clearance and keeps idle detours within the movement
-     * boundary.
+     * Swims legs toward the home zone's middle, each at most the usual leg long, so
+     * a route across the whole arena needs no long path search. Legs that only
+     * slide sideways are skipped, so every leg brings the boss nearer.
+     *
+     * @return a route that ends nearer the middle, or null
      */
-    private boolean pathInsideArena(Path path) {
+    @Nullable
+    private Path chooseReturnPath() {
+        Vec3 middle = Vec3.atBottomCenterOf(boss.getArenaCenter());
+        Vec3 toMiddle = new Vec3(middle.x - boss.getX(), 0, middle.z - boss.getZ());
+        double remaining = toMiddle.length();
+        double leg = Math.min(12, remaining);
+        double offset = (int) (boss.getBbWidth() + 1.0F) * 0.5D;
+        for (int attempt = 0; attempt < 8; attempt++) {
+            // Widen the spread with each attempt, so an obstacle straight ahead can be passed.
+            double angle = (boss.getRandom().nextDouble() - 0.5D) * attempt * 0.25D;
+            Vec3 step = toMiddle.normalize().yRot((float) angle).scale(leg * (1 - attempt * 0.08D));
+            Vec3 desired = boss.clampSwimmingPosition(boss.position().add(step.x,
+                    (boss.getRandom().nextDouble() - 0.5D) * 6, step.z));
+            BlockPos node = new BlockPos(desired.x - offset, desired.y, desired.z - offset);
+            Vec3 destination = new Vec3(node.getX() + offset, node.getY(), node.getZ() + offset);
+            if (!boss.canSwimAt(destination) || horizontalDistance(destination, middle) >= remaining - 1) {
+                continue;
+            }
+            Path path = boss.getNavigation().createPath(node, 0);
+            if (path != null && path.getNodeCount() > 1 && pathInside(path, false) && horizontalDistance(
+                    path.getEntityPosAtNode(boss, path.getNodeCount() - 1), middle) < remaining - 1) {
+                return path;
+            }
+        }
+        return null;
+    }
+
+    private static double horizontalDistance(Vec3 point, Vec3 middle) {
+        return Math.sqrt((point.x - middle.x) * (point.x - middle.x) + (point.z - middle.z) * (point.z - middle.z));
+    }
+
+    private boolean allows(Vec3 point, boolean home) {
+        return home ? boss.isWithinHome(point.x, point.z) : boss.isWithinMovementArea(point.x, point.z);
+    }
+
+    /**
+     * Rechecks whole-body clearance and keeps idle detours within the movement
+     * boundary, or within the home zone while the boss keeps to it.
+     */
+    private boolean pathInside(Path path, boolean home) {
         for (int index = 1; index < path.getNodeCount(); index++) {
             Vec3 point = path.getEntityPosAtNode(boss, index);
-            if (!boss.canSwimAt(point) || !boss.isWithinMovementArea(point.x, point.z)) {
+            if (!boss.canSwimAt(point) || !allows(point, home)) {
                 return false;
             }
         }

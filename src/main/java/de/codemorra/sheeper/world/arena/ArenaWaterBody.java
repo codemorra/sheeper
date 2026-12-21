@@ -58,6 +58,11 @@ public final class ArenaWaterBody {
         return center;
     }
 
+    /** Returns the horizontal radius of the boss's home zone around {@link #center()}: the layout's middle clearing. */
+    public double homeRadius() {
+        return template.homeRadius();
+    }
+
     /**
      * Returns the largest horizontal distance from the center to a water cell of the surface layer where mobs may be,
      * in blocks.
