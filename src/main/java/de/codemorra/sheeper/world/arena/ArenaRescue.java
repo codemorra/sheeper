@@ -109,7 +109,9 @@ public final class ArenaRescue {
 
     /**
      * Moves a rescued player to the portal room. Called at the end of the player's tick, after vanilla has applied the
-     * cancelled hit's knockback, so the move clears it instead of carrying the player on into the return portal.
+     * cancelled hit's knockback, so the move clears it instead of carrying the player on into the return portal. Clears
+     * the harms again after the move: until then the player stayed where the hit came, and lava, for example, set
+     * them on fire anew.
      */
     public static void completePending(ServerPlayer player) {
         if (!PENDING.containsKey(player)) {
@@ -124,6 +126,7 @@ public final class ArenaRescue {
         if (placement == null || !ArenaTravel.toArrival(player, placement, reservation)) {
             ArenaTravel.leave(player);
         }
+        clearHarms(player);
     }
 
     private static void rescue(ServerPlayer player) {
@@ -134,6 +137,15 @@ public final class ArenaRescue {
                 .filter(entry -> entry.isParticipant(player.getUUID())).isPresent();
         announce(player, slots, reservation, fighting);
         player.setHealth(player.getMaxHealth() / 2);
+        clearHarms(player);
+        PROTECTED_UNTIL.put(player, player.getLevel().getGameTime() + PROTECTION_TICKS);
+        PENDING.put(player, reservation);
+        player.displayClientMessage(Component.translatable("arena.sheeper.rescue." + (fighting ? "fight_over" : "safe")),
+                true);
+    }
+
+    /** Removes harmful effects, fire, frost, fall distance, lack of air and starvation. */
+    private static void clearHarms(ServerPlayer player) {
         for (MobEffectInstance effect : new ArrayList<>(player.getActiveEffects())) {
             if (effect.getEffect().getCategory() == MobEffectCategory.HARMFUL) {
                 player.removeEffect(effect.getEffect());
@@ -145,10 +157,6 @@ public final class ArenaRescue {
         player.setAirSupply(player.getMaxAirSupply());
         var food = player.getFoodData();
         food.setFoodLevel(Math.max(food.getFoodLevel(), MIN_FOOD_LEVEL));
-        PROTECTED_UNTIL.put(player, player.getLevel().getGameTime() + PROTECTION_TICKS);
-        PENDING.put(player, reservation);
-        player.displayClientMessage(Component.translatable("arena.sheeper.rescue." + (fighting ? "fight_over" : "safe")),
-                true);
     }
 
     /**
