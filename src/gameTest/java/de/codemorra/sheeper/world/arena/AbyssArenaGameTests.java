@@ -20,6 +20,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.BossEvent;
@@ -275,6 +276,11 @@ public final class AbyssArenaGameTests {
         context.expect(passes(level, barrier, late), "A shut-out player already in the barrier must not be trapped");
         late.standAt(sheltered);
 
+        Vec3 beforeBarrier = Vec3.atBottomCenterOf(barrier.relative(placement.arrivalFacing()));
+        partner.standAt(beforeBarrier);
+        context.expect("arena.sheeper.leave.locked_out".equals(leaveWarning(partner))
+                && leaveWarning(swimmer) == null && leaveWarning(late) == null,
+                "Only a fighter near the barrier must be warned that leaving locks them out, at " + beforeBarrier);
         partner.standAt(inBarrier);
         slots.tick(level);
         context.expect(entry.admits(partner.getUUID()), "A fighter still in the barrier must stay in the fight");
@@ -285,6 +291,9 @@ public final class AbyssArenaGameTests {
         partner.standAt(fighting);
         ArenaConfinement.returnShutOut(partner);
         context.expect(!water.isInFightArea(partner.position()), "A fighter who left must stay out");
+        swimmer.standAt(beforeBarrier);
+        context.expect("arena.sheeper.leave.boss_recovers".equals(leaveWarning(swimmer)),
+                "The last fighter near the barrier must be warned that the boss then recovers");
 
         swimmer.standAt(sheltered);
         slots.tick(level);
@@ -309,6 +318,17 @@ public final class AbyssArenaGameTests {
         context.expect(boss.hurt(DamageSource.playerAttack(swimmer), 1.0F) && boss.getHealth() < health
                 && entry.stage() == ArenaEntry.Stage.FIGHT, "A hit must count and start the waiting boss's fight");
         boss.setHealth(boss.getMaxHealth());
+    }
+
+    /** Returns the key of the warning the player gets before leaving the fight now, or null without one. */
+    private static String leaveWarning(TestPlayer player) {
+        player.messages.clear();
+        // The warning repeats each second; start at a repetition.
+        player.tickCount = 0;
+        ArenaConfinement.warnBeforeLeaving(player);
+        return player.messages.stream().map(Component::getContents)
+                .filter(TranslatableContents.class::isInstance).map(contents -> ((TranslatableContents) contents).getKey())
+                .findFirst().orElse(null);
     }
 
     /**
