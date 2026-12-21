@@ -5,6 +5,7 @@ import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.world.arena.ArenaBosses;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.ArenaConfinement;
+import de.codemorra.sheeper.world.arena.ArenaRescue;
 import de.codemorra.sheeper.world.arena.WaterArenaAir;
 import de.codemorra.sheeper.world.arena.ArenaTravel;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
@@ -13,6 +14,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.level.LevelEvent;
@@ -20,7 +23,7 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/** Handles the arena dimension's weather, pending terrain builds and lava arena boundaries. */
+/** Handles the arena dimension's weather, pending terrain builds, arena boundaries and the rescue of players. */
 @Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class SheeperArenaEvents {
     private SheeperArenaEvents() {
@@ -51,11 +54,37 @@ public final class SheeperArenaEvents {
     @SubscribeEvent
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase == TickEvent.Phase.END && event.player instanceof ServerPlayer player) {
+            ArenaRescue.completePending(player);
             ArenaConfinement.enforce(player);
             ArenaConfinement.returnShutOut(player);
             ArenaConfinement.warnBeforeLeaving(player);
             ArenaConfinement.synchronize(player);
             WaterArenaAir.drown(player);
+        }
+    }
+
+    /** Cancels every hit on a player within the protection after a rescue. */
+    @SubscribeEvent
+    public static void onAttack(LivingAttackEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && ArenaRescue.isProtected(player)) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** Runs last, on the damage left after armour, absorption and other mods' changes. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onDamage(LivingDamageEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player
+                && ArenaRescue.onLethalDamage(player, event.getSource(), event.getAmount())) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** Runs first, before grave and inventory mods can act on a death the damage check missed. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onPlayerDeath(LivingDeathEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && ArenaRescue.onDeath(player)) {
+            event.setCanceled(true);
         }
     }
 
