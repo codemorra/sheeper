@@ -47,7 +47,7 @@ Each boss has an elemental appearance and its own health bar, size, and health s
 The Abyss Sheeper fights in an arena of its element. Summoned in a water arena that is ready and has had no boss yet, it starts that arena's encounter and its fight at once; anywhere else it is removed at once. Defeating it wins the arena.
 
 - **Rest zone:** the portal hall behind the barrier. Players there are safe and not in the fight; a player still touching the barrier is.
-- **Entry window:** for 30 seconds from the fight start new players may join. Afterwards only the players in the fight stay in, and nobody else can enter. A player who leaves the running fight, by the barrier, the return portal, logging out, or dying, stays out until it ends.
+- **Entry window:** for 30 seconds from the fight start new players may join. Afterwards only the players in the fight stay in, and nobody else can enter. A player who leaves the running fight, by the barrier, the return portal, logging out, or a [rescue](#rescue-instead-of-death), stays out until it ends.
 - **Barrier:** invisible and without effect while no fight runs. During a fight it shows as fog: lighter to players who may still join, denser to everyone else. Fighters pass outwards slowed; players shut out cannot pass inwards. Near the barrier a fighter is warned that leaving locks them out.
 - **Recovery:** when every fighter has left, entry locks at once. The boss swims back to its home zone, the middle of its layout, and heals. Entry reopens once it is there and fully healed, at least 5 seconds later.
 - **Next fight:** the boss then waits in its home zone. A hit, an approach to 16 blocks, or 10 seconds of a player in the arena start the next fight.
@@ -93,6 +93,12 @@ Lightning and Water Cores are for now only in the Creative tab or by command, fo
 
 Players using the same portal share its arena and return next to it. They arrive in a portal cave in front of a return portal. A fog veil seals the cave: players pass slowly, mobs and projectiles stay out. Operators can return stuck players with `/sheeper arena return <targets>`.
 
+#### Rescue instead of death
+
+Nobody dies in an arena behind a portal (not in the Lightning Sheeper's local arena). A deadly hit of any kind, a fall into the void, or `/kill` carries the player to the arrival in front of the return portal instead, and nothing is dropped. The rescued player has half health, no harmful effects, no fire, frost or lack of air, at least three shanks of food, and takes no damage for 3 seconds. A Totem of Undying in hand is used first, as usual, and keeps the player where they are. A player rescued from a running boss fight is out of it. The death message, followed by the rescue, goes to the players in the same arena only, portal cave included, as long as `showDeathMessages` is on.
+
+In `arenas.toml`, `arena.rescue.hardcoreEnabled` (default `false`) decides whether players in hardcore worlds are rescued or die as hardcore intends; `arena.rescue.killCommandEnabled = false` (default `true`) lets `/kill` kill.
+
 ### Random arenas and arena codes
 
 - A core without changes opens a random arena: a random seed, an independently drawn layout, and an area from the seed between `arena.randomMinArea` and `arena.randomMaxArea` (default 8,000–14,000 blocks²; equal values give a fixed area).
@@ -134,7 +140,7 @@ Every lava arena has a lava crater lake in the center, rock formations, and deco
 - **Mountains**: a caldera enclosed by rim mountains with lavafalls; the portal cave lies in the range.
 - **Island**: a hilly island with an obsidian shore in a deep lava sea that fades into fog, with floes, sea stacks, and rock islands beyond an invisible bound. The portal cave lies in mountains on one side that sink into the sea.
 - **Cave**: a cave under a layered rock ceiling with openings, lavafalls, stalactites, weeping vines, and pillars. Its wall opens in bays of lava sea that fade into fog.
-- **Void**: a plateau of dark rock above the void with a crumbling edge, leaning or broken spires, and floating debris out of reach. Falling over the edge is deadly; Sheeper mobs stop at it. The portal cave lies in a floating rock, joined to the plateau by a rock arch.
+- **Void**: a plateau of dark rock above the void with a crumbling edge, leaning or broken spires, and floating debris out of reach. Whoever falls over the edge is [rescued](#rescue-instead-of-death) to the portal cave; Sheeper mobs stop at it. The portal cave lies in a floating rock, joined to the plateau by a rock arch.
 - **Rainbow**: the mountains built of wool (see [Rainbow layouts](#rainbow-layouts)), with a flatter floor on three terraces, rock formations in rainbow bands, and geysers as wool vents with colored steam.
 
 Terrain:
@@ -159,7 +165,7 @@ Settings are under `[arena]` in `<world>/serverconfig/sheeper/lightning.toml`. C
 - **Forest**: an alpine valley enclosed by mountains, with a spruce forest around a clearing with a stone circle.
 - **Island**: an island alone in the open sea that fades into fog, with the portal cave in a rock in the sea.
 - **Desert**: a sand desert with oases and sandstone pillars, surrounded by quicksand up to the fog; the portal lies in a sandstone temple ruin in the quicksand.
-- **Void**: a devastated plateau above the void with obsidian pillars and dark trees. Falling over the edge is deadly.
+- **Void**: a devastated plateau above the void with obsidian pillars and dark trees. Whoever falls over the edge is [rescued](#rescue-instead-of-death) to the portal cave.
 - **Rainbow**: a wool valley (see [Rainbow layouts](#rainbow-layouts)) on three low levels with round trees, flowers, fallen logs, stones, a stone circle of concrete monoliths, and bright blue rivers. Plateaus with trees ring it behind invisible barriers; the portal hall lies in the wall behind them.
 
 `arena.terrain.waterPercent` sets the share of rivers and lakes (default 15, `0` none). In the desert they form oases at least two blocks from the quicksand.
@@ -183,7 +189,7 @@ Settings are under `[arena]` in `<world>/serverconfig/sheeper/water.toml`. Water
 - **Reef**: a lagoon in a rock shell under a vaulted roof on pillars, open to the sky in a few holes, with corals, kelp, and seagrass around a sandy clearing. The portal hall opens onto the water at the waterline.
 - **Sunken hall**: a flooded ruin of stone bricks, calcite, and aged copper with pillars, fallen pillars, a few air pockets under the ceiling, and a sunken fountain ring. The portal hall lies halfway down the water behind a dry opening.
 - **Grotto**: a flooded cave of chambers under a hanging rock ceiling, with pillars, dripstone, a few air domes, and a ring of boulders, lit only by glow lichen, sea pickles, and glow berries. The portal hall lies halfway down the water behind a dry opening.
-- **Void**: open water with no surface, where small plateaus of dark rock with a seabed float in the lower half. A ring of water around it darkens into pitch black; in its outer five blocks players in Survival or Adventure drown at once, whatever protects their breath, and an invisible wall closes it off. Sheeper mobs stop at the arena's edge. The portal hall lies in a floating rock at the edge, with a flooded stairway into the water.
+- **Void**: open water with no surface, where small plateaus of dark rock with a seabed float in the lower half. A ring of water around it darkens into pitch black; in its outer five blocks players in Survival or Adventure drown at once, whatever protects their breath, and are [rescued](#rescue-instead-of-death) to the portal hall; an invisible wall closes it off. Sheeper mobs stop at the arena's edge. The portal hall lies in a floating rock at the edge, with a flooded stairway into the water.
 - **Rainbow**: the grotto built of wool (see [Rainbow layouts](#rainbow-layouts)), with bright blue water, pillars and boulders in rainbow bands, and wool posts instead of dripstone.
 
 - Nobody can climb out of the water except by the way to the portal.
@@ -234,7 +240,7 @@ With a shader pack (not OptiFine's internal shader):
 | File | What it controls |
 | --- | --- |
 | `<world>/serverconfig/sheeper/general.toml` | Regular Sheeper, spawning, breeding, wool, carpets, and mutton |
-| `<world>/serverconfig/sheeper/arenas.toml` | Rules shared by all arenas: special layout share, layout unlocks, limiting configured cores to the random ranges, the bosses' entry window (`boss.entryWindow.enabled`, `boss.entryWindow.seconds`) |
+| `<world>/serverconfig/sheeper/arenas.toml` | Rules shared by all arenas: special layout share, layout unlocks, limiting configured cores to the random ranges, the rescue in hardcore worlds and from `/kill` (`arena.rescue.hardcoreEnabled`, `arena.rescue.killCommandEnabled`), the bosses' entry window (`boss.entryWindow.enabled`, `boss.entryWindow.seconds`) |
 | `<world>/serverconfig/sheeper/lava.toml` | Lava Sheeper; lava arena area, layouts, lava forms, and geysers |
 | `<world>/serverconfig/sheeper/water.toml` | Water boss and its attacks, recovery, and health scaling (`boss.healthScaling.exceedHealthLimit` lifts the 1024 limit); water arena area, depth, layouts, air vents, and air supply |
 | `<world>/serverconfig/sheeper/lightning.toml` | Lightning boss and its attacks; lightning arena area, layouts, water share, and quicksand |
