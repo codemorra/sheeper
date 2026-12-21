@@ -24,6 +24,11 @@ final class WaterArenaCombat extends ElementalArenaCombat {
         this.boss = boss;
     }
 
+    @Override
+    protected boolean exceedsHealthLimit() {
+        return WaterSheeperConfig.WATER_EXCEED_HEALTH_LIMIT.get();
+    }
+
     /** The count comes from the arena's entry rules, which remember every player who joined the fight. */
     @Override
     protected void updateHealthScaling(List<ServerPlayer> participants) {

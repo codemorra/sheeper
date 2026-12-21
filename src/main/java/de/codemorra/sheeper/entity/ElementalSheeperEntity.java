@@ -7,6 +7,7 @@ import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.config.LightningSheeperConfig;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
+import de.codemorra.sheeper.world.ArenaLimits;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -153,7 +154,8 @@ public class ElementalSheeperEntity extends Sheep {
      * changes.
      */
     protected final void refreshConfiguredHealth() {
-        double maximum = getConfiguredMaxHealth();
+        // Minecraft's health stops at its limit; healthScale() covers the rest.
+        double maximum = Math.min(getConfiguredMaxHealth(), ArenaLimits.MAX_BOSS_HEALTH);
         AttributeInstance attribute = getAttribute(Attributes.MAX_HEALTH);
         if (attribute.getBaseValue() != maximum) {
             float fraction = getHealth() / getMaxHealth();
@@ -164,10 +166,30 @@ public class ElementalSheeperEntity extends Sheep {
 
     /**
      * @return the configured maximum, optionally adjusted by an element's encounter
-     *         rules
+     *         rules; may exceed Minecraft's health limit
      */
     protected double getConfiguredMaxHealth() {
         return element.configuredMaxHealth();
+    }
+
+    /**
+     * Returns how many health points one point of the boss's real health stands for: above Minecraft's limit the
+     * real health stays at the limit, and damage and healing shrink by this factor, so the health percentage moves
+     * as if the boss had its full maximum. 1 within the limit and on the client.
+     */
+    protected final float healthScale() {
+        return level.isClientSide ? 1.0F
+                : (float) Math.max(1.0D, getConfiguredMaxHealth() / ArenaLimits.MAX_BOSS_HEALTH);
+    }
+
+    @Override
+    public void heal(float amount) {
+        super.heal(amount / healthScale());
+    }
+
+    @Override
+    protected void actuallyHurt(DamageSource source, float amount) {
+        super.actuallyHurt(source, amount / healthScale());
     }
 
     @Override
