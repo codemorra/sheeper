@@ -386,6 +386,12 @@ final class WaterHallTemplate extends WaterArenaTemplate {
         return Math.abs(axial) <= axialEnd && lateral >= lateralMin && lateral <= lateralMax;
     }
 
+    /** The fountain's floor inside its ring wall, which stands at the clearing's edge. */
+    @Override
+    double homeRadius() {
+        return clearing - RING_WIDTH;
+    }
+
     /** Returns whether a column belongs to the fountain's ring wall: at the clearing's edge, outside its gaps. */
     private boolean isRing(int axial, int lateral) {
         double distance = middleDistance(axial, lateral);

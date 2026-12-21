@@ -40,6 +40,12 @@ abstract class WaterArenaTemplate extends BasinArenaTemplate {
         return waterLevel + depth;
     }
 
+    /**
+     * Returns the horizontal radius of the open clearing in the layout's middle, inside its ring if it has one, around
+     * {@link #center()}: the boss's home zone, where it waits for its fight.
+     */
+    abstract double homeRadius();
+
     /** Returns blocks from the water surface down to the deepest point of the floor where the fight takes place. */
     int depth() {
         return depth;

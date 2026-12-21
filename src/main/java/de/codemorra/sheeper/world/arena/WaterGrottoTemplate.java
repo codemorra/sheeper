@@ -512,6 +512,12 @@ class WaterGrottoTemplate extends WaterArenaTemplate {
         return Math.max(0, Math.min(1, (middleDistance(x, z) - clearing - RING_WIDTH) / CLEARING_FADE));
     }
 
+    /** The clearing inside the ring of boulders and dripstone. */
+    @Override
+    double homeRadius() {
+        return clearing;
+    }
+
     /** Returns whether a column belongs to the clearing's ring, outside its gaps. */
     private boolean isRing(int x, int z) {
         double distance = middleDistance(x, z);

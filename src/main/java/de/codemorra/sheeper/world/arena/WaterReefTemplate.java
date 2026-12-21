@@ -661,6 +661,12 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         return rockDistance[x][z] < FOOT_WIDTH;
     }
 
+    /** The sandy clearing inside the reef ring. */
+    @Override
+    double homeRadius() {
+        return clearing;
+    }
+
     /** Returns whether a column lies in the clearing's sand, inside the ring. */
     private boolean inClearing(int x, int z) {
         return middleDistance(x, z) < clearing;

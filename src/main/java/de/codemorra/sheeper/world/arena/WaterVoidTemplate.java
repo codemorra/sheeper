@@ -170,6 +170,7 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
 
     private final int width;
     private final int center;
+    private final double clearing;
     /** The arena's circle around the center column, at the floating rock's front. */
     private final double radius;
     /** The lowest and the highest y of the arena's water inside its rings. */
@@ -251,7 +252,7 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
         for (short[] row : plateauBottom) {
             Arrays.fill(row, (short) -1);
         }
-        double clearing = Math.max(MIN_CLEARING, Math.min(MAX_CLEARING, CLEARING_SHARE * Math.sqrt(area)));
+        clearing = Math.max(MIN_CLEARING, Math.min(MAX_CLEARING, CLEARING_SHARE * Math.sqrt(area)));
         planPlateaus(new SplittableRandom(generationSeed ^ 0x2545f4914f6cdd1dL), area, clearing,
                 LavaArenaLayout.distanceToNearest(way, true));
         shapePlateaus();
@@ -672,6 +673,12 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
     /** Returns the y of a column's lowest plateau block, or -1 without a plateau. */
     int plateauBottomAt(int x, int z) {
         return plateauBottom[x][z];
+    }
+
+    /** The open water in the middle, where no plateau lies. */
+    @Override
+    double homeRadius() {
+        return clearing;
     }
 
     @Override
