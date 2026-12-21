@@ -1,5 +1,6 @@
 package de.codemorra.sheeper.event;
 
+import de.codemorra.sheeper.entity.ElementalSheeperEntity;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.world.arena.ArenaBosses;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
@@ -37,6 +38,7 @@ public final class SheeperArenaEvents {
     @SubscribeEvent
     public static void onLevelTick(TickEvent.LevelTickEvent event) {
         if (event.phase == TickEvent.Phase.END && event.level instanceof ServerLevel level) {
+            ElementalSheeperEntity.updateBossBars(level);
             if (SheeperArenas.DIMENSION.equals(level.dimension())) {
                 ArenaSlots.get(level).tick(level);
             } else if (Level.OVERWORLD.equals(level.dimension())) {

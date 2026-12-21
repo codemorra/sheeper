@@ -1,6 +1,8 @@
 package de.codemorra.sheeper.entity;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.config.LightningSheeperConfig;
@@ -73,6 +75,12 @@ public class ElementalSheeperEntity extends Sheep {
             };
         }
     }
+
+    /**
+     * The bosses loaded in the server's levels. Their bars are updated every level tick, also while a boss's chunk no
+     * longer ticks entities, so a player who left its arena loses its bar at once. Server thread only.
+     */
+    private static final Set<ElementalSheeperEntity> LOADED = new HashSet<>();
 
     private final Element element;
     private final ServerBossEvent bossEvent;
@@ -239,6 +247,33 @@ public class ElementalSheeperEntity extends Sheep {
         double upwardSpeed = surface >= 2 ? 0.0D : 0.005D;
         level.addParticle(element.particle, getX() + offset.x, getY() + offset.y, getZ() + offset.z,
                 0.0D, upwardSpeed, 0.0D);
+    }
+
+    @Override
+    public void onAddedToWorld() {
+        super.onAddedToWorld();
+        if (!level.isClientSide) {
+            LOADED.add(this);
+        }
+    }
+
+    @Override
+    public void onRemovedFromWorld() {
+        super.onRemovedFromWorld();
+        LOADED.remove(this);
+    }
+
+    /**
+     * Updates who sees the bars of a level's loaded bosses, whether or not they tick.
+     *
+     * @param level the server level whose bosses are updated
+     */
+    public static void updateBossBars(ServerLevel level) {
+        for (ElementalSheeperEntity boss : List.copyOf(LOADED)) {
+            if (boss.level == level && boss.isAlive()) {
+                boss.updateBossBarViewers(boss.bossEvent);
+            }
+        }
     }
 
     /** Lets an arena boss update its audience independently of entity tracking. */
