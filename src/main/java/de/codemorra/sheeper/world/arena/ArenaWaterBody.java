@@ -1,0 +1,130 @@
+package de.codemorra.sheeper.world.arena;
+
+import javax.annotation.Nullable;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * The water of one water arena as a boss's fight area: its center, its radius, its surface and which cells a boss may
+ * swim in. The whole arena is the fight area; only the boss's own movement is limited to the water.
+ */
+public final class ArenaWaterBody {
+    private final ServerLevel level;
+    private final ArenaPlacement placement;
+    private final WaterArenaTemplate template;
+    private final Vec3 center;
+    private final int surface;
+    private final int bottom;
+    // Measured on first use: a scan of the surface layer, which spawn checks do not need.
+    private double radius = Double.NaN;
+
+    private ArenaWaterBody(ServerLevel level, ArenaPlacement placement, WaterArenaTemplate template) {
+        this.level = level;
+        this.placement = placement;
+        this.template = template;
+        BlockPos origin = placement.origin();
+        center = Vec3.atBottomCenterOf(origin.offset(template.center()));
+        surface = origin.getY() + template.surface();
+        bottom = placement.boundary().originY();
+    }
+
+    /**
+     * Returns the water of the ready water arena that contains a position.
+     *
+     * @return the water body, or null outside a ready water arena
+     */
+    @Nullable
+    public static ArenaWaterBody at(ServerLevel level, BlockPos pos) {
+        if (!SheeperArenas.DIMENSION.equals(level.dimension())) {
+            return null;
+        }
+        ArenaSlots slots = ArenaSlots.get(level);
+        ArenaPlacement placement = slots.reservationAt(pos).flatMap(slots::readyPlacement).orElse(null);
+        return placement != null && placement.template() instanceof WaterArenaTemplate template
+                ? new ArenaWaterBody(level, placement, template) : null;
+    }
+
+    /** Returns the arena's center column at the height of its origin. */
+    public Vec3 center() {
+        return center;
+    }
+
+    /**
+     * Returns the largest horizontal distance from the center to a water cell of the surface layer where mobs may be,
+     * in blocks.
+     */
+    public double radius() {
+        if (Double.isNaN(radius)) {
+            BlockPos origin = placement.origin();
+            double radiusSquared = 0;
+            BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
+            for (int x = 0; x < template.size().getX(); x++) {
+                for (int z = 0; z < template.size().getZ(); z++) {
+                    cell.set(origin.getX() + x, surface, origin.getZ() + z);
+                    if (template.holdsMobs(x, z) && placement.contains(cell)
+                            && level.getFluidState(cell).is(FluidTags.WATER)) {
+                        double dx = cell.getX() + 0.5 - center.x;
+                        double dz = cell.getZ() + 0.5 - center.z;
+                        radiusSquared = Math.max(radiusSquared, dx * dx + dz * dz);
+                    }
+                }
+            }
+            radius = Math.sqrt(radiusSquared);
+        }
+        return radius;
+    }
+
+    /** Returns the y of the water surface: the top face of the highest water blocks. */
+    public double surfaceY() {
+        return surface + 1.0;
+    }
+
+    /** Returns the lowest y a body in the arena can reach. */
+    public int bottomY() {
+        return bottom;
+    }
+
+    /**
+     * Returns whether a boss may occupy a cell: loaded water inside the arena, where mobs may be (outside the water
+     * void's ring) and outside the portal cave.
+     */
+    public boolean isSwimCell(BlockPos cell) {
+        return level.isLoaded(cell) && placement.contains(cell) && placement.holdsMobs(cell.getX() + 0.5,
+                cell.getZ() + 0.5) && !isBehindBarrier(Vec3.atCenterOf(cell))
+                && level.getFluidState(cell).is(FluidTags.WATER);
+    }
+
+    /** Returns whether a body lies within the arena's bounds. */
+    public boolean containsBody(AABB body) {
+        return placement.containsBody(body);
+    }
+
+    /**
+     * Returns whether a boss body fits here: within the arena's bounds, every cell it touches a swim cell, and no
+     * block collision.
+     */
+    public boolean fits(Entity boss, AABB body) {
+        if (!containsBody(body)) {
+            return false;
+        }
+        for (BlockPos cell : BlockPos.betweenClosed(Mth.floor(body.minX), Mth.floor(body.minY), Mth.floor(body.minZ),
+                Mth.ceil(body.maxX) - 1, Mth.ceil(body.maxY) - 1, Mth.ceil(body.maxZ) - 1)) {
+            if (!isSwimCell(cell)) {
+                return false;
+            }
+        }
+        return !level.getBlockCollisions(boss, body).iterator().hasNext();
+    }
+
+    /** Returns whether a point lies in the portal cave behind the barrier, where players are safe. */
+    public boolean isBehindBarrier(Vec3 point) {
+        ArenaCave cave = placement.portalCave();
+        return cave != null && cave.distanceTo(point) <= 0;
+    }
+}

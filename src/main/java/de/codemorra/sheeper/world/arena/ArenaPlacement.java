@@ -48,6 +48,10 @@ public final class ArenaPlacement {
         return origin;
     }
 
+    ArenaTemplate template() {
+        return template;
+    }
+
     /** Returns the lightning layout this arena was built with, or null for an arena of another element. */
     @Nullable
     public LightningArenaVariant lightningLayout() {
