@@ -155,7 +155,8 @@ class ElementalArenaCombat {
             regenerationTicks--;
         }
         if (regenerationTicks == 0) {
-            boss.heal((float) (boss.getMaxHealth() * recovery / 100.0D));
+            // A percentage of the full maximum; heal() scales it down beyond Minecraft's health limit.
+            boss.heal((float) (boss.getConfiguredMaxHealth() * recovery / 100.0D));
             regenerationTicks = 20;
         }
         if (boss.getHealth() >= boss.getMaxHealth()) {
@@ -200,6 +201,11 @@ class ElementalArenaCombat {
         }
     }
 
+    /** @return whether the scaled maximum may exceed Minecraft's health limit */
+    protected boolean exceedsHealthLimit() {
+        return false;
+    }
+
     /** @return the players the boss's health is scaled for, at least one */
     protected int scalingPlayerCount() {
         return highestPlayerCount;
@@ -207,12 +213,13 @@ class ElementalArenaCombat {
 
     /**
      * @return solo health plus the bonus per counted player, capped at
-     *         Minecraft's limit
+     *         Minecraft's limit unless the boss may exceed it
      */
     double getScaledMaxHealth() {
         double bonus = (scalingPlayerCount() - 1)
                 * additionalHealthPercent.getAsDouble() / 100.0D;
-        return Math.min(ArenaLimits.MAX_BOSS_HEALTH, baseHealth.getAsDouble() * (1 + bonus));
+        double scaled = baseHealth.getAsDouble() * (1 + bonus);
+        return exceedsHealthLimit() ? scaled : Math.min(ArenaLimits.MAX_BOSS_HEALTH, scaled);
     }
 
     /**

@@ -34,6 +34,12 @@ public final class WaterSheeperConfig {
                     "Every distinct player counts once, also one replacing a player who left. The count lasts until",
                     "the boss has fully recovered. Scaling preserves the remaining health percentage.");
 
+    public static final ForgeConfigSpec.BooleanValue WATER_EXCEED_HEALTH_LIMIT = BUILDER
+            .comment("Lets scaled health exceed Minecraft's limit of 1024 health points.",
+                    "Beyond it the real health stays at 1024 and damage and healing shrink in proportion, so the",
+                    "boss bar shows the true percentage. false caps scaled health at 1024. Applies at once.")
+            .define("boss.healthScaling.exceedHealthLimit", true);
+
     public static final ForgeConfigSpec.DoubleValue WATER_BOSS_BAR_DISTANCE = ElementalConfigValues
             .bossBarDistance(BUILDER, 10.0);
 
