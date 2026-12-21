@@ -6,25 +6,25 @@ import de.codemorra.sheeper.gametest.TestPlayer;
 import de.codemorra.sheeper.registry.ModEntities;
 import net.minecraft.world.Difficulty;
 
-/** Small flat-world fixtures; every balance-sensitive assertion uses scene values. */
+/** Flat-world fixtures for the controller tests; every balance-sensitive assertion uses scene values. */
 final class WaterTestScene {
     private WaterTestScene() {
     }
 
+    /**
+     * Creates a boss that never joins the level: bosses exist only in arenas of their element, and the controller
+     * tests using it need no arena.
+     */
     static AbyssSheeperEntity boss(GameTestContext context) {
-        return boss(context, 10);
-    }
-
-    static AbyssSheeperEntity boss(GameTestContext context, int x) {
         context.difficulty(Difficulty.NORMAL);
         context.set(WaterSheeperConfig.WATER_SIZE, 1.0D);
         context.set(WaterSheeperConfig.WATER_MAX_HEALTH, 100.0D);
         context.set(WaterSheeperConfig.WATER_PROXIMITY_PUSH_RADIUS, 0.0D);
         context.set(WaterSheeperConfig.WATER_CLOSE_RANGE_DISTANCE, 3.0D);
         context.set(WaterSheeperConfig.WATER_CLOSE_RANGE_STOP_DISTANCE, 1.0D);
-        var boss = context.spawn(ModEntities.ABYSS_SHEEPER.get(), x, 1, 10);
+        var boss = ModEntities.ABYSS_SHEEPER.get().create(context.level);
         boss.setNoAi(true);
-        boss.tick();
+        boss.setPos(context.point(10, 1, 10));
         return boss;
     }
 
