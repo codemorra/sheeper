@@ -18,7 +18,6 @@ public final class WaterArenaGameTests {
 
     private static void recovery(GameTestContext c) {
         var boss = WaterTestScene.boss(c);
-        c.set(WaterSheeperConfig.WATER_EMPTY_ARENA_GRACE, 0.3D);
         c.set(WaterSheeperConfig.WATER_EMPTY_ARENA_REGENERATION, 25.0D);
         var player = WaterTestScene.player(c, 13, 1, 10);
         CompoundTag interrupted = new CompoundTag();
@@ -30,12 +29,8 @@ public final class WaterArenaGameTests {
         WaterArenaCombat combat = new WaterArenaCombat(boss);
         combat.tick(List.of(player));
         boss.setHealth(50);
-        WaterTestScene.ticks(5, () -> combat.tick(List.of()));
-        c.near(boss.getHealth(), 50, "Grace period must preserve damage");
-        combat.tick(List.of(player));
-        c.near(boss.getHealth(), 50, "Returning during grace must preserve health");
-        WaterTestScene.ticks(6, () -> combat.tick(List.of()));
-        c.near(boss.getHealth(), 75, "Empty arena must regenerate after the configured grace");
+        combat.tick(List.of());
+        c.near(boss.getHealth(), 75, "Recovery must start as soon as every fighter has left");
         WaterTestScene.ticks(19, () -> combat.tick(List.of()));
         c.near(boss.getHealth(), 75, "Regeneration must not run on every tick");
         combat.tick(List.of());

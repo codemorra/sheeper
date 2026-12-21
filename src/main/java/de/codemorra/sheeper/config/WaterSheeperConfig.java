@@ -41,16 +41,17 @@ public final class WaterSheeperConfig {
                     "resets after a full recovery. 0 starts the projectile phase at once.")
             .defineInRange("arena.entryDelaySeconds", 2.0, 0.0, 10.0);
 
-    /** Empty-arena grace and boss recovery. */
+    /** Boss recovery once every fighter has left. */
     public static final ForgeConfigSpec.BooleanValue WATER_EMPTY_ARENA_RECOVERY_ENABLED = BUILDER
-            .comment("Allows the boss to heal in an empty arena and reset the fight after full recovery.")
+            .comment("Allows the boss to heal once every fighter has left its fight; entry stays locked until it has",
+                    "fully recovered, which resets the fight. false keeps its health, and the fight waits for the",
+                    "next players without locking entry. Applies at once.")
             .define("boss.recovery.enabled", true);
 
-    public static final ForgeConfigSpec.DoubleValue WATER_EMPTY_ARENA_GRACE = ElementalConfigValues
-            .recoveryGrace(BUILDER, 10.0);
-
-    public static final ForgeConfigSpec.DoubleValue WATER_EMPTY_ARENA_REGENERATION = ElementalConfigValues
-            .recoveryRate(BUILDER, 5.0);
+    public static final ForgeConfigSpec.DoubleValue WATER_EMPTY_ARENA_REGENERATION = BUILDER
+            .comment("Percentage of maximum health restored per second, from the moment every fighter has left.",
+                    "Full recovery resets the fight. Applies at once.")
+            .defineInRange("boss.recovery.healthPercentPerSecond", 5.0, 0.1, 25.0);
 
     /** Water boss movement. */
     public static final ForgeConfigSpec.DoubleValue WATER_MOVEMENT_INTERVAL_MIN = BUILDER

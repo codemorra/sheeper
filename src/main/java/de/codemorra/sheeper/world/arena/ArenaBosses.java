@@ -4,6 +4,7 @@ import java.util.Optional;
 import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.entity.AbyssSheeperEntity;
 
 import net.minecraft.resources.ResourceLocation;
@@ -24,6 +25,14 @@ public final class ArenaBosses {
     @Nullable
     public static ResourceLocation element(Entity entity) {
         return entity instanceof AbyssSheeperEntity ? WaterArenaSettings.ELEMENT : null;
+    }
+
+    /**
+     * Returns whether the boss of an arena of this element recovers once every fighter has left; only then does entry
+     * lock until its full recovery.
+     */
+    static boolean recovers(ResourceLocation element) {
+        return WaterArenaSettings.ELEMENT.equals(element) && WaterSheeperConfig.WATER_EMPTY_ARENA_RECOVERY_ENABLED.get();
     }
 
     /**
@@ -103,6 +112,35 @@ public final class ArenaBosses {
     /** Returns whether the entity is the boss of its arena's running encounter. */
     public static boolean isEncounterBoss(ServerLevel level, Entity boss) {
         return SheeperArenas.DIMENSION.equals(level.dimension()) && ArenaSlots.get(level).isActiveBoss(boss.getUUID());
+    }
+
+    /**
+     * Returns the entry rules of the boss's running encounter.
+     *
+     * @return the rules, or empty outside the arena dimension and without a running encounter
+     */
+    public static Optional<ArenaEntry> entry(ServerLevel level, Entity boss) {
+        return SheeperArenas.DIMENSION.equals(level.dimension()) ? ArenaSlots.get(level).entry(boss.getUUID())
+                : Optional.empty();
+    }
+
+    /**
+     * Starts the waiting fight of the boss, for example on a player's hit.
+     *
+     * @return whether the fight started now
+     */
+    public static boolean startFight(ServerLevel level, Entity boss) {
+        return SheeperArenas.DIMENSION.equals(level.dimension()) && ArenaSlots.get(level).startFight(boss.getUUID());
+    }
+
+    /**
+     * Ends the entry lock after the boss's full recovery.
+     *
+     * @return whether the boss was recovering
+     */
+    public static boolean completeRecovery(ServerLevel level, Entity boss) {
+        return SheeperArenas.DIMENSION.equals(level.dimension())
+                && ArenaSlots.get(level).completeRecovery(boss.getUUID());
     }
 
     /**

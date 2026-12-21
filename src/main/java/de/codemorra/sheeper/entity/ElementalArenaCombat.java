@@ -72,11 +72,18 @@ class ElementalArenaCombat {
         if (!boss.isCombatReady()) {
             return false;
         }
-        ServerPlayer player = responsiblePlayer(source.getEntity());
-        if (player == null) {
-            player = responsiblePlayer(source.getDirectEntity());
-        }
+        ServerPlayer player = responsiblePlayer(source);
         return player != null && canDamage.test(player);
+    }
+
+    /**
+     * @param source incoming damage with its direct and responsible entities
+     * @return the player responsible for the damage, or {@code null} when ownership is unavailable
+     */
+    @Nullable
+    ServerPlayer responsiblePlayer(DamageSource source) {
+        ServerPlayer player = responsiblePlayer(source.getEntity());
+        return player != null ? player : responsiblePlayer(source.getDirectEntity());
     }
 
     /**
@@ -153,14 +160,19 @@ class ElementalArenaCombat {
         }
         if (boss.getHealth() >= boss.getMaxHealth()) {
             // Reset only after full recovery; a brief boundary exit keeps combat progress.
-            highestPlayerCount = 1;
-            healthEntryTicks.clear();
-            boss.refreshConfiguredHealth();
-            resetEncounter.run();
-            encounterActive = false;
-            emptyTicks = 0;
-            regenerationTicks = 0;
+            completeRecovery();
         }
+    }
+
+    /** Resets the encounter after full recovery: health scaling, recovery timers and the boss's own controllers. */
+    void completeRecovery() {
+        highestPlayerCount = 1;
+        healthEntryTicks.clear();
+        boss.refreshConfiguredHealth();
+        resetEncounter.run();
+        encounterActive = false;
+        emptyTicks = 0;
+        regenerationTicks = 0;
     }
 
     /**
