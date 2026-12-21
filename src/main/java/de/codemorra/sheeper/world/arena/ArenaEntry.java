@@ -72,6 +72,14 @@ public final class ArenaEntry {
     }
 
     /**
+     * Returns whether entry is closed to the player: while the boss recovers, and after the window for everyone not
+     * admitted to the running fight. Admitted players may still leave.
+     */
+    public boolean isClosedTo(UUID player) {
+        return stage == Stage.RECOVERING || stage == Stage.FIGHT && windowTicks == 0 && !admitted.contains(player);
+    }
+
+    /**
      * Starts the fight of a waiting boss; the players in the fight area join with the next {@link #tick}.
      *
      * @param windowTicks length of the entry window, or {@link #UNLIMITED}

@@ -52,6 +52,7 @@ public final class SheeperArenaEvents {
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase == TickEvent.Phase.END && event.player instanceof ServerPlayer player) {
             ArenaConfinement.enforce(player);
+            ArenaConfinement.returnShutOut(player);
             ArenaConfinement.synchronize(player);
             WaterArenaAir.drown(player);
         }

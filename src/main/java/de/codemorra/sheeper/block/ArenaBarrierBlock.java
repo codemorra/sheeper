@@ -2,6 +2,7 @@ package de.codemorra.sheeper.block;
 
 import java.util.Locale;
 
+import de.codemorra.sheeper.world.arena.ArenaConfinement;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.entity.Entity;
@@ -23,7 +24,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * An arena barrier shared by all arena types: players pass through it with resistance, while every other entity,
- * including mobs, bosses and projectiles, collides with it. Projectiles find it because they trace blocks with their
+ * including mobs, bosses and projectiles, collides with it. Players shut out of their arena's running fight collide
+ * with it too; those still admitted pass, so they can always leave. Projectiles find it because they trace blocks with their
  * own collision context. Clients compute the same shapes and slowdown, so movement prediction needs no extra data.
  * The block has no model; the client draws it as moving fog in the colour of its element. It works the same
  * anywhere, like the vanilla barrier block, and only commands or arena templates place it.
@@ -59,7 +61,8 @@ public final class ArenaBarrierBlock extends BaseEntityBlock {
     public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         // Contexts without an entity, such as path finding, see a solid block, so mobs do not plan routes through it.
         return context instanceof EntityCollisionContext entityContext
-                && entityContext.getEntity() instanceof Player ? Shapes.empty() : Shapes.block();
+                && entityContext.getEntity() instanceof Player player && !ArenaConfinement.isEntryClosedTo(player)
+                ? Shapes.empty() : Shapes.block();
     }
 
     @Override
