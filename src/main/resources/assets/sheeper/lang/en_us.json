@@ -135,6 +135,8 @@
   "portal.sheeper.activation.lava_form_disabled": "This server has disabled lava %s on this core.",
   "portal.sheeper.activation.geysers_disabled": "This server has disabled geysers on this core.",
   "portal.sheeper.activation.unavailable": "No arena is available right now.",
+  "arena.sheeper.leave.locked_out": "Leaving locks you out of this fight.",
+  "arena.sheeper.leave.boss_recovers": "You are the last one fighting: if you leave, the boss recovers fully and nobody can enter until then.",
   "portal.sheeper.protection.locked": "The portal cannot be deactivated while players are inside or while it closes after a victory.",
   "portal.sheeper.travel.unavailable": "The Sheeper arena dimension is unavailable.",
   "portal.sheeper.travel.blocked": "The arrival area in the arena is blocked.",
