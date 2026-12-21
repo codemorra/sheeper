@@ -379,9 +379,9 @@ public final class AbyssArenaGameTests {
 
     /**
      * Rescues a fighter from a lethal hit: carried to the arrival with half health and its harms cleared, out of the
-     * running fight, protected for a moment, and named in the chat of the arena's players only. A held totem saves a
-     * fighter instead, who stays in; {@code /kill} is rescued by default and kills with its rescue switched off, also
-     * during the protection. The fight goes on with the swimmer.
+     * running fight, protected for a moment, and named in the chat of the arena's players only; fire caught before the
+     * move is put out on arrival. A held totem saves a fighter instead, who stays in; {@code /kill} is rescued by
+     * default and kills with its rescue switched off, also during the protection. The fight goes on with the swimmer.
      */
     private static void rescue(GameTestContext context, ServerLevel level, ArenaSlots slots, ArenaPlacement placement,
             AbyssSheeperEntity boss, TestPlayer swimmer) {
@@ -412,9 +412,12 @@ public final class AbyssArenaGameTests {
                 "arena.sheeper.rescue.chat.fight_over")) && elsewhere.messages.isEmpty(),
                 "The rescue must tell the victim and the arena's players only: victim " + messageKeys(victim)
                         + ", arena " + messageKeys(swimmer) + ", elsewhere " + elsewhere.messages);
+        // Until the move the victim stays where the hit came; lava there sets it on fire anew.
+        victim.setSecondsOnFire(15);
         ArenaRescue.completePending(victim);
         context.expect(victim.position().equals(arrival),
                 "A rescued player must be carried to the arrival " + arrival + ", is at " + victim.position());
+        context.expect(!victim.isOnFire(), "A rescued player set on fire before the move must arrive put out");
         slots.tick(level);
         context.expect(entry.isClosedTo(victim.getUUID()), "A rescued fighter must be out of the running fight");
         victim.invulnerableTime = 0;
