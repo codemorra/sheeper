@@ -1,5 +1,6 @@
 package de.codemorra.sheeper.world.arena;
 
+import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import javax.annotation.Nullable;
 
 import net.minecraft.core.BlockPos;
@@ -39,6 +40,14 @@ public final class ArenaProtection {
         return !player.isCreative() && !player.isSpectator() && SheeperArenas.DIMENSION.equals(level.dimension())
                 && ArenaSlots.get(level).entryAt(player.blockPosition())
                         .filter(entry -> entry.isClosedTo(player.getUUID())).isPresent();
+    }
+
+    /**
+     * Returns how the barriers of the arena a placement in the arena dimension belongs to look to a player: the usual
+     * fog only to players who may still join the fight, the locked look to its participants and everyone shut out.
+     */
+    public static ArenaBarrierBlock.Visibility barrierVisibility(ServerPlayer player, ArenaPlacement placement) {
+        return ArenaSlots.get(player.getLevel()).barrierVisibility(placement, player.getUUID());
     }
 
     /** Returns the arena above the void around this position, also outside the arena volume. */

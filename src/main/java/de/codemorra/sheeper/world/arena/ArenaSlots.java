@@ -17,8 +17,10 @@ import java.util.UUID;
 import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.event.ArenaPortalCollapsedEvent;
+import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -28,6 +30,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -210,6 +213,23 @@ public final class ArenaSlots extends SavedData {
         return LightningArenaWeather.SUNNY;
     }
 
+    /**
+     * Returns how the barriers of the arena a placement belongs to look: hidden without a running fight, locked while
+     * its entry is closed, shown otherwise and for a placement of no slot.
+     */
+    ArenaBarrierBlock.Visibility barrierVisibility(ArenaPlacement placement, UUID player) {
+        for (Slot slot : slots.values()) {
+            if (slot.placement == placement && slot.reservation != null) {
+                ArenaEntry entry = slot.entry;
+                if (entry == null || entry.stage() == ArenaEntry.Stage.WAITING) {
+                    return ArenaBarrierBlock.Visibility.HIDDEN;
+                }
+                return entry.mayJoin(player) ? ArenaBarrierBlock.Visibility.SHOWN : ArenaBarrierBlock.Visibility.LOCKED;
+            }
+        }
+        return ArenaBarrierBlock.Visibility.SHOWN;
+    }
+
     ArenaPortals portalStructures() {
         return portalStructures;
     }
@@ -310,9 +330,10 @@ public final class ArenaSlots extends SavedData {
     }
 
     /**
-     * Ends the entry lock once a boss has fully recovered: it waits for its next fight.
+     * Ends the entry lock once a boss has fully recovered in its home zone: it waits for its next fight. Refused until
+     * the lock's minimum time has passed.
      *
-     * @return whether the boss was recovering
+     * @return whether the lock ended now
      */
     public boolean completeRecovery(UUID bossId) {
         boolean completed = entry(bossId).map(ArenaEntry::completeRecovery).orElse(false);
@@ -324,7 +345,8 @@ public final class ArenaSlots extends SavedData {
 
     /**
      * Advances the entry rules of every running encounter. Players count as present in the fight area of the arena
-     * they are in; an arena without players skips the fight area check, so its template need not be restored.
+     * they are in, and also while their body still touches its barrier, so a fighter on the way out leaves only once
+     * through it; an arena without players skips the fight area check, so its template need not be restored.
      */
     private void tickEntries(ServerLevel level) {
         double startDistance = ArenaEntry.START_DISTANCE * ArenaEntry.START_DISTANCE;
@@ -338,7 +360,7 @@ public final class ArenaSlots extends SavedData {
             for (ServerPlayer player : level.players()) {
                 if (player.isAlive() && !player.isRemoved() && !player.isSpectator() && !player.isCreative()
                         && slot.reservation.covers(player.blockPosition())
-                        && slot.placement().isInFightArea(player.position())) {
+                        && (slot.placement().isInFightArea(player.position()) || touchesBarrier(level, player))) {
                     present.add(player.getUUID());
                     near |= boss != null && boss.distanceToSqr(player) <= startDistance;
                 }
@@ -630,6 +652,17 @@ public final class ArenaSlots extends SavedData {
         tickClosingEncounters(level);
         tickEntries(level);
         tickStorms(level);
+    }
+
+    private static boolean touchesBarrier(ServerLevel level, ServerPlayer player) {
+        var body = player.getBoundingBox();
+        for (BlockPos pos : BlockPos.betweenClosed(Mth.floor(body.minX), Mth.floor(body.minY), Mth.floor(body.minZ),
+                Mth.floor(body.maxX), Mth.floor(body.maxY), Mth.floor(body.maxZ))) {
+            if (level.getBlockState(pos).is(ModBlocks.ARENA_BARRIER.get())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Lets the storm stage strike outside the playable area of each lightning arena that players are in. */

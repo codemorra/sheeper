@@ -8,6 +8,7 @@ import java.util.WeakHashMap;
 import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.network.ArenaBoundaryPacket;
 import de.codemorra.sheeper.network.ModNetwork;
 import net.minecraft.server.level.ServerLevel;
@@ -102,6 +103,19 @@ public final class ArenaConfinement {
         }
         ArenaBoundaryPacket sent = player instanceof ServerPlayer server ? SENT.get(server) : null;
         return sent != null && sent.entryClosed();
+    }
+
+    /**
+     * Returns whether the barriers of the player's arena are hidden, so they do not slow the player either. The
+     * server uses the state last sent to the player, the client the state it received, as for {@link
+     * #isEntryClosedTo}.
+     */
+    public static boolean areBarriersHiddenFor(Player player) {
+        if (player.level.isClientSide) {
+            return ArenaBarrierBlock.clientVisibility() == ArenaBarrierBlock.Visibility.HIDDEN;
+        }
+        ArenaBoundaryPacket sent = player instanceof ServerPlayer server ? SENT.get(server) : null;
+        return sent != null && sent.barriers() == ArenaBarrierBlock.Visibility.HIDDEN;
     }
 
     /**

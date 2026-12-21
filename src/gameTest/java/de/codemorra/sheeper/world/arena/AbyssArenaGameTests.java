@@ -42,7 +42,7 @@ public final class AbyssArenaGameTests {
     /** Ticks the boss swims toward its target; the old flat-world scene needed 45 for the same progress. */
     private static final int SWIM_TICKS = 60;
     private static final double BAR_DISTANCE = 2.5D;
-    /** Ticks the boss may take to swim back to its clearing from a few blocks outside it. */
+    /** Ticks the boss may take to heal and swim back to its clearing from a few blocks outside it. */
     private static final int RETURN_TICKS = 400;
     /** Ticks the waiting boss roams and must stay in its clearing. */
     private static final int HOME_TICKS = 100;
@@ -98,12 +98,19 @@ public final class AbyssArenaGameTests {
             ArenaPlacement placement = slots.readyPlacement(reservation).orElseThrow();
             ArenaWaterBody water = ArenaWaterBody.at(level, placement.arrival());
             context.expect(water != null, "The reef's arrival must lie in its water arena");
-            List<BlockPos> behindBarrier = cellsBehindBarrier(level, reservation, placement.arrivalFacing());
+            // The arrival faces out of the hall, so the barrier's hall side lies against that direction.
+            List<BlockPos> behindBarrier = cellsBesideBarrier(level, reservation,
+                    placement.arrivalFacing().getOpposite());
             context.expect(!behindBarrier.isEmpty(), "The reef's portal hall must be sealed by a barrier");
             String where = "cave " + placement.portalCave() + ", arrival " + placement.arrival();
             for (BlockPos cell : behindBarrier) {
                 context.expect(!water.isInFightArea(Vec3.atBottomCenterOf(cell)),
                         "A player directly behind the barrier at " + cell + " must stand outside the fight area; "
+                                + where);
+            }
+            for (BlockPos cell : cellsBesideBarrier(level, reservation, placement.arrivalFacing())) {
+                context.expect(water.isInFightArea(Vec3.atBottomCenterOf(cell)),
+                        "A player in the tunnel in front of the barrier at " + cell + " must still be in the fight; "
                                 + where);
             }
             context.expect(!water.isInFightArea(Vec3.atBottomCenterOf(placement.arrival())),
@@ -155,10 +162,9 @@ public final class AbyssArenaGameTests {
     }
 
     /** Returns the open cells against the barrier on the portal hall's side. */
-    private static List<BlockPos> cellsBehindBarrier(ServerLevel level, ArenaSlots.Reservation reservation,
-            Direction out) {
-        // The arrival faces out of the hall, so the barrier's hall side lies against that direction.
-        Direction in = out.getOpposite();
+    /** Returns the open cells next to the barrier on one side of it. */
+    private static List<BlockPos> cellsBesideBarrier(ServerLevel level, ArenaSlots.Reservation reservation,
+            Direction in) {
         List<BlockPos> cells = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(reservation.min(), reservation.max())) {
             if (level.getBlockState(pos).is(ModBlocks.ARENA_BARRIER.get())
@@ -263,7 +269,15 @@ public final class AbyssArenaGameTests {
         ArenaConfinement.returnShutOut(late);
         context.expect(!water.isInFightArea(late.position()),
                 "A shut-out player in the fight area must return to the portal hall, stays at " + late.position());
+        Vec3 inBarrier = Vec3.atBottomCenterOf(barrier);
+        late.standAt(inBarrier);
+        ArenaConfinement.synchronize(late);
+        context.expect(passes(level, barrier, late), "A shut-out player already in the barrier must not be trapped");
+        late.standAt(sheltered);
 
+        partner.standAt(inBarrier);
+        slots.tick(level);
+        context.expect(entry.admits(partner.getUUID()), "A fighter still in the barrier must stay in the fight");
         partner.standAt(sheltered);
         slots.tick(level);
         context.expect(entry.stage() == ArenaEntry.Stage.FIGHT && boss.getCombatParticipants().equals(List.of(swimmer)),
@@ -277,9 +291,7 @@ public final class AbyssArenaGameTests {
         context.expect(entry.stage() == ArenaEntry.Stage.RECOVERING && entry.isClosedTo(late.getUUID()),
                 "Everyone leaving must lock entry: " + entry.save());
         boss.setHealth(boss.getMaxHealth() - 1);
-        recoveryTick(boss);
-        context.expect(entry.stage() == ArenaEntry.Stage.WAITING && boss.getHealth() >= boss.getMaxHealth(),
-                "The boss must heal at once and reopen entry once full: " + boss.getHealth() + ", " + entry.save());
+        recoverAtHome(context, level, slots, water, boss, entry);
 
         swimmer.standAt(fighting);
         context.expect(boss.getCombatParticipants().isEmpty() && !entry.isClosedTo(swimmer.getUUID()),
@@ -290,9 +302,8 @@ public final class AbyssArenaGameTests {
 
         swimmer.standAt(sheltered);
         slots.tick(level);
-        // The boss is unharmed, so the reset follows without healing.
-        recoveryTick(boss);
-        context.expect(entry.stage() == ArenaEntry.Stage.WAITING, "An unharmed boss must reset at once");
+        // An unharmed boss at home still keeps entry locked for the minimum time.
+        recoverAtHome(context, level, slots, water, boss, entry);
         swimmer.standAt(fighting);
         float health = boss.getHealth();
         context.expect(boss.hurt(DamageSource.playerAttack(swimmer), 1.0F) && boss.getHealth() < health
@@ -313,20 +324,16 @@ public final class AbyssArenaGameTests {
         swimmer.standAt(sheltered);
         slots.tick(level);
         context.expect(entry.stage() == ArenaEntry.Stage.RECOVERING, "Everyone leaving must lock entry again");
+        recoverAtHome(context, level, slots, water, boss, entry);
         boss.setNoAi(false);
-        for (int tick = 0; tick < RETURN_TICKS && !boss.isWithinHome(boss.getX(), boss.getZ()); tick++) {
-            boss.tick();
-        }
-        context.expect(boss.isWithinHome(boss.getX(), boss.getZ()), "The boss must swim back to its clearing of "
-                + water.homeRadius() + " blocks within " + RETURN_TICKS + " ticks, is " + horizontalDistance(water,
-                        boss.position()) + " blocks from its middle at " + boss.position());
         for (int tick = 0; tick < HOME_TICKS; tick++) {
+            slots.tick(level);
             boss.tick();
             context.expect(boss.isWithinHome(boss.getX(), boss.getZ()), "The waiting boss must stay in its clearing, "
                     + "left it at tick " + tick + " at " + boss.position());
         }
         boss.setNoAi(true);
-        context.expect(entry.stage() == ArenaEntry.Stage.WAITING, "The recovered boss must wait: " + entry.save());
+        context.expect(entry.stage() == ArenaEntry.Stage.WAITING, "The boss must wait without players");
         swimmer.standAt(fighting);
         context.expect(slots.startFight(boss.getUUID()), "The waiting boss's fight must start again");
     }
@@ -352,11 +359,25 @@ public final class AbyssArenaGameTests {
         return Math.hypot(position.x - water.center().x, position.z - water.center().z);
     }
 
-    /** Lets the boss's own recovery run for one tick; it keeps no AI otherwise, so it stays in place. */
-    private static void recoveryTick(AbyssSheeperEntity boss) {
+    /**
+     * Runs arena and boss together while entry is locked: the lock must end only once the boss has healed, is back in
+     * its clearing and the lock's minimum time has passed. The boss keeps no AI otherwise, so it stays in place.
+     */
+    private static void recoverAtHome(GameTestContext context, ServerLevel level, ArenaSlots slots,
+            ArenaWaterBody water, AbyssSheeperEntity boss, ArenaEntry entry) {
         boss.setNoAi(false);
-        boss.tick();
+        int ticks = 0;
+        for (; ticks < RETURN_TICKS && entry.stage() == ArenaEntry.Stage.RECOVERING; ticks++) {
+            slots.tick(level);
+            boss.tick();
+        }
         boss.setNoAi(true);
+        context.expect(entry.stage() == ArenaEntry.Stage.WAITING, "The lock must end within " + RETURN_TICKS
+                + " ticks; boss at " + horizontalDistance(water, boss.position()) + " blocks from its clearing's "
+                + "middle (radius " + water.homeRadius() + "), health " + boss.getHealth() + ": " + entry.save());
+        context.expect(boss.getHealth() >= boss.getMaxHealth() && boss.isWithinHome(boss.getX(), boss.getZ())
+                && ticks >= ArenaEntry.MIN_LOCK_TICKS, "The lock must end only for a healed boss at home after "
+                + ArenaEntry.MIN_LOCK_TICKS + " ticks, ended after " + ticks + " at " + boss.position());
     }
 
     /** Returns whether the barrier block lets the player through. */

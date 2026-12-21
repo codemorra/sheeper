@@ -35,12 +35,16 @@ class ArenaEntryTest {
     }
 
     @Test
-    void reentryWithinTheWindowStaysPossible() {
-        ArenaEntry entry = ArenaEntry.fightingFrom(WINDOW);
-        entry.tick(Set.of(FIRST, SECOND), false, true, WINDOW);
-        entry.tick(Set.of(FIRST), false, true, WINDOW);
-        entry.tick(Set.of(FIRST, SECOND), false, true, WINDOW);
-        assertTrue(entry.admits(SECOND) && !entry.isWindowOpen(), "A player back within the window must stay admitted");
+    void leaversStayOutWhileNewPlayersMayStillJoin() {
+        ArenaEntry entry = ArenaEntry.fightingFrom(100);
+        entry.tick(Set.of(FIRST, SECOND), false, true, 100);
+        entry.tick(Set.of(FIRST), false, true, 100);
+        entry.tick(Set.of(FIRST, SECOND), false, true, 100);
+        assertTrue(entry.isWindowOpen(), "The window must still be open");
+        assertTrue(!entry.admits(SECOND) && entry.isClosedTo(SECOND), "A player who left must stay out");
+        assertTrue(entry.admits(LATE) && !entry.isClosedTo(LATE), "A new player must still join within the window");
+        assertTrue(entry.mayJoin(LATE) && !entry.mayJoin(FIRST) && !entry.mayJoin(SECOND),
+                "Only a new player may still join, so only they see the open barrier");
     }
 
     @Test
@@ -53,10 +57,16 @@ class ArenaEntryTest {
         entry.tick(Set.of(LATE), true, true, 100);
         assertEquals(Stage.RECOVERING, entry.stage(), "Players must not end the lock");
 
-        assertTrue(entry.completeRecovery(), "Full recovery must end the lock");
+        assertFalse(entry.completeRecovery(), "The lock must last its minimum time");
+        for (int tick = 0; tick < ArenaEntry.MIN_LOCK_TICKS; tick++) {
+            entry.tick(Set.of(), false, true, 100);
+        }
+        assertTrue(entry.completeRecovery(), "Full recovery after the minimum time must end the lock");
         assertEquals(Stage.WAITING, entry.stage());
         assertFalse(entry.isClosedTo(FIRST) || entry.isClosedTo(LATE), "A waiting boss must be open to everyone");
         assertFalse(entry.completeRecovery(), "Only a recovering boss completes a recovery");
+        entry.startFight(WINDOW);
+        assertTrue(entry.admits(FIRST), "A new fight must let earlier leavers in again");
     }
 
     @Test

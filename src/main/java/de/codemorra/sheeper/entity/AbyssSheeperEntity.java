@@ -684,13 +684,10 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
     }
 
     /**
-     * Restores attack and movement controllers after full empty-arena recovery and ends the arena's entry lock.
+     * Restores attack and movement controllers after full empty-arena recovery.
      * The encounter and its arena remain bound.
      */
     void resetArenaEncounter() {
-        if (level instanceof ServerLevel server) {
-            ArenaBosses.completeRecovery(server, this);
-        }
         defaultAttack.reset();
         proximityPush.reset();
         specialAttacks.reset();
@@ -751,10 +748,12 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
         if (!level.isClientSide && isAlive() && isCombatReady()) {
             if (!isNoAi()) {
                 arenaCombat.tick(getCombatParticipants());
-                if (getHealth() >= getMaxHealth() && level instanceof ServerLevel server
+                // The lock ends once the boss is healed and back in its home zone, after the lock's minimum time;
+                // the reset that follows also covers a boss that had nothing to heal.
+                if (getHealth() >= getMaxHealth() && isWithinHome(getX(), getZ()) && level instanceof ServerLevel server
                         && ArenaBosses.entry(server, this).filter(
-                                entry -> entry.stage() == ArenaEntry.Stage.RECOVERING).isPresent()) {
-                    // Everyone left an unharmed boss: nothing to heal, so the reset follows at once.
+                                entry -> entry.stage() == ArenaEntry.Stage.RECOVERING).isPresent()
+                        && ArenaBosses.completeRecovery(server, this)) {
                     arenaCombat.completeRecovery();
                 }
                 if (isInBubbleForm() && bubbleTravel.tick()) {
