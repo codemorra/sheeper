@@ -32,27 +32,31 @@ A Lava Sheeper killed by a player rarely drops a Lava Core (`sheeper:lava_core`)
 
 ## Elemental bosses
 
-| Boss | Summon command |
-| --- | --- |
-| Water | `/summon sheeper:abyss_sheeper` |
-| Lightning | `/summon sheeper:lightning_sheeper` |
+| Boss | Summon command | Where |
+| --- | --- | --- |
+| Water | `/summon sheeper:abyss_sheeper` | Only inside a ready [water arena](#arenas) |
+| Lightning | `/summon sheeper:lightning_sheeper` | Anywhere; builds a local arena |
 
-Each boss has an elemental appearance and its own health bar, size, and health settings. Both build a local arena around themselves:
+Each boss has an elemental appearance and its own health bar, size, and health settings. Shared fight rules:
+
+- Indirect attacks use their owner's current arena permission. Creative players can hurt the boss without joining the fight.
+- Maximum health scales with the peak number of participants and keeps the boss's remaining health percentage.
+- With recovery enabled, an empty fight lets the boss heal after a grace period. Full healing resets the fight.
+- Both bosses dodge incoming projectiles when they have time and room to react.
+
+The Abyss Sheeper fights in an arena of its element. Summoned in a water arena that is ready and has had no boss yet, it starts that arena's encounter; anywhere else it is removed at once. Every player in the arena outside the portal hall takes part, and players behind the barrier are safe. Defeating it wins the arena.
+
+The Lightning Sheeper still builds a local arena around itself:
 
 - An opening wave pushes players outward without damage. The sides slow players crossing in either direction, and the arena recedes after defeat.
 - Combat begins after crossing the inner edge. Leaving the arena ends participation.
-- Indirect attacks use their owner's current arena permission. Creative players can hurt the boss without joining the fight.
-- Maximum health scales with the peak number of participants and keeps the boss's remaining health percentage.
-- With recovery enabled, an empty arena lets the boss heal after a grace period. Full healing resets the fight.
-- Both bosses dodge incoming projectiles when they have time and room to react.
 
 ### Abyss Sheeper
 
-- Swim in a virtual underwater arena that leaves the terrain intact. Enter from above or the sides, and leave through the sides.
-- Air drains more slowly than in ordinary water. Bubble fountains restore air and give a gentle lift.
+- Swims only in the arena's water, but targets players at the surface, on land, and in the air. The arena's air vents restore air and give a lift.
 - The boss circles players, fires water projectiles, and pushes players who stay too close. It uses bubble form to dodge or slip through narrow openings.
 - A warned water beam tracks its target. Staggered mines burst and send out pushing waves.
-- **Maelstrom** pulls swimmers inward, then sends a damaging wave outward. The outer rim offers safety, and the boss is vulnerable after impact.
+- **Maelstrom** forms at the arena's center, pulls swimmers inward, then sends a damaging wave out to the arena's edge. The boss is vulnerable after impact.
 
 ### Lightning Sheeper
 
