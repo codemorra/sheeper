@@ -2,9 +2,11 @@ package de.codemorra.sheeper.world.arena;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.entity.AbyssSheeperEntity;
 import de.codemorra.sheeper.entity.ElementalSheeperEntity;
@@ -27,10 +29,13 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 
 /**
  * The Abyss Sheeper in a built reef, one arena for the whole flow because each arena scene costs its build and
- * cleanup: where a summon is admitted, who fights and may hurt the boss, its bar, swimming, reload and victory.
+ * cleanup: where a summon is admitted, who fights and may hurt the boss, the entry rules with window, lock, recovery
+ * and fight start, its bar, swimming, reload and victory. The arena's entry rules advance by explicit arena ticks, so
+ * the flow runs within one game tick.
  */
 public final class AbyssArenaGameTests {
     private static final int BUILD_DEADLINE = 200;
@@ -42,7 +47,7 @@ public final class AbyssArenaGameTests {
     }
 
     public static void add(List<SheeperGameTests.Scenario> tests) {
-        tests.add(new SheeperGameTests.Scenario("abyss_encounter_participants_and_victory_in_the_reef", 300,
+        tests.add(new SheeperGameTests.Scenario("abyss_encounter_entry_and_victory_in_the_reef", 300,
                 AbyssArenaGameTests::encounter));
     }
 
@@ -66,6 +71,11 @@ public final class AbyssArenaGameTests {
         context.set(WaterSheeperConfig.WATER_MOVEMENT_INTERVAL_MAX, 0.1D);
         context.set(WaterSheeperConfig.WATER_MOVEMENT_SPRINT_CHANCE_PERCENT, 0.0D);
         context.set(WaterSheeperConfig.WATER_CLOSE_RANGE_DISTANCE, 1.0D);
+        context.set(WaterSheeperConfig.WATER_EMPTY_ARENA_RECOVERY_ENABLED, true);
+        context.set(WaterSheeperConfig.WATER_EMPTY_ARENA_REGENERATION, 25.0D);
+        context.set(ArenaConfig.ENTRY_WINDOW_ENABLED, true);
+        // The shortest window, so the scene runs it out with few arena ticks.
+        context.set(ArenaConfig.ENTRY_WINDOW_SECONDS, 5.0D);
 
         context.expect(!context.level.addFreshEntity(abyss(context.level, context.point(5, 1, 5))),
                 "A summon outside the arena dimension must be refused");
@@ -117,6 +127,7 @@ public final class AbyssArenaGameTests {
             TestPlayer swimmer = context.player(level, swimTarget(context, water, boss));
             swim(context, water, boss, swimmer);
             participants(context, level, water, boss, swimmer, sheltered);
+            entryRules(context, level, slots, placement, water, boss, swimmer, behindBarrier.get(0));
             projectileAboveWater(context, level, water, boss);
             AbyssSheeperEntity loaded = reload(context, level, slots, reservation, boss, swimmer);
             context.expect(loaded.hurt(DamageSource.playerAttack(swimmer), 1000.0F),
@@ -211,6 +222,86 @@ public final class AbyssArenaGameTests {
         outsider.setGameMode(GameType.SPECTATOR);
         context.expect(boss.isInvulnerableTo(DamageSource.playerAttack(outsider)),
                 "A spectator must never hurt the boss");
+    }
+
+    /**
+     * Runs the entry window out with two fighters and a latecomer in the portal hall, then lets the fighters leave one
+     * after the other: the barrier closes to whoever is out, a shut-out player in the fight area returns to the hall,
+     * everyone leaving locks entry until full recovery, and the waiting boss starts its fight on an approach and on a
+     * hit. Ends with a running fight, its window open.
+     */
+    private static void entryRules(GameTestContext context, ServerLevel level, ArenaSlots slots,
+            ArenaPlacement placement, ArenaWaterBody water, AbyssSheeperEntity boss, TestPlayer swimmer,
+            BlockPos shelter) {
+        ArenaEntry entry = slots.entry(boss.getUUID()).orElseThrow();
+        Vec3 sheltered = Vec3.atBottomCenterOf(shelter);
+        Vec3 fighting = swimmer.position();
+        BlockPos barrier = shelter.relative(placement.arrivalFacing());
+        TestPlayer partner = context.player(level, fighting);
+        TestPlayer late = context.player(level, sheltered);
+        for (int tick = 0; tick < ArenaConfig.entryWindowTicks(); tick++) {
+            slots.tick(level);
+        }
+        context.expect(entry.stage() == ArenaEntry.Stage.FIGHT && !entry.isWindowOpen(),
+                "The window must end after its ticks: " + entry.save());
+        context.expect(Set.copyOf(boss.getCombatParticipants()).equals(Set.of(swimmer, partner)),
+                "The players fighting at the window's end must stay in: " + boss.getCombatParticipants());
+        Stream.of(swimmer, partner, late).forEach(ArenaConfinement::synchronize);
+        context.expect(!passes(level, barrier, late) && passes(level, barrier, swimmer),
+                "The barrier must close to the latecomer and stay open to fighters at " + barrier);
+        late.standAt(fighting);
+        context.expect(boss.isInvulnerableTo(DamageSource.playerAttack(late)),
+                "A shut-out player in the fight area must not hurt the boss");
+        ArenaConfinement.returnShutOut(late);
+        context.expect(!water.isInFightArea(late.position()),
+                "A shut-out player in the fight area must return to the portal hall, stays at " + late.position());
+
+        partner.standAt(sheltered);
+        slots.tick(level);
+        context.expect(entry.stage() == ArenaEntry.Stage.FIGHT && boss.getCombatParticipants().equals(List.of(swimmer)),
+                "The fight must go on with the remaining fighter: " + boss.getCombatParticipants());
+        partner.standAt(fighting);
+        ArenaConfinement.returnShutOut(partner);
+        context.expect(!water.isInFightArea(partner.position()), "A fighter who left must stay out");
+
+        swimmer.standAt(sheltered);
+        slots.tick(level);
+        context.expect(entry.stage() == ArenaEntry.Stage.RECOVERING && entry.isClosedTo(late.getUUID()),
+                "Everyone leaving must lock entry: " + entry.save());
+        boss.setHealth(boss.getMaxHealth() - 1);
+        recoveryTick(boss);
+        context.expect(entry.stage() == ArenaEntry.Stage.WAITING && boss.getHealth() >= boss.getMaxHealth(),
+                "The boss must heal at once and reopen entry once full: " + boss.getHealth() + ", " + entry.save());
+
+        swimmer.standAt(fighting);
+        context.expect(boss.getCombatParticipants().isEmpty() && !entry.isClosedTo(swimmer.getUUID()),
+                "A waiting boss must let players in without fighting them");
+        slots.tick(level);
+        context.expect(entry.stage() == ArenaEntry.Stage.FIGHT && boss.getCombatParticipants().equals(List.of(swimmer)),
+                "An approach to " + boss.distanceTo(swimmer) + " blocks must start the fight");
+
+        swimmer.standAt(sheltered);
+        slots.tick(level);
+        // The boss is unharmed, so the reset follows without healing.
+        recoveryTick(boss);
+        context.expect(entry.stage() == ArenaEntry.Stage.WAITING, "An unharmed boss must reset at once");
+        swimmer.standAt(fighting);
+        float health = boss.getHealth();
+        context.expect(boss.hurt(DamageSource.playerAttack(swimmer), 1.0F) && boss.getHealth() < health
+                && entry.stage() == ArenaEntry.Stage.FIGHT, "A hit must count and start the waiting boss's fight");
+        boss.setHealth(boss.getMaxHealth());
+    }
+
+    /** Lets the boss's own recovery run for one tick; it keeps no AI otherwise, so it stays in place. */
+    private static void recoveryTick(AbyssSheeperEntity boss) {
+        boss.setNoAi(false);
+        boss.tick();
+        boss.setNoAi(true);
+    }
+
+    /** Returns whether the barrier block lets the player through. */
+    private static boolean passes(ServerLevel level, BlockPos barrier, TestPlayer player) {
+        return level.getBlockState(barrier).getCollisionShape(level, barrier, CollisionContext.of(player)).isEmpty();
     }
 
     /** The boss stays submerged, so it must reach players at the surface with its shots and keep its bar on them. */

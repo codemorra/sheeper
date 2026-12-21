@@ -7,13 +7,13 @@ import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.SheeperGameTests.Scenario;
 import net.minecraft.nbt.CompoundTag;
 
-/** Empty-fight recovery on the combat controller alone, with a boss outside any arena. */
+/** Recovery once every fighter has left, on the combat controller alone, with a boss outside any arena. */
 public final class WaterArenaGameTests {
     private WaterArenaGameTests() {
     }
 
     public static void add(List<Scenario> tests) {
-        tests.add(new Scenario("water_empty_grace_return_and_reset", WaterArenaGameTests::recovery));
+        tests.add(new Scenario("water_recovery_heals_at_once_and_resets", WaterArenaGameTests::recovery));
     }
 
     private static void recovery(GameTestContext c) {
