@@ -83,6 +83,14 @@ public final class ArenaEntry {
         return isParticipant(player) && admitted.size() == 1;
     }
 
+    /**
+     * Returns how many distinct players have joined this fight, those still in it and those who left; it lasts until
+     * the boss has fully recovered.
+     */
+    public int joinedCount() {
+        return admitted.size() + left.size();
+    }
+
     /** Returns whether the player may still join the running fight: the window is open and they have not taken part. */
     public boolean mayJoin(UUID player) {
         return isWindowOpen() && !admitted.contains(player) && !left.contains(player);

@@ -27,7 +27,10 @@ public final class LightningSheeperConfig {
     public static final ForgeConfigSpec.DoubleValue LIGHTNING_SIZE = ElementalConfigValues.bossSize(BUILDER, 2.0);
 
     public static final ForgeConfigSpec.DoubleValue LIGHTNING_HEALTH_PER_ADDITIONAL_PLAYER = ElementalConfigValues
-            .additionalPlayerHealth(BUILDER, 50.0);
+            .additionalPlayerHealth(BUILDER, 50.0,
+                    "Extra percentage of solo health per additional simultaneous arena player. 0 disables scaling.",
+                    "Players qualify after 3 continuous seconds. The highest count lasts until full recovery.",
+                    "Scaling preserves the remaining health percentage.");
 
     public static final ForgeConfigSpec.DoubleValue LIGHTNING_BOSS_BAR_DISTANCE = ElementalConfigValues
             .bossBarDistance(BUILDER, 10.0);

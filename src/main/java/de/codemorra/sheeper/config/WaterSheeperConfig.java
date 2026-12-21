@@ -29,7 +29,10 @@ public final class WaterSheeperConfig {
     public static final ForgeConfigSpec.DoubleValue WATER_SIZE = ElementalConfigValues.bossSize(BUILDER, 2.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_HEALTH_PER_ADDITIONAL_PLAYER = ElementalConfigValues
-            .additionalPlayerHealth(BUILDER, 50.0);
+            .additionalPlayerHealth(BUILDER, 50.0,
+                    "Extra percentage of solo health per additional player who joins the fight. 0 disables scaling.",
+                    "Every distinct player counts once, also one replacing a player who left. The count lasts until",
+                    "the boss has fully recovered. Scaling preserves the remaining health percentage.");
 
     public static final ForgeConfigSpec.DoubleValue WATER_BOSS_BAR_DISTANCE = ElementalConfigValues
             .bossBarDistance(BUILDER, 10.0);

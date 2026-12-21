@@ -18,10 +18,9 @@ final class ElementalConfigValues {
                 .defineInRange("boss.maxHealth", defaultValue, 1.0, ArenaLimits.MAX_BOSS_HEALTH);
     }
 
-    static ForgeConfigSpec.DoubleValue additionalPlayerHealth(ForgeConfigSpec.Builder builder, double defaultValue) {
-        return builder.comment("Extra percentage of solo health per additional simultaneous arena player. 0 disables scaling.",
-                "Players qualify after 3 continuous seconds. The highest count lasts until full recovery.",
-                "Scaling preserves the remaining health percentage.")
+    static ForgeConfigSpec.DoubleValue additionalPlayerHealth(ForgeConfigSpec.Builder builder, double defaultValue,
+            String... description) {
+        return builder.comment(description)
                 .defineInRange("boss.healthScaling.additionalPlayerPercent", defaultValue, 0.0, 100.0);
     }
 
