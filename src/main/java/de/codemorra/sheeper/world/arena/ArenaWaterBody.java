@@ -50,7 +50,10 @@ public final class ArenaWaterBody {
                 ? new ArenaWaterBody(level, placement, template) : null;
     }
 
-    /** Returns the arena's center column at the height of its origin. */
+    /**
+     * Returns the middle of the layout's central clearing at its floor: the reef's coral ring, the hall's fountain,
+     * the grotto's boulder ring, the void's open clearing. The maelstrom turns here.
+     */
     public Vec3 center() {
         return center;
     }
@@ -120,6 +123,40 @@ public final class ArenaWaterBody {
             }
         }
         return !level.getBlockCollisions(boss, body).iterator().hasNext();
+    }
+
+    /**
+     * Returns whether a point belongs to the fight area: anywhere in the arena, also above the water and in the water
+     * void's ring, except the portal cave behind the barrier.
+     */
+    public boolean isInFightArea(Vec3 point) {
+        return placement.contains(new BlockPos(point)) && !isBehindBarrier(point);
+    }
+
+    /** Returns whether a point lies in the fight area of a ready water arena. */
+    public static boolean isInFightArea(ServerLevel level, Vec3 point) {
+        ArenaWaterBody body = at(level, new BlockPos(point));
+        return body != null && body.isInFightArea(point);
+    }
+
+    /**
+     * Returns whether a player's body may be carried to a place: not into the portal cave and not into the water
+     * void's ring. Every corner of the body is checked.
+     */
+    public boolean admitsCarriedBody(AABB body) {
+        ArenaCave cave = placement.portalCave();
+        for (double x : new double[] { body.minX, body.maxX }) {
+            for (double y : new double[] { body.minY, body.maxY }) {
+                for (double z : new double[] { body.minZ, body.maxZ }) {
+                    Vec3 corner = new Vec3(x, y, z);
+                    if (cave != null && cave.distanceTo(corner) <= 0
+                            || placement.boundary().ringDepth(corner, cave) > 0) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     /** Returns whether a point lies in the portal cave behind the barrier, where players are safe. */

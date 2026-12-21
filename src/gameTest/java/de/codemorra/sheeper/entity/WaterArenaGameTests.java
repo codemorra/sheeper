@@ -21,7 +21,6 @@ public final class WaterArenaGameTests {
     }
 
     public static void add(List<Scenario> tests) {
-        tests.add(new Scenario("water_membership_and_vertical_exits", WaterArenaGameTests::membership));
         tests.add(new Scenario("water_damage_requires_inside_owner", WaterArenaGameTests::damageOwnership));
         tests.add(new Scenario("water_combat_transition_edges", WaterArenaGameTests::transitionEdges));
         tests.add(new Scenario("water_drag_only_at_exposed_sides", WaterArenaGameTests::boundaryDrag));
@@ -32,33 +31,6 @@ public final class WaterArenaGameTests {
         tests.add(new Scenario("water_health_cap_and_saved_origin", WaterArenaGameTests::persistence));
     }
 
-    private static void membership(GameTestContext c) {
-        var boss = WaterTestScene.boss(c);
-        var player = WaterTestScene.player(c, 13, 1, 10);
-        player.standAt(c.point(13, 8, 10));
-        c.expect(boss.getCombatParticipants().isEmpty(), "A player above the water must not enter combat yet");
-        player.standAt(c.point(13, 1, 10));
-        c.expect(boss.getCombatParticipants().contains(player), "Submerged entry must join the encounter");
-        player.standAt(c.point(13, 8, 10));
-        boss.enforceArenaPlayerBounds();
-        c.expect(player.getBoundingBox().maxY <= boss.getArenaWaterSurfaceY() - 0.149D,
-                "An entered player must be kept below the water surface");
-        player.standAt(c.point(13, -1, 10));
-        boss.enforceArenaPlayerBounds();
-        c.expect(player.getY() >= boss.getArenaWaterMinimumY() + 0.149D,
-                "An entered player must be restored above the lower boundary");
-        player.standAt(c.point(20, 1, 10));
-        c.expect(boss.getCombatParticipants().isEmpty(), "Lateral exit must immediately end membership");
-        player.standAt(c.point(13, 1, 10));
-        player.setGameMode(GameType.CREATIVE);
-        c.expect(boss.getCombatParticipants().isEmpty(), "Creative players must not become combat participants");
-        player.setGameMode(GameType.SPECTATOR);
-        c.expect(boss.getCombatParticipants().isEmpty(), "Spectators must not become combat participants");
-        player.setGameMode(GameType.SURVIVAL);
-        player.setHealth(0);
-        c.expect(boss.getCombatParticipants().isEmpty(), "Dead players must immediately lose membership");
-        c.pass();
-    }
 
     private static void damageOwnership(GameTestContext c) {
         var boss = WaterTestScene.boss(c);

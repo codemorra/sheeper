@@ -12,9 +12,6 @@ import de.codemorra.sheeper.config.SheeperConfig;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.particle.WaterMineWaveOptions;
 import de.codemorra.sheeper.registry.ModParticles;
-import de.codemorra.sheeper.world.ArenaWater;
-import de.codemorra.sheeper.world.WaterArenaData;
-import de.codemorra.sheeper.world.WaterArenaPushProtection;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -25,14 +22,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.ForgeEventFactory;
 
 /** Schedules growing bubbles and resolves each detonation against the visible bubble's edge. */
 final class WaterMineAttack {
@@ -97,8 +92,8 @@ final class WaterMineAttack {
         var iterator = mines.iterator();
         while (iterator.hasNext()) {
             Mine mine = iterator.next();
-            if (!boss.containsAttackPoint(mine.center) || !WaterArenaData.isLoaded(level, new BlockPos(mine.center))
-                    || !ArenaWater.isClearWaterPoint(level, mine.center)) {
+            if (!boss.containsAttackPoint(mine.center) || !WaterAttackBlocks.isLoaded(level, new BlockPos(mine.center))
+                    || !WaterAttackBlocks.isClearWater(level, mine.center)) {
                 iterator.remove();
                 continue;
             }
@@ -179,14 +174,11 @@ final class WaterMineAttack {
     @Nullable
     private Vec3 findPosition(ServerLevel level, List<ServerPlayer> participants, double radius,
             @Nullable ServerPlayer nearbyPlayer) {
-        var volume = boss.getAttackVolume();
-        if (volume == null) {
-            return null;
-        }
         double footprint = radius + CONTACT_MARGIN;
-        double minY = volume.minimumY() + footprint;
-        double maxY = volume.maximumY() + 1 - footprint;
-        double reach = volume.radius() - footprint;
+        double minY = boss.getArenaWaterMinimumY() + footprint;
+        double maxY = boss.getArenaWaterSurfaceY() - footprint;
+        double reach = boss.getArenaRadius() - footprint;
+        BlockPos arenaCenter = boss.getArenaCenter();
         if (reach <= 0 || minY > maxY) {
             return null;
         }
@@ -196,8 +188,8 @@ final class WaterMineAttack {
             Vec3 center;
             if (nearbyPlayer == null) {
                 double distance = Math.sqrt(boss.getRandom().nextDouble()) * reach;
-                center = new Vec3(volume.center().getX() + 0.5 + Math.cos(angle) * distance,
-                        randomValue(minY, maxY), volume.center().getZ() + 0.5 + Math.sin(angle) * distance);
+                center = new Vec3(arenaCenter.getX() + 0.5 + Math.cos(angle) * distance,
+                        randomValue(minY, maxY), arenaCenter.getZ() + 0.5 + Math.sin(angle) * distance);
             } else {
                 double up = randomValue(-1, 1);
                 double horizontal = Math.sqrt(1 - up * up);
@@ -206,7 +198,7 @@ final class WaterMineAttack {
                         Math.cos(angle) * horizontal * distance, up * distance,
                         Math.sin(angle) * horizontal * distance);
                 Vec3 contact = nearestBodyPoint(center, nearbyPlayer);
-                if (volume.interiorDistance(center) + 1.0E-6 < footprint || center.distanceToSqr(contact) < 0.0625
+                if (!boss.containsAttackPoint(center) || center.distanceToSqr(contact) < 0.0625
                         || !hasOpenBlastPath(level, center, contact)) {
                     continue;
                 }
@@ -217,7 +209,8 @@ final class WaterMineAttack {
                 continue;
             }
             AABB bounds = AABB.ofSize(center, radius * 2, radius * 2, radius * 2);
-            if (WaterAttackBlocks.chunksLoaded(level, bounds) && ArenaWater.isClearWaterPoint(level, center)
+            if (WaterAttackBlocks.chunksLoaded(level, bounds) && boss.containsAttackPoint(center)
+                    && WaterAttackBlocks.isClearWater(level, center)
                     && !level.getBlockCollisions(boss, bounds).iterator().hasNext()) {
                 return center;
             }
@@ -238,7 +231,6 @@ final class WaterMineAttack {
     /** Direct contact damages once; the expanding shell can only apply the same push. */
     private void explode(ServerLevel level, Mine mine, List<ServerPlayer> participants) {
         var wave = new PressureWave(mine);
-        clearBlastLeaves(level, wave.center, 0, wave.radius);
         level.sendParticles(ParticleTypes.BUBBLE, mine.center.x, mine.center.y, mine.center.z,
                 24, mine.radius * 0.35, mine.radius * 0.35, mine.radius * 0.35, 0.3);
         level.playSound(null, mine.center.x, mine.center.y, mine.center.z,
@@ -270,7 +262,6 @@ final class WaterMineAttack {
             PressureWave wave = iterator.next();
             double previous = wave.radius;
             wave.radius = Math.min(wave.maximum, previous + PRESSURE_SPEED);
-            clearBlastLeaves(level, wave.center, previous, wave.radius);
             for (ServerPlayer player : participants) {
                 if (wave.hit.contains(player.getUUID()) || !player.isAlive()
                         || !boss.containsAttackPoint(player.position())) {
@@ -293,33 +284,9 @@ final class WaterMineAttack {
         }
     }
 
-    /** Clears reachable leaves at the blast or wave front before resolving player contact. */
-    private void clearBlastLeaves(ServerLevel level, Vec3 center, double previous, double radius) {
-        if (!ForgeEventFactory.getMobGriefingEvent(level, boss)) {
-            return;
-        }
-        var leaves = new ArrayList<BlockPos>();
-        for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(center.subtract(radius, radius, radius)),
-                new BlockPos(center.add(radius, radius, radius)))) {
-            double x = Math.abs(pos.getX() + 0.5 - center.x);
-            double y = Math.abs(pos.getY() + 0.5 - center.y);
-            double z = Math.abs(pos.getZ() + 0.5 - center.z);
-            if (lengthSquared(Math.max(0, x - 0.5), Math.max(0, y - 0.5), Math.max(0, z - 0.5))
-                    <= radius * radius && lengthSquared(x + 0.5, y + 0.5, z + 0.5) >= previous * previous
-                    && boss.isArenaWaterCell(pos) && WaterArenaData.isLoaded(level, pos)
-                    && level.getBlockState(pos).is(BlockTags.LEAVES)) {
-                leaves.add(pos.immutable());
-            }
-        }
-        WaterAttackBlocks.clearReachableLeaves(boss, level, center, leaves, false);
-    }
-
     private void showWave(ServerLevel level, PressureWave wave) {
-        var volume = boss.getAttackVolume();
-        if (volume == null) {
-            return;
-        }
-        var options = new WaterMineWaveOptions(volume.center(), volume.radius(), volume.minimumY(), volume.maximumY());
+        var options = new WaterMineWaveOptions(boss.getArenaCenter(), boss.getArenaRadius(),
+                boss.getArenaWaterMinimumY(), boss.getArenaWaterSurfaceY() - 1);
         for (ServerPlayer viewer : level.players()) {
             if (viewer.distanceToSqr(wave.center) <= 64 * 64) {
                 level.sendParticles(viewer, options, true, wave.center.x, wave.center.y, wave.center.z, 0,
@@ -361,7 +328,7 @@ final class WaterMineAttack {
             away = new Vec3(1, 0, 0);
         }
         Vec3 velocity = away.normalize().scale(WaterSheeperConfig.WATER_PROXIMITY_PUSH_STRENGTH.get());
-        WaterArenaPushProtection.apply(player,
+        WaterImpulse.apply(player,
                 new Vec3(velocity.x, WaterSheeperConfig.WATER_PROXIMITY_PUSH_UPWARD_STRENGTH.get(), velocity.z));
         player.connection.send(new ClientboundSetEntityMotionPacket(player));
         player.hurtMarked = false;

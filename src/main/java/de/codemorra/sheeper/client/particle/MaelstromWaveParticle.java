@@ -2,6 +2,9 @@ package de.codemorra.sheeper.client.particle;
 
 import de.codemorra.sheeper.particle.MaelstromWaveOptions;
 import de.codemorra.sheeper.world.ArenaWater;
+import net.minecraft.world.level.Level;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.core.BlockPos;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.NoRenderParticle;
@@ -46,7 +49,7 @@ public final class MaelstromWaveParticle extends TextureSheetParticle {
     public void tick() {
         super.tick();
         quadSize *= 0.88F;
-        if (!arena.contains(x, z) || y < bottom || y > top || !ArenaWater.isOpenAt(level, new Vec3(x, y, z))) {
+        if (!arena.contains(x, z) || y < bottom || y > top || !isOpenWater(level, new Vec3(x, y, z))) {
             remove();
         }
     }
@@ -93,7 +96,7 @@ public final class MaelstromWaveParticle extends TextureSheetParticle {
                     continue;
                 }
                 for (double py = bottom; py <= top; py += 1.0D) {
-                    if (ArenaWater.isOpenAt(level, new Vec3(px, py, pz))) {
+                    if (isOpenWater(level, new Vec3(px, py, pz))) {
                         Minecraft.getInstance().particleEngine.add(new MaelstromWaveParticle(level,
                                 px, py, pz, Math.cos(angle) * speed, Math.sin(angle) * speed, sprites,
                                 arena, y, y + height));
@@ -126,5 +129,11 @@ public final class MaelstromWaveParticle extends TextureSheetParticle {
             }
             return new Emitter(level, x, y, z, radius, height, speed, sprites, arena);
         }
+    }
+
+    /** Shows the wave only in real water that no block fills. */
+    private static boolean isOpenWater(Level level, Vec3 point) {
+        BlockPos cell = new BlockPos(point);
+        return level.getFluidState(cell).is(FluidTags.WATER) && ArenaWater.isOpenCell(level, cell);
     }
 }

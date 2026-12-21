@@ -6,12 +6,11 @@ import javax.annotation.Nullable;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.entity.AbyssSheeperEntity;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Keeps bosses inside arenas of their element: a boss that joins a ready arena without an encounter starts that
@@ -80,12 +79,30 @@ public final class ArenaBosses {
     }
 
     /**
-     * Returns whether a boss body may be placed at a position of its arena: inside the arena's bounds, where mobs may
-     * be, outside its portal cave and entirely in water, without block collisions.
+     * Finds where a newly joined boss fits in its arena's water: its own position, else straight below it, so a
+     * summon near the surface lowers the body into the water.
+     *
+     * @return the feet position, or null when no position in that column fits
      */
-    public static boolean fitsInWater(ServerLevel level, Entity boss, AABB body) {
-        ArenaWaterBody water = ArenaWaterBody.at(level, new BlockPos(body.getCenter()));
-        return water != null && water.fits(boss, body);
+    @Nullable
+    public static Vec3 placeInWater(ServerLevel level, Entity boss) {
+        ArenaWaterBody water = ArenaWaterBody.at(level, boss.blockPosition());
+        if (water == null) {
+            return null;
+        }
+        Vec3 position = boss.position();
+        for (double drop = 0; position.y - drop >= water.bottomY(); drop += 0.5) {
+            Vec3 candidate = position.subtract(0, drop, 0);
+            if (water.fits(boss, boss.getBoundingBox().move(candidate.subtract(position)))) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /** Returns whether the entity is the boss of its arena's running encounter. */
+    public static boolean isEncounterBoss(ServerLevel level, Entity boss) {
+        return SheeperArenas.DIMENSION.equals(level.dimension()) && ArenaSlots.get(level).isActiveBoss(boss.getUUID());
     }
 
     /**

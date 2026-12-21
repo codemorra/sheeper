@@ -158,18 +158,8 @@ public final class WaterArenaData extends SavedData {
             Arena arena = entry.getValue();
             if (!arena.ready || arena.drainDuration > 0 || arena.volume == null
                     || arena.volume.interiorDistance(position) < -24
-                    || !(level.getEntity(entry.getKey()) instanceof AbyssSheeperEntity boss)) {
+                    || !(level.getEntity(entry.getKey()) instanceof AbyssSheeperEntity)) {
                 continue;
-            }
-            for (AirColumn column : boss.getArenaAirColumns()) {
-                double dx = column.base().getX() + 0.5 - position.x;
-                double dz = column.base().getZ() + 0.5 - position.z;
-                if (dx * dx + dz * dz <= 24 * 24) {
-                    nearby.add(column);
-                    if (nearby.size() == 4096) {
-                        return List.copyOf(nearby);
-                    }
-                }
             }
         }
         return List.copyOf(nearby);
@@ -194,9 +184,7 @@ public final class WaterArenaData extends SavedData {
             if (!animated.hasWater(now) || !animated.at(now).contains(eye)) {
                 continue;
             }
-            AirState state = arena.ready && !animated.isDraining()
-                    && level.getEntity(entry.getKey()) instanceof AbyssSheeperEntity boss
-                            ? boss.getArenaAirState(player, eye) : AirState.SHELTERED;
+            AirState state = AirState.SHELTERED;
             if (state == AirState.REFILLING) {
                 return state;
             }

@@ -1,220 +1,27 @@
 package de.codemorra.sheeper.entity;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
-
-import javax.annotation.Nullable;
-
-import de.codemorra.sheeper.config.WaterSheeperConfig;
-import de.codemorra.sheeper.world.ArenaGeometry;
-import de.codemorra.sheeper.world.ArenaWater;
-import de.codemorra.sheeper.world.WaterArenaBoundary;
-import de.codemorra.sheeper.world.WaterArenaData;
-import net.minecraft.core.BlockPos;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.Mth;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 
 /**
- * Qualifies entry behind the inner transition edge and retains permission until
- * the player crosses the actual water edge.
+ * Decides who fights the Abyss Sheeper: players in its arena's fight area, which is the whole arena except the portal
+ * cave behind the barrier, also above the water. Rechecked at every use, so leaving into the cave ends participation
+ * at once.
  */
 final class WaterArenaPlayers {
-    private static final double SURFACE_MARGIN = ArenaWater.BOUNDARY_MARGIN;
     private final AbyssSheeperEntity boss;
-    private final Map<UUID, Vec3> players = new HashMap<>();
 
-    /**
-     * @param boss owner providing captured water bounds and the horizontal boundary
-     */
     WaterArenaPlayers(AbyssSheeperEntity boss) {
         this.boss = boss;
     }
 
-    /** Combat and damage share qualification; creative players retain only the damage permission. */
+    /** Combat and damage share the fight area; creative players keep only the damage permission. */
     boolean contains(ServerPlayer player) {
-        return updateMembership(player) && !player.isCreative();
+        return canDamage(player) && !player.isCreative();
     }
 
-    /** Resolves current qualification at hit time, including arrows and other attributable attacks. */
+    /** Resolves the permission at hit time, including arrows and other attributable attacks. */
     boolean canDamage(ServerPlayer player) {
-        return updateMembership(player);
-    }
-
-    /**
-     * A new participant must be fully past the inner edge and submerged. On exit,
-     * the player's center crossing the water edge immediately revokes permission.
-     */
-    private boolean updateMembership(ServerPlayer player) {
-        if (!boss.isAlive() || !boss.isCombatReady() || !player.isAlive() || player.isRemoved()
-                || player.isSpectator() || !boss.isInsideArenaColumn(player)) {
-            players.remove(player.getUUID());
-            return false;
-        }
-        boolean outsideHeight = player.getY() < boss.getArenaWaterMinimumY()
-                || player.getBoundingBox().maxY > boss.getArenaWaterSurfaceY();
-        // Creative players bypass vertical confinement. A different water arena
-        // can also legitimately receive a survival player through a shared face.
-        if (outsideHeight && (player.isCreative() || isBodyInWater(player))) {
-            players.remove(player.getUUID());
-            return false;
-        }
-        if (!players.containsKey(player.getUUID()) && isInsideEntry(player)
-                && player.getY() >= boss.getArenaWaterMinimumY()
-                && player.getBoundingBox().maxY <= boss.getArenaWaterSurfaceY() - SURFACE_MARGIN
-                && ArenaWater.contains(boss.level, player.getEyePosition())) {
-            players.put(player.getUUID(), player.position());
-        }
-        return players.containsKey(player.getUUID());
-    }
-
-    private double transitionWidth() {
-        return WaterArenaBoundary.slowdownWidth(WaterSheeperConfig.WATER_BOUNDARY_SLOWDOWN_WIDTH.get(),
-                boss.getArenaRadius());
-    }
-
-    /** The farthest horizontal body corner must fit behind the inner circular edge. */
-    private boolean isInsideEntry(ServerPlayer player) {
-        double radius = Math.max(0, boss.getArenaRadius() - transitionWidth());
-        return ArenaGeometry.farthestCornerDistanceSquared(boss.getArenaCenter(), player.getBoundingBox())
-                <= radius * radius;
-    }
-
-    /**
-     * Repairs vertical escapes after movement, including teleports or missing
-     * client snapshots. Normal floor contact uses predicted collision instead.
-     * Horizontal velocity and view direction are preserved.
-     */
-    void enforceVerticalBounds() {
-        ServerLevel level = (ServerLevel) boss.level;
-        players.keySet().removeIf(id -> {
-            ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
-            return player != null && (!player.isAlive() || player.isRemoved()
-                    || player.isSpectator() || !boss.isInsideArenaColumn(player));
-        });
-        for (ServerPlayer player : level.players()) {
-            if (player.isCreative() || !contains(player)) {
-                continue;
-            }
-            double minimumY = boss.getArenaWaterMinimumY() + SURFACE_MARGIN;
-            double maximumY = boss.getArenaWaterSurfaceY() - SURFACE_MARGIN - player.getBbHeight();
-            boolean below = player.getY() < minimumY - 1.0E-5D;
-            double outsideY = below ? boss.getArenaWaterMinimumY() - 1.0E-5D
-                    : boss.getArenaWaterSurfaceY() + 1.0E-5D;
-            boolean coveredBoundary = isBodyInWater(player) && ArenaWater.contains(level,
-                    new Vec3(player.getX(), outsideY, player.getZ()));
-            if ((below || player.getY() > maximumY) && !coveredBoundary) {
-                Vec3 destination = correctionPosition(player, minimumY, maximumY, below);
-                if (destination != null) {
-                    player.stopRiding();
-                    player.connection.teleport(destination.x, destination.y, destination.z,
-                            player.getYRot(), player.getXRot());
-                }
-                stopVerticalExit(player, below);
-            } else {
-                if (isClear(player, player.position())) {
-                    players.put(player.getUUID(), player.position());
-                }
-            }
-        }
-    }
-
-    /** Connected water can cover the body across several arenas with different vertical bounds. */
-    private boolean isBodyInWater(ServerPlayer player) {
-        return WaterArenaBoundary.containsBody(ArenaWater.activeVolumes(boss.level),
-                player.position(), player.getBbHeight());
-    }
-
-    /**
-     * Searches inward from the crossed boundary before falling back to the last
-     * safe column. Both searches stay within the captured vertical volume.
-     */
-    @Nullable
-    private Vec3 correctionPosition(ServerPlayer player, double minimumY, double maximumY, boolean below) {
-        Vec3 previous = players.get(player.getUUID());
-        for (Vec3 column : new Vec3[] { player.position(), previous }) {
-            double start = Mth.clamp(column.y, minimumY, maximumY);
-            double step = below ? 0.5D : -0.5D;
-            for (double y = start; y >= minimumY && y <= maximumY; y += step) {
-                Vec3 candidate = new Vec3(column.x, y, column.z);
-                if (isClear(player, candidate)) {
-                    return candidate;
-                }
-            }
-        }
-        return isClear(player, previous) ? previous : null;
-    }
-
-    /**
-     * Cancels only velocity directed out of the water and prevents accumulated fall
-     * damage.
-     */
-    private void stopVerticalExit(ServerPlayer player, boolean below) {
-        Vec3 velocity = player.getDeltaMovement();
-        player.setDeltaMovement(velocity.x, below ? Math.max(0, velocity.y) : Math.min(0, velocity.y), velocity.z);
-        player.fallDistance = 0;
-        player.connection.send(new ClientboundSetEntityMotionPacket(player));
-        player.hurtMarked = false;
-    }
-
-    /**
-     * Never correct through solid terrain or load chunks for an old safe position.
-     */
-    private boolean isClear(ServerPlayer player, Vec3 destination) {
-        if (!boss.isInsideArenaColumn(destination.x, destination.z)
-                || destination.y < boss.getArenaWaterMinimumY() + SURFACE_MARGIN - 1.0E-6D
-                || destination.y + player.getBbHeight() > boss.getArenaWaterSurfaceY() - SURFACE_MARGIN + 1.0E-6D) {
-            return false;
-        }
-        AABB bounds = player.getBoundingBox().move(destination.subtract(player.position()));
-        ServerLevel level = (ServerLevel) boss.level;
-        for (int x = (int) Math.floor(bounds.minX) >> 4; x <= (int) Math.floor(bounds.maxX) >> 4; x++) {
-            for (int z = (int) Math.floor(bounds.minZ) >> 4; z <= (int) Math.floor(bounds.maxZ) >> 4; z++) {
-                if (!WaterArenaData.isLoaded(level, new BlockPos(x * 16, 0, z * 16))) {
-                    return false;
-                }
-            }
-        }
-        return !level.getBlockCollisions(player, bounds).iterator().hasNext();
-    }
-
-    /**
-     * @return entry membership and last unobstructed underwater positions across
-     *         reloads
-     */
-    ListTag save() {
-        ListTag tag = new ListTag();
-        players.forEach((id, position) -> {
-            CompoundTag entry = new CompoundTag();
-            entry.putUUID("Player", id);
-            entry.putDouble("X", position.x);
-            entry.putDouble("Y", position.y);
-            entry.putDouble("Z", position.z);
-            tag.add(entry);
-        });
-        return tag;
-    }
-
-    /**
-     * @param tag saved entries; current game mode and horizontal membership are
-     *            rechecked on use
-     */
-    void load(ListTag tag) {
-        players.clear();
-        for (Tag value : tag) {
-            CompoundTag entry = (CompoundTag) value;
-            Vec3 position = new Vec3(entry.getDouble("X"), entry.getDouble("Y"), entry.getDouble("Z"));
-            if (entry.hasUUID("Player") && Double.isFinite(position.x)
-                    && Double.isFinite(position.y) && Double.isFinite(position.z)) {
-                players.put(entry.getUUID("Player"), position);
-            }
-        }
+        return boss.isAlive() && boss.isCombatReady() && player.isAlive() && !player.isRemoved()
+                && !player.isSpectator() && player.level == boss.level && boss.containsAttackPoint(player.position());
     }
 }

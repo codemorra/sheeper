@@ -22,13 +22,6 @@ public final class WaterArenaEvents {
     @SubscribeEvent
     public static void onLevelTick(TickEvent.LevelTickEvent event) {
         if (event.phase == TickEvent.Phase.END && event.level instanceof ServerLevel level) {
-            // Player movement is client-driven; apply vertical water bounds after
-            // every entity has moved, including fountain and knockback impulses.
-            for (var entity : level.getAllEntities()) {
-                if (entity instanceof AbyssSheeperEntity boss) {
-                    boss.enforceArenaPlayerBounds();
-                }
-            }
             WaterArenaData.tick(level);
             for (var player : level.players()) {
                 WaterArenaPushProtection.enforce(player);

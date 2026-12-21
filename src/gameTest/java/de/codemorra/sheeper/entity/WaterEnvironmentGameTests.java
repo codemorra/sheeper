@@ -21,9 +21,6 @@ import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.material.Fluids;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeMod;
 
@@ -38,12 +35,10 @@ public final class WaterEnvironmentGameTests {
         tests.add(new Scenario("water_spawn_uses_nearby_collision_surface", WaterEnvironmentGameTests::spawnSurface));
         tests.add(new Scenario("water_invalid_saved_volumes_are_not_synchronized", WaterEnvironmentGameTests::invalidVolumes));
         tests.add(new Scenario("water_native_breathing_and_floor_sliding", WaterEnvironmentGameTests::breathingAndFloor));
-        tests.add(new Scenario("water_air_fountain_refill_and_lift", WaterEnvironmentGameTests::airFountain));
         tests.add(new Scenario("water_swim_bounds_and_config_relationships", WaterEnvironmentGameTests::swimming));
         tests.add(new Scenario("water_swimming_approaches_target", WaterEnvironmentGameTests::movement));
         tests.add(new Scenario("water_bubbles_escape_reopened_cage", WaterEnvironmentGameTests::bubbleCage));
         tests.add(new Scenario("water_bubbles_dodge_incoming_arrows", WaterEnvironmentGameTests::bubbleDodge));
-        tests.add(new Scenario("water_attacks_pierce_leaves_without_air", WaterEnvironmentGameTests::leaves));
         tests.add(new Scenario("water_projectile_difficulty_and_lifetime", WaterEnvironmentGameTests::projectile));
         tests.add(new Scenario("water_projectile_stops_at_own_arena", WaterEnvironmentGameTests::projectileBoundary));
     }
@@ -213,39 +208,6 @@ public final class WaterEnvironmentGameTests {
         c.pass();
     }
 
-    private static void airFountain(GameTestContext c) {
-        c.set(WaterSheeperConfig.WATER_AIR_STATIONS_PER_1000_BLOCKS, 0.25);
-        c.set(WaterSheeperConfig.WATER_AIR_DURATION, 30.0);
-        var boss = WaterTestScene.boss(c);
-        // The center column must remain usable on both sides of a solid interruption.
-        c.setBlock(10, 3, 10, Blocks.OAK_LEAVES);
-        var lower = WaterTestScene.player(c, 10, 1, 10);
-        var upper = WaterTestScene.player(c, 10, 4, 10);
-        var outside = WaterTestScene.player(c, 14, 2, 10);
-        c.at(4, () -> {
-            var columns = boss.getArenaAirColumns();
-            c.expect(columns.size() == 1 && columns.get(0).base().equals(c.pos(10, 1, 10)),
-                    "A low-density arena must keep a floor-anchored column despite the leaves");
-            c.expect(!ArenaWater.isClearWaterPoint(c.level, c.point(10, 3, 10).add(0, 0.5, 0)),
-                    "The solid section must not be usable as part of the fountain");
-            lower.setAirSupply(0);
-            upper.setAirSupply(0);
-            outside.setAirSupply(outside.getMaxAirSupply());
-            Vec3 sinking = new Vec3(0.2, -0.005, 0.1);
-            Vec3 lifted = ArenaWater.applyAirFountainLift(sinking, lower);
-            c.expect(lifted.y > 0 && lifted.x == sinking.x && lifted.z == sinking.z,
-                    "The fountain must reverse a gentle sink without changing horizontal velocity");
-            c.expect(ArenaWater.applyAirFountainLift(sinking, outside).equals(sinking),
-                    "A swimmer outside the fountain must keep normal movement");
-        });
-        c.at(14, () -> {
-            c.near(lower.getAirSupply(), lower.getMaxAirSupply(), "The free section below the leaves must refill");
-            c.near(upper.getAirSupply(), upper.getMaxAirSupply(), "The free section above the leaves must refill");
-            c.near(outside.getAirSupply(), outside.getMaxAirSupply() - 5,
-                    "A 30 second air bar must lose only five air units across ten submerged ticks");
-            c.pass();
-        });
-    }
 
     private static void swimming(GameTestContext c) {
         var boss = WaterTestScene.boss(c);
@@ -411,39 +373,6 @@ public final class WaterEnvironmentGameTests {
         });
     }
 
-    private static void leaves(GameTestContext c) {
-        var boss = WaterTestScene.boss(c);
-        var target = WaterTestScene.player(c, 16, 1, 10);
-        c.rule(GameRules.RULE_MOBGRIEFING, true);
-        var leaf = Blocks.OAK_LEAVES.defaultBlockState().setValue(BlockStateProperties.PERSISTENT, true);
-        BlockPos first = new BlockPos(boss.getEyePosition()).east(2);
-        BlockPos second = first.east();
-        c.level.setBlock(first, leaf, 3);
-        // Model leaves that already contained natural water.
-        c.level.setBlock(second, leaf.setValue(BlockStateProperties.WATERLOGGED, true), 3);
-        c.expect(WaterAttackBlocks.hasLineOfSight(boss, target), "Arena foliage must not prevent aiming");
-        c.rule(GameRules.RULE_MOBGRIEFING, false);
-        c.expect(!WaterAttackBlocks.clearLeaves(boss, first), "Leaf penetration must respect mob griefing");
-        c.rule(GameRules.RULE_MOBGRIEFING, true);
-        WaterProjectile shot = new WaterProjectile(ModEntities.WATER_PROJECTILE.get(), c.level);
-        shot.setOwner(boss);
-        shot.setPos(boss.getEyePosition());
-        shot.setDeltaMovement(new Vec3(4, 0, 0));
-        c.level.addFreshEntity(shot);
-        shot.tick();
-        c.expect(!shot.isRemoved() && shot.getX() > second.getX(), "A projectile must continue through consecutive leaves");
-        c.expect(c.level.getBlockState(first).isAir(),
-                "Cleared dry leaves must leave air without placing water blocks");
-        c.expect(c.level.getFluidState(second).getType().isSame(Fluids.WATER),
-                "Waterlogged leaves must retain natural water");
-        c.level.setBlock(first, leaf, 3);
-        BlockPos wall = second.east();
-        c.level.setBlock(wall, Blocks.STONE.defaultBlockState(), 3);
-        var hit = WaterAttackBlocks.clipBeam(boss, boss.getEyePosition(), boss.getEyePosition().add(7, 0, 0));
-        c.expect(hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(wall)
-                && c.level.getBlockState(first).isAir(), "A beam must clear leaves and stop at the next solid wall");
-        c.pass();
-    }
 
     private static void projectile(GameTestContext c) {
         var boss = WaterTestScene.boss(c);
