@@ -16,6 +16,7 @@ import de.codemorra.sheeper.gametest.SheeperGameTests;
 import de.codemorra.sheeper.gametest.TestPlayer;
 import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.registry.ModEntities;
+import de.codemorra.sheeper.world.ArenaLimits;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -81,6 +82,8 @@ public final class AbyssArenaGameTests {
         context.set(WaterSheeperConfig.WATER_IDLE_SPEED, 1.0D);
         context.set(WaterSheeperConfig.WATER_IDLE_INTERVAL_MIN, 0.1D);
         context.set(WaterSheeperConfig.WATER_IDLE_INTERVAL_MAX, 0.1D);
+        context.set(WaterSheeperConfig.WATER_HEALTH_PER_ADDITIONAL_PLAYER, 50.0D);
+        context.set(WaterSheeperConfig.WATER_EXCEED_HEALTH_LIMIT, true);
         context.set(ArenaConfig.ENTRY_WINDOW_ENABLED, true);
         // The shortest window, so the scene runs it out with few arena ticks.
         context.set(ArenaConfig.ENTRY_WINDOW_SECONDS, 5.0D);
@@ -144,6 +147,7 @@ public final class AbyssArenaGameTests {
             participants(context, level, water, boss, swimmer, sheltered);
             entryRules(context, level, slots, placement, water, boss, swimmer, behindBarrier.get(0));
             home(context, level, slots, water, boss, swimmer, sheltered);
+            healthScaling(context, level, slots, boss, swimmer, sheltered);
             projectileAboveWater(context, level, water, boss);
             AbyssSheeperEntity loaded = reload(context, level, slots, reservation, boss, swimmer);
             context.expect(loaded.hurt(DamageSource.playerAttack(swimmer), 1000.0F),
@@ -317,6 +321,52 @@ public final class AbyssArenaGameTests {
         float health = boss.getHealth();
         context.expect(boss.hurt(DamageSource.playerAttack(swimmer), 1.0F) && boss.getHealth() < health
                 && entry.stage() == ArenaEntry.Stage.FIGHT, "A hit must count and start the waiting boss's fight");
+        boss.setHealth(boss.getMaxHealth());
+    }
+
+    /**
+     * Scales the fresh fight's health per joining player, a replacement for a player who left included, beyond
+     * Minecraft's limit with damage and healing shrunk in proportion; the switch caps it again. The fight goes on
+     * with the swimmer and the scaled health.
+     */
+    private static void healthScaling(GameTestContext context, ServerLevel level, ArenaSlots slots,
+            AbyssSheeperEntity boss, TestPlayer swimmer, Vec3 sheltered) {
+        ArenaEntry entry = slots.entry(boss.getUUID()).orElseThrow();
+        Vec3 fighting = swimmer.position();
+        context.set(WaterSheeperConfig.WATER_MAX_HEALTH, 800.0D);
+        slots.tick(level);
+        boss.tick();
+        context.near(boss.getMaxHealth(), 800.0D, "One fighter must face the base health");
+        boss.setHealth(400.0F);
+        TestPlayer second = context.player(level, fighting);
+        slots.tick(level);
+        boss.tick();
+        context.near(boss.getMaxHealth(), ArenaLimits.MAX_BOSS_HEALTH, "Real health must stop at Minecraft's limit");
+        context.near(boss.getHealth() / boss.getMaxHealth(), 0.5D, "A joining player must keep the health percentage");
+        // 1200 health points: a tenth of them moves the percentage by a tenth.
+        boss.invulnerableTime = 0;
+        context.expect(boss.hurt(DamageSource.playerAttack(swimmer), 120.0F), "A fighter's hit must count");
+        context.near(boss.getHealth() / boss.getMaxHealth(), 0.4D, "Damage must shrink beyond the limit");
+        boss.heal(120.0F);
+        context.near(boss.getHealth() / boss.getMaxHealth(), 0.5D, "Healing must shrink beyond the limit");
+
+        second.standAt(sheltered);
+        TestPlayer third = context.player(level, fighting);
+        slots.tick(level);
+        slots.tick(level);
+        context.expect(entry.joinedCount() == 3, "A replacement must count as a further player: " + entry.save());
+        context.set(WaterSheeperConfig.WATER_EXCEED_HEALTH_LIMIT, false);
+        boss.tick();
+        boss.invulnerableTime = 0;
+        context.expect(boss.hurt(DamageSource.playerAttack(third), 102.4F), "The replacement's hit must count");
+        context.near(boss.getHealth() / boss.getMaxHealth(), 0.4D, "Capped health must take damage unscaled");
+
+        third.standAt(sheltered);
+        context.set(WaterSheeperConfig.WATER_EXCEED_HEALTH_LIMIT, true);
+        context.set(WaterSheeperConfig.WATER_MAX_HEALTH, 100.0D);
+        slots.tick(level);
+        boss.tick();
+        context.near(boss.getMaxHealth(), 200.0D, "Three joined players must keep scaling the fight");
         boss.setHealth(boss.getMaxHealth());
     }
 
