@@ -71,7 +71,8 @@ public final class WaterVoidGameTests {
 
     /**
      * A different seed changes the void; it meets its area, fits the
-     * generator's envelope, and a dry way leads from the arrival to the water.
+     * generator's envelope, a dry way leads from the arrival to the water, and its
+     * middle clearing leaves the boss room to wait.
      */
     private static void scalesAndChanges(GameTestContext context) {
         WaterVoidTemplate first = template(ArenaSizeLimits.MIN_AREA, WaterDepthSettings.MIN_DEPTH, 23);
@@ -89,6 +90,7 @@ public final class WaterVoidGameTests {
             context.expect(template.size().getX() <= 2 * ArenaShape.MAX_HALF_SPAN + 1,
                     "The " + name + " must fit the generator envelope, width " + template.size().getX());
             WaterArenaTemplateGameTests.verifyWayIntoTheWater(context, name, template);
+            WaterArenaTemplateGameTests.verifyHome(context, name, template);
         }
         context.pass();
     }
