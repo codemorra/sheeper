@@ -64,6 +64,15 @@ interface ArenaTemplate {
         return null;
     }
 
+    /**
+     * Returns the box around the rest zone once the template is placed at the origin: the part of the portal cave
+     * behind its barrier, or null without a cave. The whole portal cave by default.
+     */
+    @Nullable
+    default ArenaCave restZone(BlockPos origin) {
+        return portalCave(origin);
+    }
+
     /** Returns the shafts of daylight through the roof once the template is placed at the origin; none by default. */
     default List<ArenaLightShaft> lightShafts(BlockPos origin) {
         return List.of();

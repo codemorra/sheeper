@@ -19,6 +19,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.WallSide;
 
+import javax.annotation.Nullable;
+
 /**
  * Places the blocks of a {@link LavaArenaLayout}, the basin shared by the elements: the floor with its fluid forms in a
  * mountain range or another edge, a portal cave with the return portal, a railed stairway from the cave's terrace down
@@ -327,13 +329,25 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
     /** The portal hall's columns, from its floor up to its roof, wherever the template places its arrival. */
     @Override
     public ArenaCave portalCave(BlockPos origin) {
+        return caveBox(origin, (x, z) -> layout.entranceAt(x, z) == LavaArenaEntrance.CAVE);
+    }
+
+    /** The portal hall's columns behind the barrier, so the tunnel in front of it still belongs to the fight. */
+    @Override
+    public ArenaCave restZone(BlockPos origin) {
+        return caveBox(origin, layout.entrance()::isBehindBarrier);
+    }
+
+    /** Returns the box around the cave columns that match, from the cave's floor up to its roof; null without any. */
+    @Nullable
+    private ArenaCave caveBox(BlockPos origin, ColumnFilter columns) {
         int minX = Integer.MAX_VALUE;
         int minZ = Integer.MAX_VALUE;
         int maxX = Integer.MIN_VALUE;
         int maxZ = Integer.MIN_VALUE;
         for (int x = 0; x < layout.width(); x++) {
             for (int z = 0; z < layout.width(); z++) {
-                if (layout.entranceAt(x, z) == LavaArenaEntrance.CAVE) {
+                if (columns.test(x, z)) {
                     minX = Math.min(minX, x);
                     minZ = Math.min(minZ, z);
                     maxX = Math.max(maxX, x);
@@ -500,5 +514,10 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
         }
         return y <= ground && !(y == ground && entrance.isStair(x, z)) && !entrance.isCaveAir(x, y, z)
                 && entrance.portalAt(x, y, z) == LavaArenaEntrance.NO_PORTAL;
+    }
+
+    @FunctionalInterface
+    private interface ColumnFilter {
+        boolean test(int x, int z);
     }
 }
