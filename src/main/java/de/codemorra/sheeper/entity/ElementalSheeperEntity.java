@@ -252,7 +252,8 @@ public class ElementalSheeperEntity extends Sheep {
     @Override
     public void onAddedToWorld() {
         super.onAddedToWorld();
-        if (!level.isClientSide) {
+        // A refused chunk entity gets this call too, but is already removed.
+        if (!level.isClientSide && !isRemoved()) {
             LOADED.add(this);
         }
     }

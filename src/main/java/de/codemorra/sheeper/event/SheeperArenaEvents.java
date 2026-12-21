@@ -71,10 +71,12 @@ public final class SheeperArenaEvents {
             return;
         }
         if (event.loadedFromDisk() && SheeperArenas.DIMENSION.equals(level.dimension())
-                && ArenaSlots.get(level).isDefeatedBoss(event.getEntity().getUUID())) {
+                && ArenaSlots.get(level).isDefeatedBoss(event.getEntity().getUUID())
+                || !ArenaBosses.admits(level, event.getEntity(), event.loadedFromDisk())) {
             event.setCanceled(true);
-        } else if (!ArenaBosses.admits(level, event.getEntity(), event.loadedFromDisk())) {
-            event.setCanceled(true);
+            // Forge still calls onAddedToWorld for a refused chunk entity; marking it removed keeps it out of the
+            // loaded bosses.
+            event.getEntity().discard();
         }
     }
 
