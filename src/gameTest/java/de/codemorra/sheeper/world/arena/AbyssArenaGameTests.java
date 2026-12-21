@@ -1,0 +1,300 @@
+package de.codemorra.sheeper.world.arena;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+import de.codemorra.sheeper.config.WaterSheeperConfig;
+import de.codemorra.sheeper.entity.AbyssSheeperEntity;
+import de.codemorra.sheeper.entity.ElementalSheeperEntity;
+import de.codemorra.sheeper.entity.WaterProjectile;
+import de.codemorra.sheeper.gametest.GameTestContext;
+import de.codemorra.sheeper.gametest.SheeperGameTests;
+import de.codemorra.sheeper.gametest.TestPlayer;
+import de.codemorra.sheeper.registry.ModBlocks;
+import de.codemorra.sheeper.registry.ModEntities;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.BossEvent;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * The Abyss Sheeper in a built reef, one arena for the whole flow because each arena scene costs its build and
+ * cleanup: where a summon is admitted, who fights and may hurt the boss, its bar, swimming, reload and victory.
+ */
+public final class AbyssArenaGameTests {
+    private static final int BUILD_DEADLINE = 200;
+    /** Ticks the boss swims toward its target; the old flat-world scene needed 45 for the same progress. */
+    private static final int SWIM_TICKS = 60;
+    private static final double BAR_DISTANCE = 2.5D;
+
+    private AbyssArenaGameTests() {
+    }
+
+    public static void add(List<SheeperGameTests.Scenario> tests) {
+        tests.add(new SheeperGameTests.Scenario("abyss_encounter_participants_and_victory_in_the_reef", 300,
+                AbyssArenaGameTests::encounter));
+    }
+
+    private static void encounter(GameTestContext context) {
+        context.difficulty(Difficulty.NORMAL);
+        context.set(WaterSheeperConfig.WATER_SIZE, 1.0D);
+        context.set(WaterSheeperConfig.WATER_MAX_HEALTH, 100.0D);
+        context.set(WaterSheeperConfig.WATER_BOSS_BAR_DISTANCE, BAR_DISTANCE);
+        context.set(WaterSheeperConfig.WATER_PROJECTILE_DAMAGE, 4.0D);
+        // Only navigation runs while the boss swims, so attacks cannot move the target or the boss.
+        context.set(WaterSheeperConfig.WATER_PROJECTILE_ENABLED, false);
+        context.set(WaterSheeperConfig.WATER_BEAM_ENABLED, false);
+        context.set(WaterSheeperConfig.WATER_MINES_ENABLED, false);
+        context.set(WaterSheeperConfig.WATER_MAELSTROM_ENABLED, false);
+        context.set(WaterSheeperConfig.WATER_DODGE_ENABLED, false);
+        context.set(WaterSheeperConfig.WATER_PROXIMITY_PUSH_RADIUS, 0.0D);
+        context.set(WaterSheeperConfig.WATER_MOVEMENT_SPEED, 1.0D);
+        context.set(WaterSheeperConfig.WATER_MOVEMENT_ORBIT_DISTANCE, 3.0D);
+        context.set(WaterSheeperConfig.WATER_MOVEMENT_HEIGHT_OFFSET, 0.0D);
+        context.set(WaterSheeperConfig.WATER_MOVEMENT_INTERVAL_MIN, 0.1D);
+        context.set(WaterSheeperConfig.WATER_MOVEMENT_INTERVAL_MAX, 0.1D);
+        context.set(WaterSheeperConfig.WATER_MOVEMENT_SPRINT_CHANCE_PERCENT, 0.0D);
+        context.set(WaterSheeperConfig.WATER_CLOSE_RANGE_DISTANCE, 1.0D);
+
+        context.expect(!context.level.addFreshEntity(abyss(context.level, context.point(5, 1, 5))),
+                "A summon outside the arena dimension must be refused");
+
+        ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
+        ArenaSlots slots = ArenaSlots.get(level);
+        var reservation = slots.reserve(level, context.pos(5, 1, 5),
+                new WaterArenaSettings(WaterArenaVariant.REEF, 26, 100), ArenaSizeLimits.MIN_AREA, 61, "")
+                .orElseThrow();
+        context.awaitCondition(1, BUILD_DEADLINE, "the arena to be built",
+                () -> slots.state(reservation).orElseThrow() == ArenaSlots.State.READY,
+                () -> "state " + slots.state(reservation), () -> {
+            ArenaPlacement placement = slots.readyPlacement(reservation).orElseThrow();
+            ArenaWaterBody water = ArenaWaterBody.at(level, placement.arrival());
+            context.expect(water != null, "The reef's arrival must lie in its water arena");
+            List<BlockPos> behindBarrier = cellsBehindBarrier(level, reservation, placement.arrivalFacing());
+            context.expect(!behindBarrier.isEmpty(), "The reef's portal hall must be sealed by a barrier");
+            String where = "cave " + placement.portalCave() + ", arrival " + placement.arrival();
+            for (BlockPos cell : behindBarrier) {
+                context.expect(!water.isInFightArea(Vec3.atBottomCenterOf(cell)),
+                        "A player directly behind the barrier at " + cell + " must stand outside the fight area; "
+                                + where);
+            }
+            context.expect(!water.isInFightArea(Vec3.atBottomCenterOf(placement.arrival())),
+                    "A player at the arrival must stand outside the fight area; " + where);
+
+            Vec3 sheltered = Vec3.atBottomCenterOf(behindBarrier.get(0));
+            AbyssSheeperEntity caveBoss = abyss(level, sheltered);
+            if (level.addFreshEntity(caveBoss)) {
+                caveBoss.tick();
+            }
+            context.expect(!caveBoss.isAddedToWorld() || caveBoss.isRemoved(),
+                    "A summon in the portal hall at " + sheltered + " must be removed, boss at "
+                            + caveBoss.position());
+            context.expect(slots.encounter(reservation).isEmpty(),
+                    "A refused summon must not start the encounter: " + slots.encounter(reservation));
+
+            AbyssSheeperEntity boss = abyss(level, water.center().add(0, 1, 0));
+            context.expect(level.addFreshEntity(boss), "A summon in the reef's water must be admitted");
+            boss.tick();
+            context.expect(boss.isAlive() && boss.isCombatReady() && slots.encounter(reservation)
+                    .filter(e -> e.bossId().equals(boss.getUUID()) && e.phase() == ArenaEncounter.Phase.ACTIVE)
+                    .isPresent(), "The summoned boss must start the encounter: " + slots.encounter(reservation));
+            context.expect(water.fits(boss, boss.getBoundingBox().deflate(0.01D)),
+                    "The admitted boss must lie in the water at " + boss.position());
+            context.expect(!level.addFreshEntity(abyss(level, water.center().add(0, 1, 0))),
+                    "A second summon in an arena with an encounter must be refused");
+
+            TestPlayer swimmer = context.player(level, swimTarget(context, water, boss));
+            swim(context, water, boss, swimmer);
+            participants(context, level, water, boss, swimmer, sheltered);
+            projectileAboveWater(context, level, water, boss);
+            AbyssSheeperEntity loaded = reload(context, level, slots, reservation, boss, swimmer);
+            context.expect(loaded.hurt(DamageSource.playerAttack(swimmer), 1000.0F),
+                    "A participant must deal the lethal hit");
+            var victory = slots.encounter(reservation).orElseThrow();
+            context.expect(victory.phase() == ArenaEncounter.Phase.VICTORY
+                    && slots.isDefeatedBoss(loaded.getUUID()), "The boss's death must win the arena: " + victory);
+            context.pass();
+        });
+    }
+
+    private static AbyssSheeperEntity abyss(ServerLevel level, Vec3 position) {
+        AbyssSheeperEntity boss = ModEntities.ABYSS_SHEEPER.get().create(level);
+        boss.setNoAi(true);
+        boss.setPos(position);
+        return boss;
+    }
+
+    /** Returns the open cells against the barrier on the portal hall's side. */
+    private static List<BlockPos> cellsBehindBarrier(ServerLevel level, ArenaSlots.Reservation reservation,
+            Direction out) {
+        // The arrival faces out of the hall, so the barrier's hall side lies against that direction.
+        Direction in = out.getOpposite();
+        List<BlockPos> cells = new ArrayList<>();
+        for (BlockPos pos : BlockPos.betweenClosed(reservation.min(), reservation.max())) {
+            if (level.getBlockState(pos).is(ModBlocks.ARENA_BARRIER.get())
+                    && !level.getBlockState(pos.relative(in)).is(ModBlocks.ARENA_BARRIER.get())
+                    && !level.getBlockState(pos.relative(in)).getMaterial().isSolid()) {
+                cells.add(pos.relative(in).immutable());
+            }
+        }
+        return cells;
+    }
+
+    /** Picks a point in open water eight blocks beside the boss, so the result does not depend on the reef's coral. */
+    private static Vec3 swimTarget(GameTestContext context, ArenaWaterBody water, AbyssSheeperEntity boss) {
+        BlockPos from = boss.blockPosition();
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            BlockPos cell = from.relative(direction, 8);
+            if (water.isSwimCell(cell) && water.isSwimCell(cell.above())) {
+                return Vec3.atBottomCenterOf(cell);
+            }
+        }
+        context.expect(false, "The reef's water must be open eight blocks beside " + from);
+        return null;
+    }
+
+    private static void swim(GameTestContext context, ArenaWaterBody water, AbyssSheeperEntity boss,
+            TestPlayer swimmer) {
+        Vec3 start = boss.position();
+        double distance = start.distanceTo(swimmer.position());
+        boss.setNoAi(false);
+        for (int tick = 0; tick < SWIM_TICKS; tick++) {
+            boss.tick();
+            context.expect(water.fits(boss, boss.getBoundingBox().deflate(0.01D)),
+                    "The boss must stay in the water while it swims, left it at tick " + tick + " at "
+                            + boss.position());
+        }
+        boss.setNoAi(true);
+        context.expect(boss.position().distanceTo(swimmer.position()) < distance - 1,
+                "Swimming must make progress toward the target: from " + start + " to " + boss.position()
+                        + ", target " + swimmer.position());
+    }
+
+    private static void participants(GameTestContext context, ServerLevel level, ArenaWaterBody water,
+            AbyssSheeperEntity boss, TestPlayer swimmer, Vec3 sheltered) {
+        TestPlayer hiding = context.player(level, sheltered);
+        TestPlayer outsider = context.player(level, water.center().add(2000, 0, 0));
+        context.expect(boss.getCombatParticipants().equals(List.of(swimmer)),
+                "Only the swimmer must fight, not players behind the barrier or outside the arena: "
+                        + boss.getCombatParticipants());
+        context.expect(!boss.isInvulnerableTo(DamageSource.playerAttack(swimmer)),
+                "A participant's attacks must hurt the boss");
+        context.expect(boss.isInvulnerableTo(DamageSource.playerAttack(hiding))
+                && boss.isInvulnerableTo(DamageSource.playerAttack(outsider)),
+                "Players behind the barrier or outside the arena must not hurt the boss");
+        Arrow arrow = new Arrow(level, swimmer);
+        context.expect(!boss.isInvulnerableTo(DamageSource.arrow(arrow, null)),
+                "Indirect damage must resolve its player through the projectile");
+        Vec3 swimming = swimmer.position();
+        swimmer.standAt(sheltered);
+        context.expect(boss.isInvulnerableTo(DamageSource.arrow(arrow, swimmer)),
+                "An arrow must lose its permission once its owner is behind the barrier");
+        swimmer.standAt(swimming);
+        context.expect(boss.isInvulnerableTo(DamageSource.GENERIC) && boss.isInvulnerableTo(DamageSource.DROWN),
+                "Environmental damage must not hurt the boss");
+        outsider.standAt(swimming);
+        outsider.setGameMode(GameType.CREATIVE);
+        context.expect(!boss.isInvulnerableTo(DamageSource.playerAttack(outsider))
+                && !boss.getCombatParticipants().contains(outsider),
+                "A creative player in the arena must hurt the boss without taking part");
+        outsider.setGameMode(GameType.SPECTATOR);
+        context.expect(boss.isInvulnerableTo(DamageSource.playerAttack(outsider)),
+                "A spectator must never hurt the boss");
+    }
+
+    /** The boss stays submerged, so it must reach players at the surface with its shots and keep its bar on them. */
+    private static void projectileAboveWater(GameTestContext context, ServerLevel level, ArenaWaterBody water,
+            AbyssSheeperEntity boss) {
+        Vec3 surface = new Vec3(water.center().x, water.surfaceY() + 1, water.center().z);
+        TestPlayer viewer = context.player(level, surface);
+        context.expect(boss.getCombatParticipants().contains(viewer), "A player above the water must take part");
+        // Disabled shots are retired in flight; the boss itself stays without AI here.
+        context.set(WaterSheeperConfig.WATER_PROJECTILE_ENABLED, true);
+        WaterProjectile shot = new WaterProjectile(ModEntities.WATER_PROJECTILE.get(), level);
+        shot.setOwner(boss);
+        shot.setPos(surface.add(0, -2, 0));
+        shot.setDeltaMovement(new Vec3(0, 1.5D, 0));
+        level.addFreshEntity(shot);
+        for (int tick = 0; tick < 5 && !shot.isRemoved(); tick++) {
+            shot.tick();
+        }
+        context.near(viewer.getHealth(), viewer.getMaxHealth() - 4,
+                "A shot from the water must hit a player above it, shot at " + shot.position() + ", removed "
+                        + shot.isRemoved() + ", player at " + viewer.position() + ", surface " + water.surfaceY());
+
+        viewer.bossPackets.clear();
+        ElementalSheeperEntity.updateBossBars(level);
+        context.expect(barChanges(viewer).equals(List.of("add BLUE")),
+                "A player over the water must see the boss's blue bar");
+        // The bar follows the configured distance from the water's edge without the boss ticking.
+        Vec3 edge = Vec3.atBottomCenterOf(boss.getArenaCenter()).add(boss.getCombatRadius(), 0, 0);
+        viewer.standAt(new Vec3(edge.x + BAR_DISTANCE - 0.5D, water.surfaceY(), edge.z));
+        ElementalSheeperEntity.updateBossBars(level);
+        context.expect(barChanges(viewer).isEmpty(), "A player within the bar distance must keep the bar");
+        viewer.standAt(new Vec3(edge.x + BAR_DISTANCE + 0.5D, water.surfaceY(), edge.z));
+        ElementalSheeperEntity.updateBossBars(level);
+        context.expect(barChanges(viewer).equals(List.of("remove")),
+                "A player beyond the bar distance must lose the bar while the boss does not tick");
+    }
+
+    /**
+     * Unloads the boss and loads it again as from its chunk; only the encounter boss may come back, and a refused one
+     * must leave no bar behind.
+     */
+    private static AbyssSheeperEntity reload(GameTestContext context, ServerLevel level, ArenaSlots slots,
+            ArenaSlots.Reservation reservation, AbyssSheeperEntity boss, TestPlayer swimmer) {
+        boss.setHealth(boss.getMaxHealth() * 0.75F);
+        CompoundTag saved = boss.saveWithoutId(new CompoundTag());
+        boss.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        AbyssSheeperEntity stranger = ModEntities.ABYSS_SHEEPER.get().create(level);
+        stranger.load(saved);
+        stranger.setUUID(UUID.randomUUID());
+        level.addLegacyChunkEntities(Stream.of(stranger));
+        // Forge calls onAddedToWorld even for a refused chunk entity, so only the level's index tells.
+        context.expect(level.getEntity(stranger.getUUID()) == null,
+                "A saved boss that is not the arena's encounter boss must be refused");
+        barChanges(swimmer);
+        ElementalSheeperEntity.updateBossBars(level);
+        context.expect(barChanges(swimmer).isEmpty(),
+                "A refused boss must not show its bar to players in the arena");
+        AbyssSheeperEntity loaded = ModEntities.ABYSS_SHEEPER.get().create(level);
+        loaded.load(saved);
+        level.addLegacyChunkEntities(Stream.of(loaded));
+        loaded.tick();
+        context.expect(level.getEntity(loaded.getUUID()) == loaded && !loaded.isRemoved() && loaded.isCombatReady(),
+                "The encounter boss must come back from its chunk: " + slots.encounter(reservation));
+        context.near(loaded.getHealth() / loaded.getMaxHealth(), 0.75D, "Reload must keep the boss's health");
+        return loaded;
+    }
+
+    /** Returns which bar packets reached a player since the last call: "add COLOR" or "remove" each. */
+    private static List<String> barChanges(TestPlayer player) {
+        List<String> changes = new ArrayList<>();
+        ClientboundBossEventPacket.Handler handler = new ClientboundBossEventPacket.Handler() {
+            @Override
+            public void add(UUID id, Component name, float progress, BossEvent.BossBarColor color,
+                    BossEvent.BossBarOverlay overlay, boolean darken, boolean music, boolean fog) {
+                changes.add("add " + color);
+            }
+
+            @Override
+            public void remove(UUID id) {
+                changes.add("remove");
+            }
+        };
+        player.bossPackets.forEach(packet -> packet.dispatch(handler));
+        player.bossPackets.clear();
+        return changes;
+    }
+}
