@@ -283,6 +283,12 @@ public final class ArenaSlots extends SavedData {
         return encounter(reservation).filter(encounter -> encounter.phase() != ArenaEncounter.Phase.ACTIVE).isPresent();
     }
 
+    /** Returns whether the entity is the boss of a running, not yet won encounter. */
+    boolean isActiveBoss(UUID bossId) {
+        Slot slot = bosses.get(bossId);
+        return readable && slot != null && slot.encounter.phase() == ArenaEncounter.Phase.ACTIVE;
+    }
+
     /** A chunk may still contain the pre-defeat entity when the victory checkpoint reached disk first. */
     public boolean isDefeatedBoss(UUID bossId) {
         Slot slot = bosses.get(bossId);

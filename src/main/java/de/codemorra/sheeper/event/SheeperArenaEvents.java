@@ -1,6 +1,7 @@
 package de.codemorra.sheeper.event;
 
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.world.arena.ArenaBosses;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.ArenaConfinement;
 import de.codemorra.sheeper.world.arena.WaterArenaAir;
@@ -64,9 +65,13 @@ public final class SheeperArenaEvents {
 
     @SubscribeEvent
     public static void onEntityJoin(EntityJoinLevelEvent event) {
-        if (event.loadedFromDisk() && event.getLevel() instanceof ServerLevel level
-                && SheeperArenas.DIMENSION.equals(level.dimension())
+        if (!(event.getLevel() instanceof ServerLevel level)) {
+            return;
+        }
+        if (event.loadedFromDisk() && SheeperArenas.DIMENSION.equals(level.dimension())
                 && ArenaSlots.get(level).isDefeatedBoss(event.getEntity().getUUID())) {
+            event.setCanceled(true);
+        } else if (!ArenaBosses.admits(level, event.getEntity(), event.loadedFromDisk())) {
             event.setCanceled(true);
         }
     }

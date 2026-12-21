@@ -13,6 +13,7 @@ import de.codemorra.sheeper.entity.navigation.WaterSwimMoveControl;
 import de.codemorra.sheeper.world.ArenaGeometry;
 import de.codemorra.sheeper.world.ArenaWater;
 import de.codemorra.sheeper.world.WaterArenaData;
+import de.codemorra.sheeper.world.arena.ArenaBosses;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -79,6 +80,8 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
     @Nullable
     private WaterArenaData.VolumeBounds arenaVolume;
     private boolean volumeInitialized;
+    // Not saved: a loaded boss is admitted only as its arena's encounter boss and confirms that once.
+    private boolean encounterBound;
     private boolean arenaConfigurationValid = true;
 
     private final WaterCombatSettings combatSettings = new WaterCombatSettings(this);
@@ -741,7 +744,8 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
         WaterArenaData data = WaterArenaData.get(server);
         WaterArenaData.VolumeBounds existing = data.getVolume(getUUID());
         if (existing == null) {
-            Vec3 placement = ArenaSpawnPlacement.find(server, this, position -> combatSettings.fitsSpawn(server, position));
+            Vec3 placement = ArenaSpawnPlacement.find(server, this, position -> ArenaBosses.fitsInWater(server, this,
+                    getBoundingBox().move(position.subtract(position()))) && combatSettings.fitsSpawn(server, position));
             if (placement == null) {
                 SheeperMod.LOGGER.warn(
                         "Abyss Sheeper {}: spawn rejected at {}. No nearby position fits its scaled body and arena bounds.",
@@ -772,6 +776,25 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
         return true;
     }
 
+    /**
+     * Starts its arena's encounter once the boss is part of the level, or confirms it after loading. A boss that
+     * cannot become its arena's encounter boss, such as a second one summoned in the same tick, is removed.
+     *
+     * @return whether the boss is its arena's encounter boss
+     */
+    private boolean bindEncounter() {
+        if (!encounterBound) {
+            if (!ArenaBosses.bind((ServerLevel) level, this)) {
+                SheeperMod.LOGGER.info("Removed boss {} at {}: it could not start its arena's encounter.", getUUID(),
+                        blockPosition());
+                discard();
+                return false;
+            }
+            encounterBound = true;
+        }
+        return true;
+    }
+
     /** Keeps encounter validity and air-station placement tied to the captured arena. */
     private void advanceArenaPreparation() {
         boolean valid = combatSettings.hasArenaRoom(arenaVolume);
@@ -792,7 +815,7 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
         previousMaelstromRotation = entityData.get(DATA_MAELSTROM_ROTATION);
         if (!level.isClientSide) {
             if (isAlive()) {
-                if (!initializeArenaVolume()) {
+                if (!initializeArenaVolume() || !bindEncounter()) {
                     return;
                 }
                 advanceArenaPreparation();
