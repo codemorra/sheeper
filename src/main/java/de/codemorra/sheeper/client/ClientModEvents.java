@@ -168,7 +168,7 @@ public class ClientModEvents {
         event.registerEntityRenderer(ModEntities.LIGHTNING_SHEEPER.get(), ElementalSheeperRenderer::new);
         event.registerEntityRenderer(ModEntities.LIGHTNING_STRIKE.get(), LightningStrikeRenderer::new);
         event.registerEntityRenderer(EntityType.LIGHTNING_BOLT, RainbowLightningBoltRenderer::new);
-        event.registerEntityRenderer(ModEntities.WATER_SHEEPER.get(), ElementalSheeperRenderer::new);
+        event.registerEntityRenderer(ModEntities.ABYSS_SHEEPER.get(), ElementalSheeperRenderer::new);
         event.registerEntityRenderer(ModEntities.WATER_PROJECTILE.get(), WaterProjectileRenderer::new);
 
         event.registerEntityRenderer(

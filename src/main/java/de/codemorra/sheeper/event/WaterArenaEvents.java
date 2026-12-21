@@ -1,7 +1,7 @@
 package de.codemorra.sheeper.event;
 
 import de.codemorra.sheeper.SheeperMod;
-import de.codemorra.sheeper.entity.WaterSheeperEntity;
+import de.codemorra.sheeper.entity.AbyssSheeperEntity;
 import de.codemorra.sheeper.world.WaterArenaData;
 import de.codemorra.sheeper.world.WaterArenaPushProtection;
 import de.codemorra.sheeper.network.ModNetwork;
@@ -25,7 +25,7 @@ public final class WaterArenaEvents {
             // Player movement is client-driven; apply vertical water bounds after
             // every entity has moved, including fountain and knockback impulses.
             for (var entity : level.getAllEntities()) {
-                if (entity instanceof WaterSheeperEntity boss) {
+                if (entity instanceof AbyssSheeperEntity boss) {
                     boss.enforceArenaPlayerBounds();
                 }
             }
@@ -41,7 +41,7 @@ public final class WaterArenaEvents {
 
     @SubscribeEvent
     public static void onEntityLeave(EntityLeaveLevelEvent event) {
-        if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof WaterSheeperEntity boss) {
+        if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof AbyssSheeperEntity boss) {
             RemovalReason reason = boss.getRemovalReason();
             if (reason != null && (reason.shouldDestroy() || reason == RemovalReason.CHANGED_DIMENSION)) {
                 WaterArenaData.get(level).startDraining(level, boss.getUUID());

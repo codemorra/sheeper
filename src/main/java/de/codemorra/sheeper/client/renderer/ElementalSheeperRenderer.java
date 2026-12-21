@@ -8,7 +8,7 @@ import de.codemorra.sheeper.client.renderer.layer.ElementalFleeceLayer;
 import de.codemorra.sheeper.client.renderer.layer.WaterBeamEyesLayer;
 import de.codemorra.sheeper.entity.ElementalSheeperEntity;
 import de.codemorra.sheeper.entity.LightningSheeperEntity;
-import de.codemorra.sheeper.entity.WaterSheeperEntity;
+import de.codemorra.sheeper.entity.AbyssSheeperEntity;
 import net.minecraft.client.model.SheepModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
@@ -59,12 +59,12 @@ public class ElementalSheeperRenderer extends SheepRenderer {
             return;
         }
         poses.pushPose();
-        if (sheep instanceof WaterSheeperEntity boss) {
+        if (sheep instanceof AbyssSheeperEntity boss) {
             poses.translate(0, -boss.getDeathSinkOffset(partialTick), 0);
         }
         super.render(sheep, yaw, partialTick, poses, buffers, light);
         poses.popPose();
-        if (sheep instanceof WaterSheeperEntity boss && boss.isAlive() && !boss.isInvisible()) {
+        if (sheep instanceof AbyssSheeperEntity boss && boss.isAlive() && !boss.isInvisible()) {
             WaterBeamRenderer.render(boss, poses, buffers, light, partialTick);
         }
     }
@@ -96,9 +96,9 @@ public class ElementalSheeperRenderer extends SheepRenderer {
                 }
             }
         }
-        if (sheep instanceof WaterSheeperEntity boss && boss.getBeamOffset().lengthSqr() > 0
+        if (sheep instanceof AbyssSheeperEntity boss && boss.getBeamOffset().lengthSqr() > 0
                 && frustum.isVisible(new AABB(boss.getBeamOrigin(), boss.getBeamOrigin().add(boss.getBeamOffset()))
-                        .inflate(WaterSheeperEntity.BEAM_RADIUS))) {
+                        .inflate(AbyssSheeperEntity.BEAM_RADIUS))) {
             return true;
         }
         return super.shouldRender(sheep, frustum, x, y, z);
@@ -111,7 +111,7 @@ public class ElementalSheeperRenderer extends SheepRenderer {
     protected void scale(Sheep sheep, PoseStack poses, float partialTick) {
         super.scale(sheep, poses, partialTick);
         float size = ((ElementalSheeperEntity) sheep).getSizeMultiplier();
-        float dissolve = sheep instanceof WaterSheeperEntity boss ? boss.getDeathBodyScale(partialTick) : 1;
+        float dissolve = sheep instanceof AbyssSheeperEntity boss ? boss.getDeathBodyScale(partialTick) : 1;
         poses.scale(size * dissolve, size * dissolve, size * dissolve);
         shadowRadius = 0.7F * size * dissolve * bodyOpacity;
     }
@@ -123,7 +123,7 @@ public class ElementalSheeperRenderer extends SheepRenderer {
     @Override
     protected void setupRotations(Sheep sheep, PoseStack poses, float age, float yaw, float partialTick) {
         super.setupRotations(sheep, poses, age, yaw, partialTick);
-        if (sheep instanceof WaterSheeperEntity boss) {
+        if (sheep instanceof AbyssSheeperEntity boss) {
             poses.mulPose(Vector3f.YP.rotationDegrees(boss.getMaelstromRotation(partialTick)));
             float progress = boss.getDeathAnimationProgress(partialTick);
             float tilt = progress * progress * (3 - 2 * progress);
@@ -134,12 +134,12 @@ public class ElementalSheeperRenderer extends SheepRenderer {
     /** Keeps the arena bosses aligned with their custom death effects. */
     @Override
     protected float getFlipDegrees(Sheep sheep) {
-        return sheep instanceof WaterSheeperEntity || sheep instanceof LightningSheeperEntity
+        return sheep instanceof AbyssSheeperEntity || sheep instanceof LightningSheeperEntity
                 ? 0 : super.getFlipDegrees(sheep);
     }
 
     private static float elementalBodyOpacity(Sheep sheep, float partialTick) {
-        if (sheep instanceof WaterSheeperEntity boss) {
+        if (sheep instanceof AbyssSheeperEntity boss) {
             return boss.getBubbleBodyOpacity(partialTick);
         }
         return sheep instanceof LightningSheeperEntity boss ? boss.getDeathBodyOpacity(partialTick) : 1;

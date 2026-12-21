@@ -1,6 +1,6 @@
 package de.codemorra.sheeper.client;
 
-import de.codemorra.sheeper.entity.WaterSheeperEntity;
+import de.codemorra.sheeper.entity.AbyssSheeperEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -12,10 +12,10 @@ import net.minecraft.world.phys.Vec3;
  * active beam.
  */
 final class WaterBeamSound {
-    private final WaterSheeperEntity boss;
+    private final AbyssSheeperEntity boss;
     private int ticks;
 
-    WaterBeamSound(WaterSheeperEntity boss) {
+    WaterBeamSound(AbyssSheeperEntity boss) {
         this.boss = boss;
     }
 

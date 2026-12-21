@@ -207,7 +207,7 @@ public final class WaterSheeperConfig {
             .defineInRange("arena.environment.air.fountainsPer1000SquareBlocks", 2.0, 0.1, 8.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_AIR_DURATION = BUILDER
-            .comment("Seconds a full air bar lasts in a Water Sheeper arena without breathing bonuses.")
+            .comment("Seconds a full air bar lasts in an Abyss Sheeper arena without breathing bonuses.")
             .defineInRange("arena.environment.air.durationSeconds", 40.0, 20.0, 120.0);
 
     /** Water projectile attack. */

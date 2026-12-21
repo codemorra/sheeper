@@ -1,6 +1,6 @@
 package de.codemorra.sheeper.entity.navigation;
 
-import de.codemorra.sheeper.entity.WaterSheeperEntity;
+import de.codemorra.sheeper.entity.AbyssSheeperEntity;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.control.MoveControl;
@@ -12,10 +12,10 @@ import net.minecraft.world.entity.ai.control.MoveControl;
  * and keeps head tracking independent of the body's navigation direction.
  */
 public final class WaterSwimMoveControl extends MoveControl {
-    private final WaterSheeperEntity boss;
+    private final AbyssSheeperEntity boss;
 
     /** @param boss owner whose water navigation supplies the current waypoint */
-    public WaterSwimMoveControl(WaterSheeperEntity boss) {
+    public WaterSwimMoveControl(AbyssSheeperEntity boss) {
         super(boss);
         this.boss = boss;
     }

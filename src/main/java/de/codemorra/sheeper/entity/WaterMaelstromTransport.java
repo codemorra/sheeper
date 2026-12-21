@@ -29,11 +29,11 @@ final class WaterMaelstromTransport {
     private record Ride(Vec3 target, Vec3 direction, int remainingTicks) {
     }
 
-    private final WaterSheeperEntity boss;
+    private final AbyssSheeperEntity boss;
     private final Map<UUID, Ride> rides = new HashMap<>();
 
     /** @param boss arena owner supplying the circular edge and water ceiling */
-    WaterMaelstromTransport(WaterSheeperEntity boss) {
+    WaterMaelstromTransport(AbyssSheeperEntity boss) {
         this.boss = boss;
     }
 

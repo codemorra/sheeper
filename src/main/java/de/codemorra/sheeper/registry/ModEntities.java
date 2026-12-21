@@ -5,7 +5,7 @@ import de.codemorra.sheeper.entity.LavaProjectile;
 import de.codemorra.sheeper.entity.SheeperEntity;
 import de.codemorra.sheeper.entity.LavaSheeperEntity;
 import de.codemorra.sheeper.entity.PrimedSheeperWool;
-import de.codemorra.sheeper.entity.WaterSheeperEntity;
+import de.codemorra.sheeper.entity.AbyssSheeperEntity;
 import de.codemorra.sheeper.entity.LightningSheeperEntity;
 import de.codemorra.sheeper.entity.LightningStrikeEffect;
 import de.codemorra.sheeper.entity.WaterProjectile;
@@ -64,12 +64,12 @@ public class ModEntities {
                     .sized(EntityType.SHEEP.getWidth(), EntityType.SHEEP.getHeight())
                     .clientTrackingRange(10)
                     .build(SheeperMod.MODID + ":lightning_sheeper"));
-    public static final RegistryObject<EntityType<WaterSheeperEntity>> WATER_SHEEPER = ENTITY_TYPES.register(
-            "water_sheeper", () -> EntityType.Builder.<WaterSheeperEntity>of(
-                    WaterSheeperEntity::new, MobCategory.MISC)
+    public static final RegistryObject<EntityType<AbyssSheeperEntity>> ABYSS_SHEEPER = ENTITY_TYPES.register(
+            "abyss_sheeper", () -> EntityType.Builder.<AbyssSheeperEntity>of(
+                    AbyssSheeperEntity::new, MobCategory.MISC)
                     .sized(EntityType.SHEEP.getWidth(), EntityType.SHEEP.getHeight())
                     .clientTrackingRange(10)
-                    .build(SheeperMod.MODID + ":water_sheeper"));
+                    .build(SheeperMod.MODID + ":abyss_sheeper"));
 
     /**
      * Harmless, transient rendering entity; strike damage is controlled by the

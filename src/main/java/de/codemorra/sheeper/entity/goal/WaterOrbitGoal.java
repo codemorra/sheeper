@@ -9,7 +9,7 @@ import java.util.stream.StreamSupport;
 
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.config.SheeperConfig;
-import de.codemorra.sheeper.entity.WaterSheeperEntity;
+import de.codemorra.sheeper.entity.AbyssSheeperEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -30,7 +30,7 @@ public final class WaterOrbitGoal extends Goal {
     private static final int MINE_RETREAT_TICKS = 20;
     private static final int BEAM_SIGHT_REPLAN_TICKS = 10;
     private static final int BEAM_SIGHT_SEARCH_RADIUS = 6;
-    private final WaterSheeperEntity boss;
+    private final AbyssSheeperEntity boss;
     private UUID targetId;
     private Vec3 previousPlayerPosition;
     private double circleRadius;
@@ -50,7 +50,7 @@ public final class WaterOrbitGoal extends Goal {
      *
      * @param boss owner whose target and captured water volume guide movement
      */
-    public WaterOrbitGoal(WaterSheeperEntity boss) {
+    public WaterOrbitGoal(AbyssSheeperEntity boss) {
         this.boss = boss;
         setFlags(EnumSet.of(Flag.MOVE));
     }

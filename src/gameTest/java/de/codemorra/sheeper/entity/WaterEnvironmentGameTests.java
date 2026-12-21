@@ -58,8 +58,8 @@ public final class WaterEnvironmentGameTests {
         c.set(WaterSheeperConfig.WATER_SPAWN_PUSH_SPEED, 0.0D);
     }
 
-    private static WaterSheeperEntity spawnAt(GameTestContext c, Vec3 point) {
-        var boss = ModEntities.WATER_SHEEPER.get().create(c.level);
+    private static AbyssSheeperEntity spawnAt(GameTestContext c, Vec3 point) {
+        var boss = ModEntities.ABYSS_SHEEPER.get().create(c.level);
         boss.setPos(point);
         boss.setNoAi(true);
         c.expect(c.level.addFreshEntity(boss), "Test boss must enter the level before first-tick validation");
@@ -307,7 +307,7 @@ public final class WaterEnvironmentGameTests {
         });
     }
 
-    private static double orbitSpeed(GameTestContext c, WaterSheeperEntity boss, WaterOrbitGoal orbit) {
+    private static double orbitSpeed(GameTestContext c, AbyssSheeperEntity boss, WaterOrbitGoal orbit) {
         orbit.start();
         orbit.tick();
         boss.getNavigation().tick();
@@ -352,7 +352,7 @@ public final class WaterEnvironmentGameTests {
         });
     }
 
-    private static Arrow launchArrow(GameTestContext c, TestPlayer player, WaterSheeperEntity boss, double distance) {
+    private static Arrow launchArrow(GameTestContext c, TestPlayer player, AbyssSheeperEntity boss, double distance) {
         Vec3 aim = boss.getBoundingBox().getCenter();
         var arrow = new Arrow(c.level, player);
         arrow.setPos(aim.x + distance, aim.y, aim.z);
@@ -399,7 +399,7 @@ public final class WaterEnvironmentGameTests {
         });
     }
 
-    private static void awaitCageExit(GameTestContext c, WaterSheeperEntity boss, double wallX, int tick) {
+    private static void awaitCageExit(GameTestContext c, AbyssSheeperEntity boss, double wallX, int tick) {
         c.at(tick, () -> {
             if (!boss.isInBubbleForm() && boss.getBoundingBox().maxX <= wallX) {
                 c.pass();
