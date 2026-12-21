@@ -26,9 +26,14 @@ import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -36,8 +41,9 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 /**
  * The Abyss Sheeper in a built reef, one arena for the whole flow because each arena scene costs its build and
  * cleanup: where a summon is admitted, who fights and may hurt the boss, the entry rules with window, lock, recovery
- * and fight start, the return to its home zone, its bar, swimming, reload and victory. The arena's entry rules advance by explicit arena ticks, so
- * the flow runs within one game tick.
+ * and fight start, the return to its home zone, health scaling, its bar, swimming, the rescue of players from lethal
+ * hits, reload and victory. The arena's entry rules advance by explicit arena ticks, so the flow runs within one game
+ * tick.
  */
 public final class AbyssArenaGameTests {
     private static final int BUILD_DEADLINE = 200;
@@ -53,7 +59,7 @@ public final class AbyssArenaGameTests {
     }
 
     public static void add(List<SheeperGameTests.Scenario> tests) {
-        tests.add(new SheeperGameTests.Scenario("abyss_encounter_entry_and_victory_in_the_reef", 300,
+        tests.add(new SheeperGameTests.Scenario("abyss_encounter_entry_rescue_and_victory_in_the_reef", 300,
                 AbyssArenaGameTests::encounter));
     }
 
@@ -149,6 +155,7 @@ public final class AbyssArenaGameTests {
             home(context, level, slots, water, boss, swimmer, sheltered);
             healthScaling(context, level, slots, boss, swimmer, sheltered);
             projectileAboveWater(context, level, water, boss);
+            rescue(context, level, slots, placement, boss, swimmer);
             AbyssSheeperEntity loaded = reload(context, level, slots, reservation, boss, swimmer);
             context.expect(loaded.hurt(DamageSource.playerAttack(swimmer), 1000.0F),
                     "A participant must deal the lethal hit");
@@ -370,15 +377,88 @@ public final class AbyssArenaGameTests {
         boss.setHealth(boss.getMaxHealth());
     }
 
+    /**
+     * Rescues a fighter from a lethal hit: carried to the arrival with half health and its harms cleared, out of the
+     * running fight, protected for a moment, and named in the chat of the arena's players only. A held totem saves a
+     * fighter instead, who stays in; {@code /kill} is rescued by default and kills with its rescue switched off, also
+     * during the protection. The fight goes on with the swimmer.
+     */
+    private static void rescue(GameTestContext context, ServerLevel level, ArenaSlots slots, ArenaPlacement placement,
+            AbyssSheeperEntity boss, TestPlayer swimmer) {
+        ArenaEntry entry = slots.entry(boss.getUUID()).orElseThrow();
+        Vec3 fighting = swimmer.position();
+        Vec3 arrival = Vec3.atBottomCenterOf(placement.arrival());
+        TestPlayer victim = context.player(level, fighting);
+        TestPlayer elsewhere = context.player(context.level, context.point(1, 1, 1));
+        slots.tick(level);
+        context.expect(entry.isWindowOpen() && entry.isParticipant(victim.getUUID()),
+                "The victim must join the running fight: " + entry.save());
+        victim.addEffect(new MobEffectInstance(MobEffects.POISON, 200));
+        victim.setSecondsOnFire(5);
+        victim.setAirSupply(0);
+        victim.getFoodData().setFoodLevel(0);
+        swimmer.messages.clear();
+        victim.hurt(DamageSource.GENERIC, 1000.0F);
+        context.expect(victim.isAlive(), "A lethal hit in an arena must not kill");
+        context.near(victim.getHealth(), victim.getMaxHealth() / 2, "A rescued player must have half health");
+        context.expect(!victim.hasEffect(MobEffects.POISON) && !victim.isOnFire()
+                && victim.getAirSupply() == victim.getMaxAirSupply()
+                && victim.getFoodData().getFoodLevel() >= ArenaRescue.MIN_FOOD_LEVEL,
+                "A rescue must clear poison, fire, lack of air and hunger: poison " + victim.hasEffect(MobEffects.POISON)
+                        + ", fire " + victim.isOnFire() + ", air " + victim.getAirSupply() + ", food "
+                        + victim.getFoodData().getFoodLevel());
+        context.expect(messageKeys(victim).containsAll(List.of("arena.sheeper.rescue.fight_over",
+                "arena.sheeper.rescue.chat.fight_over")) && messageKeys(swimmer).equals(List.of(
+                "arena.sheeper.rescue.chat.fight_over")) && elsewhere.messages.isEmpty(),
+                "The rescue must tell the victim and the arena's players only: victim " + messageKeys(victim)
+                        + ", arena " + messageKeys(swimmer) + ", elsewhere " + elsewhere.messages);
+        ArenaRescue.completePending(victim);
+        context.expect(victim.position().equals(arrival),
+                "A rescued player must be carried to the arrival " + arrival + ", is at " + victim.position());
+        slots.tick(level);
+        context.expect(entry.isClosedTo(victim.getUUID()), "A rescued fighter must be out of the running fight");
+        victim.invulnerableTime = 0;
+        float health = victim.getHealth();
+        victim.hurt(DamageSource.GENERIC, 2.0F);
+        context.near(victim.getHealth(), health, "A rescued player must take no damage for a moment");
+
+        TestPlayer keeper = context.player(level, fighting);
+        slots.tick(level);
+        keeper.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+        keeper.hurt(DamageSource.GENERIC, 1000.0F);
+        ArenaRescue.completePending(keeper);
+        slots.tick(level);
+        context.expect(keeper.isAlive() && keeper.getOffhandItem().isEmpty() && entry.isParticipant(keeper.getUUID()),
+                "A held totem must save a fighter, who stays in the fight: alive " + keeper.isAlive() + ", off hand "
+                        + keeper.getOffhandItem() + ", " + entry.save());
+
+        kill(level, keeper);
+        ArenaRescue.completePending(keeper);
+        context.expect(keeper.isAlive() && keeper.position().equals(arrival),
+                "/kill must be rescued by default, player at " + keeper.position());
+        context.set(ArenaConfig.RESCUE_KILL_COMMAND_ENABLED, false);
+        kill(level, victim);
+        context.expect(!victim.isAlive(), "/kill must kill with its rescue switched off, also during the protection");
+    }
+
+    private static void kill(ServerLevel level, TestPlayer player) {
+        level.getServer().getCommands().performPrefixedCommand(
+                level.getServer().createCommandSourceStack().withSuppressedOutput(), "kill " + player.getStringUUID());
+    }
+
+    /** Returns the translation keys of the messages the player has received, in order. */
+    private static List<String> messageKeys(TestPlayer player) {
+        return player.messages.stream().map(Component::getContents).filter(TranslatableContents.class::isInstance)
+                .map(contents -> ((TranslatableContents) contents).getKey()).toList();
+    }
+
     /** Returns the key of the warning the player gets before leaving the fight now, or null without one. */
     private static String leaveWarning(TestPlayer player) {
         player.messages.clear();
         // The warning repeats each second; start at a repetition.
         player.tickCount = 0;
         ArenaConfinement.warnBeforeLeaving(player);
-        return player.messages.stream().map(Component::getContents)
-                .filter(TranslatableContents.class::isInstance).map(contents -> ((TranslatableContents) contents).getKey())
-                .findFirst().orElse(null);
+        return messageKeys(player).stream().findFirst().orElse(null);
     }
 
     /**
