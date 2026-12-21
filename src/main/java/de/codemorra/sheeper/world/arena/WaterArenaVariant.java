@@ -18,11 +18,12 @@ import net.minecraft.world.level.biome.Biome;
 public enum WaterArenaVariant {
     /**
      * A reef lagoon in a closed rock shell with a vaulted roof curving in from the wall and two or three pillars, open in a
-     * few holes, around a clearing in a ring of reef rock; a stair tunnel leads down from the raised portal hall.
+     * few holes, around a clearing in a ring of reef rock; the portal hall opens at the waterline.
      */
     REEF("water_reef", ArenaBiomes.WATER, 0xcbf1183868edc36fL,
-            // The basin's outline with its portal hall raised in the rock; only the hall and the outline are used.
-            new BasinFeatures(false, false, true, false, true, false, false, true)),
+            // The basin's outline with its portal hall at floor level, which the water's top block meets; only the
+            // hall and the outline are used.
+            new BasinFeatures(false, false, false, false, true, false, false, true)),
     /**
      * A flooded, ruined hall of stone bricks, calcite and aged copper: pillars on a grid of bays under a ceiling on the
      * water with a few broken pockets of air, a sunken fountain ring in the middle; the gallery behind one short side
