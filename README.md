@@ -40,16 +40,24 @@ A Lava Sheeper killed by a player rarely drops a Lava Core (`sheeper:lava_core`)
 Each boss has an elemental appearance and its own health bar, size, and health settings. Shared fight rules:
 
 - Indirect attacks use their owner's current arena permission. Creative players can hurt the boss without joining the fight.
-- Maximum health scales with the peak number of participants and keeps the boss's remaining health percentage.
-- With recovery enabled, an empty fight lets the boss heal after a grace period. Full healing resets the fight.
+- Maximum health scales with the number of players and keeps the boss's remaining health percentage.
+- With recovery enabled, an empty fight lets the boss heal. Full healing resets the fight.
 - Both bosses dodge incoming projectiles when they have time and room to react.
 
-The Abyss Sheeper fights in an arena of its element. Summoned in a water arena that is ready and has had no boss yet, it starts that arena's encounter; anywhere else it is removed at once. Every player in the arena outside the portal hall takes part, and players behind the barrier are safe. Defeating it wins the arena.
+The Abyss Sheeper fights in an arena of its element. Summoned in a water arena that is ready and has had no boss yet, it starts that arena's encounter and its fight at once; anywhere else it is removed at once. Defeating it wins the arena.
+
+- **Rest zone:** the portal hall behind the barrier. Players there are safe and not in the fight; a player still touching the barrier is.
+- **Entry window:** for 30 seconds from the fight start new players may join. Afterwards only the players in the fight stay in, and nobody else can enter. A player who leaves the running fight, by the barrier, the return portal, logging out, or dying, stays out until it ends.
+- **Barrier:** invisible and without effect while no fight runs. During a fight it shows as fog: lighter to players who may still join, denser to everyone else. Fighters pass outwards slowed; players shut out cannot pass inwards. Near the barrier a fighter is warned that leaving locks them out.
+- **Recovery:** when every fighter has left, entry locks at once. The boss swims back to its home zone, the middle of its layout, and heals. Entry reopens once it is there and fully healed, at least 5 seconds later.
+- **Next fight:** the boss then waits in its home zone. A hit, an approach to 16 blocks, or 10 seconds of a player in the arena start the next fight.
+- **Health:** every distinct player who joins the fight adds `boss.healthScaling.additionalPlayerPercent` of the base health, also one replacing a player who left, until the boss has fully recovered. Scaled health may exceed Minecraft's limit of 1024; the boss then takes damage and healing in proportion, so its bar shows the true percentage.
 
 The Lightning Sheeper still builds a local arena around itself:
 
 - An opening wave pushes players outward without damage. The sides slow players crossing in either direction, and the arena recedes after defeat.
 - Combat begins after crossing the inner edge. Leaving the arena ends participation.
+- Health scales with the peak number of simultaneous players; an empty fight heals after a grace period.
 
 ### Abyss Sheeper
 
@@ -226,9 +234,9 @@ With a shader pack (not OptiFine's internal shader):
 | File | What it controls |
 | --- | --- |
 | `<world>/serverconfig/sheeper/general.toml` | Regular Sheeper, spawning, breeding, wool, carpets, and mutton |
-| `<world>/serverconfig/sheeper/arenas.toml` | Rules shared by all arenas: special layout share, layout unlocks, limiting configured cores to the random ranges |
+| `<world>/serverconfig/sheeper/arenas.toml` | Rules shared by all arenas: special layout share, layout unlocks, limiting configured cores to the random ranges, the bosses' entry window (`boss.entryWindow.enabled`, `boss.entryWindow.seconds`) |
 | `<world>/serverconfig/sheeper/lava.toml` | Lava Sheeper; lava arena area, layouts, lava forms, and geysers |
-| `<world>/serverconfig/sheeper/water.toml` | Water boss and its attacks; water arena area, depth, layouts, air vents, and air supply |
+| `<world>/serverconfig/sheeper/water.toml` | Water boss and its attacks, recovery, and health scaling (`boss.healthScaling.exceedHealthLimit` lifts the 1024 limit); water arena area, depth, layouts, air vents, and air supply |
 | `<world>/serverconfig/sheeper/lightning.toml` | Lightning boss and its attacks; lightning arena area, layouts, water share, and quicksand |
 | `config/sheeper-client.toml` | Local visuals, particles, and sound volumes |
 
