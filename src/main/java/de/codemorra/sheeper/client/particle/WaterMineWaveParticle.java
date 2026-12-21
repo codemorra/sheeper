@@ -5,7 +5,7 @@ import de.codemorra.sheeper.world.ArenaWater;
 import net.minecraft.world.level.Level;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.core.BlockPos;
-import de.codemorra.sheeper.world.WaterArenaData.VolumeBounds;
+import de.codemorra.sheeper.world.VolumeBounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.NoRenderParticle;

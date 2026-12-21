@@ -38,12 +38,6 @@ public final class ModNetwork {
         CHANNEL.messageBuilder(LightningWeatherPacket.class, 1, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(LightningWeatherPacket::encode).decoder(LightningWeatherPacket::decode)
                 .consumerMainThread(LightningWeatherPacket::handle).add();
-        CHANNEL.messageBuilder(WaterArenaPacket.class, 2, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(WaterArenaPacket::encode).decoder(WaterArenaPacket::decode)
-                .consumerMainThread(WaterArenaPacket::handle).add();
-        CHANNEL.messageBuilder(WaterArenaExitPacket.class, 3, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(WaterArenaExitPacket::encode).decoder(WaterArenaExitPacket::decode)
-                .consumerMainThread(WaterArenaExitPacket::handle).add();
         CHANNEL.messageBuilder(LightningWaterChargePacket.class, 4, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(LightningWaterChargePacket::encode).decoder(LightningWaterChargePacket::decode)
                 .consumerMainThread(LightningWaterChargePacket::handle).add();
@@ -112,12 +106,6 @@ public final class ModNetwork {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> observer), packet);
     }
 
-    /**
-     * Sends captured arena bounds for water rendering and the local air display.
-     */
-    public static void sendWaterArenas(ServerPlayer observer, WaterArenaPacket packet) {
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> observer), packet);
-    }
     /** Starts the visible water discharge for this observer. */
     public static void sendLightningWaterCharge(ServerPlayer observer, LightningWaterChargePacket packet) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> observer), packet);
@@ -165,11 +153,6 @@ public final class ModNetwork {
 
     /** Asks the server to configure the core in the player's arena altar slot. */
     public static void requestArenaAltarApply(ArenaAltarApplyPacket packet) {
-        CHANNEL.sendToServer(packet);
-    }
-
-    /** Sends only movement intent; the server decides whether the player is near an exterior boundary. */
-    public static void requestWaterArenaExit(WaterArenaExitPacket packet) {
         CHANNEL.sendToServer(packet);
     }
 

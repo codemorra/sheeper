@@ -15,7 +15,6 @@ public final class ArenaFlightCheck {
      * @return whether vanilla should count this tick toward a floating kick
      */
     public static boolean shouldCountFloating(boolean floating, ServerPlayer player) {
-        return floating && (player.isPassenger()
-                || ArenaWater.waterHeight(player) <= 0 && !LightningTornadoMotion.isCarrying(player));
+        return floating && (player.isPassenger() || !LightningTornadoMotion.isCarrying(player));
     }
 }

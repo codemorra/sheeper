@@ -159,8 +159,7 @@ final class WaterMaelstromAttack {
     }
 
     /**
-     * Probes below the whole boss body. The virtual floor limits the probe in
-     * open terrain, and solid collision shapes provide the local floor elsewhere.
+     * Probes below the whole boss body; solid collision shapes provide the local floor.
      *
      * @return the usable drop below this start, or infinity for an unsuitable start
      */

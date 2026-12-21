@@ -48,11 +48,11 @@ public final class WaterArenaAirGameTests {
                 inside.setAirSupply(0);
                 outside.setAirSupply(outside.getMaxAirSupply());
                 Vec3 sinking = new Vec3(0.2, -0.005, 0.1);
-                Vec3 lifted = ArenaWater.applyAirFountainLift(sinking, inside);
+                Vec3 lifted = ArenaWater.applyAirVentLift(sinking, inside);
                 context.expect(lifted.y > 0 && lifted.x == sinking.x && lifted.z == sinking.z,
                         "The vent's column must reverse a gentle sink without changing horizontal velocity: "
                                 + lifted);
-                context.expect(ArenaWater.applyAirFountainLift(sinking, outside).equals(sinking),
+                context.expect(ArenaWater.applyAirVentLift(sinking, outside).equals(sinking),
                         "A swimmer beside the vent's column must keep normal movement");
             });
             context.at(start + 10, () -> context.near(outside.getAirSupply(), outside.getMaxAirSupply() - 5,

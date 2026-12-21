@@ -51,7 +51,7 @@ final class ElementalGameTests {
         lightning.tick();
         return List.of(
                 lightning,
-                context.readyForCombat(context.spawn(ModEntities.ABYSS_SHEEPER.get(), 8, 1, 15)));
+                context.spawn(ModEntities.ABYSS_SHEEPER.get(), 8, 1, 15));
     }
 
     private static void configuration(GameTestContext context) {
@@ -104,7 +104,6 @@ final class ElementalGameTests {
     }
 
     private static void bossBars(GameTestContext context) {
-        context.set(WaterSheeperConfig.WATER_COMBAT_RADIUS, 16.0D);
         context.set(WaterSheeperConfig.WATER_BOSS_BAR_DISTANCE, 2.5D);
         TestPlayer player = context.player(3, 1, 3);
         player.bossPackets.clear();

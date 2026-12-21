@@ -89,14 +89,6 @@ public final class SheeperClientConfig {
             .defineInRange("sound.cookedInternalExplosionVolumeMultiplier", 1.0, 0.0, 4.0);
 
     /** Local water arena presentation. */
-    public static final ForgeConfigSpec.DoubleValue WATER_FOG_DISTANCE = BUILDER
-            .comment("Base distance in blocks over which arena water fog becomes dense. Higher values improve visibility.")
-            .defineInRange("arenas.water.fog.distanceBlocks", 32.0, 16.0, 96.0);
-
-    public static final ForgeConfigSpec.DoubleValue WATER_FOG_INTENSITY = BUILDER
-            .comment("Density multiplier for water arena fog. Higher values make it denser. 0 hides it.")
-            .defineInRange("arenas.water.fog.densityMultiplier", 1.0, 0.0, 3.0);
-
     public static final ForgeConfigSpec.DoubleValue WATER_HAZE_INTENSITY = BUILDER
             .comment("Density multiplier for the haze in the air of the water arenas' layouts. Higher values make it",
                     "denser. 0 hides it; the fog under water stays.")

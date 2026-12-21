@@ -26,9 +26,7 @@ import de.codemorra.sheeper.client.renderer.WaterProjectileRenderer;
 import de.codemorra.sheeper.client.renderer.PrimedSheeperWoolRenderer;
 import de.codemorra.sheeper.client.renderer.layer.PlayerMuttonTintLayer;
 import de.codemorra.sheeper.client.particle.MuttonCloudParticle;
-import de.codemorra.sheeper.client.particle.ArenaWaterParticle;
 import de.codemorra.sheeper.client.particle.MaelstromWaveParticle;
-import de.codemorra.sheeper.client.particle.WaterArenaBoundaryParticle;
 import de.codemorra.sheeper.client.particle.WaterMineParticle;
 import de.codemorra.sheeper.client.particle.WaterMineWaveParticle;
 import de.codemorra.sheeper.client.particle.LightningSurfaceSparkParticle;
@@ -83,8 +81,6 @@ public class ClientModEvents {
             de.codemorra.sheeper.world.LightningArenaBoundaryDrag.setClientLookup(LightningWeatherVisuals::visibleArenas);
             de.codemorra.sheeper.world.LightningArenaWind.setClientLookup(LightningWeatherVisuals::windFields);
             de.codemorra.sheeper.world.LightningTornadoMotion.setClientLookup(LightningTornadoVisuals::activeTornados);
-            de.codemorra.sheeper.world.ArenaWater.setClientLookup(WaterArenaVisuals::activeVolumes);
-            de.codemorra.sheeper.world.ArenaWater.setClientAirColumns(WaterArenaVisuals::airColumns);
             de.codemorra.sheeper.block.ArenaAltarBlockEntity.setOwnCoreLookup(ArenaAltarClient::ownCore);
             MenuScreens.register(ModMenuTypes.ARENA_ALTAR.get(), ArenaAltarScreen::new);
         });
@@ -114,13 +110,9 @@ public class ClientModEvents {
     @SubscribeEvent
     public static void registerParticleProviders(RegisterParticleProvidersEvent event) {
         event.register(ModParticles.MUTTON_CLOUD.get(), MuttonCloudParticle.Provider::new);
-        event.register(ModParticles.ARENA_RAIN.get(), ArenaWaterParticle.Provider::new);
-        event.register(ModParticles.WATER_FOUNTAIN.get(), ArenaWaterParticle.Provider::new);
         event.register(ModParticles.WATER_MINE.get(), WaterMineParticle.Provider::new);
         event.register(ModParticles.WATER_MINE_WAVE.get(), WaterMineWaveParticle.Provider::new);
         event.register(ModParticles.MAELSTROM_WAVE.get(), MaelstromWaveParticle.Provider::new);
-        event.register(ModParticles.WATER_ARENA_FLOOR.get(), WaterArenaBoundaryParticle.Provider::new);
-        event.register(ModParticles.WATER_ARENA_SIDE.get(), WaterArenaBoundaryParticle.Provider::new);
         event.register(ModParticles.LIGHTNING_SURFACE_SPARK.get(), LightningSurfaceSparkParticle.Provider::new);
         event.register(ModParticles.VOID_ASH.get(), VoidAshParticle.Provider::new);
     }

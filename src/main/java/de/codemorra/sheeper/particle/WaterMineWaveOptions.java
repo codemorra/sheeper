@@ -7,7 +7,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import de.codemorra.sheeper.registry.ModParticles;
-import de.codemorra.sheeper.world.WaterArenaData.VolumeBounds;
+import de.codemorra.sheeper.world.VolumeBounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleType;

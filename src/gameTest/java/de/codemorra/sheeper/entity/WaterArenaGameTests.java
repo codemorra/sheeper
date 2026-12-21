@@ -5,15 +5,10 @@ import java.util.List;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.SheeperGameTests.Scenario;
-import de.codemorra.sheeper.network.WaterArenaPacket;
-import de.codemorra.sheeper.world.WaterArenaBoundaryDrag;
-import de.codemorra.sheeper.world.WaterArenaPushProtection;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.level.GameType;
-import net.minecraft.world.phys.Vec3;
 
 /** Encounter membership, ownership and recovery contracts, independent of attack tuning. */
 public final class WaterArenaGameTests {
@@ -23,8 +18,6 @@ public final class WaterArenaGameTests {
     public static void add(List<Scenario> tests) {
         tests.add(new Scenario("water_damage_requires_inside_owner", WaterArenaGameTests::damageOwnership));
         tests.add(new Scenario("water_combat_transition_edges", WaterArenaGameTests::transitionEdges));
-        tests.add(new Scenario("water_drag_only_at_exposed_sides", WaterArenaGameTests::boundaryDrag));
-        tests.add(new Scenario("water_impulse_crosses_overlap_and_allows_exit", WaterArenaGameTests::boundaryImpulse));
         tests.add(new Scenario("water_empty_grace_return_and_reset", WaterArenaGameTests::recovery));
         tests.add(new Scenario("water_creative_damage_recovers_without_participation", WaterArenaGameTests::creative));
         tests.add(new Scenario("water_health_uses_simultaneous_peak", WaterArenaGameTests::health));
@@ -80,48 +73,7 @@ public final class WaterArenaGameTests {
         c.pass();
     }
 
-    private static void boundaryDrag(GameTestContext c) {
-        WaterTestScene.boss(c);
-        WaterTestScene.boss(c, 16);
-        c.set(WaterSheeperConfig.WATER_BOUNDARY_SLOWDOWN_PERCENT, 50.0D);
-        var player = WaterTestScene.player(c, 18, 2, 10);
-        var outward = new Vec3(0.2D, 0.1D, 0);
-        c.expect(WaterArenaBoundaryDrag.limitMovement(player, MoverType.SELF, outward).equals(outward),
-                "An arena side covered by another arena must not slow movement");
 
-        player.standAt(c.point(24, 2, 10));
-        var slowed = WaterArenaBoundaryDrag.limitMovement(player, MoverType.SELF, outward);
-        c.near(slowed.x, outward.x * 0.5D, "Fifty percent boundary drag must halve the outward movement");
-        c.near(slowed.y, outward.y, "Boundary drag must preserve vertical movement");
-        c.near(WaterArenaPacket.capture(player, List.of()).boundarySlowdownStrength(), 0.5D,
-                "Water snapshots must carry the configured slowdown as a fraction");
-
-        player.standAt(c.point(24, 2, 10).add(0.25D, 0, 0));
-        var inward = new Vec3(-0.2D, 0, 0);
-        var entry = WaterArenaBoundaryDrag.limitMovement(player, MoverType.SELF, inward);
-        c.expect(entry.x > inward.x && entry.x < 0, "The exposed side must also slow players approaching from outside");
-        c.pass();
-    }
-
-    private static void boundaryImpulse(GameTestContext c) {
-        WaterTestScene.boss(c);
-        WaterTestScene.boss(c, 16);
-        var player = WaterTestScene.player(c, 17, 2, 10);
-        WaterArenaPushProtection.apply(player, new Vec3(3, 0, 0));
-        c.near(player.getDeltaMovement().x, 3, "A boss impulse must pass through the shared arena side");
-        WaterArenaPushProtection.apply(player, new Vec3(9, 0, 0));
-        c.near(player.getDeltaMovement().x, 6, "A boss impulse must stop one block before the union's exterior");
-
-        player.standAt(c.point(23, 2, 10));
-        var outward = new Vec3(1, 0, 0);
-        WaterArenaPushProtection.requestExit(player, outward.scale(-1));
-        c.expect(WaterArenaPushProtection.protectedUntil(player) > c.level.getGameTime(),
-                "Inward input must retain impulse protection");
-        WaterArenaPushProtection.requestExit(player, outward);
-        c.expect(WaterArenaPushProtection.protectedUntil(player) == 0 && player.getDeltaMovement().equals(Vec3.ZERO),
-                "Deliberate outward input must end protection and cancel the remaining impulse");
-        c.pass();
-    }
 
     private static void recovery(GameTestContext c) {
         var boss = WaterTestScene.boss(c);
