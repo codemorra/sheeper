@@ -557,20 +557,20 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
     }
 
     /**
-     * Uses the same transition-edge qualification as targeting. Creative players
-     * retain damage permission without becoming targets or stopping regeneration;
-     * spectators and unqualified players remain excluded.
+     * Uses the same fight area as targeting: the whole arena except the portal cave behind the barrier, also above
+     * the water. Creative players retain damage permission without becoming targets or stopping regeneration;
+     * spectators and players outside the fight area remain excluded.
      *
      * @param player responsible player of a direct or indirect attack
-     * @return whether the player is alive and inside this arena's combat bounds
+     * @return whether the player is alive and in this arena's fight area
      */
     boolean canPlayerDamage(ServerPlayer player) {
         return arenaPlayers.canDamage(player);
     }
 
     /**
-     * Current server-side participants after submerged entry behind the inner
-     * transition edge, retained until they cross the actual arena boundary.
+     * Current server-side participants: non-creative, non-spectator players in the arena's fight area, checked anew
+     * at every call.
      */
     public List<ServerPlayer> getCombatParticipants() {
         if (!(level instanceof ServerLevel server) || !isAlive()) {
