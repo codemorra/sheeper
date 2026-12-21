@@ -317,6 +317,15 @@ public final class ArenaSlots extends SavedData {
     }
 
     /**
+     * Returns the entry rules of the running encounter of an arena.
+     *
+     * @return the rules, or empty for an arena that is not ready or has no running encounter
+     */
+    Optional<ArenaEntry> entry(Reservation reservation) {
+        return current(reservation).filter(slot -> slot.state == State.READY).map(slot -> slot.entry);
+    }
+
+    /**
      * Starts the fight of a waiting boss at once, for example when a player hits it.
      *
      * @return whether the fight started now
@@ -522,6 +531,22 @@ public final class ArenaSlots extends SavedData {
      */
     @Nullable
     ArenaPlacement voidPlacementAround(BlockPos pos) {
+        Slot slot = voidSlotAround(pos);
+        return slot == null ? null : slot.placement();
+    }
+
+    /**
+     * Finds the arena a player at a position belongs to: the arena containing it, or the arena above the void around
+     * it (see {@link #voidPlacementAround}), for a player falling past its edge or below its plateau.
+     *
+     * @return the reservation, empty outside every arena and while an arena is being cleaned up
+     */
+    Optional<Reservation> reservationAround(BlockPos pos) {
+        return reservationAt(pos).or(() -> Optional.ofNullable(voidSlotAround(pos)).map(slot -> slot.reservation));
+    }
+
+    @Nullable
+    private Slot voidSlotAround(BlockPos pos) {
         if (!readable) {
             return null;
         }
@@ -532,8 +557,7 @@ public final class ArenaSlots extends SavedData {
                     && pos.getX() <= reservation.max().getX() + VOID_SURROUNDINGS
                     && pos.getZ() >= reservation.min().getZ() - VOID_SURROUNDINGS
                     && pos.getZ() <= reservation.max().getZ() + VOID_SURROUNDINGS) {
-                ArenaPlacement placement = slot.placement();
-                return placement.boundary().voidEdge() ? placement : null;
+                return slot.placement().boundary().voidEdge() ? slot : null;
             }
         }
         return null;

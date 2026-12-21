@@ -101,6 +101,17 @@ public final class ArenaTravel {
     }
 
     /**
+     * Moves a player within the arena dimension to the arrival in front of an arena's return portal, facing away
+     * from it, with the travel sound of the arena's element.
+     *
+     * @return whether the player has been moved
+     */
+    static boolean toArrival(ServerPlayer player, ArenaPlacement placement, ArenaSlots.Reservation reservation) {
+        return teleport(player, player.getLevel(), Vec3.atBottomCenterOf(placement.arrival()),
+                placement.arrivalFacing().toYRot(), 0, ArenaPortalBlock.Type.byElement(reservation.element()).orElse(null));
+    }
+
+    /**
      * Returns an arena visitor to the shared portal site, with an Overworld spawn fallback.
      *
      * @return whether the player was in the arena dimension and has been returned
