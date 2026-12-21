@@ -8,6 +8,8 @@ import de.codemorra.sheeper.network.ArenaBoundaryPacket;
 import de.codemorra.sheeper.registry.ModEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -145,8 +147,8 @@ public final class LavaArenaBoundaryGameTests {
     }
 
     /**
-     * A plateau above the void holds the element's Sheeper at its edge, lets players walk off and fall, and keeps its
-     * darkness around them.
+     * A plateau above the void holds the element's Sheeper at its edge, lets players walk off and fall, rescues them to
+     * the arrival below the dimension's bottom, and keeps its darkness around them.
      *
      * @param context the scene
      * @param reservation a built void layout
@@ -216,6 +218,21 @@ public final class LavaArenaBoundaryGameTests {
         context.near(player.getY(), overVoid.y - 10, "Players must fall below the plateau into the void");
         ArenaConfinement.enforce(player);
         context.near(player.getY(), overVoid.y - 10, "The server must not return a player falling into the void");
+        // Below the dimension's bottom, long before the void would hurt, the rescue carries the player back.
+        player.messages.clear();
+        player.standAt(new Vec3(overVoid.x, level.getMinBuildHeight() - 1, overVoid.z));
+        ArenaRescue.catchVoidFall(player);
+        ArenaRescue.completePending(player);
+        Vec3 arrival = Vec3.atBottomCenterOf(placement.arrival());
+        context.expect(player.isAlive() && player.position().equals(arrival),
+                "A player falling below the arena dimension must be rescued to " + arrival + ", is at "
+                        + player.position());
+        context.expect(player.messages.stream().map(Component::getContents).anyMatch(contents ->
+                contents instanceof TranslatableContents chat && chat.getKey().equals("arena.sheeper.rescue.chat.safe")
+                        && chat.getArgs().length == 1 && chat.getArgs()[0] instanceof Component cause
+                        && cause.getContents() instanceof TranslatableContents death
+                        && death.getKey().equals("death.attack.sheeper.void")),
+                "The rescue's message must name the void: " + player.messages);
 
         // The darkness keeps surrounding a player who fell, but ends well away from the arena.
         BlockPos origin = placement.origin();
