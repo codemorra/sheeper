@@ -54,6 +54,7 @@ public final class SheeperArenaEvents {
     @SubscribeEvent
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase == TickEvent.Phase.END && event.player instanceof ServerPlayer player) {
+            ArenaRescue.catchVoidFall(player);
             ArenaRescue.completePending(player);
             ArenaConfinement.enforce(player);
             ArenaConfinement.returnShutOut(player);
