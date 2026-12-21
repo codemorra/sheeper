@@ -37,7 +37,8 @@ public final class TestPlayer extends ServerPlayer {
     private Vec3 anchor;
     public final List<String> damageEvents = new ArrayList<>();
     final List<ClientboundSetEntityMotionPacket> motionPackets = new ArrayList<>();
-    final List<ClientboundBossEventPacket> bossPackets = new ArrayList<>();
+    /** The boss bar packets sent to this player, in order. */
+    public final List<ClientboundBossEventPacket> bossPackets = new ArrayList<>();
     /** Mod channel packets sent to this player, in order. */
     public final List<ClientboundCustomPayloadPacket> payloadPackets = new ArrayList<>();
     final List<ClientboundLevelParticlesPacket> particlePackets = new ArrayList<>();
