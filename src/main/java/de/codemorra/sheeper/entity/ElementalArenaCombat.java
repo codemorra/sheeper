@@ -179,7 +179,7 @@ class ElementalArenaCombat {
      * Counts only simultaneous, continuously present participants. Replacements
      * cannot increase an already reached count; exits never lower it mid-fight.
      */
-    private void updateHealthScaling(List<ServerPlayer> participants) {
+    protected void updateHealthScaling(List<ServerPlayer> participants) {
         Set<UUID> present = new HashSet<>();
         int qualified = 0;
         for (ServerPlayer player : participants) {
@@ -200,12 +200,17 @@ class ElementalArenaCombat {
         }
     }
 
+    /** @return the players the boss's health is scaled for, at least one */
+    protected int scalingPlayerCount() {
+        return highestPlayerCount;
+    }
+
     /**
-     * @return solo health plus the encounter's peak-player bonus, capped at
+     * @return solo health plus the bonus per counted player, capped at
      *         Minecraft's limit
      */
     double getScaledMaxHealth() {
-        double bonus = (highestPlayerCount - 1)
+        double bonus = (scalingPlayerCount() - 1)
                 * additionalHealthPercent.getAsDouble() / 100.0D;
         return Math.min(ArenaLimits.MAX_BOSS_HEALTH, baseHealth.getAsDouble() * (1 + bonus));
     }
