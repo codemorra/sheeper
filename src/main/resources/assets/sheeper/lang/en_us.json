@@ -96,6 +96,8 @@
   "block.sheeper.sand_slab": "Sand Slab",
   "death.attack.sheeper.quicksand": "%1$s sank in quicksand",
   "death.attack.sheeper.quicksand.player": "%1$s sank in quicksand whilst fighting %2$s",
+  "death.attack.sheeper.void": "%1$s fell into the void",
+  "death.attack.sheeper.void.player": "%1$s fell into the void whilst fighting %2$s",
   "command.sheeper.seed.outside": "You are not inside an arena.",
   "command.sheeper.seed.header": "%s arena",
   "command.sheeper.seed.seed": "Seed: %s",

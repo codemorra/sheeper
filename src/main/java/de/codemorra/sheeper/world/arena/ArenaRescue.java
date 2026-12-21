@@ -26,6 +26,8 @@ public final class ArenaRescue {
     static final int PROTECTION_TICKS = 3 * 20;
     /** Starvation must not kill a rescued player again at once. */
     static final int MIN_FOOD_LEVEL = 6;
+    /** The cause of a fall into the void below an arena, named in the rescue's death message. */
+    public static final DamageSource VOID = new DamageSource("sheeper.void").bypassArmor().bypassInvul();
 
     // Server thread only: game time until which a rescued player takes no damage, and players still to be moved.
     private static final Map<ServerPlayer, Long> PROTECTED_UNTIL = new WeakHashMap<>();
@@ -58,6 +60,19 @@ public final class ArenaRescue {
         player.getCombatTracker().recordDamage(source, player.getHealth(), amount);
         rescue(player);
         return true;
+    }
+
+    /**
+     * Rescues a player whose feet have fallen below the arena dimension's bottom, long before vanilla's void damage.
+     * Creative players are left to the damage check, so they may fly below an arena; spectators take no damage.
+     */
+    public static void catchVoidFall(ServerPlayer player) {
+        if (!inArenas(player) || !player.isAlive() || player.isCreative() || player.isSpectator()
+                || player.getY() >= player.getLevel().getMinBuildHeight() || PENDING.containsKey(player)) {
+            return;
+        }
+        player.getCombatTracker().recordDamage(VOID, player.getHealth(), player.getHealth());
+        rescue(player);
     }
 
     /**
