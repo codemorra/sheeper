@@ -9,9 +9,16 @@ import de.codemorra.sheeper.world.arena.ArenaRescue;
 import de.codemorra.sheeper.world.arena.WaterArenaAir;
 import de.codemorra.sheeper.world.arena.ArenaTravel;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
+
+import java.util.List;
+
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
+import net.minecraftforge.event.CommandEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
@@ -67,7 +74,7 @@ public final class SheeperArenaEvents {
     /** Cancels every hit on a player within the protection after a rescue. */
     @SubscribeEvent
     public static void onAttack(LivingAttackEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player && ArenaRescue.isProtected(player)) {
+        if (event.getEntity() instanceof ServerPlayer player && ArenaRescue.isProtected(player, event.getSource())) {
             event.setCanceled(true);
         }
     }
@@ -84,8 +91,32 @@ public final class SheeperArenaEvents {
     /** Runs first, before grave and inventory mods can act on a death the damage check missed. */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onPlayerDeath(LivingDeathEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player && ArenaRescue.onDeath(player)) {
+        if (event.getEntity() instanceof ServerPlayer player && ArenaRescue.onDeath(player, event.getSource())) {
             event.setCanceled(true);
+        }
+    }
+
+    /** Marks the targets of a {@code /kill} about to run, for the rescue's kill switch. */
+    @SubscribeEvent
+    public static void onCommand(CommandEvent event) {
+        var parsed = event.getParseResults();
+        var context = parsed.getContext();
+        if (event.getException() != null || context.getNodes().isEmpty()
+                || !"kill".equals(context.getNodes().get(0).getNode().getName())) {
+            return;
+        }
+        CommandSourceStack source = context.getSource();
+        if (!context.getArguments().containsKey("targets")) {
+            if (source.getEntity() != null) {
+                ArenaRescue.markKillCommandTargets(List.of(source.getEntity()));
+            }
+            return;
+        }
+        try {
+            ArenaRescue.markKillCommandTargets(
+                    EntityArgument.getEntities(context.build(parsed.getReader().getString()), "targets"));
+        } catch (CommandSyntaxException failure) {
+            // The command resolves its targets again and reports this failure to its source itself.
         }
     }
 

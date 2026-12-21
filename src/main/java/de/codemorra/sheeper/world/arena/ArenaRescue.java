@@ -1,16 +1,19 @@
 package de.codemorra.sheeper.world.arena;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Map;
 import java.util.WeakHashMap;
 
 import javax.annotation.Nullable;
 
+import de.codemorra.sheeper.config.ArenaConfig;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.scores.Team;
@@ -33,6 +36,8 @@ public final class ArenaRescue {
     private static final Map<ServerPlayer, Long> PROTECTED_UNTIL = new WeakHashMap<>();
     // A null reservation sends the player back to the Overworld.
     private static final Map<ServerPlayer, ArenaSlots.Reservation> PENDING = new WeakHashMap<>();
+    // Server thread only: the server tick in which /kill named a player as its target.
+    private static final Map<ServerPlayer, Integer> KILL_COMMAND_TARGETS = new WeakHashMap<>();
 
     private ArenaRescue() {
     }
@@ -41,9 +46,21 @@ public final class ArenaRescue {
      * Returns whether all damage to the player is cancelled: they were rescued within the last
      * {@link #PROTECTION_TICKS}.
      */
-    public static boolean isProtected(ServerPlayer player) {
+    public static boolean isProtected(ServerPlayer player, DamageSource source) {
         Long until = PROTECTED_UNTIL.get(player);
-        return until != null && player.getLevel().getGameTime() < until;
+        return until != null && player.getLevel().getGameTime() < until && mayRescue(player, source);
+    }
+
+    /**
+     * Marks the targets of a {@code /kill} that is about to run, so its hit can be told from other void damage. The
+     * command deals it in the same server tick.
+     */
+    public static void markKillCommandTargets(Collection<? extends Entity> targets) {
+        for (Entity target : targets) {
+            if (target instanceof ServerPlayer player) {
+                KILL_COMMAND_TARGETS.put(player, player.getServer().getTickCount());
+            }
+        }
     }
 
     /**
@@ -53,7 +70,8 @@ public final class ArenaRescue {
      * @return whether the player has been rescued, so the damage must be cancelled
      */
     public static boolean onLethalDamage(ServerPlayer player, DamageSource source, float amount) {
-        if (!inArenas(player) || amount < player.getHealth() || totemSaves(player, source)) {
+        if (!inArenas(player) || amount < player.getHealth() || totemSaves(player, source)
+                || !mayRescue(player, source)) {
             return false;
         }
         // Vanilla records a hit only once it lowers health; recorded here, the death message knows the final hit.
@@ -68,7 +86,8 @@ public final class ArenaRescue {
      */
     public static void catchVoidFall(ServerPlayer player) {
         if (!inArenas(player) || !player.isAlive() || player.isCreative() || player.isSpectator()
-                || player.getY() >= player.getLevel().getMinBuildHeight() || PENDING.containsKey(player)) {
+                || player.getY() >= player.getLevel().getMinBuildHeight() || PENDING.containsKey(player)
+                || !mayRescue(player, VOID)) {
             return;
         }
         player.getCombatTracker().recordDamage(VOID, player.getHealth(), player.getHealth());
@@ -80,8 +99,8 @@ public final class ArenaRescue {
      *
      * @return whether the player has been rescued, so the death must be cancelled
      */
-    public static boolean onDeath(ServerPlayer player) {
-        if (!inArenas(player)) {
+    public static boolean onDeath(ServerPlayer player, DamageSource source) {
+        if (!inArenas(player) || !mayRescue(player, source)) {
             return false;
         }
         rescue(player);
@@ -163,6 +182,20 @@ public final class ArenaRescue {
                 other.sendSystemMessage(message);
             }
         }
+    }
+
+    /**
+     * Returns whether the rescue switches allow rescuing the player from this source: hardcore worlds only with
+     * {@code arena.rescue.hardcoreEnabled}, a {@code /kill} only with {@code arena.rescue.killCommandEnabled}.
+     */
+    private static boolean mayRescue(ServerPlayer player, DamageSource source) {
+        if (player.getServer().isHardcore() && !ArenaConfig.RESCUE_HARDCORE_ENABLED.get()) {
+            return false;
+        }
+        Integer marked = KILL_COMMAND_TARGETS.get(player);
+        boolean killCommand = source == DamageSource.OUT_OF_WORLD && marked != null
+                && marked == player.getServer().getTickCount();
+        return !killCommand || ArenaConfig.RESCUE_KILL_COMMAND_ENABLED.get();
     }
 
     /** Vanilla uses a held totem unless the damage bypasses invulnerability, as the void and {@code /kill} do. */
