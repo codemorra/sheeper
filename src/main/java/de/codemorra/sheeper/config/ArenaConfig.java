@@ -1,9 +1,10 @@
 package de.codemorra.sheeper.config;
 
+import de.codemorra.sheeper.world.arena.ArenaEntry;
 import de.codemorra.sheeper.world.arena.ArenaLayoutDraw;
 import net.minecraftforge.common.ForgeConfigSpec;
 
-/** World-specific rules shared by the arenas of all elements. */
+/** World-specific rules shared by the arenas and bosses of all elements. */
 public final class ArenaConfig {
     public static final String FILE_NAME = "sheeper/arenas.toml";
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
@@ -40,9 +41,30 @@ public final class ArenaConfig {
                     "every player choose every enabled layout, for example on creative servers. Applies at once.")
             .define("arena.layouts.unlockRequired", true);
 
+    public static final ForgeConfigSpec.BooleanValue ENTRY_WINDOW_ENABLED = BUILDER
+            .comment("Whether a boss fight closes to newcomers after an entry window. From the fight start (the",
+                    "boss's appearance, or after a reset the first hit, approach or a few seconds in the fight area)",
+                    "every player may enter the fight; afterwards only the players then fighting stay in, and whoever",
+                    "leaves stays out until victory or the boss's full recovery. false keeps entry open throughout the",
+                    "fight. Either way entry locks while the boss recovers after every fighter has left. Applies from",
+                    "the next fight start.")
+            .define("boss.entryWindow.enabled", true);
+
+    public static final ForgeConfigSpec.DoubleValue ENTRY_WINDOW_SECONDS = BUILDER
+            .comment("Length of a boss fight's entry window in seconds, counted in game ticks from the fight start.",
+                    "Applies from the next fight start; a running window keeps its end. Ignored while",
+                    "boss.entryWindow.enabled is false.")
+            .defineInRange("boss.entryWindow.seconds", 30.0D, 5.0D, 300.0D);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private ArenaConfig() {
+    }
+
+    /** Returns the length of an entry window starting now, or {@link ArenaEntry#UNLIMITED} while it is disabled. */
+    public static int entryWindowTicks() {
+        return ENTRY_WINDOW_ENABLED.get() ? SheeperConfig.secondsToTicks(ENTRY_WINDOW_SECONDS.get())
+                : ArenaEntry.UNLIMITED;
     }
 
     /** Returns the special layouts' share for the layout draw, or {@link ArenaLayoutDraw#WITHOUT_GROUPS}. */

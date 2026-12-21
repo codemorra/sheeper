@@ -17,6 +17,7 @@ import java.util.UUID;
 import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.event.ArenaPortalCollapsedEvent;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
@@ -27,6 +28,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.dimension.DimensionType;
@@ -246,7 +248,14 @@ public final class ArenaSlots extends SavedData {
         }
         // The entity is stored separately from the slot. Flush it before committing its UUID.
         level.save(null, true, false);
-        saveEncounter(level, slot, new ArenaEncounter(bossId, ArenaEncounter.Phase.ACTIVE, 0));
+        // The boss's appearance starts its fight.
+        slot.entry = ArenaEntry.fightingFrom(ArenaConfig.entryWindowTicks());
+        try {
+            saveEncounter(level, slot, new ArenaEncounter(bossId, ArenaEncounter.Phase.ACTIVE, 0));
+        } catch (IllegalStateException failure) {
+            slot.entry = null;
+            throw failure;
+        }
         bosses.put(bossId, slot);
         return true;
     }
@@ -261,8 +270,73 @@ public final class ArenaSlots extends SavedData {
             return false;
         }
         saveEncounter(level, slot, new ArenaEncounter(bossId, ArenaEncounter.Phase.VICTORY, ArenaEncounter.RETURN_TICKS));
+        // The entry rules end with the fight; the saved victory no longer carries them.
+        slot.entry = null;
         closingEncounters.add(slot);
         return true;
+    }
+
+    /**
+     * Returns the entry rules of a boss's running encounter. Read them only; they change through this class.
+     *
+     * @return the rules, or empty when the boss has no running encounter
+     */
+    public Optional<ArenaEntry> entry(UUID bossId) {
+        Slot slot = bosses.get(bossId);
+        return readable && slot != null && slot.entry != null ? Optional.of(slot.entry) : Optional.empty();
+    }
+
+    /**
+     * Starts the fight of a waiting boss at once, for example when a player hits it.
+     *
+     * @return whether the fight started now
+     */
+    public boolean startFight(UUID bossId) {
+        boolean started = entry(bossId).map(entry -> entry.startFight(ArenaConfig.entryWindowTicks())).orElse(false);
+        if (started) {
+            setDirty();
+        }
+        return started;
+    }
+
+    /**
+     * Ends the entry lock once a boss has fully recovered: it waits for its next fight.
+     *
+     * @return whether the boss was recovering
+     */
+    public boolean completeRecovery(UUID bossId) {
+        boolean completed = entry(bossId).map(ArenaEntry::completeRecovery).orElse(false);
+        if (completed) {
+            setDirty();
+        }
+        return completed;
+    }
+
+    /**
+     * Advances the entry rules of every running encounter. Players count as present in the fight area of the arena
+     * they are in; an arena without players skips the fight area check, so its template need not be restored.
+     */
+    private void tickEntries(ServerLevel level) {
+        double startDistance = ArenaEntry.START_DISTANCE * ArenaEntry.START_DISTANCE;
+        for (Slot slot : slots.values()) {
+            if (slot.entry == null || slot.state != State.READY) {
+                continue;
+            }
+            Entity boss = level.getEntity(slot.encounter.bossId());
+            Set<UUID> present = new LinkedHashSet<>();
+            boolean near = false;
+            for (ServerPlayer player : level.players()) {
+                if (player.isAlive() && !player.isRemoved() && !player.isSpectator() && !player.isCreative()
+                        && slot.reservation.covers(player.blockPosition())
+                        && slot.placement().isInFightArea(player.position())) {
+                    present.add(player.getUUID());
+                    near |= boss != null && boss.distanceToSqr(player) <= startDistance;
+                }
+            }
+            slot.entry.tick(present, near, ArenaBosses.recovers(slot.reservation.element()),
+                    ArenaConfig.entryWindowTicks());
+            setDirty();
+        }
     }
 
     /** Returns the encounter only while this reservation still owns its arena slot. */
@@ -544,6 +618,7 @@ public final class ArenaSlots extends SavedData {
             tickCleanup(level);
         }
         tickClosingEncounters(level);
+        tickEntries(level);
         tickStorms(level);
     }
 
@@ -688,6 +763,8 @@ public final class ArenaSlots extends SavedData {
         private ArenaPlacement placement;
         private ArenaCleanup cleanup;
         private ArenaEncounter encounter;
+        // The entry rules of a running encounter; null without one and after victory.
+        private ArenaEntry entry;
         private State state = State.FREE;
         private LightningArenaWeather weather = LightningArenaWeather.SUNNY;
         private int progress;
@@ -705,6 +782,7 @@ public final class ArenaSlots extends SavedData {
             placement = null;
             cleanup = null;
             encounter = null;
+            entry = null;
             progress = 0;
             cursor = 0;
         }
@@ -747,6 +825,9 @@ public final class ArenaSlots extends SavedData {
                 if (encounter != null) {
                     tag.put("Encounter", encounter.save());
                 }
+                if (entry != null) {
+                    tag.put("Entry", entry.save());
+                }
             }
             return tag;
         }
@@ -781,6 +862,11 @@ public final class ArenaSlots extends SavedData {
                         throw new IllegalArgumentException("Encounter in an unfinished arena");
                     }
                     slot.encounter = ArenaEncounter.load(tag.getCompound("Encounter"));
+                    if (slot.encounter.phase() == ArenaEncounter.Phase.ACTIVE) {
+                        // An encounter saved before its entry rules existed waits for its next fight.
+                        slot.entry = tag.contains("Entry", Tag.TAG_COMPOUND)
+                                ? ArenaEntry.load(tag.getCompound("Entry")) : ArenaEntry.waiting();
+                    }
                 }
             }
             return slot;

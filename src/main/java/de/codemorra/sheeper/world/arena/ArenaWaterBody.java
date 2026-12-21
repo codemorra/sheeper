@@ -130,7 +130,7 @@ public final class ArenaWaterBody {
      * void's ring, except the portal cave behind the barrier.
      */
     public boolean isInFightArea(Vec3 point) {
-        return placement.contains(new BlockPos(point)) && !isBehindBarrier(point);
+        return placement.isInFightArea(point);
     }
 
     /** Returns whether a point lies in the fight area of a ready water arena. */

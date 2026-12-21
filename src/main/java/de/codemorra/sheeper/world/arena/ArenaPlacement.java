@@ -15,6 +15,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /** Places one reusable arena template at a fixed origin in the arena dimension. */
 public final class ArenaPlacement {
@@ -100,6 +101,15 @@ public final class ArenaPlacement {
     /** Returns whether the block is inside the arena volume, including its mountain range. */
     public boolean contains(BlockPos pos) {
         return bounds.isInside(pos) && template.containsColumn(pos.getX() - origin.getX(), pos.getZ() - origin.getZ());
+    }
+
+    /**
+     * Returns whether a point lies in the arena's fight area: inside the arena volume and not in the portal cave behind
+     * its barrier, which is the rest zone.
+     */
+    public boolean isInFightArea(Vec3 point) {
+        ArenaCave cave = portalCave();
+        return contains(new BlockPos(point)) && (cave == null || cave.distanceTo(point) > 0);
     }
 
     /** Returns whether the template reserves this position for its entrance and exit access. */

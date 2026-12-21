@@ -13,6 +13,7 @@ import de.codemorra.sheeper.entity.navigation.WaterSwimMoveControl;
 import de.codemorra.sheeper.world.ArenaGeometry;
 import de.codemorra.sheeper.world.ArenaWater;
 import de.codemorra.sheeper.world.arena.ArenaBosses;
+import de.codemorra.sheeper.world.arena.ArenaEntry;
 import de.codemorra.sheeper.world.arena.ArenaWaterBody;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -558,8 +559,9 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
 
     /**
      * Uses the same fight area as targeting: the whole arena except the portal cave behind the barrier, also above
-     * the water. Creative players retain damage permission without becoming targets or stopping regeneration;
-     * spectators and players outside the fight area remain excluded.
+     * the water. Participants of the running fight may damage the boss, and so may players in the fight area while it
+     * waits for its fight, whose hit starts it. Creative players retain damage permission without becoming targets or
+     * stopping regeneration; spectators and players outside the fight area remain excluded.
      *
      * @param player responsible player of a direct or indirect attack
      * @return whether the player is alive and in this arena's fight area
@@ -569,8 +571,8 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
     }
 
     /**
-     * Current server-side participants: non-creative, non-spectator players in the arena's fight area, checked anew
-     * at every call.
+     * Current server-side participants: non-creative, non-spectator players in the arena's fight area whom its entry
+     * rules admit to the running fight, checked anew at every call. Empty while the boss waits or recovers.
      */
     public List<ServerPlayer> getCombatParticipants() {
         if (!(level instanceof ServerLevel server) || !isAlive()) {
@@ -646,10 +648,28 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
     }
 
     /**
-     * Restores attack and movement controllers after full empty-arena recovery.
+     * A player's hit starts the fight of a waiting boss; the hit itself counts. Creative hits leave it waiting.
+     */
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        boolean hurt = super.hurt(source, amount);
+        if (hurt && level instanceof ServerLevel server) {
+            ServerPlayer player = arenaCombat.responsiblePlayer(source);
+            if (player != null && !player.isCreative()) {
+                ArenaBosses.startFight(server, this);
+            }
+        }
+        return hurt;
+    }
+
+    /**
+     * Restores attack and movement controllers after full empty-arena recovery and ends the arena's entry lock.
      * The encounter and its arena remain bound.
      */
     void resetArenaEncounter() {
+        if (level instanceof ServerLevel server) {
+            ArenaBosses.completeRecovery(server, this);
+        }
         defaultAttack.reset();
         proximityPush.reset();
         specialAttacks.reset();
@@ -710,6 +730,12 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
         if (!level.isClientSide && isAlive() && isCombatReady()) {
             if (!isNoAi()) {
                 arenaCombat.tick(getCombatParticipants());
+                if (getHealth() >= getMaxHealth() && level instanceof ServerLevel server
+                        && ArenaBosses.entry(server, this).filter(
+                                entry -> entry.stage() == ArenaEntry.Stage.RECOVERING).isPresent()) {
+                    // Everyone left an unharmed boss: nothing to heal, so the reset follows at once.
+                    arenaCombat.completeRecovery();
+                }
                 if (isInBubbleForm() && bubbleTravel.tick()) {
                     specialAttacks.cancelMaelstromApproach();
                 }
