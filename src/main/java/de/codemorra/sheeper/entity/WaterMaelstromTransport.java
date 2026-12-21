@@ -6,8 +6,6 @@ import java.util.Map;
 import java.util.UUID;
 
 import de.codemorra.sheeper.config.WaterSheeperConfig;
-import de.codemorra.sheeper.world.WaterArenaPushProtection;
-import de.codemorra.sheeper.world.WaterArenaData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -38,15 +36,16 @@ final class WaterMaelstromTransport {
     }
 
     /**
-     * Captures swimming height and an endpoint at the safe ring, or two blocks
-     * inside an unprotected edge.
+     * Captures swimming height and an endpoint at the safe ring, or at the arena's
+     * radius without one; walls, the water void's ring and the portal cave end the
+     * ride earlier.
      */
     void start(ServerPlayer player, Vec3 impact) {
         Vec3 center = new Vec3(boss.getArenaCenter().getX() + 0.5D, player.getY(),
                 boss.getArenaCenter().getZ() + 0.5D);
         Vec3 relative = player.position().subtract(center);
         Vec3 outward = new Vec3(player.getX() - impact.x, 0, player.getZ() - impact.z);
-        double radius = Math.min(Math.max(0, boss.getArenaRadius() - 2), WaterMaelstromWave.dangerRadius(boss));
+        double radius = Math.min(boss.getArenaRadius(), WaterMaelstromWave.dangerRadius(boss));
         if (relative.horizontalDistanceSqr() >= radius * radius) {
             return;
         }
@@ -98,7 +97,8 @@ final class WaterMaelstromTransport {
                     endpoint = new Vec3(ride.target().x, player.getY(), ride.target().z);
                     correction = endpoint.subtract(player.position());
                 }
-                if (clear(player, player.getBoundingBox().expandTowards(correction))) {
+                if (clear(player, player.getBoundingBox().expandTowards(correction))
+                        && boss.admitsCarriedBody(player.getBoundingBox().move(correction))) {
                     player.connection.teleport(endpoint.x, endpoint.y, endpoint.z, player.getYRot(), player.getXRot());
                     stop(player);
                     iterator.remove();
@@ -111,6 +111,12 @@ final class WaterMaelstromTransport {
                 }
             }
             Vec3 horizontal = remaining.normalize().scale(Math.min(speed, remaining.length()));
+            if (!boss.admitsCarriedBody(player.getBoundingBox().move(horizontal))) {
+                // The ride ends at the water void's ring and before the barrier, never beyond them.
+                stop(player);
+                iterator.remove();
+                continue;
+            }
             Vec3 clipped = clip(player, horizontal);
             if (clipped.subtract(horizontal).horizontalDistanceSqr() > 0.0001D) {
                 double step = 1.0D;
@@ -128,7 +134,7 @@ final class WaterMaelstromTransport {
             }
             double dy = Mth.clamp((ride.target().y - player.getY()) * 0.3D, -0.2D, 0.2D);
             Vec3 motion = clip(player, new Vec3(horizontal.x, dy, horizontal.z));
-            WaterArenaPushProtection.apply(player, motion);
+            WaterImpulse.apply(player, motion);
             sync(player);
             entry.setValue(new Ride(ride.target(), ride.direction(), ride.remainingTicks() - 1));
         }
@@ -137,7 +143,7 @@ final class WaterMaelstromTransport {
     private boolean loaded(AABB bounds) {
         for (int x = Mth.floor(bounds.minX) >> 4; x <= Mth.floor(bounds.maxX) >> 4; x++) {
             for (int z = Mth.floor(bounds.minZ) >> 4; z <= Mth.floor(bounds.maxZ) >> 4; z++) {
-                if (!WaterArenaData.isLoaded((ServerLevel) boss.level, new BlockPos(x * 16, 0, z * 16))) {
+                if (!WaterAttackBlocks.isLoaded((ServerLevel) boss.level, new BlockPos(x * 16, 0, z * 16))) {
                     return false;
                 }
             }
@@ -175,7 +181,6 @@ final class WaterMaelstromTransport {
 
     private void stop(ServerPlayer player) {
         player.setDeltaMovement(Vec3.ZERO);
-        WaterArenaPushProtection.stop(player);
         sync(player);
     }
 

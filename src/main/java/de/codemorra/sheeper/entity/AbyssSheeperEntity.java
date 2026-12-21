@@ -12,7 +12,6 @@ import de.codemorra.sheeper.entity.navigation.WaterArenaNavigation;
 import de.codemorra.sheeper.entity.navigation.WaterSwimMoveControl;
 import de.codemorra.sheeper.world.ArenaGeometry;
 import de.codemorra.sheeper.world.ArenaWater;
-import de.codemorra.sheeper.world.WaterArenaData;
 import de.codemorra.sheeper.world.arena.ArenaBosses;
 import de.codemorra.sheeper.world.arena.ArenaWaterBody;
 import net.minecraft.core.BlockPos;
@@ -75,20 +74,11 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
     private static final EntityDataAccessor<Boolean> DATA_BUBBLE_FORM = SynchedEntityData
             .defineId(AbyssSheeperEntity.class, EntityDataSerializers.BOOLEAN);
 
-    @Nullable
-    // Spawn point of the virtual water volume, which still carries attacks and air until it is removed.
-    private BlockPos virtualCenter;
     // Measured from the arena on first use; not saved, the arena rebuilds the same water.
     @Nullable
     private ArenaWaterBody waterBody;
-    @Nullable
-    private final WaterAirStations airStations = new WaterAirStations();
-    @Nullable
-    private WaterArenaData.VolumeBounds arenaVolume;
-    private boolean volumeInitialized;
     // Not saved: a loaded boss is admitted only as its arena's encounter boss and confirms that once.
     private boolean encounterBound;
-    private boolean arenaConfigurationValid = true;
 
     private final WaterCombatSettings combatSettings = new WaterCombatSettings(this);
     private final WaterDefaultAttack defaultAttack = new WaterDefaultAttack(this);
@@ -285,13 +275,6 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
         return body == null ? blockPosition() : new BlockPos(body.center());
     }
 
-    private BlockPos getVirtualCenter() {
-        if (virtualCenter == null) {
-            virtualCenter = blockPosition().immutable();
-        }
-        return virtualCenter;
-    }
-
     /** Returns the largest horizontal distance from the arena's center to its water's edge, in blocks. */
     public double getCombatRadius() {
         ArenaWaterBody body = waterBody();
@@ -353,40 +336,21 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
     }
 
     /**
-     * Checks captured volume geometry independently of the boss's smaller swimming
-     * area.
+     * Returns whether a point lies in the fight area: the whole arena, also above the water, except the portal cave
+     * behind the barrier.
      */
-    boolean isArenaWaterCell(BlockPos pos) {
-        return arenaVolume != null && arenaVolume.contains(pos);
-    }
-
-    /** @return captured bounds for attacks, independent of overlapping arenas */
-    @Nullable
-    WaterArenaData.VolumeBounds getAttackVolume() {
-        return arenaVolume;
-    }
-
-    /** Checks exact coordinates without extending attack reach into the combat transition zone. */
     boolean containsAttackPoint(Vec3 point) {
-        return arenaVolume != null && arenaVolume.contains(point);
+        return waterBody() != null && waterBody.isInFightArea(point);
+    }
+
+    /** Returns whether the maelstrom may carry a player's body here: not into the void's ring or the portal cave. */
+    boolean admitsCarriedBody(AABB body) {
+        return waterBody() != null && waterBody.admitsCarriedBody(body);
     }
 
     /** @return whether swimming should give the target more space while mines are active */
     public boolean isPerformingWaterMines() {
         return specialAttacks.isMineAttackActive();
-    }
-
-    /** Supplies air-station state for this boss's active water volume. */
-    public WaterArenaData.AirState getArenaAirState(ServerPlayer player, Vec3 eye) {
-        if (!isAlive() || !isCombatReady() || arenaVolume == null) {
-            return WaterArenaData.AirState.SHELTERED;
-        }
-        return airStations.airState(player, arenaVolume, eye);
-    }
-
-    /** @return active fountain geometry for swimming prediction and server movement */
-    public List<WaterArenaData.AirColumn> getArenaAirColumns() {
-        return isAlive() && isCombatReady() && arenaVolume != null ? airStations.airColumns(arenaVolume) : List.of();
     }
 
     /**
@@ -592,28 +556,6 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
         }
     }
 
-    /** Checks horizontal membership independently of height or game mode. */
-    boolean isInsideArenaColumn(ServerPlayer player) {
-        return player.level == level && isInsideArenaColumn(player.getX(), player.getZ());
-    }
-
-    /**
-     * Checks a correction destination against the same circle used for
-     * participation.
-     */
-    boolean isInsideArenaColumn(double x, double z) {
-        return horizontalDistanceSquared(x, z) <= getArenaRadius() * getArenaRadius();
-    }
-
-    /**
-     * Enforces vertical water bounds after all player movement in the server tick.
-     */
-    public void enforceArenaPlayerBounds() {
-        if (!level.isClientSide && isAlive() && isCombatReady()) {
-            arenaPlayers.enforceVerticalBounds();
-        }
-    }
-
     /**
      * Uses the same transition-edge qualification as targeting. Creative players
      * retain damage permission without becoming targets or stopping regeneration;
@@ -686,8 +628,7 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
 
     @Override
     public boolean isCombatReady() {
-        return arenaConfigurationValid && (entityData.get(DATA_COMBAT_READY)
-                || level instanceof ServerLevel server && WaterArenaData.get(server).isReady(getUUID()));
+        return entityData.get(DATA_COMBAT_READY);
     }
 
     /**
@@ -706,7 +647,7 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
 
     /**
      * Restores attack and movement controllers after full empty-arena recovery.
-     * Arena origin, air stations and the virtual water volume remain intact.
+     * The encounter and its arena remain bound.
      */
     void resetArenaEncounter() {
         defaultAttack.reset();
@@ -719,52 +660,6 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
     }
 
     /**
-     * Captures and validates encounter geometry independently of water placement.
-     * Existing captured bounds survive unloading and retain their original origin.
-     *
-     * @return whether this boss has a usable captured volume
-     */
-    private boolean initializeArenaVolume() {
-        if (volumeInitialized) {
-            return true;
-        }
-        ServerLevel server = (ServerLevel) level;
-        WaterArenaData data = WaterArenaData.get(server);
-        WaterArenaData.VolumeBounds existing = data.getVolume(getUUID());
-        if (existing == null) {
-            Vec3 placement = ArenaSpawnPlacement.find(server, this, position -> ArenaBosses.fitsInWater(server, this,
-                    getBoundingBox().move(position.subtract(position()))) && combatSettings.fitsSpawn(server, position));
-            if (placement == null) {
-                SheeperMod.LOGGER.warn(
-                        "Abyss Sheeper {}: spawn rejected at {}. No nearby position fits its scaled body and arena bounds.",
-                        getUUID(), blockPosition());
-                discard();
-                return false;
-            }
-            if (!placement.equals(position())) {
-                setPos(placement);
-            }
-            virtualCenter = blockPosition().immutable();
-        } else {
-            // A loaded encounter keeps its captured center even if its terrain changed.
-            virtualCenter = existing.center();
-        }
-        WaterArenaData.VolumeBounds bounds = data.prepareVolume(server, getUUID(), getVirtualCenter(),
-                getCombatRadius(), WaterSheeperConfig.WATER_ARENA_DEPTH.get(),
-                WaterSheeperConfig.WATER_ARENA_HEIGHT.get());
-        if (bounds == null) {
-            // prepareVolume also protects callers that do not perform spawn checks.
-            discard();
-            return false;
-        }
-        arenaVolume = bounds;
-        // Combat stays paused until the saved startup clock has filled the virtual arena.
-        volumeInitialized = true;
-        entityData.set(DATA_COMBAT_READY, false);
-        return true;
-    }
-
-    /**
      * Starts its arena's encounter once the boss is part of the level, or confirms it after loading. A boss that
      * cannot become its arena's encounter boss, such as a second one summoned in the same tick, is removed.
      *
@@ -772,7 +667,18 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
      */
     private boolean bindEncounter() {
         if (!encounterBound) {
-            if (!ArenaBosses.bind((ServerLevel) level, this)) {
+            ServerLevel server = (ServerLevel) level;
+            if (!ArenaBosses.isEncounterBoss(server, this)) {
+                Vec3 placement = ArenaBosses.placeInWater(server, this);
+                if (placement == null) {
+                    SheeperMod.LOGGER.info("Removed boss {} at {}: no position in its arena's water below it fits it.",
+                            getUUID(), blockPosition());
+                    discard();
+                    return false;
+                }
+                setPos(placement);
+            }
+            if (!ArenaBosses.bind(server, this)) {
                 SheeperMod.LOGGER.info("Removed boss {} at {}: it could not start its arena's encounter.", getUUID(),
                         blockPosition());
                 discard();
@@ -783,31 +689,16 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
         return true;
     }
 
-    /** Keeps encounter validity and air-station placement tied to the captured arena. */
-    private void advanceArenaPreparation() {
-        boolean valid = combatSettings.hasArenaRoom(arenaVolume);
-        if (arenaConfigurationValid && !valid) {
-            specialAttacks.reset();
-            defaultAttack.reset();
-            proximityPush.reset();
-        }
-        arenaConfigurationValid = valid;
-        if (arenaConfigurationValid) {
-            airStations.tick((ServerLevel) level, arenaVolume, isCombatReady());
-        }
-    }
-
     @Override
     public void tick() {
         previousBeamEyeIntensity = entityData.get(DATA_BEAM_EYES);
         previousMaelstromRotation = entityData.get(DATA_MAELSTROM_ROTATION);
         if (!level.isClientSide) {
             if (isAlive()) {
-                if (!initializeArenaVolume() || !bindEncounter()) {
+                if (!bindEncounter()) {
                     return;
                 }
-                advanceArenaPreparation();
-                entityData.set(DATA_COMBAT_READY, isCombatReady());
+                entityData.set(DATA_COMBAT_READY, true);
                 if (!isCombatReady()) {
                     stopMovement();
                 }
@@ -979,12 +870,8 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
         tag.put("WaterDefaultAttack", defaultAttack.save());
         tag.put("WaterProximityPush", proximityPush.save());
         tag.put("WaterArenaCombat", arenaCombat.save());
-        tag.put("WaterArenaPlayers", arenaPlayers.save());
         tag.put("WaterSpecialAttacks", specialAttacks.save());
-        tag.put("WaterAirStations", airStations.save());
         tag.put("WaterBubbleTravel", bubbleTravel.save());
-        tag.putLong("WaterArenaCenter", getVirtualCenter().asLong());
-        tag.putString("WaterArenaDimension", level.dimension().location().toString());
     }
 
     @Override
@@ -995,22 +882,8 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
         defaultAttack.load(tag.getCompound("WaterDefaultAttack"));
         proximityPush.load(tag.getList("WaterProximityPush", Tag.TAG_COMPOUND));
         arenaCombat.load(tag.getCompound("WaterArenaCombat"));
-        arenaPlayers.load(tag.getList("WaterArenaPlayers", Tag.TAG_COMPOUND));
         specialAttacks.load(tag.getCompound("WaterSpecialAttacks"));
         setTarget(null);
-        // Existing bosses without an origin establish one at their loaded position.
-        virtualCenter = tag.contains("WaterArenaCenter", Tag.TAG_LONG)
-                ? BlockPos.of(tag.getLong("WaterArenaCenter"))
-                : null;
-        airStations.load(tag.getCompound("WaterAirStations"));
-        if (tag.contains("WaterArenaDimension", Tag.TAG_STRING)
-                && !tag.getString("WaterArenaDimension").equals(level.dimension().location().toString())) {
-            virtualCenter = null;
-            airStations.load(new CompoundTag());
-        }
-        // Restore captured bounds immediately for the first combat tick.
-        arenaVolume = level instanceof ServerLevel server ? WaterArenaData.get(server).getVolume(getUUID()) : null;
-        volumeInitialized = false;
         bubbleTravel.load(tag.getCompound("WaterBubbleTravel"));
     }
 }

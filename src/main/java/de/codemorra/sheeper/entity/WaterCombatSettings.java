@@ -5,13 +5,6 @@ import java.util.Set;
 
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
-import de.codemorra.sheeper.world.ArenaGeometry;
-import de.codemorra.sheeper.world.ArenaWater;
-import de.codemorra.sheeper.world.WaterArenaData;
-import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 
 /**
  * Resolves dependent combat settings without changing user configuration
@@ -23,17 +16,6 @@ final class WaterCombatSettings {
 
     WaterCombatSettings(AbyssSheeperEntity boss) {
         this.boss = boss;
-    }
-
-    /** Checks the candidate against the captured water bounds and nearby terrain. */
-    boolean fitsSpawn(ServerLevel level, Vec3 position) {
-        BlockPos center = new BlockPos(position);
-        var bounds = WaterArenaData.VolumeBounds.capture(level, center, boss.getCombatRadius(),
-                WaterSheeperConfig.WATER_ARENA_DEPTH.get(), WaterSheeperConfig.WATER_ARENA_HEIGHT.get());
-        AABB body = boss.getBoundingBox().move(position.subtract(boss.position()));
-        return !level.isOutsideBuildHeight(center) && bounds.isValidFor(level) && body.minY >= bounds.minimumY()
-                && body.maxY + ArenaWater.BOUNDARY_MARGIN <= bounds.maximumY() + 1
-                && ArenaSpawnPlacement.fitsTerrain(level, boss, body) && hasArenaRoom(bounds);
     }
 
     /**
@@ -71,28 +53,6 @@ final class WaterCombatSettings {
                     + boss.getArenaRadius() + ". Using " + effective + " without modifying the config.");
         }
         return effective;
-    }
-
-    /**
-     * Checks captured geometry against the current body and movement clearance.
-     * This validates configuration space, not whether terrain blocks a particular
-     * path.
-     */
-    boolean hasArenaRoom(WaterArenaData.VolumeBounds bounds) {
-        double radius = Math.min(bounds.radius(), boss.getCombatRadius());
-        double requiredRadius = ArenaGeometry.movementClearance(boss.getBbWidth(),
-                WaterSheeperConfig.WATER_MOVEMENT_EDGE_DISTANCE.get());
-        double height = bounds.maximumY() + 1.0D - bounds.minimumY();
-        double requiredHeight = boss.getBbHeight() + 0.15D;
-        if (radius <= requiredRadius || height < requiredHeight) {
-            warnOnce("Arena configuration cannot fit the boss: usable radius=" + radius
-                    + " must exceed " + requiredRadius + " for its size and movement clearance; captured height="
-                    + height + " must be at least " + requiredHeight
-                    + ". Combat is disabled; check boss.sizeMultiplier, arena.combatRadiusBlocks,"
-                    + " boss.movement.edgeDistanceBlocks and captured water bounds.");
-            return false;
-        }
-        return true;
     }
 
     /**

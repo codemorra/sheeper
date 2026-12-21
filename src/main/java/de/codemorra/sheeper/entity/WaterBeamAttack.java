@@ -8,13 +8,11 @@ import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.config.SheeperConfig;
-import de.codemorra.sheeper.world.WaterArenaData;
-import de.codemorra.sheeper.world.WaterArenaBoundary;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.DamageSource;
@@ -108,16 +106,8 @@ final class WaterBeamAttack {
             direction = boss.getLookAngle();
         }
         // Target movement controls direction only; length grows to a fixed range.
-        var volume = boss.getAttackVolume();
-        if (volume == null) {
-            return false;
-        }
         Vec3 unit = direction.normalize();
-        double fraction = WaterArenaBoundary.attackFraction(volume, start, unit.scale(beamLength));
-        if (fraction == 0) {
-            return --remainingAttackTicks > 0;
-        }
-        Vec3 tip = loadedTip(start, unit, beamLength * fraction);
+        Vec3 tip = loadedTip(start, unit, beamLength);
         Vec3 end = WaterAttackBlocks.clipBeam(boss, start, tip).getLocation();
         boss.setBeamOffset(end.subtract(start));
         // Continuous flight audio follows the synchronized segment on each client;
@@ -149,19 +139,21 @@ final class WaterBeamAttack {
 
     /**
      * Stops before an unloaded chunk instead of letting a long collision ray load
-     * terrain. At chunk corners, both adjacent columns must also be loaded.
+     * terrain, and where the fight area ends (arena edge, portal cave). The beam
+     * also crosses the water surface. At chunk corners, both adjacent columns must
+     * also be loaded.
      */
     private Vec3 loadedTip(Vec3 start, Vec3 direction, double length) {
         Vec3 end = start;
         for (double distance = Math.min(0.5D, length); distance <= length; distance += 0.5D) {
             Vec3 candidate = start.add(direction.scale(distance));
-            if (!isSegmentLoaded(end, candidate)) {
+            if (!isSegmentLoaded(end, candidate) || !boss.containsAttackPoint(candidate)) {
                 return end;
             }
             end = candidate;
         }
         Vec3 tip = start.add(direction.scale(length));
-        return isSegmentLoaded(end, tip) ? tip : end;
+        return isSegmentLoaded(end, tip) && boss.containsAttackPoint(tip) ? tip : end;
     }
 
     /**
@@ -175,7 +167,7 @@ final class WaterBeamAttack {
                 second.getX() >> 4); x++) {
             for (int z = Math.min(first.getZ() >> 4, second.getZ() >> 4); z <= Math.max(first.getZ() >> 4,
                     second.getZ() >> 4); z++) {
-                if (!WaterArenaData.isLoaded((ServerLevel) boss.level, new BlockPos(x * 16, 0, z * 16))) {
+                if (!WaterAttackBlocks.isLoaded((ServerLevel) boss.level, new BlockPos(x * 16, 0, z * 16))) {
                     return false;
                 }
             }

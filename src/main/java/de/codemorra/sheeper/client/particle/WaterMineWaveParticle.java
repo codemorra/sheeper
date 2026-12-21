@@ -2,6 +2,9 @@ package de.codemorra.sheeper.client.particle;
 
 import de.codemorra.sheeper.particle.WaterMineWaveOptions;
 import de.codemorra.sheeper.world.ArenaWater;
+import net.minecraft.world.level.Level;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.core.BlockPos;
 import de.codemorra.sheeper.world.WaterArenaData.VolumeBounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -48,7 +51,7 @@ public final class WaterMineWaveParticle extends NoRenderParticle {
             double angle = index * GOLDEN_ANGLE;
             Vec3 direction = new Vec3(Math.cos(angle) * horizontal, up, Math.sin(angle) * horizontal);
             Vec3 point = center.add(direction.scale(radius));
-            if (arena.contains(point) && ArenaWater.isClearWaterPoint(level, point)
+            if (arena.contains(point) && isClearWater(level, point)
                     && (eye == null || level.clip(new ClipContext(center, point, ClipContext.Block.COLLIDER,
                             ClipContext.Fluid.NONE, eye)).getType() == HitResult.Type.MISS)) {
                 client.particleEngine.add(new Crest(level, center, direction, radius, speed, maximum, arena, sprites));
@@ -91,7 +94,7 @@ public final class WaterMineWaveParticle extends NoRenderParticle {
             radius = Math.min(maximum, radius + speed);
             Vec3 point = center.add(direction.scale(radius));
             var eye = Minecraft.getInstance().getCameraEntity();
-            if (!arena.contains(point) || !ArenaWater.isClearWaterPoint(level, point)
+            if (!arena.contains(point) || !isClearWater(level, point)
                     || eye != null && level.clip(new ClipContext(new Vec3(x, y, z), point,
                             ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, eye)).getType() != HitResult.Type.MISS) {
                 remove();
@@ -133,5 +136,10 @@ public final class WaterMineWaveParticle extends NoRenderParticle {
             }
             return new WaterMineWaveParticle(level, x, y, z, bounds, radius, speed, maximum, sprites);
         }
+    }
+
+    /** Shows the wave only in real water, free of block collision. */
+    private static boolean isClearWater(Level level, Vec3 point) {
+        return level.getFluidState(new BlockPos(point)).is(FluidTags.WATER) && ArenaWater.isClearWaterPoint(level, point);
     }
 }

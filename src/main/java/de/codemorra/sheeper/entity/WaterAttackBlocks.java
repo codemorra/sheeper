@@ -1,83 +1,43 @@
 package de.codemorra.sheeper.entity;
 
-import java.util.Comparator;
-import java.util.List;
 
 import javax.annotation.Nullable;
 
-import de.codemorra.sheeper.world.WaterArenaData;
+import de.codemorra.sheeper.world.ArenaWater;
+
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.Level;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.Shapes;
-import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.event.ForgeEventFactory;
 
 /**
- * Shared leaf penetration for water attacks within the virtual arena.
+ * Block checks shared by the water attacks: line of sight and cover, without loading terrain. Arena blocks are
+ * protected, so attacks stop at every block, leaves included.
  */
 final class WaterAttackBlocks {
     private WaterAttackBlocks() {
     }
 
-    /**
-     * Treats arena leaves as transparent for aiming without destroying anything
-     * during warnings.
-     */
+    /** Checks the boss's sight to a target through terrain. */
     static boolean hasLineOfSight(AbyssSheeperEntity boss, Entity target) {
         if (boss.level != target.level || boss.getEyePosition().distanceToSqr(target.getEyePosition()) > 128 * 128) {
             return false;
         }
-        ClipContext context = new ClipContext(boss.getEyePosition(), target.getEyePosition(),
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss) {
-            @Override
-            public VoxelShape getBlockShape(BlockState state, BlockGetter level, BlockPos pos) {
-                return state.is(BlockTags.LEAVES) && boss.isArenaWaterCell(pos) ? Shapes.empty()
-                        : super.getBlockShape(state, level, pos);
-            }
-        };
-        return boss.level.clip(context).getType() == HitResult.Type.MISS;
+        return boss.level.clip(new ClipContext(boss.getEyePosition(), target.getEyePosition(),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss)).getType() == HitResult.Type.MISS;
     }
 
-    /**
-     * Clears successive leaves, stopping at other terrain or a bounded per-tick
-     * work limit.
-     */
+    /** Clips a beam at the first block in its way. */
     static BlockHitResult clipBeam(AbyssSheeperEntity boss, Vec3 start, Vec3 end) {
-        BlockHitResult hit = boss.level.clip(new ClipContext(start, end,
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
-        for (int cleared = 0; cleared < 64 && hit.getType() == HitResult.Type.BLOCK; cleared++) {
-            if (!clearLeaves(boss, hit.getBlockPos())) {
-                break;
-            }
-            hit = boss.level.clip(new ClipContext(start, end,
-                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
-        }
-        return hit;
-    }
-
-    /** Clears nearer leaves first while solid or protected blocks continue to shield the leaves behind them. */
-    static void clearReachableLeaves(AbyssSheeperEntity boss, ServerLevel level, Vec3 origin,
-            List<BlockPos> leaves, boolean horizontal) {
-        leaves.sort(Comparator.comparingDouble(pos -> pos.distToCenterSqr(origin.x,
-                horizontal ? pos.getY() + 0.5 : origin.y, origin.z)));
-        for (BlockPos pos : leaves) {
-            Vec3 target = Vec3.atCenterOf(pos);
-            Vec3 start = horizontal ? new Vec3(origin.x, target.y, origin.z) : origin;
-            BlockHitResult hit = clipLoaded(boss, level, start, target);
-            if (hit != null && (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos))) {
-                clearLeaves(boss, pos);
-            }
-        }
+        return boss.level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
     }
 
     /** Traces blast cover only through terrain the server already has loaded. */
@@ -86,6 +46,17 @@ final class WaterAttackBlocks {
         return chunksLoaded(level, new AABB(start, end))
                 ? level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss))
                 : null;
+    }
+
+    /** Returns whether a point lies in water, free of block collision and other fluids. */
+    static boolean isClearWater(Level level, Vec3 point) {
+        return level.getFluidState(new BlockPos(point)).is(FluidTags.WATER) && ArenaWater.isClearWaterPoint(level, point);
+    }
+
+    /** Checks a position's chunk without loading or generating terrain. */
+    static boolean isLoaded(ServerLevel level, BlockPos pos) {
+        return level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(pos.getX()),
+                SectionPos.blockToSectionCoord(pos.getZ())) != null;
     }
 
     /** Checks the bounding chunks without loading or generating terrain. */
@@ -98,20 +69,5 @@ final class WaterAttackBlocks {
             }
         }
         return true;
-    }
-
-    /**
-     * Honors mob griefing and block protection before clearing arena leaves.
-     * Naturally waterlogged leaves retain their water; no boss water is placed.
-     */
-    static boolean clearLeaves(AbyssSheeperEntity boss, BlockPos pos) {
-        if (!(boss.level instanceof ServerLevel level) || !boss.isArenaWaterCell(pos)
-                || !WaterArenaData.isLoaded(level, pos)) {
-            return false;
-        }
-        BlockState state = level.getBlockState(pos);
-        return state.is(BlockTags.LEAVES) && ForgeEventFactory.getMobGriefingEvent(level, boss)
-                && state.canEntityDestroy(level, pos, boss) && ForgeEventFactory.onEntityDestroyBlock(boss, pos, state)
-                && WaterArenaData.get(level).replaceAttackLeaves(level, boss, pos);
     }
 }
