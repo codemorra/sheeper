@@ -134,9 +134,10 @@ public final class ArenaBosses {
     }
 
     /**
-     * Ends the entry lock after the boss's full recovery.
+     * Ends the entry lock after the boss's full recovery in its home zone; refused until the lock's minimum time has
+     * passed.
      *
-     * @return whether the boss was recovering
+     * @return whether the lock ended now
      */
     public static boolean completeRecovery(ServerLevel level, Entity boss) {
         return SheeperArenas.DIMENSION.equals(level.dimension())

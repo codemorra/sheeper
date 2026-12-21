@@ -61,6 +61,10 @@ public final class ArenaFogRenderer {
      * uncapped, because only exponential fog composes seamlessly across the separately drawn columns.
      */
     private static final float BARRIER_DENSITY = 0.22F;
+    /** Density factor of a locked barrier's fog (test value). */
+    private static final float LOCKED_DENSITY = 2.5F;
+    /** How much further a locked barrier's colour moves away from grey (test value). */
+    private static final float LOCKED_SATURATION = 1.6F;
     private static final double BARRIER_TIME_WRAP = 24000.0D * 20.0D;
     /**
      * Full fog per block beyond an arena's edge. The fog rises smoothly from nothing at the edge to this density
@@ -380,6 +384,9 @@ public final class ArenaFogRenderer {
     @SubscribeEvent
     public static void onRenderTick(TickEvent.RenderTickEvent event) {
         Minecraft minecraft = Minecraft.getInstance();
+        if (event.phase == TickEvent.Phase.START) {
+            ArenaBarrierFade.update();
+        }
         if (event.phase == TickEvent.Phase.END && minecraft.options.hideGui && minecraft.screen == null) {
             drawPendingOptiFineFrame(minecraft);
         }
@@ -782,20 +789,32 @@ public final class ArenaFogRenderer {
         // The noise is anchored in the world; a wrapped camera position keeps its float precision.
         shader.getUniform("NoiseOrigin").set((float) (camera.x % NOISE_WRAP), (float) (camera.y % NOISE_WRAP),
                 (float) (camera.z % NOISE_WRAP));
+        // A locked fight's barriers stand out: denser and more saturated in their element's colour. The fade eases
+        // building up, locking and dissolving.
+        float locked = ArenaBarrierFade.locked();
+        float density = ArenaBarrierFade.shown() * Mth.lerp(locked, 1.0F, LOCKED_DENSITY);
+        float saturation = Mth.lerp(locked, 1.0F, LOCKED_SATURATION);
         for (var column : frame.barriers()) {
             float visibility = terrainFogVisibility(column, camera);
             if (visibility <= 0.0F) {
                 continue;
             }
             var element = column.element();
-            shader.getUniform("FogDensity").set(BARRIER_DENSITY * element.density());
-            shader.getUniform("ArenaFogTint").set(element.red(), element.green(), element.blue(), visibility);
+            float grey = (element.red() + element.green() + element.blue()) / 3;
+            shader.getUniform("FogDensity").set(BARRIER_DENSITY * element.density() * density);
+            shader.getUniform("ArenaFogTint").set(saturate(element.red(), grey, saturation),
+                    saturate(element.green(), grey, saturation), saturate(element.blue(), grey, saturation),
+                    visibility);
             shader.getUniform("FogBoxMin").set((float) (column.x() - camera.x), (float) (column.bottom() - camera.y),
                     (float) (column.z() - camera.z));
             shader.getUniform("FogBoxMax").set((float) (column.x() + 1 - camera.x),
                     (float) (column.top() + 1 - camera.y), (float) (column.z() + 1 - camera.z));
             drawScreenQuad();
         }
+    }
+
+    private static float saturate(float channel, float grey, float factor) {
+        return Mth.clamp(grey + (channel - grey) * factor, 0.0F, 1.0F);
     }
 
     /**
