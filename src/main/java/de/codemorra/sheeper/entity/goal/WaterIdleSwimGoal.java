@@ -61,8 +61,10 @@ public final class WaterIdleSwimGoal extends Goal {
             return;
         }
         long now = boss.level.getGameTime();
-        double speed = WaterSheeperConfig.WATER_MOVEMENT_SPEED.get() * WaterSheeperConfig.WATER_IDLE_SPEED.get();
         boolean returning = boss.isKeptHome() && !boss.isWithinHome(boss.getX(), boss.getZ());
+        // Players wait for the return before they may enter again, so the boss swims home at its fighting speed.
+        double speed = WaterSheeperConfig.WATER_MOVEMENT_SPEED.get()
+                * (returning ? 1.0D : WaterSheeperConfig.WATER_IDLE_SPEED.get());
         if (boss.getNavigation().isDone() && (now >= nextPlanTick || returning)) {
             Path path = returning ? chooseReturnPath() : choosePath();
             if (boss.tryBubbleRecovery(path != null)) {
