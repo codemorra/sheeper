@@ -9,8 +9,6 @@ import de.codemorra.sheeper.entity.AbyssSheeperEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.FluidTags;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
@@ -82,31 +80,12 @@ public final class ArenaBosses {
     }
 
     /**
-     * Returns whether a boss body may be placed at a position of its arena: inside the arena's boundary, outside its
-     * portal cave and entirely in water, without block collisions.
+     * Returns whether a boss body may be placed at a position of its arena: inside the arena's bounds, where mobs may
+     * be, outside its portal cave and entirely in water, without block collisions.
      */
     public static boolean fitsInWater(ServerLevel level, Entity boss, AABB body) {
-        if (!SheeperArenas.DIMENSION.equals(level.dimension())) {
-            return false;
-        }
-        ArenaSlots slots = ArenaSlots.get(level);
-        ArenaPlacement placement = slots.reservationAt(new BlockPos(body.getCenter()))
-                .flatMap(slots::readyPlacement).orElse(null);
-        if (placement == null || !placement.containsBody(body) || insideCave(placement.portalCave(), body)) {
-            return false;
-        }
-        for (BlockPos pos : BlockPos.betweenClosed(Mth.floor(body.minX), Mth.floor(body.minY), Mth.floor(body.minZ),
-                Mth.ceil(body.maxX) - 1, Mth.ceil(body.maxY) - 1, Mth.ceil(body.maxZ) - 1)) {
-            if (!level.isLoaded(pos) || !level.getFluidState(pos).is(FluidTags.WATER)) {
-                return false;
-            }
-        }
-        return !level.getBlockCollisions(boss, body).iterator().hasNext();
-    }
-
-    private static boolean insideCave(@Nullable ArenaCave cave, AABB body) {
-        return cave != null && body.intersects(cave.minX(), cave.minY(), cave.minZ(), cave.maxX() + 1,
-                cave.maxY() + 1, cave.maxZ() + 1);
+        ArenaWaterBody water = ArenaWaterBody.at(level, new BlockPos(body.getCenter()));
+        return water != null && water.fits(boss, body);
     }
 
     /**
