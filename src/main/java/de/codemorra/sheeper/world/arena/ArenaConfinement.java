@@ -11,6 +11,9 @@ import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.network.ArenaBoundaryPacket;
 import de.codemorra.sheeper.network.ModNetwork;
+import de.codemorra.sheeper.registry.ModBlocks;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -38,6 +41,9 @@ public final class ArenaConfinement {
     @Nullable
     private static volatile ArenaBoundary client;
     private static volatile boolean clientEntryClosed;
+    /** Players this close to a barrier, in blocks along each axis, are warned before leaving the fight. */
+    private static final int WARNING_DISTANCE = 3;
+    private static final int WARNING_INTERVAL_TICKS = 20;
     // Server thread only. A respawned or reconnected player is a new object and receives a fresh packet.
     private static final Map<ServerPlayer, ArenaBoundaryPacket> SENT = new WeakHashMap<>();
     // Server thread only: the last position of each confined player whose body was between the planes.
@@ -90,6 +96,38 @@ public final class ArenaConfinement {
             player.connection.teleport(arrival.x, arrival.y, arrival.z, placement.arrivalFacing().toYRot(), 0);
             LAST_INSIDE.remove(player);
         }
+    }
+
+    /**
+     * Warns a participant near the barrier on the fight side that leaving shuts them out of the running fight, and
+     * the last participant that the boss then recovers with entry closed to everyone. Repeated each second while it
+     * applies, so the action bar keeps showing it.
+     */
+    public static void warnBeforeLeaving(ServerPlayer player) {
+        if (player.tickCount % WARNING_INTERVAL_TICKS != 0 || !player.isAlive() || player.isCreative()
+                || player.isSpectator() || !SheeperArenas.DIMENSION.equals(player.getLevel().dimension())) {
+            return;
+        }
+        ServerLevel level = player.getLevel();
+        ArenaEntry entry = ArenaSlots.get(level).entryAt(player.blockPosition()).orElse(null);
+        ArenaPlacement placement = ArenaProtection.placementAt(level, player.blockPosition());
+        if (entry == null || placement == null || !entry.isParticipant(player.getUUID())
+                || !placement.isInFightArea(player.position()) || !isNearBarrier(level, player)) {
+            return;
+        }
+        String warning = entry.isLastParticipant(player.getUUID()) ? "boss_recovers" : "locked_out";
+        player.displayClientMessage(Component.translatable("arena.sheeper.leave." + warning), true);
+    }
+
+    private static boolean isNearBarrier(ServerLevel level, ServerPlayer player) {
+        BlockPos feet = player.blockPosition();
+        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-WARNING_DISTANCE, -WARNING_DISTANCE, -WARNING_DISTANCE),
+                feet.offset(WARNING_DISTANCE, WARNING_DISTANCE, WARNING_DISTANCE))) {
+            if (level.getBlockState(pos).is(ModBlocks.ARENA_BARRIER.get())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

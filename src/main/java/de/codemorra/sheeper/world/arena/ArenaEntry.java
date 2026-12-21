@@ -73,6 +73,16 @@ public final class ArenaEntry {
         return stage == Stage.FIGHT && windowTicks != 0;
     }
 
+    /** Returns whether the player takes part in the running fight. */
+    public boolean isParticipant(UUID player) {
+        return stage == Stage.FIGHT && admitted.contains(player);
+    }
+
+    /** Returns whether the player is the only one left in the running fight. */
+    public boolean isLastParticipant(UUID player) {
+        return isParticipant(player) && admitted.size() == 1;
+    }
+
     /** Returns whether the player may still join the running fight: the window is open and they have not taken part. */
     public boolean mayJoin(UUID player) {
         return isWindowOpen() && !admitted.contains(player) && !left.contains(player);
