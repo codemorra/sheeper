@@ -27,6 +27,9 @@ public final class ArenaPlacement {
     @Nullable
     private ArenaCave cave;
     private boolean caveKnown;
+    @Nullable
+    private ArenaCave restZone;
+    private boolean restZoneKnown;
 
     ArenaPlacement(ArenaTemplate template, BlockPos origin) {
         this.template = template;
@@ -69,6 +72,16 @@ public final class ArenaPlacement {
         return cave;
     }
 
+    /** Returns the box around this arena's rest zone, the portal cave behind its barrier; null without one. */
+    @Nullable
+    public ArenaCave restZone() {
+        if (!restZoneKnown) {
+            restZone = template.restZone(origin);
+            restZoneKnown = true;
+        }
+        return restZone;
+    }
+
     /** Returns the shafts of daylight through this arena's roof, for the client to draw. */
     public List<ArenaLightShaft> lightShafts() {
         return template.lightShafts(origin);
@@ -108,8 +121,8 @@ public final class ArenaPlacement {
      * its barrier, which is the rest zone.
      */
     public boolean isInFightArea(Vec3 point) {
-        ArenaCave cave = portalCave();
-        return contains(new BlockPos(point)) && (cave == null || cave.distanceTo(point) > 0);
+        ArenaCave rest = restZone();
+        return contains(new BlockPos(point)) && (rest == null || rest.distanceTo(point) > 0);
     }
 
     /** Returns whether the template reserves this position for its entrance and exit access. */

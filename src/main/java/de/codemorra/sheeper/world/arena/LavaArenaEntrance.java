@@ -305,6 +305,11 @@ final class LavaArenaEntrance {
         return isCaveAir(x, y, z) && shape.axial(x, z) == mouth + 1;
     }
 
+    /** Returns whether a column belongs to the cave behind its barrier, seen from the basin. */
+    boolean isBehindBarrier(int x, int z) {
+        return kind[x][z] == CAVE && shape.axial(x, z) > mouth + 1;
+    }
+
     /**
      * Returns the part of the two lanterns that hang on chains from the roof above the landing, in line with the
      * portal's frame posts: in a raised cave and in a built one.
