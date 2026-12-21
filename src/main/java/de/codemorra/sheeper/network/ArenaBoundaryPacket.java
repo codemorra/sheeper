@@ -28,9 +28,11 @@ import net.minecraftforge.network.NetworkEvent;
  * @param layout the enclosing lightning arena's layout, or null outside every lightning arena
  * @param shafts the shafts of daylight through the enclosing arena's roof; none outside every arena
  * @param cave the box around the enclosing arena's portal cave, or null outside every arena or without one
+ * @param entryClosed whether the fight of the enclosing arena is closed to the player, so its barriers block them
  */
 public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningArenaWeather weather,
-        @Nullable LightningArenaVariant layout, List<ArenaLightShaft> shafts, @Nullable ArenaCave cave) {
+        @Nullable LightningArenaVariant layout, List<ArenaLightShaft> shafts, @Nullable ArenaCave cave,
+        boolean entryClosed) {
     /** Limits the footprint a client accepts; arena footprints are far smaller. */
     private static final int MAX_SPAN = 4096;
 
@@ -44,12 +46,15 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningAre
         if (placement == null) {
             placement = ArenaProtection.voidPlacementAround(player.getLevel(), player.blockPosition());
         }
-        return placement == null ? new ArenaBoundaryPacket(null, LightningArenaWeather.SUNNY, null, List.of(), null)
+        return placement == null
+                ? new ArenaBoundaryPacket(null, LightningArenaWeather.SUNNY, null, List.of(), null, false)
                 : new ArenaBoundaryPacket(placement.boundary(), ArenaProtection.weather(player.getLevel(), placement),
-                        placement.lightningLayout(), placement.lightShafts(), placement.portalCave());
+                        placement.lightningLayout(), placement.lightShafts(), placement.portalCave(),
+                        ArenaProtection.isEntryClosedTo(player));
     }
 
     public void encode(FriendlyByteBuf buffer) {
+        buffer.writeBoolean(entryClosed);
         buffer.writeByte(weather.ordinal());
         buffer.writeByte(layout == null ? 0 : layout.ordinal() + 1);
         buffer.writeByte(shafts.size());
@@ -95,6 +100,7 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningAre
 
     /** Rejects bounds that would cover an implausible area or leave no room between the planes. */
     public static ArenaBoundaryPacket decode(FriendlyByteBuf buffer) {
+        boolean entryClosed = buffer.readBoolean();
         LightningArenaWeather weather = LightningArenaWeather.byOrdinal(buffer.readByte());
         int layoutIndex = buffer.readByte();
         LightningArenaVariant[] layouts = LightningArenaVariant.values();
@@ -116,7 +122,7 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningAre
         ArenaCave cave = buffer.readBoolean() ? new ArenaCave(buffer.readInt(), buffer.readInt(), buffer.readInt(),
                 buffer.readInt(), buffer.readInt(), buffer.readInt()) : null;
         if (!buffer.readBoolean()) {
-            return new ArenaBoundaryPacket(null, weather, layout, List.copyOf(shafts), cave);
+            return new ArenaBoundaryPacket(null, weather, layout, List.copyOf(shafts), cave, entryClosed);
         }
         int minX = buffer.readInt();
         int minZ = buffer.readInt();
@@ -148,12 +154,12 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningAre
         if (spanX < 0 || spanZ < 0 || spanX > MAX_SPAN || spanZ > MAX_SPAN || boundary.ceiling() <= boundary.bottom()) {
             throw new IllegalArgumentException("Invalid arena boundary: " + boundary);
         }
-        return new ArenaBoundaryPacket(boundary, weather, layout, List.copyOf(shafts), cave);
+        return new ArenaBoundaryPacket(boundary, weather, layout, List.copyOf(shafts), cave, entryClosed);
     }
 
     public void handle(Supplier<NetworkEvent.Context> context) {
         context.get().setPacketHandled(true);
-        ArenaConfinement.receive(boundary);
+        ArenaConfinement.receive(boundary, entryClosed);
         LightningArenaWeather.receive(weather, layout);
         ArenaLightShaft.receive(shafts);
         ArenaCave.receive(cave);

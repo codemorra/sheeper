@@ -36,6 +36,7 @@ public final class ArenaConfinement {
 
     @Nullable
     private static volatile ArenaBoundary client;
+    private static volatile boolean clientEntryClosed;
     // Server thread only. A respawned or reconnected player is a new object and receives a fresh packet.
     private static final Map<ServerPlayer, ArenaBoundaryPacket> SENT = new WeakHashMap<>();
     // Server thread only: the last position of each confined player whose body was between the planes.
@@ -75,12 +76,43 @@ public final class ArenaConfinement {
     }
 
     /**
+     * Returns a player who is shut out of their arena's fight but stands in its fight area, for example after an ender
+     * pearl, a command or a login at a saved position, to the arrival in front of the return portal.
+     */
+    public static void returnShutOut(ServerPlayer player) {
+        if (!player.isAlive() || !ArenaProtection.isEntryClosedTo(player)) {
+            return;
+        }
+        ArenaPlacement placement = ArenaProtection.placementAt(player.getLevel(), player.blockPosition());
+        if (placement != null && placement.isInFightArea(player.position())) {
+            Vec3 arrival = Vec3.atBottomCenterOf(placement.arrival());
+            player.connection.teleport(arrival.x, arrival.y, arrival.z, placement.arrivalFacing().toYRot(), 0);
+            LAST_INSIDE.remove(player);
+        }
+    }
+
+    /**
+     * Returns whether the arena barriers block a player: the fight of the player's arena is closed to them. The server
+     * uses the state last sent to the player, the client the state it received for its own player, so both predict
+     * the same collision.
+     */
+    public static boolean isEntryClosedTo(Player player) {
+        if (player.level.isClientSide) {
+            return clientEntryClosed;
+        }
+        ArenaBoundaryPacket sent = player instanceof ServerPlayer server ? SENT.get(server) : null;
+        return sent != null && sent.entryClosed();
+    }
+
+    /**
      * Stores the local player's boundary for client-side prediction.
      *
      * @param boundary the enclosing planes, or null outside every arena
+     * @param entryClosed whether the fight of the enclosing arena is closed to the local player
      */
-    public static void receive(@Nullable ArenaBoundary boundary) {
+    public static void receive(@Nullable ArenaBoundary boundary, boolean entryClosed) {
         client = boundary;
+        clientEntryClosed = entryClosed;
     }
 
     /** Returns the local player's current boundary on the client, or null outside every arena. */

@@ -287,6 +287,16 @@ public final class ArenaSlots extends SavedData {
     }
 
     /**
+     * Returns the entry rules of the running encounter of the arena whose footprint contains a position.
+     *
+     * @return the rules, or empty outside every arena and without a running encounter
+     */
+    Optional<ArenaEntry> entryAt(BlockPos pos) {
+        Slot slot = slotAt(pos);
+        return slot != null && slot.state == State.READY ? Optional.ofNullable(slot.entry) : Optional.empty();
+    }
+
+    /**
      * Starts the fight of a waiting boss at once, for example when a player hits it.
      *
      * @return whether the fight started now

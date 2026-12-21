@@ -4,6 +4,7 @@ import javax.annotation.Nullable;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -27,6 +28,17 @@ public final class ArenaProtection {
     /** Returns the weather stage of the arena a placement in the arena dimension belongs to. */
     public static LightningArenaWeather weather(ServerLevel level, ArenaPlacement placement) {
         return ArenaSlots.get(level).weather(placement);
+    }
+
+    /**
+     * Returns whether the fight of the arena the player is in is closed to them: entry is locked and they are not
+     * admitted. Creative and spectating players are never shut out.
+     */
+    public static boolean isEntryClosedTo(ServerPlayer player) {
+        ServerLevel level = player.getLevel();
+        return !player.isCreative() && !player.isSpectator() && SheeperArenas.DIMENSION.equals(level.dimension())
+                && ArenaSlots.get(level).entryAt(player.blockPosition())
+                        .filter(entry -> entry.isClosedTo(player.getUUID())).isPresent();
     }
 
     /** Returns the arena above the void around this position, also outside the arena volume. */
