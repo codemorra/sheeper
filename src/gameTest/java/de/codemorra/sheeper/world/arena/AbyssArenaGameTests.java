@@ -34,7 +34,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 /**
  * The Abyss Sheeper in a built reef, one arena for the whole flow because each arena scene costs its build and
  * cleanup: where a summon is admitted, who fights and may hurt the boss, the entry rules with window, lock, recovery
- * and fight start, its bar, swimming, reload and victory. The arena's entry rules advance by explicit arena ticks, so
+ * and fight start, the return to its home zone, its bar, swimming, reload and victory. The arena's entry rules advance by explicit arena ticks, so
  * the flow runs within one game tick.
  */
 public final class AbyssArenaGameTests {
@@ -42,6 +42,10 @@ public final class AbyssArenaGameTests {
     /** Ticks the boss swims toward its target; the old flat-world scene needed 45 for the same progress. */
     private static final int SWIM_TICKS = 60;
     private static final double BAR_DISTANCE = 2.5D;
+    /** Ticks the boss may take to swim back to its clearing from a few blocks outside it. */
+    private static final int RETURN_TICKS = 400;
+    /** Ticks the waiting boss roams and must stay in its clearing. */
+    private static final int HOME_TICKS = 100;
 
     private AbyssArenaGameTests() {
     }
@@ -73,6 +77,9 @@ public final class AbyssArenaGameTests {
         context.set(WaterSheeperConfig.WATER_CLOSE_RANGE_DISTANCE, 1.0D);
         context.set(WaterSheeperConfig.WATER_EMPTY_ARENA_RECOVERY_ENABLED, true);
         context.set(WaterSheeperConfig.WATER_EMPTY_ARENA_REGENERATION, 25.0D);
+        context.set(WaterSheeperConfig.WATER_IDLE_SPEED, 1.0D);
+        context.set(WaterSheeperConfig.WATER_IDLE_INTERVAL_MIN, 0.1D);
+        context.set(WaterSheeperConfig.WATER_IDLE_INTERVAL_MAX, 0.1D);
         context.set(ArenaConfig.ENTRY_WINDOW_ENABLED, true);
         // The shortest window, so the scene runs it out with few arena ticks.
         context.set(ArenaConfig.ENTRY_WINDOW_SECONDS, 5.0D);
@@ -128,6 +135,7 @@ public final class AbyssArenaGameTests {
             swim(context, water, boss, swimmer);
             participants(context, level, water, boss, swimmer, sheltered);
             entryRules(context, level, slots, placement, water, boss, swimmer, behindBarrier.get(0));
+            home(context, level, slots, water, boss, swimmer, sheltered);
             projectileAboveWater(context, level, water, boss);
             AbyssSheeperEntity loaded = reload(context, level, slots, reservation, boss, swimmer);
             context.expect(loaded.hurt(DamageSource.playerAttack(swimmer), 1000.0F),
@@ -290,6 +298,58 @@ public final class AbyssArenaGameTests {
         context.expect(boss.hurt(DamageSource.playerAttack(swimmer), 1.0F) && boss.getHealth() < health
                 && entry.stage() == ArenaEntry.Stage.FIGHT, "A hit must count and start the waiting boss's fight");
         boss.setHealth(boss.getMaxHealth());
+    }
+
+    /**
+     * Moves the boss a few blocks out of its home zone and lets every fighter leave: it swims back while it recovers
+     * and then roams only inside the zone while it waits. Starts the next fight afterwards, so the scene goes on with
+     * a running fight.
+     */
+    private static void home(GameTestContext context, ServerLevel level, ArenaSlots slots, ArenaWaterBody water,
+            AbyssSheeperEntity boss, TestPlayer swimmer, Vec3 sheltered) {
+        ArenaEntry entry = slots.entry(boss.getUUID()).orElseThrow();
+        Vec3 fighting = swimmer.position();
+        boss.setPos(outsideHome(context, water, boss));
+        swimmer.standAt(sheltered);
+        slots.tick(level);
+        context.expect(entry.stage() == ArenaEntry.Stage.RECOVERING, "Everyone leaving must lock entry again");
+        boss.setNoAi(false);
+        for (int tick = 0; tick < RETURN_TICKS && !boss.isWithinHome(boss.getX(), boss.getZ()); tick++) {
+            boss.tick();
+        }
+        context.expect(boss.isWithinHome(boss.getX(), boss.getZ()), "The boss must swim back to its clearing of "
+                + water.homeRadius() + " blocks within " + RETURN_TICKS + " ticks, is " + horizontalDistance(water,
+                        boss.position()) + " blocks from its middle at " + boss.position());
+        for (int tick = 0; tick < HOME_TICKS; tick++) {
+            boss.tick();
+            context.expect(boss.isWithinHome(boss.getX(), boss.getZ()), "The waiting boss must stay in its clearing, "
+                    + "left it at tick " + tick + " at " + boss.position());
+        }
+        boss.setNoAi(true);
+        context.expect(entry.stage() == ArenaEntry.Stage.WAITING, "The recovered boss must wait: " + entry.save());
+        swimmer.standAt(fighting);
+        context.expect(slots.startFight(boss.getUUID()), "The waiting boss's fight must start again");
+    }
+
+    /** Finds a water position a few blocks outside the home zone where the boss fits, at its current height. */
+    private static Vec3 outsideHome(GameTestContext context, ArenaWaterBody water, AbyssSheeperEntity boss) {
+        for (double extra = 4; extra <= 10; extra++) {
+            for (int step = 0; step < 16; step++) {
+                double angle = step * Math.PI / 8;
+                double distance = water.homeRadius() + extra;
+                Vec3 position = new Vec3(water.center().x + Math.cos(angle) * distance, boss.getY(),
+                        water.center().z + Math.sin(angle) * distance);
+                if (water.fits(boss, boss.getBoundingBox().move(position.subtract(boss.position())).deflate(0.01D))) {
+                    return position;
+                }
+            }
+        }
+        context.expect(false, "The reef must have room for the boss a few blocks outside its clearing");
+        return null;
+    }
+
+    private static double horizontalDistance(ArenaWaterBody water, Vec3 position) {
+        return Math.hypot(position.x - water.center().x, position.z - water.center().z);
     }
 
     /** Lets the boss's own recovery run for one tick; it keeps no AI otherwise, so it stays in place. */

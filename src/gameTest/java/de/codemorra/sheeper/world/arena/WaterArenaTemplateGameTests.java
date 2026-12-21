@@ -12,9 +12,16 @@ import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.phys.Vec3;
 
 /** Checks the generated water layouts without building them into the shared test world. */
 public final class WaterArenaTemplateGameTests {
+    /**
+     * The boss at its largest size multiplier (4) is 5.2 blocks high and 3.6 wide; a sheep's body is 1.3 by 0.9.
+     */
+    private static final int HOME_HEIGHT = 6;
+    private static final double HOME_HALF_WIDTH = 1.8;
+
     private static final int SPECIAL = ArenaLayoutDraw.DEFAULT_SPECIAL_PERCENT;
     private WaterArenaTemplateGameTests() {
     }
@@ -73,8 +80,8 @@ public final class WaterArenaTemplateGameTests {
 
     /**
      * A water layout: a different seed changes it, and from the smallest to the largest area and depth it
-     * meets its area, reaches its depth exactly, keeps its portal room dry with a way into the water, and buries air
-     * vents only as its density asks.
+     * meets its area, reaches its depth exactly, keeps its portal room dry with a way into the water, buries air
+     * vents only as its density asks, and leaves its boss room to wait in its middle clearing.
      */
     private static void layouts(GameTestContext context, WaterArenaVariant variant) {
         int smallArea = ArenaSizeLimits.MIN_AREA;
@@ -105,6 +112,37 @@ public final class WaterArenaTemplateGameTests {
         verifyDepth(context, name, template, depth);
         verifyVents(context, name, template, ventPercent);
         verifyWayIntoTheWater(context, name, template);
+        verifyHome(context, name, template);
+    }
+
+    /**
+     * The boss's home zone, the middle clearing where it waits for its fight, holds the boss at its largest size: every
+     * column within its radius of the center has a run of water at least {@link #HOME_HEIGHT} blocks high, and no part
+     * of it lies in the portal cave.
+     */
+    static void verifyHome(GameTestContext context, String name, WaterArenaTemplate template) {
+        BlockPos center = template.center();
+        double radius = template.homeRadius();
+        ArenaCave cave = template.portalCave(BlockPos.ZERO);
+        context.expect(radius > HOME_HALF_WIDTH, "The " + name + " must have a home zone wider than the boss at its "
+                + "largest size, radius " + radius);
+        for (int x = (int) Math.floor(center.getX() - radius); x <= center.getX() + radius; x++) {
+            for (int z = (int) Math.floor(center.getZ() - radius); z <= center.getZ() + radius; z++) {
+                if (Math.hypot(x - center.getX(), z - center.getZ()) > radius) {
+                    continue;
+                }
+                int run = 0;
+                int longest = 0;
+                for (int y = 0; y < template.size().getY(); y++) {
+                    run = isWater(template, x, y, z) ? run + 1 : 0;
+                    longest = Math.max(longest, run);
+                }
+                context.expect(longest >= HOME_HEIGHT, "The " + name + " must hold " + HOME_HEIGHT
+                        + " blocks of water in its home zone at " + x + ", " + z + ", holds " + longest);
+                context.expect(cave == null || cave.distanceTo(new Vec3(x + 0.5, center.getY(), z + 0.5)) > 0,
+                        "The " + name + "'s home zone must stay out of the portal cave at " + x + ", " + z);
+            }
+        }
     }
 
     /** No water lies deeper than the depth below the surface, and somewhere the floor lies exactly that deep. */
