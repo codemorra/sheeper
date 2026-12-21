@@ -1,7 +1,7 @@
 package de.codemorra.sheeper.world;
 
 import de.codemorra.sheeper.SheeperMod;
-import de.codemorra.sheeper.entity.WaterSheeperEntity;
+import de.codemorra.sheeper.entity.AbyssSheeperEntity;
 import de.codemorra.sheeper.network.ModNetwork;
 import de.codemorra.sheeper.network.WaterArenaPacket;
 import net.minecraft.core.BlockPos;
@@ -35,7 +35,7 @@ public final class WaterArenaPushProtection {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onAttack(LivingAttackEvent event) {
         if (event.getEntity() instanceof ServerPlayer player
-                && event.getSource().getEntity() instanceof WaterSheeperEntity) {
+                && event.getSource().getEntity() instanceof AbyssSheeperEntity) {
             protect(player);
         }
     }

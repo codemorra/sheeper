@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.UUID;
 import javax.annotation.Nullable;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
-import de.codemorra.sheeper.entity.WaterSheeperEntity;
+import de.codemorra.sheeper.entity.AbyssSheeperEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
@@ -158,7 +158,7 @@ public final class WaterArenaData extends SavedData {
             Arena arena = entry.getValue();
             if (!arena.ready || arena.drainDuration > 0 || arena.volume == null
                     || arena.volume.interiorDistance(position) < -24
-                    || !(level.getEntity(entry.getKey()) instanceof WaterSheeperEntity boss)) {
+                    || !(level.getEntity(entry.getKey()) instanceof AbyssSheeperEntity boss)) {
                 continue;
             }
             for (AirColumn column : boss.getArenaAirColumns()) {
@@ -195,7 +195,7 @@ public final class WaterArenaData extends SavedData {
                 continue;
             }
             AirState state = arena.ready && !animated.isDraining()
-                    && level.getEntity(entry.getKey()) instanceof WaterSheeperEntity boss
+                    && level.getEntity(entry.getKey()) instanceof AbyssSheeperEntity boss
                             ? boss.getArenaAirState(player, eye) : AirState.SHELTERED;
             if (state == AirState.REFILLING) {
                 return state;

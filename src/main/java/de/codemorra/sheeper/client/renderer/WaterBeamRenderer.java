@@ -2,7 +2,7 @@ package de.codemorra.sheeper.client.renderer;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import de.codemorra.sheeper.entity.WaterSheeperEntity;
+import de.codemorra.sheeper.entity.AbyssSheeperEntity;
 import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -35,7 +35,7 @@ final class WaterBeamRenderer {
      * @param light       world lighting at the boss
      * @param partialTick interpolation fraction for the cosmetic surface ripples
      */
-    static void render(WaterSheeperEntity boss, PoseStack poses, MultiBufferSource buffers, int light,
+    static void render(AbyssSheeperEntity boss, PoseStack poses, MultiBufferSource buffers, int light,
             float partialTick) {
         Vec3 offset = boss.getBeamOffset();
         double length = offset.length();

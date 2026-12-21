@@ -7,7 +7,7 @@ import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.config.SheeperClientConfig;
 import de.codemorra.sheeper.entity.LightningSheeperEntity;
 import de.codemorra.sheeper.entity.WaterProjectile;
-import de.codemorra.sheeper.entity.WaterSheeperEntity;
+import de.codemorra.sheeper.entity.AbyssSheeperEntity;
 import de.codemorra.sheeper.network.LightningSoundPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -82,7 +82,7 @@ public final class SheeperSoundEvents {
             return;
         }
         for (var entity : minecraft.level.entitiesForRendering()) {
-            if (entity instanceof WaterSheeperEntity boss && boss.isAlive() && !boss.isSilent()
+            if (entity instanceof AbyssSheeperEntity boss && boss.isAlive() && !boss.isSilent()
                     && boss.getBeamOffset().lengthSqr() > 1.0E-8D) {
                 BEAM_SOUNDS.computeIfAbsent(boss.getId(), ignored -> new WaterBeamSound(boss)).tick();
             }

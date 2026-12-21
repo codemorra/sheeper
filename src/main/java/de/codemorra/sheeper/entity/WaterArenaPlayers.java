@@ -28,13 +28,13 @@ import net.minecraft.world.phys.Vec3;
  */
 final class WaterArenaPlayers {
     private static final double SURFACE_MARGIN = ArenaWater.BOUNDARY_MARGIN;
-    private final WaterSheeperEntity boss;
+    private final AbyssSheeperEntity boss;
     private final Map<UUID, Vec3> players = new HashMap<>();
 
     /**
      * @param boss owner providing captured water bounds and the horizontal boundary
      */
-    WaterArenaPlayers(WaterSheeperEntity boss) {
+    WaterArenaPlayers(AbyssSheeperEntity boss) {
         this.boss = boss;
     }
 

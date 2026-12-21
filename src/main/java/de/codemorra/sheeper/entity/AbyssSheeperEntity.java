@@ -47,7 +47,7 @@ import net.minecraftforge.fluids.FluidType;
  * target. Dedicated controllers handle projectile timing and proximity pushes.
  * A separate special scheduler owns beam timing and stationary movement locks.
  */
-public class WaterSheeperEntity extends ElementalSheeperEntity {
+public class AbyssSheeperEntity extends ElementalSheeperEntity {
     // Counteracts vanilla sheep water slowdown; user tuning uses navigation speed.
     private static final double SWIM_SPEED_MULTIPLIER = 4.0D;
     private static final double LAVA_ESCAPE_SPEED = 0.16;
@@ -56,21 +56,21 @@ public class WaterSheeperEntity extends ElementalSheeperEntity {
     private static final double BUBBLE_TORSO_HEIGHT = 15.0 / 16;
     public static final double BEAM_RADIUS = 0.25D;
     private static final EntityDataAccessor<Float> DATA_BEAM_EYES = SynchedEntityData
-            .defineId(WaterSheeperEntity.class, EntityDataSerializers.FLOAT);
+            .defineId(AbyssSheeperEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_BEAM_X = SynchedEntityData
-            .defineId(WaterSheeperEntity.class, EntityDataSerializers.FLOAT);
+            .defineId(AbyssSheeperEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_BEAM_Y = SynchedEntityData
-            .defineId(WaterSheeperEntity.class, EntityDataSerializers.FLOAT);
+            .defineId(AbyssSheeperEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_BEAM_Z = SynchedEntityData
-            .defineId(WaterSheeperEntity.class, EntityDataSerializers.FLOAT);
+            .defineId(AbyssSheeperEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Boolean> DATA_COMBAT_READY = SynchedEntityData
-            .defineId(WaterSheeperEntity.class, EntityDataSerializers.BOOLEAN);
+            .defineId(AbyssSheeperEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_DEATH_TICKS = SynchedEntityData
-            .defineId(WaterSheeperEntity.class, EntityDataSerializers.INT);
+            .defineId(AbyssSheeperEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> DATA_MAELSTROM_ROTATION = SynchedEntityData
-            .defineId(WaterSheeperEntity.class, EntityDataSerializers.FLOAT);
+            .defineId(AbyssSheeperEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Boolean> DATA_BUBBLE_FORM = SynchedEntityData
-            .defineId(WaterSheeperEntity.class, EntityDataSerializers.BOOLEAN);
+            .defineId(AbyssSheeperEntity.class, EntityDataSerializers.BOOLEAN);
 
     @Nullable
     private BlockPos arenaCenter;
@@ -95,7 +95,7 @@ public class WaterSheeperEntity extends ElementalSheeperEntity {
     private WaterOrbitGoal orbitGoal;
     private WaterIdleSwimGoal idleGoal;
 
-    public WaterSheeperEntity(EntityType<? extends Sheep> type, Level level) {
+    public AbyssSheeperEntity(EntityType<? extends Sheep> type, Level level) {
         super(type, level, Element.WATER);
         moveControl = new WaterSwimMoveControl(this);
         getNavigation().setCanFloat(true);
@@ -744,7 +744,7 @@ public class WaterSheeperEntity extends ElementalSheeperEntity {
             Vec3 placement = ArenaSpawnPlacement.find(server, this, position -> combatSettings.fitsSpawn(server, position));
             if (placement == null) {
                 SheeperMod.LOGGER.warn(
-                        "Water Sheeper {}: spawn rejected at {}. No nearby position fits its scaled body and arena bounds.",
+                        "Abyss Sheeper {}: spawn rejected at {}. No nearby position fits its scaled body and arena bounds.",
                         getUUID(), blockPosition());
                 discard();
                 return false;

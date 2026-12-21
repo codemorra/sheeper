@@ -169,7 +169,7 @@ public final class WaterAttackGameTests {
     }
 
     /** Seed other specials on cooldown to isolate one scheduler choice without random sampling. */
-    private static WaterSpecialAttacks specials(WaterSheeperEntity boss, String ready) {
+    private static WaterSpecialAttacks specials(AbyssSheeperEntity boss, String ready) {
         WaterSpecialAttacks attacks = new WaterSpecialAttacks(boss);
         CompoundTag state = new CompoundTag();
         state.putInt("MineCooldown", 1000);
@@ -179,7 +179,7 @@ public final class WaterAttackGameTests {
         return attacks;
     }
 
-    private static WaterDefaultAttack completedProjectilePhase(GameTestContext c, WaterSheeperEntity boss,
+    private static WaterDefaultAttack completedProjectilePhase(GameTestContext c, AbyssSheeperEntity boss,
             TestPlayer player) {
         c.set(WaterSheeperConfig.WATER_PROJECTILE_DURATION_MIN, 0.1D);
         c.set(WaterSheeperConfig.WATER_PROJECTILE_DURATION_MAX, 0.1D);
@@ -452,7 +452,7 @@ public final class WaterAttackGameTests {
         c.pass();
     }
 
-    private static int spawnedMines(GameTestContext c, WaterSheeperEntity boss, double multiplier) {
+    private static int spawnedMines(GameTestContext c, AbyssSheeperEntity boss, double multiplier) {
         c.set(WaterSheeperConfig.WATER_MINES_COUNT_MULTIPLIER, multiplier);
         var attack = new WaterMineAttack(boss);
         attack.start();

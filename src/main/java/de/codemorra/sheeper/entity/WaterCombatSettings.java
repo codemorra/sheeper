@@ -18,10 +18,10 @@ import net.minecraft.world.phys.Vec3;
  * values.
  */
 final class WaterCombatSettings {
-    private final WaterSheeperEntity boss;
+    private final AbyssSheeperEntity boss;
     private final Set<String> warnings = new HashSet<>();
 
-    WaterCombatSettings(WaterSheeperEntity boss) {
+    WaterCombatSettings(AbyssSheeperEntity boss) {
         this.boss = boss;
     }
 
@@ -101,7 +101,7 @@ final class WaterCombatSettings {
      */
     private void warnOnce(String message) {
         if (!boss.level.isClientSide && warnings.add(message)) {
-            SheeperMod.LOGGER.warn("Water Sheeper {} at {}: {}", boss.getUUID(), boss.getArenaCenter(), message);
+            SheeperMod.LOGGER.warn("Abyss Sheeper {} at {}: {}", boss.getUUID(), boss.getArenaCenter(), message);
         }
     }
 }

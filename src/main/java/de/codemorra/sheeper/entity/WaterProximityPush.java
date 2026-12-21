@@ -31,13 +31,13 @@ import net.minecraft.world.phys.Vec3;
  * player's progress.
  */
 final class WaterProximityPush {
-    private final WaterSheeperEntity boss;
+    private final AbyssSheeperEntity boss;
     private final Map<UUID, Integer> remainingTicks = new HashMap<>();
 
     /**
      * @param boss owner whose position and configured strengths determine each push
      */
-    WaterProximityPush(WaterSheeperEntity boss) {
+    WaterProximityPush(AbyssSheeperEntity boss) {
         this.boss = boss;
     }
 

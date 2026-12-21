@@ -51,7 +51,7 @@ final class ElementalGameTests {
         lightning.tick();
         return List.of(
                 lightning,
-                context.readyForCombat(context.spawn(ModEntities.WATER_SHEEPER.get(), 8, 1, 15)));
+                context.readyForCombat(context.spawn(ModEntities.ABYSS_SHEEPER.get(), 8, 1, 15)));
     }
 
     private static void configuration(GameTestContext context) {

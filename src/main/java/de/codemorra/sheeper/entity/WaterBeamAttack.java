@@ -26,7 +26,7 @@ import net.minecraft.world.phys.Vec3;
  * Target distance changes direction only, never the configured maximum range.
  */
 final class WaterBeamAttack {
-    private final WaterSheeperEntity boss;
+    private final AbyssSheeperEntity boss;
     private final Map<UUID, Integer> damageCooldowns = new HashMap<>();
     @Nullable
     private Vec3 aimPosition;
@@ -40,7 +40,7 @@ final class WaterBeamAttack {
      * @param boss owner providing the mouth origin and synchronized collision
      *             segment
      */
-    WaterBeamAttack(WaterSheeperEntity boss) {
+    WaterBeamAttack(AbyssSheeperEntity boss) {
         this.boss = boss;
     }
 
@@ -132,7 +132,7 @@ final class WaterBeamAttack {
             if (!boss.containsAttackPoint(player.position())) {
                 continue;
             }
-            var bounds = player.getBoundingBox().inflate(WaterSheeperEntity.BEAM_RADIUS);
+            var bounds = player.getBoundingBox().inflate(AbyssSheeperEntity.BEAM_RADIUS);
             if (!bounds.contains(start) && bounds.clip(start, end).isEmpty()) {
                 continue;
             }

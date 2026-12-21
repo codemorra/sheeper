@@ -26,7 +26,7 @@ final class WaterDefaultAttack {
         ENTRY, FIRST_INTERVAL, SECOND_INTERVAL, COMPLETE
     }
 
-    private final WaterSheeperEntity boss;
+    private final AbyssSheeperEntity boss;
     @Nullable
     private UUID targetId;
     private Phase phase = Phase.ENTRY;
@@ -36,7 +36,7 @@ final class WaterDefaultAttack {
     private int shotTicks;
 
     /** @param boss owner whose navigation and projectile attacks share a target */
-    WaterDefaultAttack(WaterSheeperEntity boss) {
+    WaterDefaultAttack(AbyssSheeperEntity boss) {
         this.boss = boss;
     }
 

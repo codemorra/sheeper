@@ -48,8 +48,8 @@ public final class WaterLifecycleGameTests {
         c.set(WaterSheeperConfig.WATER_SPAWN_PUSH_SPEED, 0.0D);
     }
 
-    private static WaterSheeperEntity boss(GameTestContext c, int x, boolean ready) {
-        var boss = c.spawn(ModEntities.WATER_SHEEPER.get(), x, 1, 10);
+    private static AbyssSheeperEntity boss(GameTestContext c, int x, boolean ready) {
+        var boss = c.spawn(ModEntities.ABYSS_SHEEPER.get(), x, 1, 10);
         boss.setNoAi(true);
         boss.tick();
         if (ready) {
@@ -178,7 +178,7 @@ public final class WaterLifecycleGameTests {
         awaitDeath(c, boss, sample, 2);
     }
 
-    private static void awaitDeath(GameTestContext c, WaterSheeperEntity boss, Vec3 sample, int tick) {
+    private static void awaitDeath(GameTestContext c, AbyssSheeperEntity boss, Vec3 sample, int tick) {
         c.at(tick, () -> {
             if (!boss.isRemoved()) {
                 awaitDeath(c, boss, sample, tick + 1);

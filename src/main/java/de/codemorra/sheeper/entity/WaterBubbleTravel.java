@@ -43,7 +43,7 @@ final class WaterBubbleTravel {
     private static final int MINIMUM_DODGE_REACTION_TICKS = 2;
     private static final Direction[] DIRECTIONS = Direction.values();
 
-    private final WaterSheeperEntity boss;
+    private final AbyssSheeperEntity boss;
     private final ArrayDeque<Vec3> route = new ArrayDeque<>();
     @Nullable
     private Vec3 destination;
@@ -62,7 +62,7 @@ final class WaterBubbleTravel {
     private boolean dodging;
     private long nextDodgeAt;
 
-    WaterBubbleTravel(WaterSheeperEntity boss) {
+    WaterBubbleTravel(AbyssSheeperEntity boss) {
         this.boss = boss;
     }
 

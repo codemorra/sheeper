@@ -34,7 +34,7 @@ A Lava Sheeper killed by a player rarely drops a Lava Core (`sheeper:lava_core`)
 
 | Boss | Summon command |
 | --- | --- |
-| Water | `/summon sheeper:water_sheeper` |
+| Water | `/summon sheeper:abyss_sheeper` |
 | Lightning | `/summon sheeper:lightning_sheeper` |
 
 Each boss has an elemental appearance and its own health bar, size, and health settings. Both build a local arena around themselves:
@@ -46,7 +46,7 @@ Each boss has an elemental appearance and its own health bar, size, and health s
 - With recovery enabled, an empty arena lets the boss heal after a grace period. Full healing resets the fight.
 - Both bosses dodge incoming projectiles when they have time and room to react.
 
-### Water Sheeper
+### Abyss Sheeper
 
 - Swim in a virtual underwater arena that leaves the terrain intact. Enter from above or the sides, and leave through the sides.
 - Air drains more slowly than in ordinary water. Bubble fountains restore air and give a gentle lift.

@@ -61,7 +61,7 @@ public class WaterProjectile extends Projectile implements IEntityAdditionalSpaw
     @Override
     public void setOwner(@Nullable Entity owner) {
         super.setOwner(owner);
-        arenaOwner = owner instanceof WaterSheeperEntity ? owner.getUUID() : null;
+        arenaOwner = owner instanceof AbyssSheeperEntity ? owner.getUUID() : null;
     }
 
     @Override
@@ -91,7 +91,7 @@ public class WaterProjectile extends Projectile implements IEntityAdditionalSpaw
         if (!level.isClientSide) {
             // Retire boss shots when the attack is disabled or the boss is defeated.
             if (arenaOwner != null && !WaterSheeperConfig.WATER_PROJECTILE_ENABLED.get()
-                    || getOwner() instanceof WaterSheeperEntity boss && !boss.isAlive()
+                    || getOwner() instanceof AbyssSheeperEntity boss && !boss.isAlive()
                     || flightTicks >= SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_PROJECTILE_LIFETIME.get())
                     || !level.getChunkSource().hasChunk(chunkPosition().x, chunkPosition().z)) {
                 discard();
@@ -104,7 +104,7 @@ public class WaterProjectile extends Projectile implements IEntityAdditionalSpaw
                 if (hit.getType() == HitResult.Type.MISS || ForgeEventFactory.onProjectileImpact(this, hit)) {
                     break;
                 }
-                if (cleared < 16 && hit instanceof BlockHitResult block && getOwner() instanceof WaterSheeperEntity boss
+                if (cleared < 16 && hit instanceof BlockHitResult block && getOwner() instanceof AbyssSheeperEntity boss
                         && WaterAttackBlocks.clearLeaves(boss, block.getBlockPos())) {
                     continue;
                 }

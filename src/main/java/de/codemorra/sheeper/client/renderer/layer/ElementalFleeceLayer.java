@@ -4,7 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import de.codemorra.sheeper.entity.ElementalSheeperEntity;
 import de.codemorra.sheeper.entity.LightningSheeperEntity;
-import de.codemorra.sheeper.entity.WaterSheeperEntity;
+import de.codemorra.sheeper.entity.AbyssSheeperEntity;
 import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.SheepFurModel;
@@ -42,7 +42,7 @@ public class ElementalFleeceLayer extends SheepFurLayer {
     @Override
     public void render(PoseStack poses, MultiBufferSource buffers, int light, Sheep sheep,
             float limbSwing, float limbSwingAmount, float partialTick, float age, float yaw, float pitch) {
-        float opacity = sheep instanceof WaterSheeperEntity water ? water.getBubbleBodyOpacity(partialTick) : 1;
+        float opacity = sheep instanceof AbyssSheeperEntity water ? water.getBubbleBodyOpacity(partialTick) : 1;
         if (sheep instanceof LightningSheeperEntity lightning) {
             opacity = lightning.getDeathBodyOpacity(partialTick);
         }

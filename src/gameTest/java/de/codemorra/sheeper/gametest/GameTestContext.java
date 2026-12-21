@@ -17,7 +17,7 @@ import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.config.SheeperConfig;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.entity.SheeperEntity;
-import de.codemorra.sheeper.entity.WaterSheeperEntity;
+import de.codemorra.sheeper.entity.AbyssSheeperEntity;
 import de.codemorra.sheeper.event.ArenaPortalCollapsedEvent;
 import de.codemorra.sheeper.world.WaterArenaData;
 import de.codemorra.sheeper.registry.ModEntities;
@@ -273,7 +273,7 @@ public final class GameTestContext implements AutoCloseable {
      * Combat-only scenes bypass startup; preparation scenarios use the real
      * lifecycle.
      */
-    public WaterSheeperEntity readyForCombat(WaterSheeperEntity boss) {
+    public AbyssSheeperEntity readyForCombat(AbyssSheeperEntity boss) {
         WaterArenaData.get(level).finishStartup(boss.getUUID());
         return boss;
     }
