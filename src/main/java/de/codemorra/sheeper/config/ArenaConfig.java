@@ -41,6 +41,18 @@ public final class ArenaConfig {
                     "every player choose every enabled layout, for example on creative servers. Applies at once.")
             .define("arena.layouts.unlockRequired", true);
 
+    public static final ForgeConfigSpec.BooleanValue RESCUE_HARDCORE_ENABLED = BUILDER
+            .comment("Whether players in a hardcore world are rescued instead of dying in an arena. A rescued player",
+                    "is carried to the arena's portal room with half health and is out of a running boss fight. false",
+                    "lets them die as hardcore intends. Applies at once.")
+            .define("arena.rescue.hardcoreEnabled", false);
+
+    public static final ForgeConfigSpec.BooleanValue RESCUE_KILL_COMMAND_ENABLED = BUILDER
+            .comment("Whether players hit by /kill in an arena are rescued instead of dying, like from any other",
+                    "lethal hit. false lets /kill kill them; a kill run through /execute or a function is still",
+                    "rescued. Applies at once.")
+            .define("arena.rescue.killCommandEnabled", true);
+
     public static final ForgeConfigSpec.BooleanValue ENTRY_WINDOW_ENABLED = BUILDER
             .comment("Whether a boss fight closes to newcomers after an entry window. From the fight start (the",
                     "boss's appearance, or after a reset the first hit, approach or a few seconds in the fight area)",
