@@ -34,40 +34,12 @@ public final class WaterSheeperConfig {
     public static final ForgeConfigSpec.DoubleValue WATER_BOSS_BAR_DISTANCE = ElementalConfigValues
             .bossBarDistance(BUILDER, 10.0);
 
-    /** Virtual water arena dimensions and entry timing (arena). */
-    public static final ForgeConfigSpec.DoubleValue WATER_COMBAT_RADIUS = ElementalConfigValues
-            .arenaRadius(BUILDER, 50.0);
-
-    public static final ForgeConfigSpec.IntValue WATER_ARENA_HEIGHT = BUILDER
-            .comment("Blocks from the boss's spawn point up to the arena's virtual water surface.",
-                    "Applies to new arenas.")
-            .defineInRange("arena.heightBlocks", 12, 4, 24);
-
-    public static final ForgeConfigSpec.IntValue WATER_ARENA_DEPTH = BUILDER
-            .comment("Blocks from the boss's spawn point down to the arena floor.",
-                    "Applies to new arenas.")
-            .defineInRange("arena.depthBlocks", 10, 0, 32);
-
+    /** Fight timing (arena). */
     public static final ForgeConfigSpec.DoubleValue WATER_COMBAT_ENTRY_DELAY = BUILDER
-            .comment("Seconds after the first player enters the ready arena before the projectile phase begins.")
+            .comment("Seconds after the first player enters the boss's arena before the projectile phase begins,",
+                    "counted while players are in the arena outside its portal cave. Starts again when the boss",
+                    "resets after a full recovery. 0 starts the projectile phase at once.")
             .defineInRange("arena.entryDelaySeconds", 2.0, 0.0, 10.0);
-
-    public static final ForgeConfigSpec.DoubleValue WATER_ARENA_DRAIN_DURATION = ElementalConfigValues
-            .arenaDrainDuration(BUILDER, 8.0,
-                    "Seconds for the virtual water level to sink after the boss disappears.",
-                    "Affected players descend gently and remain protected from fall damage until landing.");
-
-    /** Soft lateral arena boundary. */
-    public static final ForgeConfigSpec.DoubleValue WATER_BOUNDARY_SLOWDOWN_WIDTH = ElementalConfigValues
-            .boundaryWidth(BUILDER, 1.5);
-
-    public static final ForgeConfigSpec.DoubleValue WATER_BOUNDARY_SLOWDOWN_PERCENT = ElementalConfigValues
-            .boundarySlowdownPercent(BUILDER, 70.0);
-
-    public static final ForgeConfigSpec.DoubleValue WATER_ARENA_BUILD_DURATION = BUILDER
-            .comment("Seconds for the arena water and bubble front to expand from the center before combat begins.",
-                    "Captured when the arena starts forming.")
-            .defineInRange("arena.buildDurationSeconds", 5.0, 0.5, 30.0);
 
     /** Empty-arena grace and boss recovery. */
     public static final ForgeConfigSpec.BooleanValue WATER_EMPTY_ARENA_RECOVERY_ENABLED = BUILDER
@@ -80,20 +52,7 @@ public final class WaterSheeperConfig {
     public static final ForgeConfigSpec.DoubleValue WATER_EMPTY_ARENA_REGENERATION = ElementalConfigValues
             .recoveryRate(BUILDER, 5.0);
 
-    /** Damage-free transport during arena expansion. */
-    public static final ForgeConfigSpec.DoubleValue WATER_SPAWN_PUSH_SPEED = ElementalConfigValues
-            .spawnPushSpeed(BUILDER, 20.0);
-
-    public static final ForgeConfigSpec.DoubleValue WATER_SPAWN_PUSH_EDGE_DISTANCE = ElementalConfigValues
-            .spawnPushEdgeDistance(BUILDER, 8.0);
-
-    public static final ForgeConfigSpec.DoubleValue WATER_SPAWN_PUSH_LIFT_HEIGHT = ElementalConfigValues
-            .spawnPushLiftHeight(BUILDER, 2.0);
-
     /** Water boss movement. */
-    public static final ForgeConfigSpec.DoubleValue WATER_MOVEMENT_EDGE_DISTANCE = ElementalConfigValues
-            .movementEdgeDistance(BUILDER, 2.0);
-
     public static final ForgeConfigSpec.DoubleValue WATER_MOVEMENT_INTERVAL_MIN = BUILDER
             .comment("Minimum seconds between local circling waypoints.")
             .defineInRange("boss.movement.intervalMinSeconds", 1.0, 0.05, 10.0);
@@ -199,16 +158,6 @@ public final class WaterSheeperConfig {
     public static final ForgeConfigSpec.DoubleValue WATER_DODGE_COOLDOWN = BUILDER
             .comment("Minimum seconds between defensive bubble dodges.")
             .defineInRange("boss.defense.dodgeCooldownSeconds", 3.0, 1.0, 20.0);
-
-    /** Air supply and arena fountains. */
-    public static final ForgeConfigSpec.DoubleValue WATER_AIR_STATIONS_PER_1000_BLOCKS = BUILDER
-            .comment("Air fountains per 1,000 square blocks of arena floor. Applies when placing new fountains.",
-                    "For example, a value of 2 gives about 15 fountains at an arena radius of 50 blocks. Maximum: 48.")
-            .defineInRange("arena.environment.air.fountainsPer1000SquareBlocks", 2.0, 0.1, 8.0);
-
-    public static final ForgeConfigSpec.DoubleValue WATER_AIR_DURATION = BUILDER
-            .comment("Seconds a full air bar lasts in an Abyss Sheeper arena without breathing bonuses.")
-            .defineInRange("arena.environment.air.durationSeconds", 40.0, 20.0, 120.0);
 
     /** Water projectile attack. */
     public static final ForgeConfigSpec.BooleanValue WATER_PROJECTILE_ENABLED = BUILDER

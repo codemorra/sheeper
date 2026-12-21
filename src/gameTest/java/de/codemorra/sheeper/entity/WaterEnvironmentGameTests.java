@@ -8,16 +8,8 @@ import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.SheeperGameTests.Scenario;
 import de.codemorra.sheeper.gametest.TestPlayer;
 import de.codemorra.sheeper.registry.ModEntities;
-import de.codemorra.sheeper.network.WaterArenaPacket;
-import io.netty.buffer.Unpooled;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.nbt.Tag;
-import de.codemorra.sheeper.world.ArenaWater;
-import de.codemorra.sheeper.world.WaterArenaData;
-import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Blocks;
@@ -30,11 +22,6 @@ public final class WaterEnvironmentGameTests {
     }
 
     public static void add(List<Scenario> tests) {
-        tests.add(new Scenario("water_spawn_respects_world_and_water_bounds", WaterEnvironmentGameTests::spawnBounds));
-        tests.add(new Scenario("water_spawn_requires_clear_scaled_body", WaterEnvironmentGameTests::spawnSpace));
-        tests.add(new Scenario("water_spawn_uses_nearby_collision_surface", WaterEnvironmentGameTests::spawnSurface));
-        tests.add(new Scenario("water_invalid_saved_volumes_are_not_synchronized", WaterEnvironmentGameTests::invalidVolumes));
-        tests.add(new Scenario("water_native_breathing_and_floor_sliding", WaterEnvironmentGameTests::breathingAndFloor));
         tests.add(new Scenario("water_swim_bounds_and_config_relationships", WaterEnvironmentGameTests::swimming));
         tests.add(new Scenario("water_swimming_approaches_target", WaterEnvironmentGameTests::movement));
         tests.add(new Scenario("water_bubbles_escape_reopened_cage", WaterEnvironmentGameTests::bubbleCage));
@@ -46,11 +33,6 @@ public final class WaterEnvironmentGameTests {
     /** Small geometry isolates spawn clearance from unrelated combat behavior. */
     private static void configureSpawn(GameTestContext c) {
         c.set(WaterSheeperConfig.WATER_SIZE, 2.0D);
-        c.set(WaterSheeperConfig.WATER_COMBAT_RADIUS, 4.0D);
-        c.set(WaterSheeperConfig.WATER_MOVEMENT_EDGE_DISTANCE, 0.0D);
-        c.set(WaterSheeperConfig.WATER_ARENA_DEPTH, 2);
-        c.set(WaterSheeperConfig.WATER_ARENA_HEIGHT, 4);
-        c.set(WaterSheeperConfig.WATER_SPAWN_PUSH_SPEED, 0.0D);
     }
 
     private static AbyssSheeperEntity spawnAt(GameTestContext c, Vec3 point) {
@@ -62,151 +44,10 @@ public final class WaterEnvironmentGameTests {
         return boss;
     }
 
-    private static void spawnBounds(GameTestContext c) {
-        configureSpawn(c);
-        int bottom = c.level.getMinBuildHeight();
-        int top = c.level.getMaxBuildHeight();
-        Vec3 column = c.point(10, 1, 10);
-        WaterArenaData data = WaterArenaData.get(c.level);
-        for (int y : new int[] { bottom - 1, top + 10, top - 1 }) {
-            var rejected = spawnAt(c, new Vec3(column.x, y, column.z));
-            c.expect(rejected.isRemoved() && data.getVolume(rejected.getUUID()) == null,
-                    "Out-of-world or partially exposed spawns must be removed before creating an arena at Y=" + y);
-        }
-        for (int y : new int[] { bottom, top - 3 }) {
-            // The flat test world's bedrock may occupy the lower build boundary.
-            for (BlockPos cell : BlockPos.betweenClosed(new BlockPos(column.x - 1, y, column.z - 1),
-                    new BlockPos(column.x + 1, y + 2, column.z + 1))) {
-                c.level.setBlock(cell, Blocks.AIR.defaultBlockState(), 2);
-            }
-            var valid = spawnAt(c, new Vec3(column.x, y, column.z));
-            try {
-                var bounds = data.getVolume(valid.getUUID());
-                c.expect(!valid.isRemoved() && bounds != null && bounds.isValidFor(c.level),
-                        "A full body must fit even when the desired water volume is clipped at Y=" + y);
-                c.expect(y == bottom ? bounds.minimumY() == bottom : bounds.maximumY() == top - 1,
-                        "Captured water must be clipped to the actual world boundary");
-            } finally {
-                // These placements are deliberately outside the shared scene's cleanup box.
-                valid.discard();
-            }
-        }
-        c.pass();
-    }
 
-    private static void spawnSpace(GameTestContext c) {
-        configureSpawn(c);
-        // A two-block-high cave fits a normal sheep, but not the configured double-size body.
-        for (int x = 7; x <= 13; x++) {
-            for (int z = 7; z <= 13; z++) {
-                c.setBlock(x, 3, z, Blocks.STONE);
-            }
-        }
-        var tooTall = spawnAt(c, c.point(10, 1, 10));
-        c.expect(tooTall.isRemoved() && WaterArenaData.get(c.level).getVolume(tooTall.getUUID()) == null,
-                "A low ceiling across the search area must reject the spawn without arena creation");
-        // Open the center column upward but keep the corridor too narrow for the scaled body.
-        for (int z = 7; z <= 13; z++) {
-            c.setBlock(10, 3, z, Blocks.AIR);
-            for (int x = 7; x <= 13; x++) {
-                if (x != 10) {
-                    c.setBlock(x, 1, z, Blocks.STONE);
-                    c.setBlock(x, 2, z, Blocks.STONE);
-                }
-            }
-        }
-        var tooWide = spawnAt(c, c.point(10, 1, 10));
-        c.expect(tooWide.isRemoved(), "A side wall must reject a spawn even when the center column is clear");
-        c.set(WaterSheeperConfig.WATER_SIZE, 1.0D);
-        c.setBlock(10, 3, 10, Blocks.STONE);
-        var fits = spawnAt(c, c.point(10, 1, 10));
-        c.expect(!fits.isRemoved(), "The same cave must accept a smaller body that actually fits");
-        CompoundTag saved = new CompoundTag();
-        fits.addAdditionalSaveData(saved);
-        c.setBlock(10, 1, 10, Blocks.STONE);
-        fits.readAdditionalSaveData(saved);
-        fits.tick();
-        c.expect(!fits.isRemoved(), "Reload must not reject an established boss after terrain changes");
-        c.pass();
-    }
 
-    private static void spawnSurface(GameTestContext c) {
-        configureSpawn(c);
-        c.setBlock(10, 0, 10, Blocks.DIRT_PATH);
-        c.setBlock(11, 0, 10, Blocks.STONE);
-        Vec3 surface = c.point(10, 1, 10);
-        var boss = spawnAt(c, surface.add(0, -1.0D / 16, 0));
-        var volume = WaterArenaData.get(c.level).getVolume(boss.getUUID());
-        c.expect(!boss.isRemoved() && volume != null, "A path depression must allow a safe adjusted spawn");
-        c.near(boss.getY(), surface.y, "The boss must rise only to the neighboring block's collision surface");
-        c.expect(volume.center().equals(new BlockPos(surface)),
-                "A usable vertical adjustment must take priority over a horizontal move and anchor the arena");
-        c.pass();
-    }
 
-    private static void invalidVolumes(GameTestContext c) {
-        configureSpawn(c);
-        var boss = spawnAt(c, c.point(10, 1, 10));
-        WaterArenaData original = WaterArenaData.get(c.level);
-        CompoundTag saved = original.save(new CompoundTag());
-        for (Tag value : saved.getList("Arenas", Tag.TAG_COMPOUND)) {
-            CompoundTag entry = (CompoundTag) value;
-            if (entry.getUUID("Boss").equals(boss.getUUID())) {
-                // Valid packet geometry may still be outside this dimension's build range.
-                entry.getCompound("Volume").putInt("MinimumY", c.level.getMaxBuildHeight() + 1);
-                entry.getCompound("Volume").putInt("MaximumY", c.level.getMaxBuildHeight() + 4);
-            }
-        }
-        try {
-            c.level.getDataStorage().set("sheeper_water_arenas", WaterArenaData.load(saved));
-            var volumes = WaterArenaData.activeVolumes(c.level);
-            c.expect(volumes.stream().allMatch(bounds -> bounds.isValidFor(c.level)),
-                    "Out-of-world saved volumes must not enter snapshots or player protection");
-            FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
-            try {
-                var packet = new WaterArenaPacket(c.level.dimension().location(),
-                        WaterArenaData.animatedVolumes(c.level), 0, 1.25D, 0.3D, List.of());
-                packet.encode(buffer);
-                c.expect(packet.equals(WaterArenaPacket.decode(buffer)),
-                        "Filtered server snapshots must round-trip through the client decoder");
-            } finally {
-                buffer.release();
-            }
-        } finally {
-            c.level.getDataStorage().set("sheeper_water_arenas", original);
-        }
-        Vec3 column = c.point(14, 1, 10);
-        BlockPos invalid = new BlockPos(column.x, c.level.getMaxBuildHeight() + 10, column.z);
-        c.expect(original.prepareVolume(c.level, java.util.UUID.randomUUID(), invalid, 4, 2, 4) == null,
-                "Direct volume preparation must reject inverted bounds as well");
-        c.pass();
-    }
 
-    private static void breathingAndFloor(GameTestContext c) {
-        var boss = WaterTestScene.boss(c);
-        var player = WaterTestScene.player(c, 13, 1, 10);
-        for (int y = 1; y <= 3; y++) {
-            c.setBlock(13, y, 10, Blocks.WATER);
-        }
-        c.expect(!player.canDrownInFluidType(ForgeMod.WATER_TYPE.get()),
-                "The drowning hook must shelter players while no usable air stations are available");
-        player.standAt(c.point(21, 1, 10));
-        c.expect(player.canDrownInFluidType(ForgeMod.WATER_TYPE.get()), "Natural water outside must retain drowning");
-        player.standAt(c.point(13, 1, 10));
-        c.setBlock(13, 0, 10, Blocks.AIR);
-        c.setBlock(14, 0, 10, Blocks.AIR);
-        double floor = boss.getArenaWaterMinimumY() + ArenaWater.BOUNDARY_MARGIN;
-        player.standAt(new Vec3(player.getX(), floor + 0.05D, player.getZ()));
-        player.move(MoverType.SELF, new Vec3(0.25D, -0.4D, 0));
-        c.near(player.getY(), floor, "Actual entity collision must stop a downward crossing at the virtual floor");
-        double x = player.getX();
-        player.move(MoverType.SELF, new Vec3(0.25D, -0.1D, 0));
-        c.near(player.getY(), floor, "Repeated floor contact must not oscillate vertically");
-        c.near(player.getX(), x + 0.25D, "Floor contact must permit horizontal sliding");
-        player.move(MoverType.SELF, new Vec3(0, 0.2D, 0));
-        c.near(player.getY(), floor + 0.2D, "The virtual floor must not prevent swimming upward");
-        c.pass();
-    }
 
 
     private static void swimming(GameTestContext c) {
@@ -326,14 +167,11 @@ public final class WaterEnvironmentGameTests {
 
     private static void bubbleCage(GameTestContext c) {
         configureSpawn(c);
-        c.set(WaterSheeperConfig.WATER_COMBAT_RADIUS, 16.0);
-        c.set(WaterSheeperConfig.WATER_ARENA_DEPTH, 0);
-        c.set(WaterSheeperConfig.WATER_ARENA_HEIGHT, 5);
         c.set(WaterSheeperConfig.WATER_CLOSE_RANGE_DISTANCE, 3.0);
         c.set(WaterSheeperConfig.WATER_CLOSE_RANGE_STOP_DISTANCE, 1.0);
         c.set(WaterSheeperConfig.WATER_PROJECTILE_ENABLED, false);
         c.set(WaterSheeperConfig.WATER_MOVEMENT_SPRINT_ENABLED, false);
-        var boss = c.readyForCombat(spawnAt(c, c.point(10, 1, 10)));
+        var boss = spawnAt(c, c.point(10, 1, 10));
         boss.getRandom().setSeed(92401);
         for (int y = 1; y <= 4; y++) {
             for (int side = 5; side <= 16; side++) {

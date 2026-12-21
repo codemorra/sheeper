@@ -43,7 +43,7 @@ import net.minecraftforge.common.ForgeMod;
 import net.minecraftforge.fluids.FluidType;
 
 /**
- * Owns virtual arena discovery and the shared movement/attack
+ * Owns its binding to the arena's encounter and water and the shared movement/attack
  * target. Dedicated controllers handle projectile timing and proximity pushes.
  * A separate special scheduler owns beam timing and stationary movement locks.
  */

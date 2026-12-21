@@ -34,6 +34,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
@@ -398,16 +400,24 @@ public final class ArenaFogRenderer {
 
     private static boolean canRender(Minecraft minecraft, Camera camera) {
         ClientLevel level = minecraft.level;
-        return level != null && shader != null && WaterArenaVisuals.canBlendFog(camera)
+        return level != null && shader != null && canBlendFog(camera)
                 && (!ArenaBarrierFog.isEmpty() || edgeBoundary(level) != null || mistBoundary(level) != null
                         || heatBoundary(level) != null
                         || ArenaSky.overPack()
                         || rainbowWaterOverPack(level, camera)
                         || !lightShafts(level).isEmpty()
                         || SheeperClientConfig.LIGHTNING_FOG_INTENSITY.get() > 0
-                        && !LightningWeatherVisuals.visibleArenas(level).isEmpty()
-                        || SheeperClientConfig.WATER_FOG_INTENSITY.get() > 0
-                                && !WaterArenaVisuals.activeVolumes(level).isEmpty());
+                        && !LightningWeatherVisuals.visibleArenas(level).isEmpty());
+    }
+
+    /** Preserves vision restrictions and the appearance of non-water fluids. */
+    private static boolean canBlendFog(Camera camera) {
+        if (camera.getEntity() instanceof LivingEntity living
+                && (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS))) {
+            return false;
+        }
+        FogType type = camera.getFluidInCamera();
+        return type == FogType.NONE || type == FogType.WATER;
     }
 
     private static void draw(Minecraft minecraft, FogFrame frame) {
@@ -442,17 +452,6 @@ public final class ArenaFogRenderer {
                             0.72F * arena.opacityAt(time));
                     drawVolume(frame.camera(), renderDistance, arena.center(), arena.radiusAt(time), arena.minimumY(),
                             arena.maximumY());
-                }
-            }
-            double waterIntensity = SheeperClientConfig.WATER_FOG_INTENSITY.get();
-            if (waterIntensity > 0) {
-                // Use the original water tint. Minecraft overwrites its built-in FogColor at draw time.
-                shader.getUniform("ArenaFogTint").set(0.12F, 0.38F, 0.52F, 1.0F);
-                shader.getUniform("FogDensity").set((float) (Math.log(20) * waterIntensity
-                        / SheeperClientConfig.WATER_FOG_DISTANCE.get()));
-                for (var bounds : WaterArenaVisuals.renderVolumes(frame.level(), frame.partialTick())) {
-                    drawVolume(frame.camera(), renderDistance, bounds.center(), bounds.radius(), bounds.minimumY(),
-                            bounds.maximumY() + 1);
                 }
             }
             drawRainbowWater(frame);

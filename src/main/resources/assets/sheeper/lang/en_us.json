@@ -337,8 +337,6 @@
   "config.sheeper.client.sound.rawInternalExplosionVolumeMultiplier": "Raw internal explosion volume",
   "config.sheeper.client.sound.cookedInternalExplosionVolumeMultiplier": "Cooked internal explosion volume",
   "config.sheeper.client.arenas.water": "Water Arenas",
-  "config.sheeper.client.arenas.water.fog.distanceBlocks": "Water fog distance (blocks)",
-  "config.sheeper.client.arenas.water.fog.densityMultiplier": "Water fog density",
   "config.sheeper.client.arenas.water.fog.hazeDensityMultiplier": "Haze density",
   "config.sheeper.client.arenas.water.tint.strengthMultiplier": "Tint strength",
   "config.sheeper.client.arenas.water.lightShafts.mode": "Reef light shafts",

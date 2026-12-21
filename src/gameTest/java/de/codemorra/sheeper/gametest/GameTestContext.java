@@ -17,9 +17,7 @@ import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.config.SheeperConfig;
 import de.codemorra.sheeper.config.LavaSheeperConfig;
 import de.codemorra.sheeper.entity.SheeperEntity;
-import de.codemorra.sheeper.entity.AbyssSheeperEntity;
 import de.codemorra.sheeper.event.ArenaPortalCollapsedEvent;
-import de.codemorra.sheeper.world.WaterArenaData;
 import de.codemorra.sheeper.registry.ModEntities;
 import de.codemorra.sheeper.world.arena.ArenaTestState;
 import de.codemorra.sheeper.world.arena.LavaArenaVariant;
@@ -267,15 +265,6 @@ public final class GameTestContext implements AutoCloseable {
 
     public Vec3 point(int x, int y, int z) {
         return Vec3.atBottomCenterOf(pos(x, y, z));
-    }
-
-    /**
-     * Combat-only scenes bypass startup; preparation scenarios use the real
-     * lifecycle.
-     */
-    public AbyssSheeperEntity readyForCombat(AbyssSheeperEntity boss) {
-        WaterArenaData.get(level).finishStartup(boss.getUUID());
-        return boss;
     }
 
     public TestPlayer player(int x, int y, int z) {

@@ -22,12 +22,6 @@ public final class ModParticles {
     public static final RegistryObject<SimpleParticleType> MUTTON_CLOUD = PARTICLES.register("mutton_cloud",
             () -> new SimpleParticleType(false));
 
-    public static final RegistryObject<SimpleParticleType> ARENA_RAIN = PARTICLES.register("arena_rain",
-            () -> new SimpleParticleType(false));
-
-    public static final RegistryObject<SimpleParticleType> WATER_FOUNTAIN = PARTICLES.register("water_fountain",
-            () -> new SimpleParticleType(false));
-
     public static final RegistryObject<SimpleParticleType> WATER_MINE = PARTICLES.register("water_mine",
             () -> new SimpleParticleType(false));
 
@@ -46,12 +40,6 @@ public final class ModParticles {
                     return MaelstromWaveOptions.CODEC;
                 }
             });
-
-    public static final RegistryObject<SimpleParticleType> WATER_ARENA_FLOOR = PARTICLES.register("water_arena_floor",
-            () -> new SimpleParticleType(false));
-
-    public static final RegistryObject<SimpleParticleType> WATER_ARENA_SIDE = PARTICLES.register("water_arena_side",
-            () -> new SimpleParticleType(false));
 
     public static final RegistryObject<SimpleParticleType> LIGHTNING_SURFACE_SPARK = PARTICLES.register(
             "lightning_surface_spark", () -> new SimpleParticleType(false));

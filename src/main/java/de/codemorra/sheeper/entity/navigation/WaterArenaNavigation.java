@@ -1,7 +1,6 @@
 package de.codemorra.sheeper.entity.navigation;
 
 import de.codemorra.sheeper.entity.AbyssSheeperEntity;
-import de.codemorra.sheeper.world.WaterArenaData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
@@ -43,7 +42,7 @@ public final class WaterArenaNavigation extends WaterBoundPathNavigation {
         return new PathFinder(nodeEvaluator, budget);
     }
 
-    /** {@inheritDoc} Includes virtual arena water alongside ordinary water. */
+    /** {@inheritDoc} Uses the boss's own check for the arena's water. */
     @Override
     protected boolean isInLiquid() {
         return mob instanceof AbyssSheeperEntity boss && boss.isInArenaWater();
@@ -99,7 +98,7 @@ public final class WaterArenaNavigation extends WaterBoundPathNavigation {
                 .expandTowards(to.subtract(from)).deflate(0.01D);
         for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(swept.minX, swept.minY, swept.minZ),
                 new BlockPos(swept.maxX, swept.maxY, swept.maxZ))) {
-            if (!WaterArenaData.isLoaded(server, pos) || server.getFluidState(pos).is(FluidTags.LAVA)) {
+            if (!server.isLoaded(pos) || server.getFluidState(pos).is(FluidTags.LAVA)) {
                 return false;
             }
         }
@@ -111,7 +110,7 @@ public final class WaterArenaNavigation extends WaterBoundPathNavigation {
             super(false);
         }
 
-        /** Virtual water has no air-breaching surcharge in vanilla's swim evaluator. */
+        /** Gives every swim node the water malus, so nodes below the surface cost alike. */
         @Override
         protected Node getNode(int x, int y, int z) {
             Node node = super.getNode(x, y, z);

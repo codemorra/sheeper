@@ -241,8 +241,6 @@ Client settings can also be changed in game: the **Config** button of Sheeper in
 | `arenas.lightning.tint.strengthMultiplier` | 1.0 | Light and fog color of the layouts and their weather (0–2) |
 | `arenas.lightning.particles.windLineDensityMultiplier` | 2.0 | Background wind lines (0–3) |
 | `arenas.lightning.sound.rumbleVolumeMultiplier` | 0.6 | Ambient thunder (0–4) |
-| `arenas.water.fog.distanceBlocks` | 32 | Distance over which the boss arena's water fog becomes dense (16–96) |
-| `arenas.water.fog.densityMultiplier` | 1.0 | The boss arena's water fog (0–3) |
 | `arenas.water.fog.hazeDensityMultiplier` | 1.0 | Haze in the air and the reef's light shafts (0–3) |
 | `arenas.water.tint.strengthMultiplier` | 1.0 | Light and haze color of the water layouts (0–2) |
 | `arenas.water.lightShafts.mode` | `AUTO` | Reef light shafts: `AUTO` only without a shader pack, `ON`, `OFF` |

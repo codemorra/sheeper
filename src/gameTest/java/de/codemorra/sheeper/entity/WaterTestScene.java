@@ -6,7 +6,7 @@ import de.codemorra.sheeper.gametest.TestPlayer;
 import de.codemorra.sheeper.registry.ModEntities;
 import net.minecraft.world.Difficulty;
 
-/** Small virtual-water fixtures; every balance-sensitive assertion uses scene values. */
+/** Small flat-world fixtures; every balance-sensitive assertion uses scene values. */
 final class WaterTestScene {
     private WaterTestScene() {
     }
@@ -19,20 +19,12 @@ final class WaterTestScene {
         context.difficulty(Difficulty.NORMAL);
         context.set(WaterSheeperConfig.WATER_SIZE, 1.0D);
         context.set(WaterSheeperConfig.WATER_MAX_HEALTH, 100.0D);
-        context.set(WaterSheeperConfig.WATER_COMBAT_RADIUS, 8.0D);
-        context.set(WaterSheeperConfig.WATER_BOUNDARY_SLOWDOWN_WIDTH, 1.0D);
-        context.set(WaterSheeperConfig.WATER_ARENA_HEIGHT, 6);
-        context.set(WaterSheeperConfig.WATER_ARENA_DEPTH, 0);
-        context.set(WaterSheeperConfig.WATER_MOVEMENT_EDGE_DISTANCE, 1.0D);
-        context.set(WaterSheeperConfig.WATER_SPAWN_PUSH_SPEED, 0.0D);
         context.set(WaterSheeperConfig.WATER_PROXIMITY_PUSH_RADIUS, 0.0D);
         context.set(WaterSheeperConfig.WATER_CLOSE_RANGE_DISTANCE, 3.0D);
         context.set(WaterSheeperConfig.WATER_CLOSE_RANGE_STOP_DISTANCE, 1.0D);
         var boss = context.spawn(ModEntities.ABYSS_SHEEPER.get(), x, 1, 10);
         boss.setNoAi(true);
-        // Capture bounds with AI disabled, then bypass the remaining startup delay.
         boss.tick();
-        context.readyForCombat(boss);
         return boss;
     }
 
