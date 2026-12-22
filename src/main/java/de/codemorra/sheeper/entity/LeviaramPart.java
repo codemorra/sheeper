@@ -9,7 +9,8 @@ import net.minecraftforge.entity.PartEntity;
 
 /**
  * One segment of Leviaram's tail. It has no collision and is never saved or sent: each side places it on the tail's
- * trail. A hit on it damages the boss as a whole, under the same rules as a hit on the main body.
+ * trail. A hit on it damages the boss as a whole, under the same rules as a hit on the main body; hits on the last
+ * attached segment sever it.
  */
 public final class LeviaramPart extends PartEntity<LeviaramEntity> {
     private final int index;
@@ -39,7 +40,9 @@ public final class LeviaramPart extends PartEntity<LeviaramEntity> {
         return LeviaramTail.SPACING;
     }
 
-    /** @return whether the segment is drawn: it lies in open water and the boss is not a bubble cloud */
+    /**
+     * @return whether the segment is drawn: it is attached, lies in open water and the boss is not a bubble cloud
+     */
     public boolean isShown() {
         return shown;
     }
@@ -63,7 +66,7 @@ public final class LeviaramPart extends PartEntity<LeviaramEntity> {
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        return isPickable() && !isInvulnerableTo(source) && getParent().hurt(source, amount);
+        return isPickable() && !isInvulnerableTo(source) && getParent().hurt(this, source, amount);
     }
 
     @Override

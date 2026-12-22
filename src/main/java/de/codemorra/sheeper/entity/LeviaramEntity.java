@@ -63,6 +63,8 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
     public static final double BEAM_RADIUS = 0.25D;
     /** Horizontal speed in blocks per tick at which the upper body leans fully; about the default circling speed. */
     private static final double FULL_LEAN_SPEED = 0.15D;
+    /** How far a severed segment sinks without ground below, at size 1; it clears the body before it dissolves. */
+    private static final double SEVERED_FALL = 1.5D;
     /** Share of the remaining lean change applied per tick. */
     private static final float LEAN_SMOOTHING = 0.2F;
     // Keeps the body's top below the water surface, so the boss never breaks it.
@@ -80,6 +82,10 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
     private static final EntityDataAccessor<Integer> DATA_DEATH_TICKS = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> DATA_MAELSTROM_ROTATION = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Integer> DATA_SEVERED_SEGMENTS = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Float> DATA_SEVER_PROGRESS = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Boolean> DATA_BUBBLE_FORM = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.BOOLEAN);
@@ -104,6 +110,10 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
     private WaterOrbitGoal orbitGoal;
     private WaterIdleSwimGoal idleGoal;
     private final LeviaramTail tail = new LeviaramTail(this);
+    private final LeviaramSevering severing = new LeviaramSevering(this);
+    // Client only: severed segments still sinking away, and the severed count already shown.
+    private final List<SeveredSegment> sinkingSegments = new ArrayList<>();
+    private int shownSevered;
     // Client only: the upper body's forward lean from 0 (upright) to 1 (full).
     private float previousLean;
     private float lean;
@@ -142,9 +152,107 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
         return tail.parts();
     }
 
-    /** @return the tail segments, from the waist to the tip */
+    /** @return the tail segments, from the waist to the tip, severed ones included */
     public LeviaramPart[] getTailSegments() {
         return tail.parts();
+    }
+
+    /** @return how many segments have been severed from the tail's end, from 0 to all */
+    public int getSeveredSegments() {
+        return entityData.get(DATA_SEVERED_SEGMENTS);
+    }
+
+    /** @return the index of the segment that hits can sever next, or -1 once the whole tail is gone */
+    public int getLastAttachedSegment() {
+        return LeviaramTail.SEGMENTS - 1 - getSeveredSegments();
+    }
+
+    /** @return the share of maximum health that hits on the last attached segment have removed so far, 0 to 1 */
+    public float getSeverProgress() {
+        return entityData.get(DATA_SEVER_PROGRESS);
+    }
+
+    void setSeverProgress(float progress) {
+        entityData.set(DATA_SEVER_PROGRESS, progress);
+    }
+
+    /**
+     * Severs the last attached segment; the next segment starts without progress. Each client lets the severed one
+     * sink away.
+     */
+    void severLastSegment() {
+        if (getLastAttachedSegment() >= 0) {
+            entityData.set(DATA_SEVERED_SEGMENTS, getSeveredSegments() + 1);
+            entityData.set(DATA_SEVER_PROGRESS, 0.0F);
+        }
+    }
+
+    /** @return the severed segments still sinking away, on the client */
+    public List<SeveredSegment> getSinkingSegments() {
+        return sinkingSegments;
+    }
+
+    /**
+     * Lets segments that came off since the last update sink away where they were. A client that starts tracking the
+     * boss only takes over the count, and a regrown tail ends the sinking.
+     */
+    private void startSinking() {
+        int severed = getSeveredSegments();
+        if (severed < shownSevered) {
+            sinkingSegments.clear();
+        }
+        LeviaramPart[] parts = tail.parts();
+        for (int index = parts.length - severed; tickCount > 0 && index < parts.length - shownSevered; index++) {
+            LeviaramPart part = parts[index];
+            if (!part.isShown()) {
+                continue;
+            }
+            Vec3 center = part.position().add(0, part.getBbHeight() / 2, 0);
+            Vec3 direction = index == 0 ? Vec3.directionFromRotation(0, yBodyRot)
+                    : parts[index - 1].position().subtract(part.position());
+            float size = getSizeMultiplier();
+            float diameter = (float) part.modelDiameter() * size;
+            double fall = SEVERED_FALL * size;
+            double drop = fall;
+            var ground = level.clip(new ClipContext(center, center.subtract(0, fall + diameter / 2, 0),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+            if (ground.getType() == HitResult.Type.BLOCK) {
+                drop = Math.max(0, center.y - diameter / 2 - ground.getLocation().y);
+            }
+            sinkingSegments.add(new SeveredSegment(center, direction.lengthSqr() < 1.0E-6
+                    ? Vec3.directionFromRotation(0, yBodyRot) : direction.normalize(), diameter,
+                    (float) LeviaramPart.modelLength() * size, tickCount, fall, drop));
+            spawnSegmentBubbles(center, diameter, 6);
+        }
+        shownSevered = severed;
+    }
+
+    /** Trails bubbles behind sinking segments and dissolves each one in a burst at its end. */
+    private void tickSinkingSegments() {
+        sinkingSegments.removeIf(segment -> {
+            int age = tickCount - segment.startTick();
+            Vec3 center = segment.centerAt(age);
+            if (age >= SeveredSegment.SINK_TICKS) {
+                spawnSegmentBubbles(center, segment.diameter(), 16);
+                return true;
+            }
+            spawnSegmentBubbles(center, segment.diameter(), 1);
+            return false;
+        });
+    }
+
+    private void spawnSegmentBubbles(Vec3 center, double diameter, int count) {
+        for (int index = 0; index < count; index++) {
+            level.addParticle(ParticleTypes.BUBBLE, center.x + (random.nextDouble() - 0.5D) * diameter,
+                    center.y + (random.nextDouble() - 0.5D) * diameter,
+                    center.z + (random.nextDouble() - 0.5D) * diameter, 0, 0.08D, 0);
+        }
+    }
+
+    /** Regrows every severed segment and forgets the progress on the last one. */
+    void regrowTail() {
+        entityData.set(DATA_SEVERED_SEGMENTS, 0);
+        entityData.set(DATA_SEVER_PROGRESS, 0.0F);
     }
 
     /**
@@ -161,7 +269,7 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
         return boxes;
     }
 
-    /** Includes the tail, so it is drawn while the main body is out of view. */
+    /** Includes the tail and sinking severed segments, so they are drawn while the main body is out of view. */
     @Override
     public AABB getBoundingBoxForCulling() {
         AABB bounds = super.getBoundingBoxForCulling();
@@ -169,6 +277,10 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
             if (part.isShown()) {
                 bounds = bounds.minmax(part.getBoundingBox());
             }
+        }
+        for (SeveredSegment segment : sinkingSegments) {
+            Vec3 center = segment.center();
+            bounds = bounds.minmax(new AABB(center, center.subtract(0, segment.drop(), 0)).inflate(segment.length()));
         }
         return bounds;
     }
@@ -245,6 +357,8 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
         entityData.define(DATA_BEAM_Y, 0.0F);
         entityData.define(DATA_BEAM_Z, 0.0F);
         entityData.define(DATA_BUBBLE_FORM, false);
+        entityData.define(DATA_SEVERED_SEGMENTS, 0);
+        entityData.define(DATA_SEVER_PROGRESS, 0.0F);
     }
 
     /** @return whether the boss is travelling as a bubble cloud */
@@ -265,6 +379,9 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
     @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
+        if (DATA_SEVERED_SEGMENTS.equals(key) && level.isClientSide) {
+            startSinking();
+        }
         if (DATA_BUBBLE_FORM.equals(key)) {
             refreshDimensions();
             if (level.isClientSide && tickCount == 0 && isInBubbleForm()) {
@@ -793,7 +910,24 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
      */
     @Override
     public boolean hurt(DamageSource source, float amount) {
+        return hurt(null, source, amount);
+    }
+
+    /**
+     * Damages the boss as a whole for a hit on its main body or a tail segment and counts it toward severing the
+     * tail.
+     *
+     * @param part the tail segment hit, or null for the main body
+     * @param source the hit's damage source
+     * @param amount the hit's damage
+     * @return whether the hit was accepted
+     */
+    boolean hurt(@Nullable LeviaramPart part, DamageSource source, float amount) {
+        float health = getHealth();
         boolean hurt = super.hurt(source, amount);
+        if (level instanceof ServerLevel) {
+            severing.record(part, source, Math.max(0, health - getHealth()) / getMaxHealth());
+        }
         if (hurt && level instanceof ServerLevel server) {
             ServerPlayer player = arenaCombat.responsiblePlayer(source);
             if (player != null && !player.isCreative()) {
@@ -874,6 +1008,7 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
                         && ArenaBosses.entry(server, this).filter(
                                 entry -> entry.stage() == ArenaEntry.Stage.RECOVERING).isPresent()
                         && ArenaBosses.completeRecovery(server, this)) {
+                    regrowTail();
                     arenaCombat.completeRecovery();
                 }
                 if (isInBubbleForm() && bubbleTravel.tick()) {
@@ -889,6 +1024,7 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
         tail.tick();
         if (level.isClientSide) {
             tickLean();
+            tickSinkingSegments();
         }
         if (level.isClientSide && isAlive()) {
             tickBubbleAnimation();
@@ -1059,6 +1195,8 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
         tag.put("WaterArenaCombat", arenaCombat.save());
         tag.put("WaterSpecialAttacks", specialAttacks.save());
         tag.put("WaterBubbleTravel", bubbleTravel.save());
+        tag.putInt("SeveredSegments", getSeveredSegments());
+        tag.putFloat("SeverProgress", getSeverProgress());
     }
 
     @Override
@@ -1072,5 +1210,7 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
         specialAttacks.load(tag.getCompound("WaterSpecialAttacks"));
         setTarget(null);
         bubbleTravel.load(tag.getCompound("WaterBubbleTravel"));
+        entityData.set(DATA_SEVERED_SEGMENTS, Mth.clamp(tag.getInt("SeveredSegments"), 0, LeviaramTail.SEGMENTS));
+        entityData.set(DATA_SEVER_PROGRESS, Mth.clamp(tag.getFloat("SeverProgress"), 0, 1));
     }
 }

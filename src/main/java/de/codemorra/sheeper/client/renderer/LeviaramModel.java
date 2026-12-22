@@ -161,8 +161,9 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         return opacity;
     }
 
-    /** Draws a tail cube in the body's water tint; the tail is hidden while the body fades. */
-    static void renderTailSegment(ModelPart segment, PoseStack poses, VertexConsumer vertices, int light, int overlay) {
-        segment.render(poses, vertices, light, overlay, RED, GREEN, BLUE, 1);
+    /** Draws a tail cube in the body's water tint, with the given opacity. */
+    static void renderTailSegment(ModelPart segment, PoseStack poses, VertexConsumer vertices, int light, int overlay,
+            float alpha) {
+        segment.render(poses, vertices, light, overlay, RED, GREEN, BLUE, alpha);
     }
 }
