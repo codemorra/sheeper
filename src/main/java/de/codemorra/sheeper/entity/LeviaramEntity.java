@@ -176,7 +176,7 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
     }
 
     /** @return the minimum seconds between dodges, longer with every severed segment */
-    double getDodgeCooldownSeconds() {
+    public double getDodgeCooldownSeconds() {
         return WaterSheeperConfig.WATER_DODGE_COOLDOWN.get()
                 + WaterSheeperConfig.WATER_DODGE_COOLDOWN_PER_SEGMENT.get() * getSeveredSegments();
     }
