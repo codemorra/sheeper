@@ -57,7 +57,7 @@ public class ModEntities {
                     .noSummon()
                     .build(SheeperMod.MODID + ":lava_projectile"));
 
-    /** Summonable elemental boss types sharing the sheep model and boss foundation. */
+    /** Summonable elemental bosses sharing the boss foundation; the lightning boss keeps the sheep model. */
     public static final RegistryObject<EntityType<LightningSheeperEntity>> LIGHTNING_SHEEPER = ENTITY_TYPES.register(
             "lightning_sheeper", () -> EntityType.Builder.<LightningSheeperEntity>of(
                     LightningSheeperEntity::new, MobCategory.MISC)

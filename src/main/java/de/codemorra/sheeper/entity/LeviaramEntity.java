@@ -22,7 +22,6 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -32,7 +31,6 @@ import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
-import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.pathfinder.BlockPathTypes;
@@ -48,13 +46,14 @@ import net.minecraftforge.fluids.FluidType;
  * target. Dedicated controllers handle projectile timing and proximity pushes.
  * A separate special scheduler owns beam timing and stationary movement locks.
  */
-public class LeviaramEntity extends ElementalSheeperEntity {
-    // Counteracts vanilla sheep water slowdown; user tuning uses navigation speed.
+public class LeviaramEntity extends ElementalBossEntity {
+    // Counteracts the water's slowdown of mob movement; user tuning uses navigation speed.
     private static final double SWIM_SPEED_MULTIPLIER = 4.0D;
     private static final double LAVA_ESCAPE_SPEED = 0.16;
     private static final int DEATH_ANIMATION_TICKS = 60;
     private static final int BUBBLE_FADE_TICKS = 4;
-    private static final double BUBBLE_TORSO_HEIGHT = 15.0 / 16;
+    // Middle of the placeholder model's chest at size 1, in blocks above the feet.
+    private static final double BUBBLE_TORSO_HEIGHT = 10.5 / 16;
     public static final double BEAM_RADIUS = 0.25D;
     // Keeps the body's top below the water surface, so the boss never breaks it.
     private static final double SURFACE_MARGIN = 0.15D;
@@ -95,11 +94,11 @@ public class LeviaramEntity extends ElementalSheeperEntity {
     private WaterOrbitGoal orbitGoal;
     private WaterIdleSwimGoal idleGoal;
 
-    public LeviaramEntity(EntityType<? extends Sheep> type, Level level) {
+    public LeviaramEntity(EntityType<? extends LeviaramEntity> type, Level level) {
         super(type, level, Element.WATER);
         moveControl = new WaterSwimMoveControl(this);
         getNavigation().setCanFloat(true);
-        // This boss lives in water; ordinary sheep water avoidance must not apply.
+        // This boss lives in water; ordinary mob water avoidance must not apply.
         setPathfindingMalus(BlockPathTypes.WATER, 0.0F);
         setPathfindingMalus(BlockPathTypes.WATER_BORDER, 0.0F);
         getAttribute(ForgeMod.SWIM_SPEED.get()).setBaseValue(SWIM_SPEED_MULTIPLIER);
@@ -110,8 +109,27 @@ public class LeviaramEntity extends ElementalSheeperEntity {
      * base construction.
      */
     @Override
-    protected double getConfiguredMaxHealth() {
+    public double getConfiguredMaxHealth() {
         return arenaCombat == null ? super.getConfiguredMaxHealth() : arenaCombat.getScaledMaxHealth();
+    }
+
+    /** @return world-space mouth position used by the water beam */
+    public Vec3 getBeamOrigin() {
+        return getBeamOrigin(1);
+    }
+
+    /**
+     * @param partialTick interpolation fraction for the owner's position
+     * @return mouth-height origin scaled with the boss
+     */
+    public Vec3 getBeamOrigin(float partialTick) {
+        return getEyePosition(partialTick).add(0, -0.15 * getSizeMultiplier(), 0);
+    }
+
+    /** The sheep body's eye height, which places the beam's origin at the head. */
+    @Override
+    protected float getStandingEyeHeight(Pose pose, EntityDimensions dimensions) {
+        return 0.95F * dimensions.height;
     }
 
     @Override
@@ -571,9 +589,9 @@ public class LeviaramEntity extends ElementalSheeperEntity {
 
     /** Shows the health bar around the captured arena, even when the boss is out of entity tracking range. */
     @Override
-    protected void updateBossBarViewers(ServerBossEvent event) {
+    public void updateBossBarViewers() {
         if (waterBody() != null) {
-            updateArenaBossBarViewers(event, getArenaCenter(), getArenaRadius(), getArenaWaterMinimumY(),
+            bossCore().updateArenaBossBarViewers(getArenaCenter(), getArenaRadius(), getArenaWaterMinimumY(),
                     getArenaWaterSurfaceY(), WaterSheeperConfig.WATER_BOSS_BAR_DISTANCE.get());
         }
     }
@@ -774,7 +792,7 @@ public class LeviaramEntity extends ElementalSheeperEntity {
         }
     }
 
-    /** Anchors the cloud to the sheep model's torso where the terrain leaves room. */
+    /** Anchors the cloud to the model's chest where the terrain leaves room. */
     private void tickBubbleAnimation() {
         previousBubbleFade = bubbleFade;
         bubbleFade = Mth.clamp(bubbleFade + (isInBubbleForm() ? 1 : -1), 0, BUBBLE_FADE_TICKS);
@@ -783,7 +801,6 @@ public class LeviaramEntity extends ElementalSheeperEntity {
         }
         int count = Mth.ceil(16F * bubbleFade / BUBBLE_FADE_TICKS);
         var bubbleSize = WaterBubbleTravel.DIMENSIONS;
-        // The normal hitbox includes the legs. Its midpoint is below the torso.
         Vec3 torso = position().add(0, BUBBLE_TORSO_HEIGHT * getSizeMultiplier(), 0);
         double compactCenterY = getY() + bubbleSize.height * 0.5;
         double centerY = ArenaWater.isClearWaterColumn(level, torso, compactCenterY) ? torso.y : compactCenterY;

@@ -34,7 +34,7 @@ import net.minecraft.world.entity.projectile.Projectile;
  */
 class ElementalArenaCombat {
     private static final int HEALTH_ENTRY_TICKS = 60;
-    private final ElementalSheeperEntity boss;
+    private final ElementalBoss boss;
     private final Predicate<ServerPlayer> canDamage;
     private final Runnable resetEncounter;
     private final DoubleSupplier baseHealth;
@@ -48,7 +48,7 @@ class ElementalArenaCombat {
     private int regenerationTicks;
 
     /** Shares encounter rules while keeping each boss's settings and membership independent. */
-    ElementalArenaCombat(ElementalSheeperEntity boss, Predicate<ServerPlayer> canDamage, Runnable resetEncounter,
+    ElementalArenaCombat(ElementalBoss boss, Predicate<ServerPlayer> canDamage, Runnable resetEncounter,
             DoubleSupplier baseHealth, DoubleSupplier additionalHealthPercent, DoubleSupplier graceSeconds,
             DoubleSupplier recoveryPercent) {
         this.boss = boss;
@@ -169,7 +169,7 @@ class ElementalArenaCombat {
     void completeRecovery() {
         highestPlayerCount = 1;
         healthEntryTicks.clear();
-        boss.refreshConfiguredHealth();
+        boss.bossCore().refreshConfiguredHealth();
         resetEncounter.run();
         encounterActive = false;
         emptyTicks = 0;
@@ -197,7 +197,7 @@ class ElementalArenaCombat {
             highestPlayerCount = qualified;
             // Apply before other attacks this tick, preserving the health ratio
             // rather than reducing the progress shown by the boss bar.
-            boss.refreshConfiguredHealth();
+            boss.bossCore().refreshConfiguredHealth();
         }
     }
 
