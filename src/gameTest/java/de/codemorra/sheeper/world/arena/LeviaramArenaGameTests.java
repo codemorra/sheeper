@@ -8,8 +8,9 @@ import java.util.stream.Stream;
 
 import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
-import de.codemorra.sheeper.entity.LeviaramEntity;
 import de.codemorra.sheeper.entity.ElementalBossCore;
+import de.codemorra.sheeper.entity.LeviaramEntity;
+import de.codemorra.sheeper.entity.LeviaramPart;
 import de.codemorra.sheeper.entity.WaterProjectile;
 import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.SheeperGameTests;
@@ -40,9 +41,9 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 
 /**
  * Leviaram in a built reef, one arena for the whole flow because each arena scene costs its build and
- * cleanup: where a summon is admitted, who fights and may hurt the boss, the entry rules with window, lock, recovery
- * and fight start, the return to its home zone, health scaling, its bar, swimming, the rescue of players from lethal
- * hits, reload and victory. The arena's entry rules advance by explicit arena ticks, so the flow runs within one game
+ * cleanup: where a summon is admitted, who fights and may hurt the boss through its body and tail, the entry rules
+ * with window, lock, recovery and fight start, severing the tail and its regrowth on the return to its home zone,
+ * health scaling, its bar, swimming, the rescue of players from lethal hits, reload and victory. The arena's entry rules advance by explicit arena ticks, so the flow runs within one game
  * tick.
  */
 public final class LeviaramArenaGameTests {
@@ -54,6 +55,10 @@ public final class LeviaramArenaGameTests {
     private static final int RETURN_TICKS = 400;
     /** Ticks the waiting boss roams and must stay in its clearing. */
     private static final int HOME_TICKS = 100;
+    private static final double SEVER_THRESHOLD_PERCENT = 10.0D;
+    private static final double SPEED_LOSS_PERCENT = 10.0D;
+    private static final double DODGE_COOLDOWN = 2.0D;
+    private static final double DODGE_COOLDOWN_PER_SEGMENT = 0.5D;
 
     private LeviaramArenaGameTests() {
     }
@@ -75,6 +80,10 @@ public final class LeviaramArenaGameTests {
         context.set(WaterSheeperConfig.WATER_MINES_ENABLED, false);
         context.set(WaterSheeperConfig.WATER_MAELSTROM_ENABLED, false);
         context.set(WaterSheeperConfig.WATER_DODGE_ENABLED, false);
+        context.set(WaterSheeperConfig.WATER_DODGE_COOLDOWN, DODGE_COOLDOWN);
+        context.set(WaterSheeperConfig.WATER_DODGE_COOLDOWN_PER_SEGMENT, DODGE_COOLDOWN_PER_SEGMENT);
+        context.set(WaterSheeperConfig.WATER_SEVER_THRESHOLD, SEVER_THRESHOLD_PERCENT);
+        context.set(WaterSheeperConfig.WATER_SPEED_LOSS_PER_SEGMENT, SPEED_LOSS_PERCENT);
         context.set(WaterSheeperConfig.WATER_PROXIMITY_PUSH_RADIUS, 0.0D);
         context.set(WaterSheeperConfig.WATER_MOVEMENT_SPEED, 1.0D);
         context.set(WaterSheeperConfig.WATER_MOVEMENT_ORBIT_DISTANCE, 3.0D);
@@ -173,7 +182,6 @@ public final class LeviaramArenaGameTests {
         return boss;
     }
 
-    /** Returns the open cells against the barrier on the portal hall's side. */
     /** Returns the open cells next to the barrier on one side of it. */
     private static List<BlockPos> cellsBesideBarrier(ServerLevel level, ArenaSlots.Reservation reservation,
             Direction in) {
@@ -230,6 +238,12 @@ public final class LeviaramArenaGameTests {
         context.expect(boss.isInvulnerableTo(DamageSource.playerAttack(hiding))
                 && boss.isInvulnerableTo(DamageSource.playerAttack(outsider)),
                 "Players behind the barrier or outside the arena must not hurt the boss");
+        LeviaramPart segment = segment(context, boss, 0);
+        float health = boss.getHealth();
+        context.expect(!segment.hurt(DamageSource.playerAttack(hiding), 2.0F) && boss.getHealth() == health,
+                "A player behind the barrier must not hurt the boss through its tail, health " + boss.getHealth());
+        hit(context, boss, segment, swimmer, 0.02F);
+        boss.setHealth(boss.getMaxHealth());
         Arrow arrow = new Arrow(level, swimmer);
         context.expect(!boss.isInvulnerableTo(DamageSource.arrow(arrow, null)),
                 "Indirect damage must resolve its player through the projectile");
@@ -465,19 +479,24 @@ public final class LeviaramArenaGameTests {
     }
 
     /**
-     * Moves the boss a few blocks out of its home zone and lets every fighter leave: it swims back while it recovers
-     * and then roams only inside the zone while it waits. Starts the next fight afterwards, so the scene goes on with
+     * Severs a tail segment, moves the boss a few blocks out of its home zone and lets every fighter leave: it swims
+     * back while it recovers, regrows its tail on full recovery and then roams only inside the zone while it waits. Starts the next fight afterwards, so the scene goes on with
      * a running fight.
      */
     private static void home(GameTestContext context, ServerLevel level, ArenaSlots slots, ArenaWaterBody water,
             LeviaramEntity boss, TestPlayer swimmer, Vec3 sheltered) {
         ArenaEntry entry = slots.entry(boss.getUUID()).orElseThrow();
         Vec3 fighting = swimmer.position();
+        sever(context, boss, swimmer);
+        hit(context, boss, segment(context, boss, boss.getLastAttachedSegment()), swimmer, 0.04F);
         boss.setPos(outsideHome(context, water, boss));
         swimmer.standAt(sheltered);
         slots.tick(level);
         context.expect(entry.stage() == ArenaEntry.Stage.RECOVERING, "Everyone leaving must lock entry again");
         recoverAtHome(context, level, slots, water, boss, entry);
+        context.expect(boss.getSeveredSegments() == 0 && boss.getSeverProgress() == 0,
+                "Full recovery must regrow the tail and forget the progress on it: " + boss.getSeveredSegments()
+                        + " severed, progress " + boss.getSeverProgress());
         boss.setNoAi(false);
         for (int tick = 0; tick < HOME_TICKS; tick++) {
             slots.tick(level);
@@ -489,6 +508,47 @@ public final class LeviaramArenaGameTests {
         context.expect(entry.stage() == ArenaEntry.Stage.WAITING, "The boss must wait without players");
         swimmer.standAt(fighting);
         context.expect(slots.startFight(boss.getUUID()), "The waiting boss's fight must start again");
+    }
+
+    /**
+     * Severs the tail's last segment with a participant's hits: a hit on a front segment hurts without severing, and
+     * the hit that reaches the threshold severs without carrying its excess over to the next segment. Every severed
+     * segment slows the boss and lengthens its dodge cooldown.
+     */
+    private static void sever(GameTestContext context, LeviaramEntity boss, TestPlayer swimmer) {
+        LeviaramPart last = segment(context, boss, 4);
+        hit(context, boss, segment(context, boss, 1), swimmer, 0.08F);
+        context.near(boss.getSeverProgress(), 0, "A hit on a front segment must not count toward severing");
+        hit(context, boss, last, swimmer, 0.06F);
+        context.expect(boss.getSeveredSegments() == 0, "A hit below the threshold must not sever");
+        context.near(boss.getSeverProgress(), 0.06D, "A hit on the last segment must count the share it removed");
+        hit(context, boss, last, swimmer, 0.06F);
+        context.expect(boss.getSeveredSegments() == 1 && boss.getLastAttachedSegment() == 3,
+                "Reaching the threshold must sever the last segment: " + boss.getSeveredSegments() + " severed");
+        context.near(boss.getSeverProgress(), 0, "The severing hit's excess must not carry over to the next segment");
+        boss.tick();
+        context.expect(!last.isPickable(), "A severed segment must take no more hits");
+        context.near(boss.getSpeedFactor(), 1 - SPEED_LOSS_PERCENT / 100, "A severed segment must slow the boss");
+        context.near(boss.getDodgeCooldownSeconds(), DODGE_COOLDOWN + DODGE_COOLDOWN_PER_SEGMENT,
+                "A severed segment must lengthen the dodge cooldown");
+    }
+
+    /** Returns the tail segment at the index, which must be shown and take hits. */
+    private static LeviaramPart segment(GameTestContext context, LeviaramEntity boss, int index) {
+        LeviaramPart segment = boss.getTailSegments()[index];
+        context.expect(segment.isPickable(), "Tail segment " + index + " must take hits, boss at " + boss.position()
+                + ", segment at " + segment.position());
+        return segment;
+    }
+
+    /** Lets the player hit the tail segment for the share of the boss's maximum health; the hit must hurt the boss. */
+    private static void hit(GameTestContext context, LeviaramEntity boss, LeviaramPart segment, TestPlayer player,
+            float share) {
+        boss.invulnerableTime = 0;
+        float health = boss.getHealth();
+        context.expect(segment.hurt(DamageSource.playerAttack(player), share * boss.getMaxHealth())
+                && boss.getHealth() < health, "A participant's hit on tail segment " + segment.index()
+                        + " must hurt the boss: health " + health + " to " + boss.getHealth());
     }
 
     /** Finds a water position a few blocks outside the home zone where the boss fits, at its current height. */
@@ -574,11 +634,13 @@ public final class LeviaramArenaGameTests {
     }
 
     /**
-     * Unloads the boss and loads it again as from its chunk; only the encounter boss may come back, and a refused one
-     * must leave no bar behind.
+     * Unloads the boss with a severed segment and progress on the next one and loads it again as from its chunk; only
+     * the encounter boss may come back, with its tail as it was, and a refused one must leave no bar behind.
      */
     private static LeviaramEntity reload(GameTestContext context, ServerLevel level, ArenaSlots slots,
             ArenaSlots.Reservation reservation, LeviaramEntity boss, TestPlayer swimmer) {
+        hit(context, boss, segment(context, boss, 4), swimmer, 0.12F);
+        hit(context, boss, segment(context, boss, 3), swimmer, 0.04F);
         boss.setHealth(boss.getMaxHealth() * 0.75F);
         CompoundTag saved = boss.saveWithoutId(new CompoundTag());
         boss.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
@@ -600,6 +662,9 @@ public final class LeviaramArenaGameTests {
         context.expect(level.getEntity(loaded.getUUID()) == loaded && !loaded.isRemoved() && loaded.isCombatReady(),
                 "The encounter boss must come back from its chunk: " + slots.encounter(reservation));
         context.near(loaded.getHealth() / loaded.getMaxHealth(), 0.75D, "Reload must keep the boss's health");
+        context.expect(loaded.getSeveredSegments() == 1, "Reload must keep the severed segments: "
+                + loaded.getSeveredSegments());
+        context.near(loaded.getSeverProgress(), 0.04D, "Reload must keep the progress on the last segment");
         return loaded;
     }
 
