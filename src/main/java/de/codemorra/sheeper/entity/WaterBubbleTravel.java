@@ -112,7 +112,7 @@ final class WaterBubbleTravel {
                 }
             }
             beginTravel(List.of(end), true);
-            nextDodgeAt = now + SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_DODGE_COOLDOWN.get());
+            nextDodgeAt = now + SheeperConfig.secondsToTicks(boss.getDodgeCooldownSeconds());
             return true;
         }
         return false;
@@ -302,7 +302,7 @@ final class WaterBubbleTravel {
         }
 
         Vec3 motion = next.subtract(current);
-        double speed = dodging && !returning ? DODGE_MOVEMENT_PER_TICK : MOVEMENT_PER_TICK;
+        double speed = (dodging && !returning ? DODGE_MOVEMENT_PER_TICK : MOVEMENT_PER_TICK) * boss.getSpeedFactor();
         if (motion.lengthSqr() > speed * speed) {
             motion = motion.normalize().scale(speed);
         }

@@ -72,8 +72,9 @@ public final class WaterSheeperConfig {
             .defineInRange("boss.movement.intervalMaxSeconds", 2.0, 0.05, 10.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_MOVEMENT_SPEED = BUILDER
-            .comment("Navigation speed multiplier for approaching and circling players. 0 disables movement.")
-            .defineInRange("boss.movement.speedMultiplier", 1.0, 0.0, 3.0);
+            .comment("Navigation speed multiplier for approaching and circling players. 0 disables movement.",
+                    "Each severed tail segment slows all of the boss's movement further, see boss.body.")
+            .defineInRange("boss.movement.speedMultiplier", 1.65, 0.0, 3.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_MOVEMENT_ORBIT_DISTANCE = BUILDER
             .comment("Preferred distance for circling the selected player in blocks.",
@@ -169,14 +170,25 @@ public final class WaterSheeperConfig {
                     "Applies at once; severed segments stay severed until the boss fully recovers.")
             .defineInRange("boss.body.severThresholdPercent", 6.0, 1.0, 19.0);
 
+    public static final ForgeConfigSpec.DoubleValue WATER_SPEED_LOSS_PER_SEGMENT = BUILDER
+            .comment("Percent of its full speed the boss loses with each severed tail segment, in every movement:",
+                    "circling, sprinting, idling, returning home, approaching the maelstrom and travelling as bubbles.",
+                    "0 keeps the speed; at most 19, so the boss keeps some speed without its tail. Applies at once.")
+            .defineInRange("boss.body.speedLossPercentPerSegment", 10.0, 0.0, 19.0);
+
     /** Defensive bubble dodge. */
     public static final ForgeConfigSpec.BooleanValue WATER_DODGE_ENABLED = BUILDER
-            .comment("Allows the boss to evade incoming player projectiles as a bubble cloud.")
+            .comment("Allows the boss to dodge incoming player projectiles; switches no other movement.")
             .define("boss.defense.dodgeEnabled", true);
 
     public static final ForgeConfigSpec.DoubleValue WATER_DODGE_COOLDOWN = BUILDER
-            .comment("Minimum seconds between defensive bubble dodges.")
-            .defineInRange("boss.defense.dodgeCooldownSeconds", 3.0, 1.0, 20.0);
+            .comment("Minimum seconds between dodges while the whole tail is attached.")
+            .defineInRange("boss.defense.dodgeCooldownSeconds", 2.0, 1.0, 20.0);
+
+    public static final ForgeConfigSpec.DoubleValue WATER_DODGE_COOLDOWN_PER_SEGMENT = BUILDER
+            .comment("Seconds added to the dodge cooldown per severed tail segment. 0 keeps the cooldown.",
+                    "Applies from the next dodge.")
+            .defineInRange("boss.defense.dodgeCooldownPerSegmentSeconds", 0.6, 0.0, 5.0);
 
     /** Water projectile attack. */
     public static final ForgeConfigSpec.BooleanValue WATER_PROJECTILE_ENABLED = BUILDER

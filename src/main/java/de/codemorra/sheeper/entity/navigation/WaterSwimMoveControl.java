@@ -44,7 +44,9 @@ public final class WaterSwimMoveControl extends MoveControl {
             boss.setYRot(rotlerp(boss.getYRot(), yaw, 20.0F));
             boss.yBodyRot = boss.getYRot();
         }
-        float speed = (float) (speedModifier * boss.getAttributeValue(Attributes.MOVEMENT_SPEED));
+        // Every route of the boss swims through here, so severed segments slow all of them alike.
+        float speed = (float) (speedModifier * boss.getAttributeValue(Attributes.MOVEMENT_SPEED)
+                * boss.getSpeedFactor());
         boss.setSpeed(speed);
         // Steer toward the waypoint even while the body is still turning. Pure
         // forward thrust otherwise traces circles around close water nodes.
