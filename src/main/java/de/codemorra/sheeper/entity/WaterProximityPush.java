@@ -48,8 +48,8 @@ final class WaterProximityPush {
      */
     void tick(List<ServerPlayer> participants) {
         double radius = WaterSheeperConfig.WATER_PROXIMITY_PUSH_RADIUS.get();
-        double horizontal = WaterSheeperConfig.WATER_PROXIMITY_PUSH_STRENGTH.get();
-        double upward = WaterSheeperConfig.WATER_PROXIMITY_PUSH_UPWARD_STRENGTH.get();
+        double horizontal = WaterSheeperConfig.WATER_PROXIMITY_PUSH_HORIZONTAL_SPEED.get();
+        double upward = WaterSheeperConfig.WATER_PROXIMITY_PUSH_UPWARD_SPEED.get();
         double damage = WaterSheeperConfig.WATER_PROXIMITY_PUSH_DAMAGE.get();
         if (!WaterSheeperConfig.WATER_PROXIMITY_PUSH_ENABLED.get()
                 || !(boss.level instanceof ServerLevel level) || radius == 0

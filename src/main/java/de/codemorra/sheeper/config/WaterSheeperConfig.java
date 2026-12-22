@@ -130,7 +130,7 @@ public final class WaterSheeperConfig {
                     "Limited below melee entry distance and within enabled proximity push reach; approaching players cause no retreat.")
             .defineInRange("boss.movement.closeRange.stopDistanceBlocks", 2.0, 0.1, 10.0);
 
-    /** Water boss proximity attack and the launch speeds shared with mines. */
+    /** Water boss proximity push. */
     public static final ForgeConfigSpec.BooleanValue WATER_PROXIMITY_PUSH_ENABLED = BUILDER
             .comment("Allows the boss to damage and push players who stay too close.")
             .define("boss.attacks.proximityPush.enabled", true);
@@ -150,15 +150,15 @@ public final class WaterSheeperConfig {
             .comment("Damage per proximity push in health points; 2 = one heart. 0 disables damage, keeping knockback.")
             .defineInRange("boss.attacks.proximityPush.damage", 3.66, 0.0, 20.0);
 
-    public static final ForgeConfigSpec.DoubleValue WATER_PROXIMITY_PUSH_STRENGTH = BUILDER
-            .comment("Horizontal launch velocity in blocks per tick away from the boss or an exploding mine.",
-                    "0 disables horizontal launch from these attacks.")
-            .defineInRange("boss.attacks.knockback.horizontalSpeedBlocksPerTick", 2.0, 0.0, 3.9);
+    public static final ForgeConfigSpec.DoubleValue WATER_PROXIMITY_PUSH_HORIZONTAL_SPEED = BUILDER
+            .comment("Horizontal launch velocity in blocks per tick away from the boss.",
+                    "0 disables horizontal launch from proximity pushes.")
+            .defineInRange("boss.attacks.proximityPush.horizontalSpeedBlocksPerTick", 2.0, 0.0, 3.9);
 
-    public static final ForgeConfigSpec.DoubleValue WATER_PROXIMITY_PUSH_UPWARD_STRENGTH = BUILDER
-            .comment("Upward launch velocity in blocks per tick from proximity pushes and mine blasts.",
-                    "0 disables upward launch from these attacks.")
-            .defineInRange("boss.attacks.knockback.upwardSpeedBlocksPerTick", 1.0, 0.0, 3.9);
+    public static final ForgeConfigSpec.DoubleValue WATER_PROXIMITY_PUSH_UPWARD_SPEED = BUILDER
+            .comment("Upward launch velocity in blocks per tick from proximity pushes.",
+                    "0 disables upward launch from proximity pushes.")
+            .defineInRange("boss.attacks.proximityPush.upwardSpeedBlocksPerTick", 1.0, 0.0, 3.9);
 
     /** Defensive bubble dodge. */
     public static final ForgeConfigSpec.BooleanValue WATER_DODGE_ENABLED = BUILDER
@@ -289,6 +289,16 @@ public final class WaterSheeperConfig {
     public static final ForgeConfigSpec.DoubleValue WATER_MINES_FUSE = BUILDER
             .comment("Seconds from a mine appearing until it explodes.")
             .defineInRange("boss.attacks.mines.fuseSeconds", 2.2, 0.2, 5.0);
+
+    public static final ForgeConfigSpec.DoubleValue WATER_MINES_HORIZONTAL_SPEED = BUILDER
+            .comment("Horizontal launch velocity in blocks per tick away from an exploding mine, by its pressure wave.",
+                    "0 disables horizontal launch from mines.")
+            .defineInRange("boss.attacks.mines.horizontalSpeedBlocksPerTick", 2.0, 0.0, 3.9);
+
+    public static final ForgeConfigSpec.DoubleValue WATER_MINES_UPWARD_SPEED = BUILDER
+            .comment("Upward launch velocity in blocks per tick from a mine's pressure wave.",
+                    "0 disables upward launch from mines.")
+            .defineInRange("boss.attacks.mines.upwardSpeedBlocksPerTick", 1.0, 0.0, 3.9);
 
     /** Maelstrom preparation. */
     public static final ForgeConfigSpec.BooleanValue WATER_MAELSTROM_ENABLED = BUILDER

@@ -30,8 +30,8 @@ final class WaterCombatSettings {
         double pushRadius = WaterSheeperConfig.WATER_PROXIMITY_PUSH_RADIUS.get();
         boolean pushEnabled = WaterSheeperConfig.WATER_PROXIMITY_PUSH_ENABLED.get() && pushRadius > 0
                 && (WaterSheeperConfig.WATER_PROXIMITY_PUSH_DAMAGE.get() > 0
-                || WaterSheeperConfig.WATER_PROXIMITY_PUSH_STRENGTH.get() > 0
-                || WaterSheeperConfig.WATER_PROXIMITY_PUSH_UPWARD_STRENGTH.get() > 0);
+                || WaterSheeperConfig.WATER_PROXIMITY_PUSH_HORIZONTAL_SPEED.get() > 0
+                || WaterSheeperConfig.WATER_PROXIMITY_PUSH_UPWARD_SPEED.get() > 0);
         if (pushEnabled) {
             maximum = Math.min(maximum, pushRadius);
         }
