@@ -2,55 +2,50 @@ package de.codemorra.sheeper.client.renderer.layer;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.client.renderer.LeviaramModel;
 import de.codemorra.sheeper.entity.LeviaramEntity;
 import de.codemorra.sheeper.util.ResourceLocations;
-import net.minecraft.client.model.SheepModel;
 import net.minecraft.client.model.geom.EntityModelSet;
-import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.world.entity.animal.Sheep;
 
-/** Uses the existing red eye texture without the elemental body's blue tint. */
-public final class WaterBeamEyesLayer extends RenderLayer<Sheep, SheepModel<Sheep>> {
+/** Uses the existing red eye texture without the body's water tint. */
+public final class WaterBeamEyesLayer extends RenderLayer<LeviaramEntity, LeviaramModel> {
     private static final RenderType EYES = RenderType.eyes(ResourceLocations.create(
             SheeperMod.MODID, "textures/entity/sheeper_eyes.png"));
-    private final SheepModel<Sheep> eyes;
+    private final ModelPart eyes;
+    private final ModelPart head;
 
     /**
-     * Creates an untinted eye model so the red warning remains visible on the blue
-     * body.
+     * Creates untinted eye cubes so the red warning remains visible on the blue body.
      *
-     * @param parent sheep renderer supplying the animated parent model
-     * @param models baked model set used to create a matching sheep eye model
+     * @param parent renderer supplying the animated body model
+     * @param models baked model set holding Leviaram's eye layer
      */
-    public WaterBeamEyesLayer(RenderLayerParent<Sheep, SheepModel<Sheep>> parent, EntityModelSet models) {
+    public WaterBeamEyesLayer(RenderLayerParent<LeviaramEntity, LeviaramModel> parent, EntityModelSet models) {
         super(parent);
-        eyes = new SheepModel<>(models.bakeLayer(ModelLayers.SHEEP));
+        eyes = models.bakeLayer(LeviaramModel.EYES_LAYER);
+        head = eyes.getChild("head");
     }
 
-    /**
-     * Renders only the synchronized warning, using the parent's current pose and
-     * animations.
-     */
+    /** Renders only the synchronized warning, turned with the body's head. */
     @Override
-    public void render(PoseStack poses, MultiBufferSource buffers, int light, Sheep sheep,
+    public void render(PoseStack poses, MultiBufferSource buffers, int light, LeviaramEntity boss,
             float limbSwing, float limbSwingAmount, float partialTick, float age, float yaw, float pitch) {
-        if (!(sheep instanceof LeviaramEntity boss) || sheep.isInvisible()) {
+        if (boss.isInvisible()) {
             return;
         }
         float intensity = boss.getBeamEyeIntensity(partialTick) * boss.getBubbleBodyOpacity(partialTick);
         if (intensity <= 0.0F) {
             return;
         }
-        getParentModel().copyPropertiesTo(eyes);
-        eyes.prepareMobModel(sheep, limbSwing, limbSwingAmount, partialTick);
-        eyes.setupAnim(sheep, limbSwing, limbSwingAmount, age, yaw, pitch);
-        eyes.renderToBuffer(poses, buffers.getBuffer(EYES), LightTexture.FULL_BRIGHT,
-                OverlayTexture.NO_OVERLAY, intensity, intensity, intensity, 1.0F);
+        head.copyFrom(getParentModel().head());
+        eyes.render(poses, buffers.getBuffer(EYES), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
+                intensity, intensity, intensity, 1.0F);
     }
 }

@@ -17,6 +17,8 @@ import net.minecraftforge.client.ConfigScreenHandler;
 import de.codemorra.sheeper.client.renderer.ArenaAltarRenderer;
 import de.codemorra.sheeper.client.renderer.ArenaBarrierRenderer;
 import de.codemorra.sheeper.client.renderer.ElementalSheeperRenderer;
+import de.codemorra.sheeper.client.renderer.LeviaramModel;
+import de.codemorra.sheeper.client.renderer.LeviaramRenderer;
 import de.codemorra.sheeper.client.renderer.LavaProjectileRenderer;
 import de.codemorra.sheeper.client.renderer.LavaSheeperRenderer;
 import de.codemorra.sheeper.client.renderer.LightningStrikeRenderer;
@@ -146,6 +148,13 @@ public class ClientModEvents {
     private ClientModEvents() {
     }
 
+    /** Registers the layers of the mod's own entity models. */
+    @SubscribeEvent
+    public static void registerLayerDefinitions(EntityRenderersEvent.RegisterLayerDefinitions event) {
+        event.registerLayerDefinition(LeviaramModel.LAYER, LeviaramModel::createBodyLayer);
+        event.registerLayerDefinition(LeviaramModel.EYES_LAYER, LeviaramModel::createEyesLayer);
+    }
+
     /**
      * Registers entity renderers for custom entities.
      * 
@@ -160,7 +169,7 @@ public class ClientModEvents {
         event.registerEntityRenderer(ModEntities.LIGHTNING_SHEEPER.get(), ElementalSheeperRenderer::new);
         event.registerEntityRenderer(ModEntities.LIGHTNING_STRIKE.get(), LightningStrikeRenderer::new);
         event.registerEntityRenderer(EntityType.LIGHTNING_BOLT, RainbowLightningBoltRenderer::new);
-        event.registerEntityRenderer(ModEntities.LEVIARAM.get(), ElementalSheeperRenderer::new);
+        event.registerEntityRenderer(ModEntities.LEVIARAM.get(), LeviaramRenderer::new);
         event.registerEntityRenderer(ModEntities.WATER_PROJECTILE.get(), WaterProjectileRenderer::new);
 
         event.registerEntityRenderer(

@@ -9,7 +9,7 @@ import java.util.stream.Stream;
 import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.entity.LeviaramEntity;
-import de.codemorra.sheeper.entity.ElementalSheeperEntity;
+import de.codemorra.sheeper.entity.ElementalBossCore;
 import de.codemorra.sheeper.entity.WaterProjectile;
 import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.SheeperGameTests;
@@ -559,16 +559,16 @@ public final class LeviaramArenaGameTests {
                         + shot.isRemoved() + ", player at " + viewer.position() + ", surface " + water.surfaceY());
 
         viewer.bossPackets.clear();
-        ElementalSheeperEntity.updateBossBars(level);
+        ElementalBossCore.updateBossBars(level);
         context.expect(barChanges(viewer).equals(List.of("add BLUE")),
                 "A player over the water must see the boss's blue bar");
         // The bar follows the configured distance from the water's edge without the boss ticking.
         Vec3 edge = Vec3.atBottomCenterOf(boss.getArenaCenter()).add(boss.getCombatRadius(), 0, 0);
         viewer.standAt(new Vec3(edge.x + BAR_DISTANCE - 0.5D, water.surfaceY(), edge.z));
-        ElementalSheeperEntity.updateBossBars(level);
+        ElementalBossCore.updateBossBars(level);
         context.expect(barChanges(viewer).isEmpty(), "A player within the bar distance must keep the bar");
         viewer.standAt(new Vec3(edge.x + BAR_DISTANCE + 0.5D, water.surfaceY(), edge.z));
-        ElementalSheeperEntity.updateBossBars(level);
+        ElementalBossCore.updateBossBars(level);
         context.expect(barChanges(viewer).equals(List.of("remove")),
                 "A player beyond the bar distance must lose the bar while the boss does not tick");
     }
@@ -590,7 +590,7 @@ public final class LeviaramArenaGameTests {
         context.expect(level.getEntity(stranger.getUUID()) == null,
                 "A saved boss that is not the arena's encounter boss must be refused");
         barChanges(swimmer);
-        ElementalSheeperEntity.updateBossBars(level);
+        ElementalBossCore.updateBossBars(level);
         context.expect(barChanges(swimmer).isEmpty(),
                 "A refused boss must not show its bar to players in the arena");
         LeviaramEntity loaded = ModEntities.LEVIARAM.get().create(level);

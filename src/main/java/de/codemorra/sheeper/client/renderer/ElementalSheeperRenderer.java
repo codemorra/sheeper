@@ -2,13 +2,10 @@ package de.codemorra.sheeper.client.renderer;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Vector3f;
 import de.codemorra.sheeper.client.LightningWorldRender;
 import de.codemorra.sheeper.client.renderer.layer.ElementalFleeceLayer;
-import de.codemorra.sheeper.client.renderer.layer.WaterBeamEyesLayer;
 import de.codemorra.sheeper.entity.ElementalSheeperEntity;
 import de.codemorra.sheeper.entity.LightningSheeperEntity;
-import de.codemorra.sheeper.entity.LeviaramEntity;
 import net.minecraft.client.model.SheepModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
@@ -22,7 +19,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.entity.animal.Sheep;
 
 /**
- * Keeps the sheep body and fleece, adding server-sized elemental presentation.
+ * Keeps the sheep body and fleece of the sheep-shaped elemental bosses, adding server-sized elemental presentation.
  */
 public class ElementalSheeperRenderer extends SheepRenderer {
     private float bodyOpacity = 1;
@@ -32,12 +29,9 @@ public class ElementalSheeperRenderer extends SheepRenderer {
         model = new ElementalBodyModel(context.bakeLayer(ModelLayers.SHEEP));
         layers.removeIf(SheepFurLayer.class::isInstance);
         addLayer(new ElementalFleeceLayer(this, context.getModelSet()));
-        addLayer(new WaterBeamEyesLayer(this, context.getModelSet()));
     }
 
-    /**
-     * Draws the water tube outside the sheep model's rotation and scale transforms.
-     */
+    /** Draws the lightning travel arc outside the sheep model's rotation and scale transforms. */
     @Override
     public void render(Sheep sheep, float yaw, float partialTick, PoseStack poses, MultiBufferSource buffers,
             int light) {
@@ -58,15 +52,7 @@ public class ElementalSheeperRenderer extends SheepRenderer {
             shadowRadius = 0;
             return;
         }
-        poses.pushPose();
-        if (sheep instanceof LeviaramEntity boss) {
-            poses.translate(0, -boss.getDeathSinkOffset(partialTick), 0);
-        }
         super.render(sheep, yaw, partialTick, poses, buffers, light);
-        poses.popPose();
-        if (sheep instanceof LeviaramEntity boss && boss.isAlive() && !boss.isInvisible()) {
-            WaterBeamRenderer.render(boss, poses, buffers, light, partialTick);
-        }
     }
 
     /** Selects alpha blending for the model while it dissolves or rematerializes. */
@@ -78,10 +64,7 @@ public class ElementalSheeperRenderer extends SheepRenderer {
         return super.getRenderType(sheep, visible, translucent, glowing);
     }
 
-    /**
-     * Keeps a visible beam segment rendered even when the boss itself is outside
-     * the view.
-     */
+    /** Keeps a visible travel arc rendered even when the boss itself is outside the view. */
     @Override
     public boolean shouldRender(Sheep sheep, Frustum frustum, double x, double y, double z) {
         if (sheep instanceof LightningSheeperEntity bolt) {
@@ -96,11 +79,6 @@ public class ElementalSheeperRenderer extends SheepRenderer {
                 }
             }
         }
-        if (sheep instanceof LeviaramEntity boss && boss.getBeamOffset().lengthSqr() > 0
-                && frustum.isVisible(new AABB(boss.getBeamOrigin(), boss.getBeamOrigin().add(boss.getBeamOffset()))
-                        .inflate(LeviaramEntity.BEAM_RADIUS))) {
-            return true;
-        }
         return super.shouldRender(sheep, frustum, x, y, z);
     }
 
@@ -111,37 +89,17 @@ public class ElementalSheeperRenderer extends SheepRenderer {
     protected void scale(Sheep sheep, PoseStack poses, float partialTick) {
         super.scale(sheep, poses, partialTick);
         float size = ((ElementalSheeperEntity) sheep).getSizeMultiplier();
-        float dissolve = sheep instanceof LeviaramEntity boss ? boss.getDeathBodyScale(partialTick) : 1;
-        poses.scale(size * dissolve, size * dissolve, size * dissolve);
-        shadowRadius = 0.7F * size * dissolve * bodyOpacity;
+        poses.scale(size, size, size);
+        shadowRadius = 0.7F * size * bodyOpacity;
     }
 
-    /**
-     * Spins the complete water boss model without letting head AI counteract the
-     * vortex.
-     */
-    @Override
-    protected void setupRotations(Sheep sheep, PoseStack poses, float age, float yaw, float partialTick) {
-        super.setupRotations(sheep, poses, age, yaw, partialTick);
-        if (sheep instanceof LeviaramEntity boss) {
-            poses.mulPose(Vector3f.YP.rotationDegrees(boss.getMaelstromRotation(partialTick)));
-            float progress = boss.getDeathAnimationProgress(partialTick);
-            float tilt = progress * progress * (3 - 2 * progress);
-            poses.mulPose(Vector3f.ZP.rotationDegrees(70 * tilt));
-        }
-    }
-
-    /** Keeps the arena bosses aligned with their custom death effects. */
+    /** Keeps the arena boss aligned with its custom death effect. */
     @Override
     protected float getFlipDegrees(Sheep sheep) {
-        return sheep instanceof LeviaramEntity || sheep instanceof LightningSheeperEntity
-                ? 0 : super.getFlipDegrees(sheep);
+        return sheep instanceof LightningSheeperEntity ? 0 : super.getFlipDegrees(sheep);
     }
 
     private static float elementalBodyOpacity(Sheep sheep, float partialTick) {
-        if (sheep instanceof LeviaramEntity boss) {
-            return boss.getBubbleBodyOpacity(partialTick);
-        }
         return sheep instanceof LightningSheeperEntity boss ? boss.getDeathBodyOpacity(partialTick) : 1;
     }
 
@@ -167,11 +125,6 @@ public class ElementalSheeperRenderer extends SheepRenderer {
                     red = 0.45F;
                     green = 0.55F;
                     blue = 0.7F;
-                }
-                case WATER -> {
-                    red = 0.4F;
-                    green = 0.8F;
-                    blue = 0.85F;
                 }
             }
         }

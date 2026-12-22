@@ -4,7 +4,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import de.codemorra.sheeper.entity.ElementalSheeperEntity;
 import de.codemorra.sheeper.entity.LightningSheeperEntity;
-import de.codemorra.sheeper.entity.LeviaramEntity;
 import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.SheepFurModel;
@@ -28,7 +27,6 @@ import net.minecraftforge.client.model.pipeline.VertexConsumerWrapper;
 public class ElementalFleeceLayer extends SheepFurLayer {
     private static final ResourceLocation SHEEP_FUR = ResourceLocations.create("minecraft",
             "textures/entity/sheep/sheep_fur.png");
-    private static final ResourceLocation WATER = ResourceLocations.create("minecraft", "block/water_flow");
     private static final ResourceLocation LIGHTNING = ResourceLocations.create("minecraft",
             "textures/entity/creeper/creeper_armor.png");
 
@@ -42,10 +40,8 @@ public class ElementalFleeceLayer extends SheepFurLayer {
     @Override
     public void render(PoseStack poses, MultiBufferSource buffers, int light, Sheep sheep,
             float limbSwing, float limbSwingAmount, float partialTick, float age, float yaw, float pitch) {
-        float opacity = sheep instanceof LeviaramEntity water ? water.getBubbleBodyOpacity(partialTick) : 1;
-        if (sheep instanceof LightningSheeperEntity lightning) {
-            opacity = lightning.getDeathBodyOpacity(partialTick);
-        }
+        float opacity = sheep instanceof LightningSheeperEntity lightning
+                ? lightning.getDeathBodyOpacity(partialTick) : 1;
         MultiBufferSource baseFleece = opacity < 1 && !sheep.isInvisible() ? fadingFleece(buffers, opacity) : buffers;
         // The translucent surfaces need the dyed fleece underneath.
         super.render(poses, baseFleece, light, sheep, limbSwing, limbSwingAmount, partialTick, age, yaw, pitch);
@@ -67,12 +63,6 @@ public class ElementalFleeceLayer extends SheepFurLayer {
                 fleece.renderToBuffer(poses, sparks, LightTexture.FULL_BRIGHT,
                         OverlayTexture.NO_OVERLAY, pulse * 0.7F * opacity, pulse * 0.85F * opacity,
                         pulse * opacity, opacity);
-            }
-            case WATER -> {
-                float shimmer = 0.58F + 0.08F * Mth.sin(age * 0.08F);
-                float flow = age * 0.002F % 1.0F;
-                fleece.renderToBuffer(poses, blockSurface(buffers, WATER, surfaceOffset, flow), light,
-                        OverlayTexture.NO_OVERLAY, 0.3F, 0.8F, 1.0F, shimmer * opacity);
             }
         }
     }

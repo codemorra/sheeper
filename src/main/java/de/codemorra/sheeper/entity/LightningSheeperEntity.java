@@ -24,7 +24,6 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -103,7 +102,7 @@ public class LightningSheeperEntity extends ElementalSheeperEntity {
     }
 
     @Override
-    protected double getConfiguredMaxHealth() {
+    public double getConfiguredMaxHealth() {
         return arenaCombat == null ? super.getConfiguredMaxHealth() : arenaCombat.getScaledMaxHealth();
     }
 
@@ -250,9 +249,9 @@ public class LightningSheeperEntity extends ElementalSheeperEntity {
 
     /** Keeps the bar tied to the storm arena while the boss teleports. */
     @Override
-    protected void updateBossBarViewers(ServerBossEvent event) {
+    public void updateBossBarViewers() {
         if (arena != null) {
-            updateArenaBossBarViewers(event, arena.center(), arena.radius(), arena.minimumY(), arena.maximumY(),
+            bossCore().updateArenaBossBarViewers(arena.center(), arena.radius(), arena.minimumY(), arena.maximumY(),
                     LightningSheeperConfig.LIGHTNING_BOSS_BAR_DISTANCE.get());
         }
     }
