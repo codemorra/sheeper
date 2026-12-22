@@ -104,7 +104,8 @@ final class LeviaramTail {
             }
             // A short trail leaves the remaining segments gathered at its end.
             Vec3 center = step < 1.0E-9 ? next : previous.lerp(next, Math.min(1, (target - walked) / step));
-            place(parts[index], center, snap, !hidden && isOpenWater(boss.level, center));
+            boolean attached = index <= boss.getLastAttachedSegment();
+            place(parts[index], center, snap, !hidden && attached && isOpenWater(boss.level, center));
         }
         while (trail.size() > used) {
             trail.removeLast();

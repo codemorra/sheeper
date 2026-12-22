@@ -160,6 +160,15 @@ public final class WaterSheeperConfig {
                     "0 disables upward launch from proximity pushes.")
             .defineInRange("boss.attacks.proximityPush.upwardSpeedBlocksPerTick", 1.0, 0.0, 3.9);
 
+    /** Water boss body. */
+    public static final ForgeConfigSpec.DoubleValue WATER_SEVER_THRESHOLD = BUILDER
+            .comment("Share of the boss's maximum health in percent that hits on its last attached tail segment must",
+                    "remove to sever it. Segments come off one at a time from the tail's end; damage beyond the share",
+                    "does not carry over to the next segment, and hits on other parts only cost health.",
+                    "At least 1, so the tail always matters; at most 19, so five segments cost less than full health.",
+                    "Applies at once; severed segments stay severed until the boss fully recovers.")
+            .defineInRange("boss.body.severThresholdPercent", 6.0, 1.0, 19.0);
+
     /** Defensive bubble dodge. */
     public static final ForgeConfigSpec.BooleanValue WATER_DODGE_ENABLED = BUILDER
             .comment("Allows the boss to evade incoming player projectiles as a bubble cloud.")
