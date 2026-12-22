@@ -321,15 +321,15 @@ final class WaterMineAttack {
         return radius * 4 + CONTACT_MARGIN;
     }
 
-    /** Uses the same launch strengths and arena protection as the proximity knockback. */
+    /** Launches with the mines' own speeds and the same arena protection as the proximity push. */
     private static void push(ServerPlayer player, Vec3 center) {
         Vec3 away = new Vec3(player.getX() - center.x, 0, player.getZ() - center.z);
         if (away.lengthSqr() < 1.0E-8) {
             away = new Vec3(1, 0, 0);
         }
-        Vec3 velocity = away.normalize().scale(WaterSheeperConfig.WATER_PROXIMITY_PUSH_STRENGTH.get());
+        Vec3 velocity = away.normalize().scale(WaterSheeperConfig.WATER_MINES_HORIZONTAL_SPEED.get());
         WaterImpulse.apply(player,
-                new Vec3(velocity.x, WaterSheeperConfig.WATER_PROXIMITY_PUSH_UPWARD_STRENGTH.get(), velocity.z));
+                new Vec3(velocity.x, WaterSheeperConfig.WATER_MINES_UPWARD_SPEED.get(), velocity.z));
         player.connection.send(new ClientboundSetEntityMotionPacket(player));
         player.hurtMarked = false;
     }
