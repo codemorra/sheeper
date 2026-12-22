@@ -6,7 +6,7 @@ import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.config.SheeperConfig;
-import de.codemorra.sheeper.entity.AbyssSheeperEntity;
+import de.codemorra.sheeper.entity.LeviaramEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.level.pathfinder.Path;
@@ -19,11 +19,11 @@ import net.minecraft.world.phys.Vec3;
  * inside it.
  */
 public final class WaterIdleSwimGoal extends Goal {
-    private final AbyssSheeperEntity boss;
+    private final LeviaramEntity boss;
     private long nextPlanTick;
 
     /** @param boss owner whose captured arena bounds constrain every idle route */
-    public WaterIdleSwimGoal(AbyssSheeperEntity boss) {
+    public WaterIdleSwimGoal(LeviaramEntity boss) {
         this.boss = boss;
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }

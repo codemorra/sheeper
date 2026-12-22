@@ -39,7 +39,7 @@ final class WaterMaelstromAttack {
         IDLE, APPROACH, ROTATION, ASCENT, MEDIUM_PULL, STRONG_PULL, DESCENT, RECOVERY
     }
 
-    private final AbyssSheeperEntity boss;
+    private final LeviaramEntity boss;
     private final WaterMaelstromSuction suction = new WaterMaelstromSuction();
     private final WaterMaelstromWave wave;
     private Phase phase = Phase.IDLE;
@@ -52,7 +52,7 @@ final class WaterMaelstromAttack {
     private float rotationDegrees;
 
     /** @param boss owner whose existing swimming navigation handles the approach */
-    WaterMaelstromAttack(AbyssSheeperEntity boss) {
+    WaterMaelstromAttack(LeviaramEntity boss) {
         this.boss = boss;
         wave = new WaterMaelstromWave(boss);
     }

@@ -56,7 +56,7 @@ public class WaterProjectile extends Projectile {
     @Override
     public void setOwner(@Nullable Entity owner) {
         super.setOwner(owner);
-        arenaOwner = owner instanceof AbyssSheeperEntity ? owner.getUUID() : null;
+        arenaOwner = owner instanceof LeviaramEntity ? owner.getUUID() : null;
     }
 
     @Override
@@ -76,7 +76,7 @@ public class WaterProjectile extends Projectile {
             // Retire boss shots when the attack is disabled or the boss is defeated, and at the fight area's end:
             // they fly on above the water, but never out of the arena or into the portal cave.
             if (arenaOwner == null || !WaterSheeperConfig.WATER_PROJECTILE_ENABLED.get()
-                    || getOwner() instanceof AbyssSheeperEntity boss && !boss.isAlive()
+                    || getOwner() instanceof LeviaramEntity boss && !boss.isAlive()
                     || flightTicks >= SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_PROJECTILE_LIFETIME.get())
                     || !level.getChunkSource().hasChunk(chunkPosition().x, chunkPosition().z)
                     || !ArenaWaterBody.isInFightArea((ServerLevel) level, start)) {

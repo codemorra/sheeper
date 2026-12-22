@@ -48,7 +48,7 @@ import net.minecraftforge.fluids.FluidType;
  * target. Dedicated controllers handle projectile timing and proximity pushes.
  * A separate special scheduler owns beam timing and stationary movement locks.
  */
-public class AbyssSheeperEntity extends ElementalSheeperEntity {
+public class LeviaramEntity extends ElementalSheeperEntity {
     // Counteracts vanilla sheep water slowdown; user tuning uses navigation speed.
     private static final double SWIM_SPEED_MULTIPLIER = 4.0D;
     private static final double LAVA_ESCAPE_SPEED = 0.16;
@@ -59,21 +59,21 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
     // Keeps the body's top below the water surface, so the boss never breaks it.
     private static final double SURFACE_MARGIN = 0.15D;
     private static final EntityDataAccessor<Float> DATA_BEAM_EYES = SynchedEntityData
-            .defineId(AbyssSheeperEntity.class, EntityDataSerializers.FLOAT);
+            .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_BEAM_X = SynchedEntityData
-            .defineId(AbyssSheeperEntity.class, EntityDataSerializers.FLOAT);
+            .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_BEAM_Y = SynchedEntityData
-            .defineId(AbyssSheeperEntity.class, EntityDataSerializers.FLOAT);
+            .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_BEAM_Z = SynchedEntityData
-            .defineId(AbyssSheeperEntity.class, EntityDataSerializers.FLOAT);
+            .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Boolean> DATA_COMBAT_READY = SynchedEntityData
-            .defineId(AbyssSheeperEntity.class, EntityDataSerializers.BOOLEAN);
+            .defineId(LeviaramEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_DEATH_TICKS = SynchedEntityData
-            .defineId(AbyssSheeperEntity.class, EntityDataSerializers.INT);
+            .defineId(LeviaramEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> DATA_MAELSTROM_ROTATION = SynchedEntityData
-            .defineId(AbyssSheeperEntity.class, EntityDataSerializers.FLOAT);
+            .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Boolean> DATA_BUBBLE_FORM = SynchedEntityData
-            .defineId(AbyssSheeperEntity.class, EntityDataSerializers.BOOLEAN);
+            .defineId(LeviaramEntity.class, EntityDataSerializers.BOOLEAN);
 
     // Measured from the arena on first use; not saved, the arena rebuilds the same water.
     @Nullable
@@ -95,7 +95,7 @@ public class AbyssSheeperEntity extends ElementalSheeperEntity {
     private WaterOrbitGoal orbitGoal;
     private WaterIdleSwimGoal idleGoal;
 
-    public AbyssSheeperEntity(EntityType<? extends Sheep> type, Level level) {
+    public LeviaramEntity(EntityType<? extends Sheep> type, Level level) {
         super(type, level, Element.WATER);
         moveControl = new WaterSwimMoveControl(this);
         getNavigation().setCanFloat(true);

@@ -16,7 +16,7 @@ import net.minecraft.world.entity.EntityType;
 
 /**
  * Shared elemental boss behaviour, checked on the lightning boss because it may still stand outside an arena: live
- * configuration, persistence and outbound boss bars. The Abyss Sheeper's share lies in {@code AbyssArenaGameTests}.
+ * configuration, persistence and outbound boss bars. Leviaram's share lies in {@code LeviaramArenaGameTests}.
  */
 final class ElementalGameTests {
     private ElementalGameTests() {

@@ -34,7 +34,7 @@ A Lava Sheeper killed by a player rarely drops a Lava Core (`sheeper:lava_core`)
 
 | Boss | Summon command | Where |
 | --- | --- | --- |
-| Water | `/summon sheeper:abyss_sheeper` | Only inside a ready [water arena](#arenas) |
+| Water | `/summon sheeper:leviaram` | Only inside a ready [water arena](#arenas) |
 | Lightning | `/summon sheeper:lightning_sheeper` | Anywhere; builds a local arena |
 
 Each boss has an elemental appearance and its own health bar, size, and health settings. Shared fight rules:
@@ -44,7 +44,7 @@ Each boss has an elemental appearance and its own health bar, size, and health s
 - With recovery enabled, an empty fight lets the boss heal. Full healing resets the fight.
 - Both bosses dodge incoming projectiles when they have time and room to react.
 
-The Abyss Sheeper fights in an arena of its element. Summoned in a water arena that is ready and has had no boss yet, it starts that arena's encounter and its fight at once; anywhere else it is removed at once. Defeating it wins the arena.
+Leviaram fights in an arena of its element. Summoned in a water arena that is ready and has had no boss yet, it starts that arena's encounter and its fight at once; anywhere else it is removed at once. Defeating it wins the arena.
 
 - **Rest zone:** the portal hall behind the barrier. Players there are safe and not in the fight; a player still touching the barrier is.
 - **Entry window:** for 30 seconds from the fight start new players may join. Afterwards only the players in the fight stay in, and nobody else can enter. A player who leaves the running fight, by the barrier, the return portal, logging out, or a [rescue](#rescue-instead-of-death), stays out until it ends.
@@ -59,7 +59,7 @@ The Lightning Sheeper still builds a local arena around itself:
 - Combat begins after crossing the inner edge. Leaving the arena ends participation.
 - Health scales with the peak number of simultaneous players; an empty fight heals after a grace period.
 
-### Abyss Sheeper
+### Leviaram, King of the Abyss
 
 - Swims only in the arena's water, but targets players at the surface, on land, and in the air. The arena's air vents restore air and give a lift.
 - The boss circles players, fires water projectiles, and pushes players who stay too close. It uses bubble form to dodge or slip through narrow openings.

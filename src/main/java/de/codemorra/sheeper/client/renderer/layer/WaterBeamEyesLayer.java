@@ -2,7 +2,7 @@ package de.codemorra.sheeper.client.renderer.layer;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import de.codemorra.sheeper.SheeperMod;
-import de.codemorra.sheeper.entity.AbyssSheeperEntity;
+import de.codemorra.sheeper.entity.LeviaramEntity;
 import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.client.model.SheepModel;
 import net.minecraft.client.model.geom.EntityModelSet;
@@ -40,7 +40,7 @@ public final class WaterBeamEyesLayer extends RenderLayer<Sheep, SheepModel<Shee
     @Override
     public void render(PoseStack poses, MultiBufferSource buffers, int light, Sheep sheep,
             float limbSwing, float limbSwingAmount, float partialTick, float age, float yaw, float pitch) {
-        if (!(sheep instanceof AbyssSheeperEntity boss) || sheep.isInvisible()) {
+        if (!(sheep instanceof LeviaramEntity boss) || sheep.isInvisible()) {
             return;
         }
         float intensity = boss.getBeamEyeIntensity(partialTick) * boss.getBubbleBodyOpacity(partialTick);

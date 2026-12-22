@@ -27,7 +27,7 @@ final class WaterAttackBlocks {
     }
 
     /** Checks the boss's sight to a target through terrain. */
-    static boolean hasLineOfSight(AbyssSheeperEntity boss, Entity target) {
+    static boolean hasLineOfSight(LeviaramEntity boss, Entity target) {
         if (boss.level != target.level || boss.getEyePosition().distanceToSqr(target.getEyePosition()) > 128 * 128) {
             return false;
         }
@@ -36,13 +36,13 @@ final class WaterAttackBlocks {
     }
 
     /** Clips a beam at the first block in its way. */
-    static BlockHitResult clipBeam(AbyssSheeperEntity boss, Vec3 start, Vec3 end) {
+    static BlockHitResult clipBeam(LeviaramEntity boss, Vec3 start, Vec3 end) {
         return boss.level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
     }
 
     /** Traces blast cover only through terrain the server already has loaded. */
     @Nullable
-    static BlockHitResult clipLoaded(AbyssSheeperEntity boss, ServerLevel level, Vec3 start, Vec3 end) {
+    static BlockHitResult clipLoaded(LeviaramEntity boss, ServerLevel level, Vec3 start, Vec3 end) {
         return chunksLoaded(level, new AABB(start, end))
                 ? level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss))
                 : null;

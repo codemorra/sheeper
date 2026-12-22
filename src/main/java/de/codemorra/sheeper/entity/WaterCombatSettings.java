@@ -11,10 +11,10 @@ import de.codemorra.sheeper.config.WaterSheeperConfig;
  * values.
  */
 final class WaterCombatSettings {
-    private final AbyssSheeperEntity boss;
+    private final LeviaramEntity boss;
     private final Set<String> warnings = new HashSet<>();
 
-    WaterCombatSettings(AbyssSheeperEntity boss) {
+    WaterCombatSettings(LeviaramEntity boss) {
         this.boss = boss;
     }
 
@@ -61,7 +61,7 @@ final class WaterCombatSettings {
      */
     private void warnOnce(String message) {
         if (!boss.level.isClientSide && warnings.add(message)) {
-            SheeperMod.LOGGER.warn("Abyss Sheeper {} at {}: {}", boss.getUUID(), boss.getArenaCenter(), message);
+            SheeperMod.LOGGER.warn("Leviaram {} at {}: {}", boss.getUUID(), boss.getArenaCenter(), message);
         }
     }
 }

@@ -21,7 +21,7 @@ final class WaterSpecialAttacks {
         NONE, BEAM, MINES, MAELSTROM
     }
 
-    private final AbyssSheeperEntity boss;
+    private final LeviaramEntity boss;
     private final WaterBeamAttack beam;
     private final WaterMaelstromAttack maelstrom;
     private final WaterMineAttack mines;
@@ -37,7 +37,7 @@ final class WaterSpecialAttacks {
      * @param boss owner whose default attack and movement are coordinated with
      *             specials
      */
-    WaterSpecialAttacks(AbyssSheeperEntity boss) {
+    WaterSpecialAttacks(LeviaramEntity boss) {
         this.boss = boss;
         beam = new WaterBeamAttack(boss);
         maelstrom = new WaterMaelstromAttack(boss);

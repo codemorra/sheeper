@@ -1,6 +1,6 @@
 package de.codemorra.sheeper.entity.navigation;
 
-import de.codemorra.sheeper.entity.AbyssSheeperEntity;
+import de.codemorra.sheeper.entity.LeviaramEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
@@ -26,7 +26,7 @@ public final class WaterArenaNavigation extends WaterBoundPathNavigation {
      * @param mob   entity whose dimensions and movement control are used for paths
      * @param level world containing the navigable terrain
      */
-    public WaterArenaNavigation(AbyssSheeperEntity mob, Level level) {
+    public WaterArenaNavigation(LeviaramEntity mob, Level level) {
         super(mob, level);
         // Vertical detours around terrain need more nodes than short ground legs.
         setMaxVisitedNodesMultiplier(2.0F);
@@ -45,7 +45,7 @@ public final class WaterArenaNavigation extends WaterBoundPathNavigation {
     /** {@inheritDoc} Uses the boss's own check for the arena's water. */
     @Override
     protected boolean isInLiquid() {
-        return mob instanceof AbyssSheeperEntity boss && boss.isInArenaWater();
+        return mob instanceof LeviaramEntity boss && boss.isInArenaWater();
     }
 
     /**
@@ -90,7 +90,7 @@ public final class WaterArenaNavigation extends WaterBoundPathNavigation {
      */
     @Override
     protected boolean canMoveDirectly(Vec3 from, Vec3 to) {
-        if (!(mob instanceof AbyssSheeperEntity boss) || !(level instanceof ServerLevel server)
+        if (!(mob instanceof LeviaramEntity boss) || !(level instanceof ServerLevel server)
                 || !boss.canSwimAt(to)) {
             return false;
         }
@@ -124,7 +124,7 @@ public final class WaterArenaNavigation extends WaterBoundPathNavigation {
         public BlockPathTypes getBlockPathType(BlockGetter level, int x, int y, int z, Mob mob,
                 int width, int height, int depth, boolean openDoors, boolean passDoors) {
             double offset = (int) (mob.getBbWidth() + 1.0F) * 0.5D;
-            if (!(mob instanceof AbyssSheeperEntity boss) || !boss.canSwimAt(new Vec3(x + offset, y, z + offset))) {
+            if (!(mob instanceof LeviaramEntity boss) || !boss.canSwimAt(new Vec3(x + offset, y, z + offset))) {
                 return BlockPathTypes.BLOCKED;
             }
             return BlockPathTypes.WATER;

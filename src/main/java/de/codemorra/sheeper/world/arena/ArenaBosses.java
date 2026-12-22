@@ -5,7 +5,7 @@ import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
-import de.codemorra.sheeper.entity.AbyssSheeperEntity;
+import de.codemorra.sheeper.entity.LeviaramEntity;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -24,7 +24,7 @@ public final class ArenaBosses {
     /** Returns the element whose arenas a boss belongs to, or null for entities this rule does not cover. */
     @Nullable
     public static ResourceLocation element(Entity entity) {
-        return entity instanceof AbyssSheeperEntity ? WaterArenaSettings.ELEMENT : null;
+        return entity instanceof LeviaramEntity ? WaterArenaSettings.ELEMENT : null;
     }
 
     /**
