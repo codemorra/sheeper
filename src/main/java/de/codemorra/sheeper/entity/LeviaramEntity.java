@@ -167,6 +167,20 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
         return LeviaramTail.SEGMENTS - 1 - getSeveredSegments();
     }
 
+    /**
+     * @return the factor on all of the boss's movement speeds: 1 with the whole tail, less with every severed
+     *         segment
+     */
+    public double getSpeedFactor() {
+        return 1 - WaterSheeperConfig.WATER_SPEED_LOSS_PER_SEGMENT.get() * getSeveredSegments() / 100;
+    }
+
+    /** @return the minimum seconds between dodges, longer with every severed segment */
+    double getDodgeCooldownSeconds() {
+        return WaterSheeperConfig.WATER_DODGE_COOLDOWN.get()
+                + WaterSheeperConfig.WATER_DODGE_COOLDOWN_PER_SEGMENT.get() * getSeveredSegments();
+    }
+
     /** @return the share of maximum health that hits on the last attached segment have removed so far, 0 to 1 */
     public float getSeverProgress() {
         return entityData.get(DATA_SEVER_PROGRESS);
