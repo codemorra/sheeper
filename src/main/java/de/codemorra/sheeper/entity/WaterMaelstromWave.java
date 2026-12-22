@@ -25,7 +25,7 @@ final class WaterMaelstromWave {
     // Half-second pulses respect vanilla damage immunity and keep armor scaling
     // stable.
     private static final int DAMAGE_INTERVAL_TICKS = 10;
-    private final AbyssSheeperEntity boss;
+    private final LeviaramEntity boss;
     private final WaterMaelstromTransport transports;
     private final Map<UUID, Double> pending = new HashMap<>();
     private final Map<UUID, Integer> damageDelays = new HashMap<>();
@@ -35,7 +35,7 @@ final class WaterMaelstromWave {
     private int visualTicks;
 
     /** @param boss owner supplying current combat participants and arena bounds */
-    WaterMaelstromWave(AbyssSheeperEntity boss) {
+    WaterMaelstromWave(LeviaramEntity boss) {
         this.boss = boss;
         transports = new WaterMaelstromTransport(boss);
     }
@@ -140,7 +140,7 @@ final class WaterMaelstromWave {
      * @return the inner edge of the configurable safe ring, measured from the arena
      *         origin
      */
-    static double dangerRadius(AbyssSheeperEntity boss) {
+    static double dangerRadius(LeviaramEntity boss) {
         return Math.max(0, boss.getArenaRadius() - boss.getMaelstromSafeOuterWidth());
     }
 
@@ -148,7 +148,7 @@ final class WaterMaelstromWave {
      * Uses live horizontal position, independently of swimming height or impact
      * offset.
      */
-    static boolean isSafeArea(AbyssSheeperEntity boss, Vec3 point) {
+    static boolean isSafeArea(LeviaramEntity boss, Vec3 point) {
         if (WaterSheeperConfig.WATER_MAELSTROM_SAFE_OUTER_WIDTH.get() <= 0) {
             return false;
         }

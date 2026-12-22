@@ -84,6 +84,6 @@ public class SheeperMod {
         event.put(ModEntities.SHEEPER.get(), Sheep.createAttributes().build());
         event.put(ModEntities.LAVA_SHEEPER.get(), LavaSheeperEntity.createAttributes().build());
         event.put(ModEntities.LIGHTNING_SHEEPER.get(), ElementalSheeperEntity.createBossAttributes().build());
-        event.put(ModEntities.ABYSS_SHEEPER.get(), ElementalSheeperEntity.createBossAttributes().build());
+        event.put(ModEntities.LEVIARAM.get(), ElementalSheeperEntity.createBossAttributes().build());
     }
 }

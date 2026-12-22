@@ -39,7 +39,7 @@ final class WaterMineAttack {
     private static final int PRESSURE_VISUAL_INTERVAL = 2;
     private static final int NEAR_PLAYER_DELAY_MIN = 50;
     private static final int NEAR_PLAYER_DELAY_MAX = 80;
-    private final AbyssSheeperEntity boss;
+    private final LeviaramEntity boss;
     private final List<Mine> mines = new ArrayList<>();
     private final List<PressureWave> waves = new ArrayList<>();
     private int spawnTicks;
@@ -75,7 +75,7 @@ final class WaterMineAttack {
         }
     }
 
-    WaterMineAttack(AbyssSheeperEntity boss) {
+    WaterMineAttack(LeviaramEntity boss) {
         this.boss = boss;
     }
 

@@ -8,14 +8,14 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * Decides who fights the Abyss Sheeper: players in its arena's fight area, which is the whole arena except the portal
+ * Decides who fights Leviaram: players in its arena's fight area, which is the whole arena except the portal
  * cave behind the barrier, also above the water, whom the arena's entry rules admit to the running fight. Rechecked
  * at every use, so leaving into the cave ends participation at once.
  */
 final class WaterArenaPlayers {
-    private final AbyssSheeperEntity boss;
+    private final LeviaramEntity boss;
 
-    WaterArenaPlayers(AbyssSheeperEntity boss) {
+    WaterArenaPlayers(LeviaramEntity boss) {
         this.boss = boss;
     }
 

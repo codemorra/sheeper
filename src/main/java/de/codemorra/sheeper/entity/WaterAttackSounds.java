@@ -19,7 +19,7 @@ final class WaterAttackSounds {
      * Makes important cues audible throughout the arena while preserving the
      * direction towards their source. Only distant sources are brought closer.
      */
-    static void arenaCue(AbyssSheeperEntity boss, Vec3 source, SoundEvent sound, float volume, float pitch) {
+    static void arenaCue(LeviaramEntity boss, Vec3 source, SoundEvent sound, float volume, float pitch) {
         for (ServerPlayer player : boss.getCombatParticipants()) {
             Vec3 listener = player.getEyePosition();
             Vec3 offset = source.subtract(listener);
@@ -32,7 +32,7 @@ final class WaterAttackSounds {
      * Plays a long attack at the closest point on its actual segment for each
      * nearby swimmer.
      */
-    static void segment(AbyssSheeperEntity boss, Vec3 start, Vec3 end,
+    static void segment(LeviaramEntity boss, Vec3 start, Vec3 end,
             SoundEvent sound, float volume, float pitch) {
         Vec3 segment = end.subtract(start);
         double lengthSquared = segment.lengthSqr();

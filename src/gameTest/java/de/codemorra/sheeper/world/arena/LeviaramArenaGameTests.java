@@ -8,7 +8,7 @@ import java.util.stream.Stream;
 
 import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
-import de.codemorra.sheeper.entity.AbyssSheeperEntity;
+import de.codemorra.sheeper.entity.LeviaramEntity;
 import de.codemorra.sheeper.entity.ElementalSheeperEntity;
 import de.codemorra.sheeper.entity.WaterProjectile;
 import de.codemorra.sheeper.gametest.GameTestContext;
@@ -39,13 +39,13 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
 /**
- * The Abyss Sheeper in a built reef, one arena for the whole flow because each arena scene costs its build and
+ * Leviaram in a built reef, one arena for the whole flow because each arena scene costs its build and
  * cleanup: where a summon is admitted, who fights and may hurt the boss, the entry rules with window, lock, recovery
  * and fight start, the return to its home zone, health scaling, its bar, swimming, the rescue of players from lethal
  * hits, reload and victory. The arena's entry rules advance by explicit arena ticks, so the flow runs within one game
  * tick.
  */
-public final class AbyssArenaGameTests {
+public final class LeviaramArenaGameTests {
     private static final int BUILD_DEADLINE = 200;
     /** Ticks the boss swims toward its target; the old flat-world scene needed 45 for the same progress. */
     private static final int SWIM_TICKS = 60;
@@ -55,12 +55,12 @@ public final class AbyssArenaGameTests {
     /** Ticks the waiting boss roams and must stay in its clearing. */
     private static final int HOME_TICKS = 100;
 
-    private AbyssArenaGameTests() {
+    private LeviaramArenaGameTests() {
     }
 
     public static void add(List<SheeperGameTests.Scenario> tests) {
-        tests.add(new SheeperGameTests.Scenario("abyss_encounter_entry_rescue_and_victory_in_the_reef", 300,
-                AbyssArenaGameTests::encounter));
+        tests.add(new SheeperGameTests.Scenario("leviaram_encounter_entry_rescue_and_victory_in_the_reef", 300,
+                LeviaramArenaGameTests::encounter));
     }
 
     private static void encounter(GameTestContext context) {
@@ -94,7 +94,7 @@ public final class AbyssArenaGameTests {
         // The shortest window, so the scene runs it out with few arena ticks.
         context.set(ArenaConfig.ENTRY_WINDOW_SECONDS, 5.0D);
 
-        context.expect(!context.level.addFreshEntity(abyss(context.level, context.point(5, 1, 5))),
+        context.expect(!context.level.addFreshEntity(leviaram(context.level, context.point(5, 1, 5))),
                 "A summon outside the arena dimension must be refused");
 
         ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
@@ -127,7 +127,7 @@ public final class AbyssArenaGameTests {
                     "A player at the arrival must stand outside the fight area; " + where);
 
             Vec3 sheltered = Vec3.atBottomCenterOf(behindBarrier.get(0));
-            AbyssSheeperEntity caveBoss = abyss(level, sheltered);
+            LeviaramEntity caveBoss = leviaram(level, sheltered);
             if (level.addFreshEntity(caveBoss)) {
                 caveBoss.tick();
             }
@@ -137,7 +137,7 @@ public final class AbyssArenaGameTests {
             context.expect(slots.encounter(reservation).isEmpty(),
                     "A refused summon must not start the encounter: " + slots.encounter(reservation));
 
-            AbyssSheeperEntity boss = abyss(level, water.center().add(0, 1, 0));
+            LeviaramEntity boss = leviaram(level, water.center().add(0, 1, 0));
             context.expect(level.addFreshEntity(boss), "A summon in the reef's water must be admitted");
             boss.tick();
             context.expect(boss.isAlive() && boss.isCombatReady() && slots.encounter(reservation)
@@ -145,7 +145,7 @@ public final class AbyssArenaGameTests {
                     .isPresent(), "The summoned boss must start the encounter: " + slots.encounter(reservation));
             context.expect(water.fits(boss, boss.getBoundingBox().deflate(0.01D)),
                     "The admitted boss must lie in the water at " + boss.position());
-            context.expect(!level.addFreshEntity(abyss(level, water.center().add(0, 1, 0))),
+            context.expect(!level.addFreshEntity(leviaram(level, water.center().add(0, 1, 0))),
                     "A second summon in an arena with an encounter must be refused");
 
             TestPlayer swimmer = context.player(level, swimTarget(context, water, boss));
@@ -156,7 +156,7 @@ public final class AbyssArenaGameTests {
             healthScaling(context, level, slots, boss, swimmer, sheltered);
             projectileAboveWater(context, level, water, boss);
             rescue(context, level, slots, placement, boss, swimmer);
-            AbyssSheeperEntity loaded = reload(context, level, slots, reservation, boss, swimmer);
+            LeviaramEntity loaded = reload(context, level, slots, reservation, boss, swimmer);
             context.expect(loaded.hurt(DamageSource.playerAttack(swimmer), 1000.0F),
                     "A participant must deal the lethal hit");
             var victory = slots.encounter(reservation).orElseThrow();
@@ -166,8 +166,8 @@ public final class AbyssArenaGameTests {
         });
     }
 
-    private static AbyssSheeperEntity abyss(ServerLevel level, Vec3 position) {
-        AbyssSheeperEntity boss = ModEntities.ABYSS_SHEEPER.get().create(level);
+    private static LeviaramEntity leviaram(ServerLevel level, Vec3 position) {
+        LeviaramEntity boss = ModEntities.LEVIARAM.get().create(level);
         boss.setNoAi(true);
         boss.setPos(position);
         return boss;
@@ -189,7 +189,7 @@ public final class AbyssArenaGameTests {
     }
 
     /** Picks a point in open water eight blocks beside the boss, so the result does not depend on the reef's coral. */
-    private static Vec3 swimTarget(GameTestContext context, ArenaWaterBody water, AbyssSheeperEntity boss) {
+    private static Vec3 swimTarget(GameTestContext context, ArenaWaterBody water, LeviaramEntity boss) {
         BlockPos from = boss.blockPosition();
         for (Direction direction : Direction.Plane.HORIZONTAL) {
             BlockPos cell = from.relative(direction, 8);
@@ -201,7 +201,7 @@ public final class AbyssArenaGameTests {
         return null;
     }
 
-    private static void swim(GameTestContext context, ArenaWaterBody water, AbyssSheeperEntity boss,
+    private static void swim(GameTestContext context, ArenaWaterBody water, LeviaramEntity boss,
             TestPlayer swimmer) {
         Vec3 start = boss.position();
         double distance = start.distanceTo(swimmer.position());
@@ -219,7 +219,7 @@ public final class AbyssArenaGameTests {
     }
 
     private static void participants(GameTestContext context, ServerLevel level, ArenaWaterBody water,
-            AbyssSheeperEntity boss, TestPlayer swimmer, Vec3 sheltered) {
+            LeviaramEntity boss, TestPlayer swimmer, Vec3 sheltered) {
         TestPlayer hiding = context.player(level, sheltered);
         TestPlayer outsider = context.player(level, water.center().add(2000, 0, 0));
         context.expect(boss.getCombatParticipants().equals(List.of(swimmer)),
@@ -257,7 +257,7 @@ public final class AbyssArenaGameTests {
      * hit. Ends with a running fight, its window open.
      */
     private static void entryRules(GameTestContext context, ServerLevel level, ArenaSlots slots,
-            ArenaPlacement placement, ArenaWaterBody water, AbyssSheeperEntity boss, TestPlayer swimmer,
+            ArenaPlacement placement, ArenaWaterBody water, LeviaramEntity boss, TestPlayer swimmer,
             BlockPos shelter) {
         ArenaEntry entry = slots.entry(boss.getUUID()).orElseThrow();
         Vec3 sheltered = Vec3.atBottomCenterOf(shelter);
@@ -337,7 +337,7 @@ public final class AbyssArenaGameTests {
      * with the swimmer and the scaled health.
      */
     private static void healthScaling(GameTestContext context, ServerLevel level, ArenaSlots slots,
-            AbyssSheeperEntity boss, TestPlayer swimmer, Vec3 sheltered) {
+            LeviaramEntity boss, TestPlayer swimmer, Vec3 sheltered) {
         ArenaEntry entry = slots.entry(boss.getUUID()).orElseThrow();
         Vec3 fighting = swimmer.position();
         context.set(WaterSheeperConfig.WATER_MAX_HEALTH, 800.0D);
@@ -384,7 +384,7 @@ public final class AbyssArenaGameTests {
      * default and kills with its rescue switched off, also during the protection. The fight goes on with the swimmer.
      */
     private static void rescue(GameTestContext context, ServerLevel level, ArenaSlots slots, ArenaPlacement placement,
-            AbyssSheeperEntity boss, TestPlayer swimmer) {
+            LeviaramEntity boss, TestPlayer swimmer) {
         ArenaEntry entry = slots.entry(boss.getUUID()).orElseThrow();
         Vec3 fighting = swimmer.position();
         Vec3 arrival = Vec3.atBottomCenterOf(placement.arrival());
@@ -470,7 +470,7 @@ public final class AbyssArenaGameTests {
      * a running fight.
      */
     private static void home(GameTestContext context, ServerLevel level, ArenaSlots slots, ArenaWaterBody water,
-            AbyssSheeperEntity boss, TestPlayer swimmer, Vec3 sheltered) {
+            LeviaramEntity boss, TestPlayer swimmer, Vec3 sheltered) {
         ArenaEntry entry = slots.entry(boss.getUUID()).orElseThrow();
         Vec3 fighting = swimmer.position();
         boss.setPos(outsideHome(context, water, boss));
@@ -492,7 +492,7 @@ public final class AbyssArenaGameTests {
     }
 
     /** Finds a water position a few blocks outside the home zone where the boss fits, at its current height. */
-    private static Vec3 outsideHome(GameTestContext context, ArenaWaterBody water, AbyssSheeperEntity boss) {
+    private static Vec3 outsideHome(GameTestContext context, ArenaWaterBody water, LeviaramEntity boss) {
         for (double extra = 4; extra <= 10; extra++) {
             for (int step = 0; step < 16; step++) {
                 double angle = step * Math.PI / 8;
@@ -517,7 +517,7 @@ public final class AbyssArenaGameTests {
      * its clearing and the lock's minimum time has passed. The boss keeps no AI otherwise, so it stays in place.
      */
     private static void recoverAtHome(GameTestContext context, ServerLevel level, ArenaSlots slots,
-            ArenaWaterBody water, AbyssSheeperEntity boss, ArenaEntry entry) {
+            ArenaWaterBody water, LeviaramEntity boss, ArenaEntry entry) {
         boss.setNoAi(false);
         int ticks = 0;
         for (; ticks < RETURN_TICKS && entry.stage() == ArenaEntry.Stage.RECOVERING; ticks++) {
@@ -540,7 +540,7 @@ public final class AbyssArenaGameTests {
 
     /** The boss stays submerged, so it must reach players at the surface with its shots and keep its bar on them. */
     private static void projectileAboveWater(GameTestContext context, ServerLevel level, ArenaWaterBody water,
-            AbyssSheeperEntity boss) {
+            LeviaramEntity boss) {
         Vec3 surface = new Vec3(water.center().x, water.surfaceY() + 1, water.center().z);
         TestPlayer viewer = context.player(level, surface);
         context.expect(boss.getCombatParticipants().contains(viewer), "A player above the water must take part");
@@ -577,12 +577,12 @@ public final class AbyssArenaGameTests {
      * Unloads the boss and loads it again as from its chunk; only the encounter boss may come back, and a refused one
      * must leave no bar behind.
      */
-    private static AbyssSheeperEntity reload(GameTestContext context, ServerLevel level, ArenaSlots slots,
-            ArenaSlots.Reservation reservation, AbyssSheeperEntity boss, TestPlayer swimmer) {
+    private static LeviaramEntity reload(GameTestContext context, ServerLevel level, ArenaSlots slots,
+            ArenaSlots.Reservation reservation, LeviaramEntity boss, TestPlayer swimmer) {
         boss.setHealth(boss.getMaxHealth() * 0.75F);
         CompoundTag saved = boss.saveWithoutId(new CompoundTag());
         boss.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
-        AbyssSheeperEntity stranger = ModEntities.ABYSS_SHEEPER.get().create(level);
+        LeviaramEntity stranger = ModEntities.LEVIARAM.get().create(level);
         stranger.load(saved);
         stranger.setUUID(UUID.randomUUID());
         level.addLegacyChunkEntities(Stream.of(stranger));
@@ -593,7 +593,7 @@ public final class AbyssArenaGameTests {
         ElementalSheeperEntity.updateBossBars(level);
         context.expect(barChanges(swimmer).isEmpty(),
                 "A refused boss must not show its bar to players in the arena");
-        AbyssSheeperEntity loaded = ModEntities.ABYSS_SHEEPER.get().create(level);
+        LeviaramEntity loaded = ModEntities.LEVIARAM.get().create(level);
         loaded.load(saved);
         level.addLegacyChunkEntities(Stream.of(loaded));
         loaded.tick();
