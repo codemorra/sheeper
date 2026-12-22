@@ -1,5 +1,6 @@
 package de.codemorra.sheeper.entity;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import javax.annotation.Nullable;
@@ -19,6 +20,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -39,6 +42,9 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import net.minecraftforge.common.ForgeMod;
+import net.minecraftforge.entity.IEntityAdditionalSpawnData;
+import net.minecraftforge.entity.PartEntity;
+import net.minecraftforge.network.NetworkHooks;
 import net.minecraftforge.fluids.FluidType;
 
 /**
@@ -46,7 +52,7 @@ import net.minecraftforge.fluids.FluidType;
  * target. Dedicated controllers handle projectile timing and proximity pushes.
  * A separate special scheduler owns beam timing and stationary movement locks.
  */
-public class LeviaramEntity extends ElementalBossEntity {
+public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditionalSpawnData {
     // Counteracts the water's slowdown of mob movement; user tuning uses navigation speed.
     private static final double SWIM_SPEED_MULTIPLIER = 4.0D;
     private static final double LAVA_ESCAPE_SPEED = 0.16;
@@ -55,6 +61,10 @@ public class LeviaramEntity extends ElementalBossEntity {
     // Middle of the placeholder model's chest at size 1, in blocks above the feet.
     private static final double BUBBLE_TORSO_HEIGHT = 10.5 / 16;
     public static final double BEAM_RADIUS = 0.25D;
+    /** Horizontal speed in blocks per tick at which the upper body leans fully; about the default circling speed. */
+    private static final double FULL_LEAN_SPEED = 0.15D;
+    /** Share of the remaining lean change applied per tick. */
+    private static final float LEAN_SMOOTHING = 0.2F;
     // Keeps the body's top below the water surface, so the boss never breaks it.
     private static final double SURFACE_MARGIN = 0.15D;
     private static final EntityDataAccessor<Float> DATA_BEAM_EYES = SynchedEntityData
@@ -93,6 +103,10 @@ public class LeviaramEntity extends ElementalBossEntity {
     private int bubbleFade;
     private WaterOrbitGoal orbitGoal;
     private WaterIdleSwimGoal idleGoal;
+    private final LeviaramTail tail = new LeviaramTail(this);
+    // Client only: the upper body's forward lean from 0 (upright) to 1 (full).
+    private float previousLean;
+    private float lean;
 
     public LeviaramEntity(EntityType<? extends LeviaramEntity> type, Level level) {
         super(type, level, Element.WATER);
@@ -102,6 +116,94 @@ public class LeviaramEntity extends ElementalBossEntity {
         setPathfindingMalus(BlockPathTypes.WATER, 0.0F);
         setPathfindingMalus(BlockPathTypes.WATER_BORDER, 0.0F);
         getAttribute(ForgeMod.SWIM_SPEED.get()).setBaseValue(SWIM_SPEED_MULTIPLIER);
+        // Reserves the tail's ids right after the boss's own, as Forge does for the ender dragon's parts.
+        setId(ENTITY_COUNTER.getAndAdd(LeviaramTail.SEGMENTS + 1) + 1);
+    }
+
+    /** Gives the tail segments the ids following the boss's, on the server and from the client's spawn packet. */
+    @Override
+    public void setId(int id) {
+        super.setId(id);
+        if (tail != null) {
+            LeviaramPart[] parts = tail.parts();
+            for (int index = 0; index < parts.length; index++) {
+                parts[index].setId(id + index + 1);
+            }
+        }
+    }
+
+    @Override
+    public boolean isMultipartEntity() {
+        return true;
+    }
+
+    @Override
+    public PartEntity<?>[] getParts() {
+        return tail.parts();
+    }
+
+    /** @return the tail segments, from the waist to the tip */
+    public LeviaramPart[] getTailSegments() {
+        return tail.parts();
+    }
+
+    /**
+     * @return the main hitbox and those of the segments that can be hit, which together receive projectile hits
+     */
+    List<AABB> getHitBoxes() {
+        List<AABB> boxes = new ArrayList<>();
+        boxes.add(getBoundingBox());
+        for (LeviaramPart part : tail.parts()) {
+            if (part.isPickable()) {
+                boxes.add(part.getBoundingBox());
+            }
+        }
+        return boxes;
+    }
+
+    /** Includes the tail, so it is drawn while the main body is out of view. */
+    @Override
+    public AABB getBoundingBoxForCulling() {
+        AABB bounds = super.getBoundingBoxForCulling();
+        for (LeviaramPart part : tail.parts()) {
+            if (part.isShown()) {
+                bounds = bounds.minmax(part.getBoundingBox());
+            }
+        }
+        return bounds;
+    }
+
+    /** Carries the server's tail trail, so a client that starts tracking the boss shows the same tail. */
+    @Override
+    public Packet<?> getAddEntityPacket() {
+        return NetworkHooks.getEntitySpawningPacket(this);
+    }
+
+    @Override
+    public void writeSpawnData(FriendlyByteBuf buffer) {
+        tail.write(buffer);
+    }
+
+    @Override
+    public void readSpawnData(FriendlyByteBuf buffer) {
+        tail.read(buffer);
+    }
+
+    /**
+     * @param partialTick interpolation fraction
+     * @return the upper body's forward lean from 0 (upright) to 1 (full lean), on the client
+     */
+    public float getLean(float partialTick) {
+        return Mth.lerp(partialTick, previousLean, lean);
+    }
+
+    /** Leans with the horizontal swimming speed; upright when still, in bubble form, during beam and maelstrom. */
+    private void tickLean() {
+        previousLean = lean;
+        boolean upright = !isAlive() || isInBubbleForm() || entityData.get(DATA_BEAM_EYES) > 0
+                || entityData.get(DATA_MAELSTROM_ROTATION) != 0;
+        float target = upright ? 0 : (float) Math.min(1, Math.hypot(getX() - xo, getZ() - zo) / FULL_LEAN_SPEED);
+        lean += (target - lean) * LEAN_SMOOTHING;
     }
 
     /**
@@ -784,6 +886,10 @@ public class LeviaramEntity extends ElementalBossEntity {
                 }
             }
         }
+        tail.tick();
+        if (level.isClientSide) {
+            tickLean();
+        }
         if (level.isClientSide && isAlive()) {
             tickBubbleAnimation();
         }
@@ -888,6 +994,14 @@ public class LeviaramEntity extends ElementalBossEntity {
                     server.sendParticles(ParticleTypes.BUBBLE, getX(),
                             getY() + getBbHeight() * 0.5D - getDeathSinkOffset(0), getZ(),
                             48, getBbWidth() * 0.2D, getBbHeight() * 0.15D, getBbWidth() * 0.2D, 0.15D);
+                    for (LeviaramPart part : tail.parts()) {
+                        if (part.isShown()) {
+                            server.sendParticles(ParticleTypes.BUBBLE, part.getX(),
+                                    part.getY() + part.getBbHeight() * 0.5D - getDeathSinkOffset(0), part.getZ(),
+                                    8, part.getBbWidth() * 0.2D, part.getBbHeight() * 0.2D, part.getBbWidth() * 0.2D,
+                                    0.15D);
+                        }
+                    }
                 }
                 remove(RemovalReason.KILLED);
             }
@@ -924,6 +1038,16 @@ public class LeviaramEntity extends ElementalBossEntity {
             level.addParticle(ParticleTypes.BUBBLE, getX() + dx,
                     centerY + (random.nextDouble() - 0.5D) * height, getZ() + dz,
                     dx * 0.08D, 0.1D + progress * 0.1D, dz * 0.08D);
+        }
+        // The tail dissolves with the body.
+        for (LeviaramPart part : tail.parts()) {
+            if (part.isShown() && random.nextFloat() < 0.3F + progress * 0.5F) {
+                double radius = part.getBbWidth() * 0.5D * Math.max(0.25F, getDeathBodyScale(0));
+                level.addParticle(ParticleTypes.BUBBLE, part.getX() + (random.nextDouble() - 0.5D) * radius,
+                        part.getY() + part.getBbHeight() * 0.5D - getDeathSinkOffset(0)
+                                + (random.nextDouble() - 0.5D) * radius,
+                        part.getZ() + (random.nextDouble() - 0.5D) * radius, 0, 0.1D + progress * 0.1D, 0);
+            }
         }
     }
 

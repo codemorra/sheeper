@@ -90,7 +90,7 @@ final class WaterBubbleTravel {
         if (!WaterSheeperConfig.WATER_DODGE_ENABLED.get() || now < nextDodgeAt || !boss.isInArenaWater()) {
             return false;
         }
-        var shot = IncomingProjectile.find(level, boss.getBoundingBox(), boss.getDeltaMovement(), participants,
+        var shot = IncomingProjectile.find(level, boss.getHitBoxes(), boss.getDeltaMovement(), participants,
                 MINIMUM_DODGE_REACTION_TICKS);
         if (shot == null) {
             return false;

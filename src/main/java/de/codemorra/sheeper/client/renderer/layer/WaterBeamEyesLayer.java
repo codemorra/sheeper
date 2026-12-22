@@ -19,6 +19,7 @@ public final class WaterBeamEyesLayer extends RenderLayer<LeviaramEntity, Leviar
     private static final RenderType EYES = RenderType.eyes(ResourceLocations.create(
             SheeperMod.MODID, "textures/entity/sheeper_eyes.png"));
     private final ModelPart eyes;
+    private final ModelPart waist;
     private final ModelPart head;
 
     /**
@@ -30,10 +31,11 @@ public final class WaterBeamEyesLayer extends RenderLayer<LeviaramEntity, Leviar
     public WaterBeamEyesLayer(RenderLayerParent<LeviaramEntity, LeviaramModel> parent, EntityModelSet models) {
         super(parent);
         eyes = models.bakeLayer(LeviaramModel.EYES_LAYER);
-        head = eyes.getChild("head");
+        waist = eyes.getChild("waist");
+        head = waist.getChild("head");
     }
 
-    /** Renders only the synchronized warning, turned with the body's head. */
+    /** Renders only the synchronized warning, leaned and turned with the body's head. */
     @Override
     public void render(PoseStack poses, MultiBufferSource buffers, int light, LeviaramEntity boss,
             float limbSwing, float limbSwingAmount, float partialTick, float age, float yaw, float pitch) {
@@ -44,6 +46,7 @@ public final class WaterBeamEyesLayer extends RenderLayer<LeviaramEntity, Leviar
         if (intensity <= 0.0F) {
             return;
         }
+        waist.copyFrom(getParentModel().waist());
         head.copyFrom(getParentModel().head());
         eyes.render(poses, buffers.getBuffer(EYES), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
                 intensity, intensity, intensity, 1.0F);

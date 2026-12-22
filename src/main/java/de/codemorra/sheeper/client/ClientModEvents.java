@@ -153,6 +153,7 @@ public class ClientModEvents {
     public static void registerLayerDefinitions(EntityRenderersEvent.RegisterLayerDefinitions event) {
         event.registerLayerDefinition(LeviaramModel.LAYER, LeviaramModel::createBodyLayer);
         event.registerLayerDefinition(LeviaramModel.EYES_LAYER, LeviaramModel::createEyesLayer);
+        event.registerLayerDefinition(LeviaramModel.TAIL_LAYER, LeviaramModel::createTailLayer);
     }
 
     /**

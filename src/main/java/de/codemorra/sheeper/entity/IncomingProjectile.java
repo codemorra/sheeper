@@ -22,15 +22,31 @@ record IncomingProjectile(Vec3 motion, Vec3 impact) {
     @Nullable
     static IncomingProjectile find(ServerLevel level, AABB body, Vec3 bodyMotion, List<ServerPlayer> participants,
             int minimumTicks) {
-        AABB hitbox = body.inflate(0.25);
-        for (Projectile projectile : level.getEntitiesOfClass(Projectile.class, hitbox.inflate(SEARCH_RADIUS),
+        return find(level, List.of(body), bodyMotion, participants, minimumTicks);
+    }
+
+    /**
+     * @param bodies the hitboxes of a body of several parts that move together, the main hitbox first
+     * @return an unobstructed shot at any of them from an arena participant with enough reaction time, or null
+     */
+    @Nullable
+    static IncomingProjectile find(ServerLevel level, List<AABB> bodies, Vec3 bodyMotion,
+            List<ServerPlayer> participants, int minimumTicks) {
+        AABB search = bodies.get(0);
+        for (AABB body : bodies) {
+            search = search.minmax(body);
+        }
+        for (Projectile projectile : level.getEntitiesOfClass(Projectile.class, search.inflate(0.25 + SEARCH_RADIUS),
                 shot -> shot.getOwner() instanceof ServerPlayer player && participants.contains(player))) {
-            Vec3 impact = predictImpact(level, hitbox, Vec3.ZERO, projectile, minimumTicks);
-            if (impact == null && bodyMotion.lengthSqr() > 1.0E-6) {
-                impact = predictImpact(level, hitbox, bodyMotion, projectile, minimumTicks);
-            }
-            if (impact != null) {
-                return new IncomingProjectile(projectile.getDeltaMovement(), impact);
+            for (AABB body : bodies) {
+                AABB hitbox = body.inflate(0.25);
+                Vec3 impact = predictImpact(level, hitbox, Vec3.ZERO, projectile, minimumTicks);
+                if (impact == null && bodyMotion.lengthSqr() > 1.0E-6) {
+                    impact = predictImpact(level, hitbox, bodyMotion, projectile, minimumTicks);
+                }
+                if (impact != null) {
+                    return new IncomingProjectile(projectile.getDeltaMovement(), impact);
+                }
             }
         }
         return null;

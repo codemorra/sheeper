@@ -104,12 +104,13 @@ public class ElementalSheeperRenderer extends SheepRenderer {
     }
 
     /**
-     * Tints the vanilla body separately from the fleece and its elemental layer.
+     * Tints the vanilla body separately from the fleece and its elemental layer, in the lightning boss's colours: it
+     * is the only elemental boss with a sheep body.
      */
     private static final class ElementalBodyModel extends SheepModel<Sheep> {
-        private float red;
-        private float green;
-        private float blue;
+        private static final float RED = 0.45F;
+        private static final float GREEN = 0.55F;
+        private static final float BLUE = 0.7F;
         private float opacity;
 
         private ElementalBodyModel(ModelPart root) {
@@ -120,20 +121,13 @@ public class ElementalSheeperRenderer extends SheepRenderer {
         public void prepareMobModel(Sheep sheep, float limbSwing, float limbSwingAmount, float partialTick) {
             super.prepareMobModel(sheep, limbSwing, limbSwingAmount, partialTick);
             opacity = elementalBodyOpacity(sheep, partialTick);
-            switch (((ElementalSheeperEntity) sheep).getElement()) {
-                case LIGHTNING -> {
-                    red = 0.45F;
-                    green = 0.55F;
-                    blue = 0.7F;
-                }
-            }
         }
 
         @Override
         public void renderToBuffer(PoseStack poses, VertexConsumer vertices, int light, int overlay,
                 float red, float green, float blue, float alpha) {
             super.renderToBuffer(poses, vertices, light, overlay,
-                    red * this.red, green * this.green, blue * this.blue, alpha * opacity);
+                    red * RED, green * GREEN, blue * BLUE, alpha * opacity);
         }
     }
 }

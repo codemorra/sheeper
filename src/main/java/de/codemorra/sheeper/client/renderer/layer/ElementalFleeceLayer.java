@@ -2,6 +2,7 @@ package de.codemorra.sheeper.client.renderer.layer;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import de.codemorra.sheeper.entity.ElementalBoss;
 import de.codemorra.sheeper.entity.ElementalSheeperEntity;
 import de.codemorra.sheeper.entity.LightningSheeperEntity;
 import de.codemorra.sheeper.util.ResourceLocations;
@@ -45,7 +46,9 @@ public class ElementalFleeceLayer extends SheepFurLayer {
         MultiBufferSource baseFleece = opacity < 1 && !sheep.isInvisible() ? fadingFleece(buffers, opacity) : buffers;
         // The translucent surfaces need the dyed fleece underneath.
         super.render(poses, baseFleece, light, sheep, limbSwing, limbSwingAmount, partialTick, age, yaw, pitch);
-        if (sheep.isInvisible() || !(sheep instanceof ElementalSheeperEntity boss)) {
+        // Only the lightning boss has a sheep body; its fleece carries the spark surface.
+        if (sheep.isInvisible() || !(sheep instanceof ElementalSheeperEntity boss)
+                || boss.getElement() != ElementalBoss.Element.LIGHTNING) {
             return;
         }
         getParentModel().copyPropertiesTo(fleece);
@@ -53,18 +56,14 @@ public class ElementalFleeceLayer extends SheepFurLayer {
         fleece.setupAnim(sheep, limbSwing, limbSwingAmount, age, yaw, pitch);
 
         float surfaceOffset = boss.getSizeMultiplier() * 0.002F;
-        switch (boss.getElement()) {
-            case LIGHTNING -> {
-                float pulse = 0.6F + 0.3F * Mth.sin(age * 0.07F);
-                VertexConsumer sparks = new TiledFleeceVertexConsumer(
-                        buffers.getBuffer(RenderType.energySwirl(LIGHTNING,
-                                age * 0.003F % 1.0F, age * 0.0016F % 1.0F)),
-                        surfaceOffset);
-                fleece.renderToBuffer(poses, sparks, LightTexture.FULL_BRIGHT,
-                        OverlayTexture.NO_OVERLAY, pulse * 0.7F * opacity, pulse * 0.85F * opacity,
-                        pulse * opacity, opacity);
-            }
-        }
+        float pulse = 0.6F + 0.3F * Mth.sin(age * 0.07F);
+        VertexConsumer sparks = new TiledFleeceVertexConsumer(
+                buffers.getBuffer(RenderType.energySwirl(LIGHTNING,
+                        age * 0.003F % 1.0F, age * 0.0016F % 1.0F)),
+                surfaceOffset);
+        fleece.renderToBuffer(poses, sparks, LightTexture.FULL_BRIGHT,
+                OverlayTexture.NO_OVERLAY, pulse * 0.7F * opacity, pulse * 0.85F * opacity,
+                pulse * opacity, opacity);
     }
 
     /** Keeps vanilla dye and hurt colors while blending the base fleece into the scene. */

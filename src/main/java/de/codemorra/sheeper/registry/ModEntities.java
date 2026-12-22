@@ -67,7 +67,8 @@ public class ModEntities {
     public static final RegistryObject<EntityType<LeviaramEntity>> LEVIARAM = ENTITY_TYPES.register(
             "leviaram", () -> EntityType.Builder.<LeviaramEntity>of(
                     LeviaramEntity::new, MobCategory.MISC)
-                    .sized(EntityType.SHEEP.getWidth(), EntityType.SHEEP.getHeight())
+                    // The upright upper body with head; the tail segments are part entities.
+                    .sized(0.8F, 1.3F)
                     .clientTrackingRange(10)
                     .build(SheeperMod.MODID + ":leviaram"));
 
