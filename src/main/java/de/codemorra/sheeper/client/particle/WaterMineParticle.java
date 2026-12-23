@@ -1,5 +1,6 @@
 package de.codemorra.sheeper.client.particle;
 
+import de.codemorra.sheeper.client.ArenaEffectColors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.NoRenderParticle;
@@ -9,12 +10,15 @@ import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.particle.SpriteSet;
 import net.minecraft.client.particle.TextureSheetParticle;
 import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.world.phys.Vec3;
 
 /** Grows the bubble cluster from a small warning to the full blast radius. */
 public final class WaterMineParticle extends NoRenderParticle {
     private static final int RING_SAMPLES = 14;
+    private static final Vec3 RIM = new Vec3(0.85, 0.97, 1);
+    private static final Vec3 CORE = new Vec3(0.35, 0.8, 1);
     private final double reach;
     private final int fuse;
     private final int initialAge;
@@ -36,16 +40,22 @@ public final class WaterMineParticle extends NoRenderParticle {
         var particles = Minecraft.getInstance().particleEngine;
         Vec3 center = new Vec3(x, y, z);
         double progress = (double) initialAge / fuse;
+        // The center tells the mines apart, also for their waves; the pale rim keeps the warning readable.
+        BlockPos pos = new BlockPos(center);
+        ArenaEffectColors rims = ArenaEffectColors.at(level, pos, RIM, 0);
+        SpriteSet bubble = ArenaBubbleParticle.sprites(sprites, rims.look());
+        Vec3 rim = rims.paleSingle(center.hashCode());
+        Vec3 inside = ArenaEffectColors.at(level, pos, CORE, 0).single(center.hashCode());
         for (int index = 0; index < RING_SAMPLES; index++) {
             double angle = (index + 0.5) * Math.PI * 2 / RING_SAMPLES;
             double first = Math.cos(angle) * reach;
             double second = Math.sin(angle) * reach;
             particles.add(new Dot(level, center, new Vec3(first, 0, second),
-                    fuse, initialAge, lifetime, false, sprites));
+                    fuse, initialAge, lifetime, false, rim, bubble));
             particles.add(new Dot(level, center, new Vec3(first, second, 0),
-                    fuse, initialAge, lifetime, false, sprites));
+                    fuse, initialAge, lifetime, false, rim, bubble));
             particles.add(new Dot(level, center, new Vec3(0, first, second),
-                    fuse, initialAge, lifetime, false, sprites));
+                    fuse, initialAge, lifetime, false, rim, bubble));
         }
         double core = reach * 0.8;
         int count = 4 + (int) (progress * 12);
@@ -54,7 +64,7 @@ public final class WaterMineParticle extends NoRenderParticle {
             double vertical = random.nextDouble() * 2 - 1;
             double horizontal = Math.sqrt(1 - vertical * vertical) * core;
             Vec3 offset = new Vec3(Math.cos(yaw) * horizontal, core * vertical, Math.sin(yaw) * horizontal);
-            particles.add(new Dot(level, center, offset, fuse, initialAge, lifetime, true, sprites));
+            particles.add(new Dot(level, center, offset, fuse, initialAge, lifetime, true, inside, bubble));
         }
         remove();
     }
@@ -66,7 +76,7 @@ public final class WaterMineParticle extends NoRenderParticle {
         private final double scalePerTick;
 
         private Dot(ClientLevel level, Vec3 center, Vec3 offset, int fuse, int initialAge,
-                int ticks, boolean core, SpriteSet sprites) {
+                int ticks, boolean core, Vec3 color, SpriteSet sprites) {
             super(level, center.x, center.y, center.z);
             this.center = center;
             this.offset = offset;
@@ -80,7 +90,7 @@ public final class WaterMineParticle extends NoRenderParticle {
             hasPhysics = false;
             quadSize = core ? (float) (0.04 + 0.08 * initialAge / fuse) : 0.065F;
             setAlpha(core ? 0.9F : 0.8F);
-            setColor(core ? 0.35F : 0.85F, core ? 0.8F : 0.97F, 1.0F);
+            setColor((float) color.x, (float) color.y, (float) color.z);
             pickSprite(sprites);
         }
 

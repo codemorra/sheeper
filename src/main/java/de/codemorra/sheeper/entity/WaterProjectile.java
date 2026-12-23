@@ -6,10 +6,10 @@ import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.config.SheeperConfig;
+import de.codemorra.sheeper.registry.ModParticles;
 import de.codemorra.sheeper.world.arena.ArenaWaterBody;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
@@ -130,7 +130,7 @@ public class WaterProjectile extends Projectile {
         for (int index = 0; index < samples; index++) {
             Vec3 point = position().subtract(motion.scale((double) index / samples));
             if (level.getFluidState(new BlockPos(point)).is(FluidTags.WATER)) {
-                level.addParticle(ParticleTypes.BUBBLE, point.x, point.y, point.z,
+                level.addParticle(ModParticles.ARENA_BUBBLE.get(), point.x, point.y, point.z,
                         motion.x * 0.15D, motion.y * 0.15D, motion.z * 0.15D);
             }
         }
@@ -144,7 +144,7 @@ public class WaterProjectile extends Projectile {
         super.onHit(hit);
         // Keep block-hit bubbles on the incoming water side of the collision face.
         Vec3 impact = hit.getLocation().subtract(getDeltaMovement().normalize().scale(0.12D));
-        ((ServerLevel) level).sendParticles(ParticleTypes.BUBBLE,
+        ((ServerLevel) level).sendParticles(ModParticles.ARENA_BUBBLE.get(),
                 impact.x, impact.y, impact.z, 12, 0.1D, 0.1D, 0.1D, 0.25D);
         level.playSound(null, impact.x, impact.y, impact.z,
                 SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, SoundSource.HOSTILE, 0.8F, 1.1F);

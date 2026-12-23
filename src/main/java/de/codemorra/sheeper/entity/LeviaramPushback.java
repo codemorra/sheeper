@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.config.SheeperConfig;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
-import net.minecraft.core.particles.ParticleTypes;
+import de.codemorra.sheeper.registry.ModParticles;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -232,7 +232,7 @@ final class LeviaramPushback {
                 double x = Math.cos(angle);
                 double z = Math.sin(angle);
                 // Zero count preserves the outward velocity instead of randomizing it.
-                level.sendParticles(ParticleTypes.BUBBLE,
+                level.sendParticles(ModParticles.ARENA_BUBBLE.get(),
                         waist.x + x * radius, waist.y + layer * 0.3 * boss.getSizeMultiplier(), waist.z + z * radius,
                         0, x * 1.5, 0.05, z * 1.5, 1);
             }
@@ -252,9 +252,9 @@ final class LeviaramPushback {
         for (double distance = boss.getBbWidth() / 2; distance < length; distance += 0.2) {
             Vec3 point = chest.add(direction.scale(distance));
             // Zero count preserves the forward velocity instead of randomizing it.
-            level.sendParticles(ParticleTypes.BUBBLE, point.x, point.y, point.z,
+            level.sendParticles(ModParticles.ARENA_BUBBLE.get(), point.x, point.y, point.z,
                     0, direction.x, direction.y, direction.z, 0.8);
-            level.sendParticles(ParticleTypes.BUBBLE, point.x, point.y, point.z, 2, 0.12, 0.12, 0.12, 0.02);
+            level.sendParticles(ModParticles.ARENA_BUBBLE.get(), point.x, point.y, point.z, 2, 0.12, 0.12, 0.12, 0.02);
         }
     }
 

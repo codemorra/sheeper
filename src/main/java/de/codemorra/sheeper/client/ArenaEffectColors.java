@@ -17,12 +17,16 @@ import net.minecraft.world.phys.Vec3;
  */
 public record ArenaEffectColors(ArenaLook look, Vec3 normal, double flow) {
     private static final Vec3 VOID = new Vec3(0.66, 0.3, 1);
+    private static final Vec3 PALE_VOID = new Vec3(0.86, 0.72, 1);
     private static final float RAINBOW_SATURATION = 0.75F;
     private static final float PALE_SATURATION = 0.35F;
     /** The pale layer's hue while the colours stand still: light blue. */
     private static final double PALE_HUE = 0.55;
     /** Seconds in which the moving rainbow passes a point once. */
     private static final double CYCLE_SECONDS = 4;
+    /** Blocks along x or z and upward in which mixed colours pass through the whole rainbow. */
+    private static final double MIXED_WIDTH = 10;
+    private static final double MIXED_HEIGHT = 6;
     /** The golden ratio's fraction: consecutive numbers get hues far apart. */
     private static final double HUE_STEP = 0.618034;
 
@@ -54,6 +58,22 @@ public record ArenaEffectColors(ArenaLook look, Vec3 normal, double flow) {
      */
     public Vec3 flowing(double place) {
         return pick(place - flow, RAINBOW_SATURATION);
+    }
+
+    /**
+     * @param number tells effects of the same kind apart
+     * @return a paler shade of the effect's lasting colour, for an outline that must stand out
+     */
+    public Vec3 paleSingle(int number) {
+        return look == ArenaLook.VOID ? PALE_VOID : pick(number * HUE_STEP, PALE_SATURATION);
+    }
+
+    /**
+     * @param point a position in the world
+     * @return the colour there now, for many small parts that mix all colours; the rainbow runs through the space
+     */
+    public Vec3 mixed(Vec3 point) {
+        return flowing((point.x + point.z) / MIXED_WIDTH + point.y / MIXED_HEIGHT);
     }
 
     /** @return a pale colour that changes with time, for a thin layer that must not hide the colours below it */

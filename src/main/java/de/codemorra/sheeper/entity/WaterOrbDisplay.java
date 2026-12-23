@@ -5,7 +5,7 @@ import java.util.stream.IntStream;
 
 import javax.annotation.Nullable;
 
-import net.minecraft.core.particles.ParticleTypes;
+import de.codemorra.sheeper.registry.ModParticles;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -156,8 +156,8 @@ public final class WaterOrbDisplay {
     }
 
     private void spawn(Vec3 point, Vec3 motion) {
-        boss.level.addAlwaysVisibleParticle(ParticleTypes.BUBBLE, point.x, point.y, point.z, motion.x, motion.y,
-                motion.z);
+        boss.level.addAlwaysVisibleParticle(ModParticles.ARENA_BUBBLE.get(), point.x, point.y, point.z,
+                motion.x, motion.y, motion.z);
     }
 
     private static Vec3 randomDirection(RandomSource random) {
