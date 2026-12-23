@@ -24,6 +24,8 @@ import net.minecraft.world.phys.Vec3;
  * Target distance changes direction only, never the configured maximum range.
  */
 final class WaterBeamAttack {
+    /** Nearer than this to the trident's tip, a target no longer steers the beam. */
+    private static final double MINIMUM_AIM_DISTANCE = 0.5D;
     private final LeviaramEntity boss;
     private final Map<UUID, Integer> damageCooldowns = new HashMap<>();
     @Nullable
@@ -35,8 +37,7 @@ final class WaterBeamAttack {
     private int impactSoundTicks;
 
     /**
-     * @param boss owner providing the mouth origin and synchronized collision
-     *             segment
+     * @param boss owner providing the trident's tip and synchronizing the beam's end
      */
     WaterBeamAttack(LeviaramEntity boss) {
         this.boss = boss;
@@ -53,10 +54,9 @@ final class WaterBeamAttack {
         impactSoundTicks = 0;
         damageCooldowns.clear();
         aimPosition = null;
-        boss.setBeamOffset(Vec3.ZERO);
-        boss.setBeamEyeIntensity(0.0F);
-        Vec3 mouth = boss.getBeamOrigin();
-        WaterAttackSounds.arenaCue(boss, mouth, SoundEvents.CONDUIT_ACTIVATE, 0.7F, 1.3F);
+        boss.setBeamEnd(null);
+        boss.setBeamCharge(0.0F);
+        WaterAttackSounds.arenaCue(boss, boss.getTridentTip(1), SoundEvents.CONDUIT_ACTIVATE, 0.7F, 1.3F);
     }
 
     /**
@@ -74,7 +74,6 @@ final class WaterBeamAttack {
      * @return false when firing completes or the arena is gone
      */
     boolean tick(ServerPlayer target) {
-        boss.setBeamOffset(Vec3.ZERO);
         if (remainingAttackTicks == 0) {
             return false;
         }
@@ -89,27 +88,29 @@ final class WaterBeamAttack {
                     SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_BEAM_TRACKING_RESPONSE.get()));
             aimPosition = aimPosition.lerp(target.getEyePosition(), 1.0D / trackingTicks);
         }
+        boss.setStance(LeviaramPosture.Stance.BEAM, aimPosition);
         if (preparationTicks > 0) {
             preparationTicks--;
-            boss.setBeamEyeIntensity(1.0F - (float) preparationTicks / preparationDuration);
+            boss.setBeamCharge(1.0F - (float) preparationTicks / preparationDuration);
             // Keep the full warning visible before activating the beam.
             return true;
         }
-        boss.setBeamEyeIntensity(1.0F);
+        boss.setBeamCharge(1.0F);
         double range = WaterSheeperConfig.WATER_BEAM_RANGE.get();
         int extensionTicks = Math.max(1,
                 SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_BEAM_EXTENSION.get()));
         beamLength = Math.min(range, beamLength + range / extensionTicks);
-        Vec3 start = boss.getBeamOrigin();
-        Vec3 direction = aimPosition.subtract(start);
-        if (direction.lengthSqr() < 1.0E-8D) {
-            direction = boss.getLookAngle();
-        }
+        Vec3 start = boss.getTridentTip(1);
         // Target movement controls direction only; length grows to a fixed range.
-        Vec3 unit = direction.normalize();
+        Vec3 unit = direction(start);
         Vec3 tip = loadedTip(start, unit, beamLength);
         Vec3 end = WaterAttackBlocks.clipBeam(boss, start, tip).getLocation();
-        boss.setBeamOffset(end.subtract(start));
+        if (end.distanceToSqr(start) < 1.0E-6D || !boss.isInFrontOfTerrain(start)) {
+            // The trident reaches into or through a wall, which must not let the beam out on its other side.
+            boss.setBeamEnd(null);
+            return --remainingAttackTicks > 0;
+        }
+        boss.setBeamEnd(end);
         // Continuous flight audio follows the synchronized segment on each client;
         // only the distinct terrain-hit cue needs a server-side pulse.
         if (impactSoundTicks-- <= 0) {
@@ -135,6 +136,16 @@ final class WaterBeamAttack {
             }
         }
         return --remainingAttackTicks > 0;
+    }
+
+    /** Aims from the trident's tip, but never back past the boss at a target nearer than the tip. */
+    private Vec3 direction(Vec3 tip) {
+        Vec3 ahead = aimPosition.subtract(boss.getShoulders());
+        Vec3 way = aimPosition.subtract(tip);
+        if (way.length() < MINIMUM_AIM_DISTANCE || way.dot(ahead) <= 0) {
+            way = ahead.lengthSqr() < 1.0E-8D ? boss.getLookAngle() : ahead;
+        }
+        return way.normalize();
     }
 
     /**
@@ -179,7 +190,7 @@ final class WaterBeamAttack {
      * Clears all visible and damaging beam state when completed, aborted or reset.
      */
     void stop() {
-        boss.setBeamOffset(Vec3.ZERO);
+        boss.setBeamEnd(null);
         remainingAttackTicks = 0;
         damageCooldowns.clear();
     }

@@ -60,20 +60,15 @@ public class LeviaramEntity extends ElementalBossEntity {
     // Middle of the placeholder model's chest at size 1, in blocks above the feet.
     private static final double BUBBLE_TORSO_HEIGHT = 10.5 / 16;
     public static final double BEAM_RADIUS = 0.25D;
-    /** Horizontal speed in blocks per tick at which the upper body leans fully; about half the default circling. */
-    private static final double FULL_LEAN_SPEED = 0.08D;
     /** How far the drawn trident reaches beyond the main hitbox at size 1. */
     private static final double TRIDENT_REACH = 0.6D;
-    /** The same during a trident strike, with the arm and the leaning body stretched out. */
-    private static final double STRIKE_REACH = 1.9D;
+    /** The same while an attack stretches out an arm or the trident. */
+    private static final double ATTACK_REACH = 1.9D;
+    private static final double CHARGE_BUBBLE_DISTANCE = 1.2D;
     /** Value of the synchronized strike target while no strike runs; entity ids are positive. */
     static final int NO_STRIKE = 0;
     /** How far a severed segment sinks without ground below, at size 1; it clears the body before it dissolves. */
     private static final double SEVERED_FALL = 1.5D;
-    /** Share of the remaining lean change applied per tick. */
-    private static final float LEAN_SMOOTHING = 0.2F;
-    /** The same while the boss slows down; it keeps the lean through the short stops between two waypoints. */
-    private static final float LEAN_RETURN_SMOOTHING = 0.06F;
     /** The voice carries farther than a goat's, through most of an arena. */
     private static final float VOICE_VOLUME = 1.8F;
     private static final float VOICE_PITCH = 0.62F;
@@ -81,8 +76,20 @@ public class LeviaramEntity extends ElementalBossEntity {
     private static final float VOICE_DISCORD = 0.88F;
     // Keeps the body's top below the water surface, so the boss never breaks it.
     private static final double SURFACE_MARGIN = 0.15D;
-    private static final EntityDataAccessor<Float> DATA_BEAM_EYES = SynchedEntityData
+    private static final EntityDataAccessor<Integer> DATA_STANCE = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<BlockPos> DATA_ATTACK_ANCHOR = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.BLOCK_POS);
+    private static final EntityDataAccessor<Float> DATA_AIM_X = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_AIM_Y = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_AIM_Z = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_BEAM_CHARGE = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Boolean> DATA_BEAM_VISIBLE = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Float> DATA_BEAM_X = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_BEAM_Y = SynchedEntityData
@@ -124,7 +131,14 @@ public class LeviaramEntity extends ElementalBossEntity {
     private final WaterSpecialAttacks specialAttacks = new WaterSpecialAttacks(this);
     private final WaterBubbleTravel bubbleTravel = new WaterBubbleTravel(this);
     private final LeviaramEvasion evasion = new LeviaramEvasion(this);
-    private float previousBeamEyeIntensity;
+    // The synchronized values of this tick and the one before, as updates reach the client between two ticks.
+    private float previousBeamCharge;
+    private float beamCharge;
+    // Null while the beam is hidden.
+    @Nullable
+    private Vec3 previousBeamEnd;
+    @Nullable
+    private Vec3 beamEnd;
     private float previousMaelstromRotation;
     private int previousBubbleFade;
     private int bubbleFade;
@@ -135,11 +149,7 @@ public class LeviaramEntity extends ElementalBossEntity {
     // Client only: severed segments still sinking away, and the severed count already shown.
     private final List<SeveredSegment> sinkingSegments = new ArrayList<>();
     private int shownSevered;
-    // Client only.
-    private final LeviaramStrikeAnimation strikeAnimation = new LeviaramStrikeAnimation(this);
-    // Client only: the upper body's forward lean from 0 (upright) to 1 (full).
-    private float previousLean;
-    private float lean;
+    private final LeviaramPosture posture = new LeviaramPosture(this);
 
     public LeviaramEntity(EntityType<? extends LeviaramEntity> type, Level level) {
         super(type, level, Element.WATER);
@@ -322,7 +332,7 @@ public class LeviaramEntity extends ElementalBossEntity {
     @Override
     public AABB getBoundingBoxForCulling() {
         AABB bounds = super.getBoundingBoxForCulling()
-                .inflate((strikeAnimation.isActive() ? STRIKE_REACH : TRIDENT_REACH) * getSizeMultiplier());
+                .inflate((posture.isReaching() ? ATTACK_REACH : TRIDENT_REACH) * getSizeMultiplier());
         for (LeviaramPart part : tail.parts()) {
             if (part.isShown()) {
                 bounds = bounds.minmax(part.getBoundingBox());
@@ -336,23 +346,6 @@ public class LeviaramEntity extends ElementalBossEntity {
     }
 
     /**
-     * @param partialTick interpolation fraction
-     * @return the upper body's forward lean from 0 (upright) to 1 (full lean), on the client
-     */
-    public float getLean(float partialTick) {
-        return Mth.lerp(partialTick, previousLean, lean);
-    }
-
-    /** Leans with the horizontal swimming speed; upright when still, in bubble form, during beam and maelstrom. */
-    private void tickLean() {
-        previousLean = lean;
-        boolean upright = !isAlive() || isInBubbleForm() || entityData.get(DATA_BEAM_EYES) > 0
-                || entityData.get(DATA_MAELSTROM_ROTATION) != 0;
-        float target = upright ? 0 : (float) Math.min(1, Math.hypot(getX() - xo, getZ() - zo) / FULL_LEAN_SPEED);
-        lean += (target - lean) * (upright || target > lean ? LEAN_SMOOTHING : LEAN_RETURN_SMOOTHING);
-    }
-
-    /**
      * Includes the encounter's player-count bonus, retaining solo health during
      * base construction.
      */
@@ -361,20 +354,50 @@ public class LeviaramEntity extends ElementalBossEntity {
         return arenaCombat == null ? super.getConfiguredMaxHealth() : arenaCombat.getScaledMaxHealth();
     }
 
-    /** @return world-space mouth position used by the water beam */
-    public Vec3 getBeamOrigin() {
-        return getBeamOrigin(1);
+    /**
+     * @param partialTick interpolation fraction
+     * @return the upper body's pose, computed alike on both sides
+     */
+    public LeviaramPose getUpperBodyPose(float partialTick) {
+        return posture.pose(partialTick);
     }
 
     /**
-     * @param partialTick interpolation fraction for the owner's position
-     * @return mouth-height origin scaled with the boss
+     * @param partialTick interpolation fraction
+     * @return world position of the trident's tip, where the water beam starts
      */
-    public Vec3 getBeamOrigin(float partialTick) {
-        return getEyePosition(partialTick).add(0, -0.15 * getSizeMultiplier(), 0);
+    public Vec3 getTridentTip(float partialTick) {
+        return posture.pose(partialTick).tridentTip(getPosition(partialTick), getUpperBodyYaw(partialTick),
+                getSizeMultiplier());
     }
 
-    /** The sheep body's eye height, which places the beam's origin at the head. */
+    /**
+     * @param partialTick interpolation fraction
+     * @return world position of the left hand, where projectiles form and leave
+     */
+    public Vec3 getLeftHand(float partialTick) {
+        return posture.pose(partialTick).leftHand(getPosition(partialTick), getUpperBodyYaw(partialTick),
+                getSizeMultiplier());
+    }
+
+    private float getUpperBodyYaw(float partialTick) {
+        return Mth.rotLerp(partialTick, yBodyRotO, yBodyRot) - getSpinRotation(partialTick);
+    }
+
+    /**
+     * @param partialTick interpolation fraction
+     * @return how far the projectile in the left hand has formed, 0 without one to 1
+     */
+    public float getFormedProjectile(float partialTick) {
+        return posture.getFormedProjectile(partialTick);
+    }
+
+    /** @return the middle between the shoulders */
+    Vec3 getShoulders() {
+        return posture.shoulders(position());
+    }
+
+    /** The sheep body's eye height, which places the eyes at the head. */
     @Override
     protected float getStandingEyeHeight(Pose pose, EntityDimensions dimensions) {
         return 0.95F * dimensions.height;
@@ -386,7 +409,13 @@ public class LeviaramEntity extends ElementalBossEntity {
         entityData.define(DATA_COMBAT_READY, false);
         entityData.define(DATA_DEATH_TICKS, 0);
         entityData.define(DATA_MAELSTROM_ROTATION, 0.0F);
-        entityData.define(DATA_BEAM_EYES, 0.0F);
+        entityData.define(DATA_STANCE, LeviaramPosture.Stance.NONE.ordinal());
+        entityData.define(DATA_ATTACK_ANCHOR, BlockPos.ZERO);
+        entityData.define(DATA_AIM_X, 0.0F);
+        entityData.define(DATA_AIM_Y, 0.0F);
+        entityData.define(DATA_AIM_Z, 0.0F);
+        entityData.define(DATA_BEAM_CHARGE, 0.0F);
+        entityData.define(DATA_BEAM_VISIBLE, false);
         entityData.define(DATA_BEAM_X, 0.0F);
         entityData.define(DATA_BEAM_Y, 0.0F);
         entityData.define(DATA_BEAM_Z, 0.0F);
@@ -438,14 +467,6 @@ public class LeviaramEntity extends ElementalBossEntity {
         entityData.set(DATA_STRIKE_TARGET, id);
     }
 
-    /**
-     * @param partialTick interpolation fraction
-     * @return the drawn trident strike, on the client; all zero without one
-     */
-    public StrikePose getStrikePose(float partialTick) {
-        return strikeAnimation.pose(partialTick);
-    }
-
     /** @return whether an evasion or bubble travel owns the movement, which also pauses the default attacks */
     public boolean isRelocating() {
         return isInBubbleForm() || isEvading();
@@ -489,14 +510,55 @@ public class LeviaramEntity extends ElementalBossEntity {
         }
     }
 
-    /** @return interpolated red-eye warning intensity for client presentation */
-    public float getBeamEyeIntensity(float partialTick) {
-        return Mth.lerp(partialTick, previousBeamEyeIntensity, entityData.get(DATA_BEAM_EYES));
+    /** @return interpolated size of the water ball at the trident's tip, 0 without one to 1 when the beam fires */
+    public float getBeamCharge(float partialTick) {
+        return Mth.lerp(partialTick, previousBeamCharge, beamCharge);
     }
 
-    /** Updates the warning intensity on the server for all tracking clients. */
-    void setBeamEyeIntensity(float intensity) {
-        entityData.set(DATA_BEAM_EYES, Mth.clamp(intensity, 0, 1));
+    /** Updates the beam's warning on the server for all tracking clients. */
+    void setBeamCharge(float charge) {
+        entityData.set(DATA_BEAM_CHARGE, Mth.clamp(charge, 0, 1));
+    }
+
+    /** @return what the default attack does with the upper body */
+    LeviaramPosture.Stance getStance() {
+        return LeviaramPosture.Stance.values()[entityData.get(DATA_STANCE)];
+    }
+
+    /**
+     * Turns the upper body to a target on both sides.
+     *
+     * @param stance the attack's use of the upper body, not {@code NONE}
+     * @param aim the world position it aims at
+     */
+    void setStance(LeviaramPosture.Stance stance, Vec3 aim) {
+        entityData.set(DATA_STANCE, stance.ordinal());
+        Vec3 offset = aim.subtract(anchorAttackPoints());
+        entityData.set(DATA_AIM_X, (float) offset.x);
+        entityData.set(DATA_AIM_Y, (float) offset.y);
+        entityData.set(DATA_AIM_Z, (float) offset.z);
+    }
+
+    /** Lets the upper body return to the swimming direction. */
+    void clearStance() {
+        entityData.set(DATA_STANCE, LeviaramPosture.Stance.NONE.ordinal());
+    }
+
+    /** @return the world position the current stance aims at */
+    Vec3 getAimPoint() {
+        return attackPoint(DATA_AIM_X, DATA_AIM_Y, DATA_AIM_Z);
+    }
+
+    /** Synchronizes attack points relative to the arena's center, as floats are too coarse for distant arenas. */
+    private Vec3 anchorAttackPoints() {
+        BlockPos anchor = getArenaCenter();
+        entityData.set(DATA_ATTACK_ANCHOR, anchor);
+        return Vec3.atLowerCornerOf(anchor);
+    }
+
+    private Vec3 attackPoint(EntityDataAccessor<Float> x, EntityDataAccessor<Float> y, EntityDataAccessor<Float> z) {
+        return Vec3.atLowerCornerOf(entityData.get(DATA_ATTACK_ANCHOR))
+                .add(entityData.get(x), entityData.get(y), entityData.get(z));
     }
 
     /** @return whether the beam warns or fires, during which the boss swims at its beam speed */
@@ -513,11 +575,16 @@ public class LeviaramEntity extends ElementalBossEntity {
 
     /**
      * @param partialTick interpolation fraction
-     * @return the drawn body's rotation in degrees by maelstrom, tail spin and trident strike, on top of its body yaw
+     * @return the drawn upper body's rotation in degrees by maelstrom, tail spin and attacks, on top of its body yaw
      */
     public float getSpinRotation(float partialTick) {
         float tailSpin = entityData.get(DATA_SPIN_WITH_TORSO) ? tail.getSpinAngle(partialTick) : 0;
-        return getMaelstromRotation(partialTick) - tailSpin - getStrikePose(partialTick).turn();
+        return getMaelstromRotation(partialTick) - tailSpin - posture.getTurn(partialTick);
+    }
+
+    /** @return whether the maelstrom currently turns the body */
+    boolean isMaelstromSpinning() {
+        return entityData.get(DATA_MAELSTROM_ROTATION) != 0;
     }
 
     /**
@@ -544,33 +611,60 @@ public class LeviaramEntity extends ElementalBossEntity {
     }
 
     /**
-     * Tests the line of the pending or running default attack from its own origin, using collision
-     * shapes so glass and other physical cover count.
+     * Tests the line of the pending or running default attack from the hand or trident as it would be aimed, using
+     * collision shapes so glass and other physical cover count. A hand or trident reaching into or through terrain
+     * has no sight.
      *
      * @param feet proposed boss position, or its current feet position
      * @param target player the boss is tracking
      * @return whether the target is visible from the attack's origin at the proposed position
      */
     public boolean hasAttackSightFrom(Vec3 feet, ServerPlayer target) {
-        if (!(level instanceof ServerLevel server) || target.level != level) {
+        if (target.level != level) {
             return false;
         }
-        Vec3 origin = (defaultAttack.usesBeamOrigin() ? getBeamOrigin() : getEyePosition())
-                .add(feet.subtract(position()));
-        var hit = WaterAttackBlocks.clipLoaded(this, server, origin, target.getEyePosition());
+        Vec3 eyes = target.getEyePosition();
+        Vec3 origin = defaultAttack.usesBeamOrigin() ? posture.aimedTridentTip(feet, eyes)
+                : posture.aimedLeftHand(feet, eyes);
+        return hasClearLine(origin, eyes) && hasClearLine(feet.add(0, getBbHeight() / 2, 0), origin);
+    }
+
+    /** Returns whether no terrain lies between the body's center and an attack's origin on hand or trident. */
+    boolean isInFrontOfTerrain(Vec3 origin) {
+        return hasClearLine(getBoundingBox().getCenter(), origin);
+    }
+
+    /** Returns whether loaded terrain leaves the line between two points free. */
+    boolean hasClearLine(Vec3 from, Vec3 to) {
+        var hit = level instanceof ServerLevel server ? WaterAttackBlocks.clipLoaded(this, server, from, to) : null;
         return hit != null && hit.getType() == HitResult.Type.MISS;
     }
 
-    /** @return server-authoritative collision segment relative to the mouth */
-    public Vec3 getBeamOffset() {
-        return new Vec3(entityData.get(DATA_BEAM_X), entityData.get(DATA_BEAM_Y), entityData.get(DATA_BEAM_Z));
+    /** @return whether the beam currently reaches out of the trident */
+    public boolean isBeamVisible() {
+        return entityData.get(DATA_BEAM_VISIBLE);
     }
 
-    /** Synchronizes the collision segment; a zero vector hides the beam. */
-    void setBeamOffset(Vec3 offset) {
-        entityData.set(DATA_BEAM_X, (float) offset.x);
-        entityData.set(DATA_BEAM_Y, (float) offset.y);
-        entityData.set(DATA_BEAM_Z, (float) offset.z);
+    /**
+     * @param partialTick interpolation fraction
+     * @return world position of the visible beam's end, which the server has clipped
+     */
+    public Vec3 getBeamEnd(float partialTick) {
+        if (!level.isClientSide || beamEnd == null) {
+            return attackPoint(DATA_BEAM_X, DATA_BEAM_Y, DATA_BEAM_Z);
+        }
+        return previousBeamEnd == null ? beamEnd : previousBeamEnd.lerp(beamEnd, partialTick);
+    }
+
+    /** Synchronizes the beam's end; null hides the beam. */
+    void setBeamEnd(@Nullable Vec3 end) {
+        entityData.set(DATA_BEAM_VISIBLE, end != null);
+        if (end != null) {
+            Vec3 offset = end.subtract(anchorAttackPoints());
+            entityData.set(DATA_BEAM_X, (float) offset.x);
+            entityData.set(DATA_BEAM_Y, (float) offset.y);
+            entityData.set(DATA_BEAM_Z, (float) offset.z);
+        }
     }
 
     /**
@@ -1075,7 +1169,10 @@ public class LeviaramEntity extends ElementalBossEntity {
 
     @Override
     public void tick() {
-        previousBeamEyeIntensity = entityData.get(DATA_BEAM_EYES);
+        previousBeamCharge = beamCharge;
+        beamCharge = entityData.get(DATA_BEAM_CHARGE);
+        previousBeamEnd = beamEnd;
+        beamEnd = isBeamVisible() ? attackPoint(DATA_BEAM_X, DATA_BEAM_Y, DATA_BEAM_Z) : null;
         previousMaelstromRotation = entityData.get(DATA_MAELSTROM_ROTATION);
         if (!level.isClientSide) {
             if (isAlive()) {
@@ -1091,6 +1188,7 @@ public class LeviaramEntity extends ElementalBossEntity {
             updateMovementTarget();
         }
         super.tick();
+        posture.tick();
         if (!level.isClientSide && isAlive() && isCombatReady()) {
             if (!isNoAi()) {
                 arenaCombat.tick(getCombatParticipants());
@@ -1116,8 +1214,6 @@ public class LeviaramEntity extends ElementalBossEntity {
         }
         tail.tick();
         if (level.isClientSide) {
-            tickLean();
-            strikeAnimation.tick();
             tickSinkingSegments();
         }
         if (level.isClientSide && isAlive()) {
@@ -1131,6 +1227,22 @@ public class LeviaramEntity extends ElementalBossEntity {
         }
         if (level.isClientSide && isAlive() && !isInvisible() && tickCount % 2 == 0) {
             spawnBeamParticles();
+        }
+        if (level.isClientSide && isAlive() && !isInvisible() && !isBeamVisible()
+                && beamCharge > previousBeamCharge) {
+            spawnChargeBubbles();
+        }
+    }
+
+    /** Draws bubbles from all around into the water ball growing at the trident's tip. */
+    private void spawnChargeBubbles() {
+        Vec3 tip = getTridentTip(1);
+        for (int index = 0; index < 4; index++) {
+            Vec3 way = new Vec3(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()).normalize()
+                    .scale(CHARGE_BUBBLE_DISTANCE);
+            // A bubble covers about 1.3 times its initial speed before the water stops it.
+            level.addAlwaysVisibleParticle(ParticleTypes.BUBBLE, tip.x + way.x, tip.y + way.y, tip.z + way.z,
+                    -way.x * 0.75, -way.y * 0.75, -way.z * 0.75);
         }
     }
 
@@ -1178,21 +1290,22 @@ public class LeviaramEntity extends ElementalBossEntity {
 
     /** Adds bounded, forward-moving bubbles along the synchronized water tube. */
     private void spawnBeamParticles() {
-        Vec3 offset = getBeamOffset();
-        if (offset.lengthSqr() < 1.0E-8D) {
+        if (!isBeamVisible()) {
             return;
         }
+        Vec3 start = getTridentTip(1);
+        Vec3 offset = getBeamEnd(1).subtract(start);
         Vec3 motion = offset.normalize().scale(1.5D);
         int count = Math.min(24, (int) Math.ceil(offset.length() / 2));
         for (int index = 0; index < count; index++) {
-            Vec3 point = getBeamOrigin().add(offset.scale((index + random.nextDouble()) / count));
+            Vec3 point = start.add(offset.scale((index + random.nextDouble()) / count));
             level.addParticle(ParticleTypes.BUBBLE,
                     point.x + random.nextGaussian() * BEAM_RADIUS * 0.6D,
                     point.y + random.nextGaussian() * BEAM_RADIUS * 0.6D,
                     point.z + random.nextGaussian() * BEAM_RADIUS * 0.6D, motion.x, motion.y, motion.z);
         }
         if (tickCount % 4 == 0) {
-            spawnBeamImpactBubbles(offset);
+            spawnBeamImpactBubbles(start.add(offset), offset);
         }
     }
 
@@ -1200,9 +1313,8 @@ public class LeviaramEntity extends ElementalBossEntity {
      * Shows an impact only when the synchronized tip actually touches solid
      * terrain.
      */
-    private void spawnBeamImpactBubbles(Vec3 offset) {
-        Vec3 tip = getBeamOrigin().add(offset);
-        Vec3 step = offset.normalize().scale(0.2D);
+    private void spawnBeamImpactBubbles(Vec3 tip, Vec3 direction) {
+        Vec3 step = direction.normalize().scale(0.2D);
         var hit = level.clip(new ClipContext(tip.subtract(step), tip.add(step),
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
         if (hit.getType() != HitResult.Type.BLOCK) {

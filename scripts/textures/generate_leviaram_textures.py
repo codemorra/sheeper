@@ -65,7 +65,7 @@ SHAFT = [(16, 26, 34), (28, 46, 54), (44, 70, 76)]
 EYE = (228, 178, 82)
 FANG = (226, 216, 190)
 PUPIL = (12, 14, 20)
-# First texel of the eyes from the forehead; the red beam eyes of LeviaramModel lie over the same place.
+# First texel of the eyes from the forehead.
 EYE_START = 4
 GLOW_CORE = (130, 255, 236)
 GLOW_HALO = (18, 96, 92)

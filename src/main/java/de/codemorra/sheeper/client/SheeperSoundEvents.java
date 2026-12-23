@@ -83,7 +83,7 @@ public final class SheeperSoundEvents {
         }
         for (var entity : minecraft.level.entitiesForRendering()) {
             if (entity instanceof LeviaramEntity boss && boss.isAlive() && !boss.isSilent()
-                    && boss.getBeamOffset().lengthSqr() > 1.0E-8D) {
+                    && boss.isBeamVisible()) {
                 BEAM_SOUNDS.computeIfAbsent(boss.getId(), ignored -> new WaterBeamSound(boss)).tick();
             }
             if (entity instanceof LightningSheeperEntity boss && boss.isDefenseCrackling() && !boss.isSilent()) {

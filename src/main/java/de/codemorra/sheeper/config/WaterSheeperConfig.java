@@ -247,7 +247,8 @@ public final class WaterSheeperConfig {
             .defineInRange("boss.attacks.projectile.knockback", 0.5, 0.0, 3.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_PROJECTILE_INTERVAL = BUILDER
-            .comment("Seconds between default projectile shots while moving around the selected player.")
+            .comment("Seconds between two projectiles of a round. The arm draws back for the last 0.4 seconds before each",
+                    "throw as a warning; a shorter interval shortens it.")
             .defineInRange("boss.attacks.projectile.intervalSeconds", 1.25, 0.05, 10.0);
 
     public static final ForgeConfigSpec.IntValue WATER_PROJECTILE_SHOTS_MIN = BUILDER
@@ -273,7 +274,7 @@ public final class WaterSheeperConfig {
             .defineInRange("boss.attacks.beam.recoverySeconds", 1.0, 0.1, 5.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_BEAM_PREPARATION = BUILDER
-            .comment("Warning seconds before firing; the eyes gradually turn red.")
+            .comment("Warning seconds before firing, while a ball of water grows at the trident's tip.")
             .defineInRange("boss.attacks.beam.preparationSeconds", 1.0, 0.1, 5.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_BEAM_DURATION_MIN = BUILDER
@@ -294,7 +295,7 @@ public final class WaterSheeperConfig {
             .defineInRange("boss.attacks.beam.rangeBlocks", 50.0, 1.0, 128.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_BEAM_EXTENSION = BUILDER
-            .comment("Seconds for the beam to extend from the mouth to its full range.")
+            .comment("Seconds for the beam to extend from the trident's tip to its full range.")
             .defineInRange("boss.attacks.beam.extensionSeconds", 0.5, 0.05, 2.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_BEAM_TRACKING_RESPONSE = BUILDER

@@ -23,7 +23,7 @@ import net.minecraftforge.common.ForgeConfigSpec;
  * looks for a clear line for a limited time, after which the round counts as done. The boss keeps swimming throughout.
  */
 final class WaterDefaultAttack {
-    private static final int BEAM_EYE_FADE_TICKS = 10;
+    private static final int CHARGE_FADE_TICKS = 10;
     /** How much nearer another player must be to replace the one the boss approaches while nobody can be attacked. */
     private static final double APPROACH_SWITCH_MARGIN = 2;
     private static final int MAX_MELEE_TICKS = 600;
@@ -48,6 +48,10 @@ final class WaterDefaultAttack {
     private int roundsLeft;
     private int shotsLeft;
     private int shotTicks;
+    /** Whether the arm draws back for the next shot; not saved, a loaded boss draws back again. */
+    private boolean drawing;
+    /** Whether the last movement of the arm was a throw. */
+    private boolean thrown;
     /** Ticks for which no attack or due shot has found a target it can hit. */
     private int searchTicks;
 
@@ -68,18 +72,26 @@ final class WaterDefaultAttack {
     @Nullable
     ServerPlayer tickTarget(List<ServerPlayer> participants, boolean advanceCycle) {
         if (!isBeamActive()) {
-            boss.setBeamEyeIntensity(Mth.approach(boss.getBeamEyeIntensity(1), 0, 1.0F / BEAM_EYE_FADE_TICKS));
+            boss.setBeamCharge(Mth.approach(boss.getBeamCharge(1), 0, 1.0F / CHARGE_FADE_TICKS));
         }
         if (participants.isEmpty()) {
             if (isBeamActive()) {
                 finishRound();
             }
+            stopThrowing();
+            boss.clearStance();
             closingOnTarget = false;
             meleeTicks = 0;
             return null;
         }
         if (advanceCycle) {
             advance(participants);
+        } else {
+            // An evasion breaks the throw off.
+            stopThrowing();
+        }
+        if (!advanceCycle || phase != Phase.SHOTS && !isBeamActive()) {
+            boss.clearStance();
         }
         ServerPlayer target = findTarget(participants);
         if (target == null) {
@@ -142,6 +154,10 @@ final class WaterDefaultAttack {
 
     /** Starts the pending attack at a player it can hit, or approaches one until the search limit ends the round. */
     private void seekTarget(List<ServerPlayer> participants) {
+        if (phase == Phase.SEEK_BEAM && boss.getStrikeTargetId() != LeviaramEntity.NO_STRIKE) {
+            // The strike's end frees the trident.
+            return;
+        }
         List<ServerPlayer> attackable = attackable(participants);
         if (attackable.isEmpty()) {
             if (searchTicks++ >= searchLimitTicks()) {
@@ -163,6 +179,7 @@ final class WaterDefaultAttack {
         searchTicks = 0;
         if (phase == Phase.SEEK_SHOT) {
             phase = Phase.SHOTS;
+            stopThrowing();
         } else {
             phase = Phase.BEAM;
             beam.start();
@@ -184,6 +201,11 @@ final class WaterDefaultAttack {
         return participants.stream()
                 .filter(player -> !isInCloseRange(player) && boss.hasAttackSightFrom(boss.position(), player))
                 .toList();
+    }
+
+    private void stopThrowing() {
+        drawing = false;
+        thrown = false;
     }
 
     private void startRounds() {
@@ -244,7 +266,7 @@ final class WaterDefaultAttack {
 
     /** @return whether navigation should look for a position with a clear line to the target */
     boolean isSeekingSight() {
-        return !closingOnTarget && (isSeekingTarget() || phase == Phase.SHOTS && searchTicks > 0);
+        return !closingOnTarget && (isSeekingTarget() || phase == Phase.SHOTS && !drawing && searchTicks > 0);
     }
 
     @Nullable
@@ -299,7 +321,7 @@ final class WaterDefaultAttack {
         return closingOnTarget;
     }
 
-    /** Fires due shots and advances a running beam after movement, without changing the boss's body rotation. */
+    /** Winds up and throws due shots and advances a running beam, after movement. */
     void tickAttack() {
         if (!(boss.getTarget() instanceof ServerPlayer target)) {
             return;
@@ -309,47 +331,83 @@ final class WaterDefaultAttack {
         if (shotTicks > 0) {
             shotTicks--;
         }
-        if (phase == Phase.SHOTS && shotTicks == 0) {
-            tickDueShot(target);
+        if (phase == Phase.SHOTS) {
+            tickShots(target);
         } else if (phase == Phase.BEAM && !beam.tick(target)) {
             finishRound();
         }
     }
 
-    /** Fires at a visible target outside close range; otherwise the shot waits, but no longer than the search limit. */
-    private void tickDueShot(ServerPlayer target) {
-        if (closingOnTarget || !boss.hasAttackSightFrom(boss.position(), target)) {
-            if (searchTicks++ >= searchLimitTicks()) {
+    /**
+     * Warns of each shot by drawing the arm back within the shot interval, then throws. A target that hides or comes
+     * close breaks the throw off; the shot then waits, but no longer than the search limit.
+     */
+    private void tickShots(ServerPlayer target) {
+        int interval = Math.max(1, SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_PROJECTILE_INTERVAL.get()));
+        int drawTicks = Math.min(LeviaramPosture.DRAW_TICKS, interval);
+        boolean canHit = (drawing || shotTicks <= drawTicks) && !closingOnTarget
+                && boss.hasAttackSightFrom(boss.position(), target);
+        if (drawing) {
+            searchTicks++;
+            if (!canHit) {
+                drawing = false;
+            } else if (shotTicks == 0) {
+                drawing = false;
+                if (throwAt(target)) {
+                    thrown = true;
+                    shotTicks = interval;
+                    searchTicks = 0;
+                    if (--shotsLeft <= 0) {
+                        phase = Phase.SEEK_BEAM;
+                    }
+                }
+            }
+        }
+        if (phase == Phase.SHOTS && !drawing && shotTicks <= drawTicks) {
+            if (canHit && searchTicks <= searchLimitTicks()) {
+                drawing = true;
+                thrown = false;
+                shotTicks = drawTicks;
+            } else if (searchTicks++ >= searchLimitTicks()) {
                 // The time is used up, so the beam only starts if another player can be hit right away.
                 phase = Phase.SEEK_BEAM;
             }
-            return;
+        }
+        LeviaramPosture.Stance stance = drawing ? LeviaramPosture.Stance.DRAW
+                : thrown ? LeviaramPosture.Stance.THROW : LeviaramPosture.Stance.READY;
+        boss.setStance(stance, target.getEyePosition());
+    }
+
+    /**
+     * Releases the projectile from the left hand at the target's current position.
+     *
+     * @return whether it was thrown; not from a hand behind terrain
+     */
+    private boolean throwAt(ServerPlayer target) {
+        Vec3 hand = boss.getLeftHand(1);
+        Vec3 eyes = target.getEyePosition();
+        if (!boss.isInFrontOfTerrain(hand) || !boss.hasClearLine(hand, eyes)) {
+            return false;
         }
         WaterProjectile projectile = new WaterProjectile(ModEntities.WATER_PROJECTILE.get(), boss.level);
         projectile.setOwner(boss);
-        projectile.setPos(boss.getEyePosition());
-        Vec3 direction = target.getEyePosition().subtract(projectile.position());
-        if (direction.lengthSqr() < 1.0E-8D) {
-            direction = boss.getLookAngle();
-        }
-        projectile.setDeltaMovement(direction.normalize()
+        projectile.setPos(hand.subtract(0, projectile.getBbHeight() / 2, 0));
+        projectile.setDeltaMovement(eyes.subtract(projectile.position()).normalize()
                 .scale(WaterSheeperConfig.WATER_PROJECTILE_SPEED_PER_SECOND.get() / 20.0D));
-        if (boss.level.addFreshEntity(projectile)) {
-            boss.level.playSound(null, projectile.getX(), projectile.getY(), projectile.getZ(),
-                    SoundEvents.DOLPHIN_SPLASH, SoundSource.HOSTILE, 0.4F,
-                    1.4F + boss.getRandom().nextFloat() * 0.2F);
-            shotTicks = SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_PROJECTILE_INTERVAL.get());
-            searchTicks = 0;
-            if (--shotsLeft <= 0) {
-                phase = Phase.SEEK_BEAM;
-            }
+        if (!boss.level.addFreshEntity(projectile)) {
+            return false;
         }
+        boss.level.playSound(null, projectile.getX(), projectile.getY(), projectile.getZ(),
+                SoundEvents.DOLPHIN_SPLASH, SoundSource.HOSTILE, 0.4F, 1.4F + boss.getRandom().nextFloat() * 0.2F);
+        return true;
     }
 
     /** Restores the entry delay after the arena encounter has fully recovered. */
     void reset() {
         beam.stop();
-        boss.setBeamEyeIntensity(0);
+        boss.setBeamCharge(0);
+        boss.clearStance();
+        stopThrowing();
         targetId = null;
         attackedId = null;
         phase = Phase.ENTRY;

@@ -8,7 +8,6 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Vector3f;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.client.renderer.layer.ElementalFleeceLayer;
-import de.codemorra.sheeper.client.renderer.layer.WaterBeamEyesLayer;
 import de.codemorra.sheeper.entity.LeviaramEntity;
 import de.codemorra.sheeper.entity.LeviaramPart;
 import de.codemorra.sheeper.entity.SeveredSegment;
@@ -31,8 +30,8 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Draws Leviaram's body at the server's size with luminous spots and a faint water shimmer, its tail hanging from the
- * waist, its red beam eyes and water beam, the maelstrom spin, the fade into bubble form and the sinking, dissolving
- * death.
+ * waist, the water forming in its hand and at its trident, its water beam, the maelstrom spin, the fade into bubble
+ * form and the sinking, dissolving death.
  */
 public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel> {
     private static final ResourceLocation TEXTURE = ResourceLocations.create(SheeperMod.MODID,
@@ -51,7 +50,6 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
         // The water lies over the glow and would hide it if it were drawn first.
         addLayer(new GlowLayer(this));
         addLayer(new WaterSurfaceLayer(this));
-        addLayer(new WaterBeamEyesLayer(this, context.getModelSet()));
     }
 
     @Override
@@ -74,6 +72,21 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
         poses.popPose();
         if (boss.isAlive() && !boss.isInvisible()) {
             WaterBeamRenderer.render(boss, poses, buffers, light, partialTick);
+            renderFormingProjectile(boss, partialTick, poses, buffers, light);
+        }
+    }
+
+    /** Draws the projectile's cube growing in the left hand while the arm draws back. */
+    private static void renderFormingProjectile(LeviaramEntity boss, float partialTick, PoseStack poses,
+            MultiBufferSource buffers, int light) {
+        float size = boss.getFormedProjectile(partialTick);
+        if (size > 0) {
+            Vec3 offset = boss.getLeftHand(partialTick).subtract(boss.getPosition(partialTick));
+            poses.pushPose();
+            poses.translate(offset.x, offset.y, offset.z);
+            poses.scale(size, size, size);
+            WaterProjectileRenderer.renderCube(poses, buffers, light);
+            poses.popPose();
         }
     }
 
@@ -201,8 +214,8 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
     /** Keeps a visible beam segment rendered even when the boss itself is outside the view. */
     @Override
     public boolean shouldRender(LeviaramEntity boss, Frustum frustum, double x, double y, double z) {
-        if (boss.getBeamOffset().lengthSqr() > 0
-                && frustum.isVisible(new AABB(boss.getBeamOrigin(), boss.getBeamOrigin().add(boss.getBeamOffset()))
+        if (boss.isBeamVisible()
+                && frustum.isVisible(new AABB(boss.getTridentTip(1), boss.getBeamEnd(1))
                         .inflate(LeviaramEntity.BEAM_RADIUS))) {
             return true;
         }

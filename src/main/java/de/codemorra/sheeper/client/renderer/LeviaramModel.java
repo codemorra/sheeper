@@ -4,7 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.entity.LeviaramEntity;
-import de.codemorra.sheeper.entity.StrikePose;
+import de.codemorra.sheeper.entity.LeviaramPose;
 import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
@@ -22,34 +22,22 @@ import net.minecraft.util.Mth;
  * hitbox; the renderer scales it with the boss and draws the tail cubes at the segments' places. The upper body leans
  * forward from the waist with the boss's swimming speed while the head stays level, and fades with the boss's bubble
  * form. The texture comes from {@code scripts/textures/generate_leviaram_textures.py}, which mirrors the texture
- * offsets and sizes of the cubes here; change both together.
+ * offsets and sizes of the cubes here; change both together. Arms, trident and lean follow {@link LeviaramPose}, which
+ * also gives attacks their origins from the joints here.
  */
 public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     public static final ModelLayerLocation LAYER = new ModelLayerLocation(
             ResourceLocations.create(SheeperMod.MODID, "leviaram"), "main");
-    public static final ModelLayerLocation EYES_LAYER = new ModelLayerLocation(
-            ResourceLocations.create(SheeperMod.MODID, "leviaram"), "eyes");
     public static final ModelLayerLocation TAIL_LAYER = new ModelLayerLocation(
             ResourceLocations.create(SheeperMod.MODID, "leviaram"), "tail");
     /** The bottom of the torso, where the upper body leans and the tail begins. */
     private static final PartPose WAIST = PartPose.offset(0, 24, 0);
-    /** The neck, where the head turns; shared by the body and the eye layer. */
+    /** The neck, where the head turns. */
     private static final PartPose NECK = PartPose.offset(0, -14, 0);
-    /** The forehead, from which the long face slopes down; shared by the body and the eye layer. */
+    /** The forehead, from which the long face slopes down. */
     private static final PartPose FACE = PartPose.offsetAndRotation(0, -5.8F, -2.8F, 0.55F, 0, 0);
-    /** How far the right arm is raised forward to hold the trident. */
-    private static final float HOLDING_ARM = 0.95F;
-    /** Forward tilt of the held trident against the torso. */
-    private static final float TRIDENT_TILT = 0.12F;
-    /** The right arm's angles in a trident strike: drawn back and thrust forward at a target on the same height. */
-    private static final float DRAWN_ARM = 0.6F;
-    private static final float THRUST_ARM = -1.5F;
-    /** How far the upper body leans back while the trident is drawn, and forward in the thrust. */
-    private static final float DRAWN_LEAN = -0.2F;
-    private static final float THRUST_LEAN = 0.35F;
     /** Largest turn of the head against the upper body while that turns to a strike. */
     private static final float MAX_HEAD_YAW = 75;
-    private static final float FULL_LEAN = 30 * Mth.DEG_TO_RAD;
     /** Width and height of the texture in model units; the image holds two pixels per unit. */
     private static final int TEXTURE_SIZE = 64;
     private static final int TAIL_LENGTH = 5;
@@ -64,8 +52,7 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     private final ModelPart leftArm;
     private final ModelPart trident;
     private float opacity = 1;
-    private float lean;
-    private StrikePose strike = new StrikePose(0, 0, 0, 0);
+    private LeviaramPose pose = new LeviaramPose(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
     public LeviaramModel(ModelPart root) {
         this.root = root;
@@ -104,7 +91,7 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
                 .texOffs(52, 17).addBox(0, 0, -0.5F, 3, 1.5F, 1),
                 PartPose.offsetAndRotation(2.8F, -4.6F, -2, 0, 0, 0.35F));
         PartDefinition rightArm = waist.addOrReplaceChild("right_arm", CubeListBuilder.create()
-                .texOffs(24, 19).addBox(-2.5F, -1, -1.25F, 2.5F, 10, 2.5F), PartPose.offset(-4.5F, -13, 0));
+                .texOffs(24, 19).addBox(-2.5F, -1, -1.25F, 2.5F, 10, 2.5F), PartPose.offset(-LeviaramPose.SHOULDER_X, LeviaramPose.SHOULDER_Y, 0));
         // The trident turns about its grip in the hoof.
         rightArm.addOrReplaceChild("trident", CubeListBuilder.create()
                 .texOffs(60, 20).addBox(-0.5F, -12, -0.5F, 1, 20, 1)
@@ -112,9 +99,9 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
                 .texOffs(20, 52).addBox(-3.5F, -14, -0.5F, 7, 1, 1)
                 .texOffs(20, 55).addBox(-3.5F, -19, -0.5F, 1, 5, 1)
                 .texOffs(20, 55).addBox(2.5F, -19, -0.5F, 1, 5, 1)
-                .texOffs(26, 55).addBox(-0.5F, -21, -0.5F, 1, 7, 1), PartPose.offset(-1.25F, 7.8F, 0));
+                .texOffs(26, 55).addBox(-0.5F, -21, -0.5F, 1, 7, 1), PartPose.offset(-LeviaramPose.GRIP_X, LeviaramPose.GRIP_Y, 0));
         waist.addOrReplaceChild("left_arm", CubeListBuilder.create().mirror()
-                .texOffs(24, 19).addBox(0, -1, -1.25F, 2.5F, 10, 2.5F), PartPose.offset(4.5F, -13, 0));
+                .texOffs(24, 19).addBox(0, -1, -1.25F, 2.5F, 10, 2.5F), PartPose.offset(LeviaramPose.SHOULDER_X, LeviaramPose.SHOULDER_Y, 0));
         return LayerDefinition.create(mesh, TEXTURE_SIZE, TEXTURE_SIZE);
     }
 
@@ -151,74 +138,39 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         return segments;
     }
 
-    /**
-     * Two eye cubes over the eyes painted on the upper edges of the face, so the warning shows from the front and
-     * from the side. They map onto the red pixels of the 64 × 32 eye texture; the eye layer turns them with the head.
-     *
-     * @return the eye cubes under a head part posed like the body's head
-     */
-    public static LayerDefinition createEyesLayer() {
-        MeshDefinition mesh = new MeshDefinition();
-        mesh.getRoot().addOrReplaceChild("waist", CubeListBuilder.create(), WAIST)
-                .addOrReplaceChild("head", CubeListBuilder.create(), NECK)
-                .addOrReplaceChild("face", CubeListBuilder.create()
-                        .texOffs(8, 9).addBox(-2.7F, -0.2F, -2, 1, 1, 1)
-                        .texOffs(11, 9).addBox(1.7F, -0.2F, -2, 1, 1, 1), FACE);
-        return LayerDefinition.create(mesh, 64, 32);
-    }
-
     @Override
     public ModelPart root() {
         return root;
     }
 
-    /** @return the waist, whose lean the eye layer copies */
-    public ModelPart waist() {
-        return waist;
-    }
-
-    /** @return the head, whose pose the eye layer copies */
-    public ModelPart head() {
-        return head;
-    }
-
     @Override
     public void prepareMobModel(LeviaramEntity boss, float limbSwing, float limbSwingAmount, float partialTick) {
         opacity = boss.getBubbleBodyOpacity(partialTick);
-        lean = boss.getLean(partialTick) * FULL_LEAN;
-        strike = boss.getStrikePose(partialTick);
+        pose = boss.getUpperBodyPose(partialTick);
     }
 
     @Override
     public void setupAnim(LeviaramEntity boss, float limbSwing, float limbSwingAmount, float age, float headYaw,
             float headPitch) {
-        waist.xRot = Mth.lerp(strike.aim(), lean, Mth.lerp(strike.thrust(), DRAWN_LEAN, THRUST_LEAN));
-        // The head keeps looking where it did while the upper body turns to a strike.
-        head.yRot = (strike.turn() == 0 ? headYaw : Mth.clamp(Mth.wrapDegrees(headYaw - strike.turn()),
-                -MAX_HEAD_YAW, MAX_HEAD_YAW)) * Mth.DEG_TO_RAD;
+        waist.xRot = pose.waist();
+        // The head keeps looking where it did while the upper body turns, but follows the aim of throws and beam.
+        float look = pose.turn() == 0 ? headYaw : Mth.clamp(Mth.wrapDegrees(headYaw - pose.turn()),
+                -MAX_HEAD_YAW, MAX_HEAD_YAW);
+        head.yRot = look * (1 - pose.focus()) * Mth.DEG_TO_RAD;
         // The head turns back against the lean, so it stays level.
-        head.xRot = headPitch * Mth.DEG_TO_RAD - waist.xRot;
+        head.xRot = Mth.lerp(pose.focus(), headPitch * Mth.DEG_TO_RAD, pose.pitch()) - waist.xRot;
         float sway = 0.12F + 0.05F * Mth.sin(age * 0.09F);
         float stroke = Mth.cos(limbSwing * 0.6662F) * 0.6F * limbSwingAmount;
-        rightArm.zRot = sway;
-        leftArm.zRot = -sway;
+        // Swimming moves an arm only as far as no attack holds it, so hand and trident stay where attacks start.
+        float rightSwim = 1 - pose.rightAim();
+        float leftSwim = 1 - pose.leftAim();
+        rightArm.zRot = sway * rightSwim;
+        leftArm.zRot = -sway * leftSwim - pose.leftSpread();
         // The left arm swims; the right one hardly moves and keeps the trident upright to the torso.
-        rightArm.xRot = stroke * 0.2F - HOLDING_ARM;
-        leftArm.xRot = -stroke;
-        trident.xRot = TRIDENT_TILT - rightArm.xRot;
-        trident.zRot = -sway;
-        if (strike.aim() > 0) {
-            poseStrike();
-        }
-    }
-
-    /** Blends the right arm and the trident from the carried pose into the strike, which points at the target. */
-    private void poseStrike() {
-        float carried = rightArm.xRot + trident.xRot;
-        float arm = Mth.lerp(strike.thrust(), DRAWN_ARM, THRUST_ARM + strike.pitch() - waist.xRot);
-        rightArm.xRot = Mth.lerp(strike.aim(), rightArm.xRot, arm);
-        float lowered = Mth.HALF_PI + strike.pitch() - waist.xRot;
-        trident.xRot = Mth.lerp(strike.aim(), carried, lowered) - rightArm.xRot;
+        rightArm.xRot = pose.rightArm() + stroke * 0.2F * rightSwim;
+        leftArm.xRot = pose.leftArm() - stroke * leftSwim;
+        trident.xRot = pose.trident() - rightArm.xRot;
+        trident.zRot = -rightArm.zRot;
     }
 
     /** Fades the body with the bubble form. */
