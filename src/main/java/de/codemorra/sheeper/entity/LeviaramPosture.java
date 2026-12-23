@@ -8,9 +8,10 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Moves Leviaram's upper body: it leans with the swimming speed, turns to the target of an attack while the tail keeps
- * following the swimming direction, throws with the left arm and aims or raises the trident with the right one.
- * Server and client each run it on the same synchronized state, so attacks leave from where the client draws hand and
- * trident.
+ * following the swimming direction, throws with the left arm and aims or raises the trident with the right one. In the
+ * maelstrom the whole body lies level and swims in a circle around the boss's position, dives head first and stands up
+ * at the trident it has rammed into the ground. Server and client each run it on the same synchronized state, so
+ * attacks leave from where the client draws hand and trident.
  */
 final class LeviaramPosture {
     /** What the default attack does with the upper body; synchronized by its order. */
@@ -27,6 +28,19 @@ final class LeviaramPosture {
         BEAM
     }
 
+    /** How the maelstrom ends; synchronized by its order. */
+    enum Dive {
+        NONE,
+        /** The body tips over in the circle's center and shoots down. */
+        DIVING,
+        /** The trident sticks in the ground while the body stands up beside it. */
+        PLANTED
+    }
+
+    /** Ticks the boss takes to tip over before it shoots down. */
+    static final int TIP_OVER_TICKS = 8;
+    /** Ticks the boss takes to pull its trident out of the ground. */
+    static final int PULL_OUT_TICKS = 5;
     /** Length of the warning before each throw. */
     static final int DRAW_TICKS = 8;
     /** Horizontal speed in blocks per tick at which the upper body leans fully; about half the default circling. */
@@ -44,6 +58,26 @@ final class LeviaramPosture {
     /** Share of an arm's way into or out of its attack pose per tick. */
     private static final float ARM_STEP = 0.2F;
     private static final float RELEASE_STEP = 1 / 3F;
+    /** Share of the way into the maelstrom's circle per tick, back upright if it breaks off, and up after the dive. */
+    private static final float LIE_DOWN_STEP = 1 / 15F;
+    private static final float BREAK_OFF_STEP = 1 / 6F;
+    private static final float STAND_UP_STEP = 1 / 12F;
+    /** Speed in blocks per tick above which the boss still falls; clients see the impact before the last fall. */
+    private static final double FALLING_SPEED = 0.05;
+    /** How far the waist rises until the level body lies at half the hitbox's height, in model units. */
+    private static final float LEVEL_RISE = 10.4F;
+    /** How far the circling body rolls into the curve, its back toward the center. */
+    private static final float CIRCLE_BANK = 55 * Mth.DEG_TO_RAD;
+    /** The right arm of the upright body holding the planted trident, and the resulting place of the grip. */
+    private static final float PLANTED_ARM = -1.92F;
+    private static final float PLANTED_GRIP_REACH = -LeviaramPose.GRIP_Y * Mth.sin(PLANTED_ARM);
+    /** Height of the planted trident's grip above the ground; its prongs stick 5 units deep. */
+    private static final float PLANTED_GRIP_HEIGHT = LeviaramPose.TRIDENT_LENGTH - 5;
+    /** Share of the remaining change of the circle's radius applied per tick. */
+    private static final float RADIUS_SMOOTHING = 0.15F;
+    /** Length of the torso at size 1, which cuts across the circle instead of standing off it. */
+    private static final double TORSO_LENGTH = 14 / 16.0;
+    private static final double MAX_TORSO_ANGLE = 35;
     /** Ticks the left arm stays stretched out after a throw. */
     private static final int FOLLOW_THROUGH_TICKS = 5;
 
@@ -78,6 +112,12 @@ final class LeviaramPosture {
     private int followThroughTicks;
     /** Ticks since a trident strike began, 0 without one. */
     private int strikeTicks;
+    /** The maelstrom's rotation in degrees over all turns, one tick ago and now. */
+    private float previousSpin;
+    private float spin;
+    /** Radius in blocks of the maelstrom's circle, one tick ago and now. */
+    private float previousRadius;
+    private float radius;
 
     LeviaramPosture(LeviaramEntity boss) {
         this.boss = boss;
@@ -112,6 +152,7 @@ final class LeviaramPosture {
             turn -= whole;
             previous = previous.withTurn(previous.turn - whole);
         }
+        tickSpin();
         boolean throwing = stance == Stance.DRAW || followThroughTicks > 0;
         float leftArm = approach(current.leftArm, throwing, ARM_STEP);
         current = new Motion(lean(), turn, pitch(current.pitch, aim), pitch(current.strikePitch, strikeAim),
@@ -119,7 +160,37 @@ final class LeviaramPosture {
                 approach(current.beam, stance == Stance.BEAM, ARM_STEP),
                 approach(current.raise, boss.isHoldingWaterOrb(), ARM_STEP), leftArm,
                 released && leftArm > 0 ? Math.min(1, current.release + RELEASE_STEP) : 0,
-                stance == Stance.DRAW ? Math.min(1, current.formed + 1F / DRAW_TICKS) : 0);
+                stance == Stance.DRAW ? Math.min(1, current.formed + 1F / DRAW_TICKS) : 0,
+                tickMaelstrom(current.maelstrom));
+    }
+
+    /** Lies down to circle, tips over for the dive and stands up once the trident sticks in the ground. */
+    private MaelstromMotion tickMaelstrom(MaelstromMotion motion) {
+        boolean active = boss.isAlive() && !boss.isInBubbleForm();
+        Dive state = active ? boss.getDive() : Dive.NONE;
+        boolean diving = state == Dive.DIVING
+                || state == Dive.PLANTED && boss.yo - boss.getY() > FALLING_SPEED;
+        boolean lying = diving || active && state == Dive.NONE && boss.isMaelstromSpinning();
+        float upStep = state == Dive.PLANTED ? STAND_UP_STEP : BREAK_OFF_STEP;
+        boolean planted = state != Dive.NONE;
+        return new MaelstromMotion(approach(motion.flat, lying, lying ? LIE_DOWN_STEP : upStep),
+                approach(motion.dive, diving, diving ? 1F / TIP_OVER_TICKS : upStep),
+                approach(motion.planted, planted, planted ? 1F / TIP_OVER_TICKS : 1F / PULL_OUT_TICKS),
+                planted ? (float) (boss.getY() - boss.groundBelow().y) * 16 / boss.getSizeMultiplier() : 0);
+    }
+
+    /** Follows the maelstrom's rotation; once that ends, the body turns back the short way instead of jumping. */
+    private void tickSpin() {
+        previousSpin = spin;
+        previousRadius = radius;
+        if (boss.isMaelstromSpinning()) {
+            spin = boss.getMaelstromRotation();
+            radius += (boss.getMaelstromRadius() - radius) * RADIUS_SMOOTHING;
+        } else if (spin != 0) {
+            float rest = Mth.wrapDegrees(spin);
+            previousSpin -= spin - rest;
+            spin = Math.abs(rest) < 1 ? 0 : rest * (1 - TURN_SMOOTHING);
+        }
     }
 
     /** Leans with the horizontal swimming speed; upright when still, in bubble form and during the maelstrom. */
@@ -162,9 +233,51 @@ final class LeviaramPosture {
         return Mth.clamp(value + (active ? step : -step), 0, 1);
     }
 
-    /** @return whether an arm or the trident is stretched out beyond the carried pose */
+    /** @return whether an arm, the trident or the level body reaches beyond the carried pose */
     boolean isReaching() {
-        return strikeTicks > 0 || current.beam > 0 || current.raise > 0 || current.leftArm > 0;
+        return strikeTicks > 0 || current.beam > 0 || current.raise > 0 || current.leftArm > 0
+                || current.maelstrom.flat > 0 || current.maelstrom.planted > 0;
+    }
+
+    /**
+     * @param partialTick interpolation fraction
+     * @return the maelstrom's turn of the whole body in degrees of yaw, which grows as it circles
+     */
+    float getSpin(float partialTick) {
+        return Mth.lerp(partialTick, previousSpin, spin);
+    }
+
+    /**
+     * @param partialTick interpolation fraction
+     * @return the current radius in blocks of the maelstrom's circle, 0 while the boss stands upright in its center
+     */
+    float getCircleRadius(float partialTick) {
+        return Mth.lerp(partialTick, previousRadius, radius)
+                * ease(Mth.lerp(partialTick, previous.maelstrom.flat, current.maelstrom.flat))
+                * (1 - ease(Mth.lerp(partialTick, previous.maelstrom.dive, current.maelstrom.dive)));
+    }
+
+    /**
+     * The torso turns from the circle's course toward the center, so that both waist and neck lie on the circle.
+     *
+     * @param partialTick interpolation fraction
+     * @return the yaw in degrees in which the waist moves along the maelstrom's circle
+     */
+    float getCircleCourse(float partialTick) {
+        double half = TORSO_LENGTH * boss.getSizeMultiplier() / 2;
+        double turn = Math.asin(Math.min(1, half / Math.max(half, getCircleRadius(partialTick))));
+        return boss.getUpperBodyYaw(partialTick) - (float) Math.min(MAX_TORSO_ANGLE, turn * Mth.RAD_TO_DEG);
+    }
+
+    /**
+     * @param partialTick interpolation fraction
+     * @return where circle and dive have carried the drawn waist horizontally, relative to the boss's position
+     */
+    Vec3 getMaelstromOffset(float partialTick) {
+        double reach = pose(partialTick).maelstrom().reach() / 16 * boss.getSizeMultiplier();
+        // The boss circles to its right, so the center lies there.
+        return Vec3.directionFromRotation(0, getCircleCourse(partialTick) - 90).scale(getCircleRadius(partialTick))
+                .add(Vec3.directionFromRotation(0, boss.getUpperBodyYaw(partialTick)).scale(reach));
     }
 
     /**
@@ -214,12 +327,12 @@ final class LeviaramPosture {
 
     /** Returns how high above the feet the trident's tip is once it is fully raised. */
     double raisedTridentHeight() {
-        return compose(new Motion(0, 0, 0, 0, 0, 0, 1, 0, 0, 0), 0, 0)
+        return compose(new Motion(0, 0, 0, 0, 0, 0, 1, 0, 0, 0, MaelstromMotion.NONE), 0, 0)
                 .tridentTip(Vec3.ZERO, 0, boss.getSizeMultiplier()).y;
     }
 
     private LeviaramPose aimedPose(Vec3 feet, Vec3 aim) {
-        return compose(new Motion(0, 0, pitchTo(feet, aim), 0, 1, 1, 0, 1, 0, 1), 0, 0);
+        return compose(new Motion(0, 0, pitchTo(feet, aim), 0, 1, 1, 0, 1, 0, 1, MaelstromMotion.NONE), 0, 0);
     }
 
     /** Turns the motion's progress values into the angles of torso, arms and trident. */
@@ -227,6 +340,13 @@ final class LeviaramPosture {
         // Turned to the side or back, the torso leans less or backward, as the body still swims its own way.
         float waist = Mth.lerp(strike, motion.lean * FULL_LEAN * Mth.cos(motion.turn * Mth.DEG_TO_RAD),
                 Mth.lerp(thrust, DRAWN_LEAN, THRUST_LEAN));
+        float flat = ease(motion.maelstrom.flat);
+        float dive = ease(motion.maelstrom.dive);
+        float planted = ease(motion.maelstrom.planted);
+        waist = Mth.lerp(flat, waist, Mth.HALF_PI) + dive * Mth.HALF_PI;
+        float carryingArm = Mth.lerp(planted * Mth.clamp(1 - waist / Mth.PI, 0, 1), HOLDING_ARM, PLANTED_ARM);
+        // Head down as well as upright, the planted trident points straight down.
+        float carriedTrident = Mth.lerp(planted, TRIDENT_TILT, Mth.PI - waist);
         float beam = ease(motion.beam);
         float raise = ease(motion.raise);
         float rightAim = Math.max(strike, Math.max(beam, raise));
@@ -242,8 +362,27 @@ final class LeviaramPosture {
         float leftAim = ease(motion.leftArm);
         float leftArm = Mth.lerp(ease(motion.release), DRAWN_LEFT_ARM, THROWN_LEFT_ARM + motion.pitch - waist);
         return new LeviaramPose(waist, motion.turn, motion.focus, motion.pitch, rightAim,
-                Mth.lerp(rightAim, HOLDING_ARM, rightArm), Mth.lerp(rightAim, TRIDENT_TILT, trident), leftAim,
-                leftAim * leftArm, leftAim * (1 - ease(motion.release)) * DRAWN_LEFT_SPREAD);
+                Mth.lerp(rightAim, carryingArm, rightArm), Mth.lerp(rightAim, carriedTrident, trident), leftAim,
+                leftAim * leftArm, leftAim * (1 - ease(motion.release)) * DRAWN_LEFT_SPREAD,
+                composeMaelstrom(waist, carryingArm, flat, dive, planted, motion.maelstrom.drop));
+    }
+
+    /**
+     * Places the body in the maelstrom. While the trident is planted, the body hangs on its grip: it stops above the
+     * ground as soon as the trident sticks, and swings upright around a trident that stays where it is.
+     */
+    private static LeviaramPose.Maelstrom composeMaelstrom(float waist, float arm, float flat, float dive,
+            float planted, float drop) {
+        float cos = Mth.cos(waist);
+        float sin = Mth.sin(waist);
+        float down = LeviaramPose.SHOULDER_Y + LeviaramPose.GRIP_Y * Mth.cos(arm);
+        float back = LeviaramPose.GRIP_Y * Mth.sin(arm);
+        float gripReach = -down * sin - back * cos;
+        float gripHeight = back * sin - down * cos;
+        float level = flat * LEVEL_RISE;
+        return new LeviaramPose.Maelstrom(flat + dive, flat * (1 - dive) * CIRCLE_BANK,
+                Mth.lerp(planted, level, Math.max(level, PLANTED_GRIP_HEIGHT - gripHeight - drop)),
+                planted * (PLANTED_GRIP_REACH - gripReach), planted);
     }
 
     private static float ease(float progress) {
@@ -256,11 +395,12 @@ final class LeviaramPosture {
      * radians, and the progress of the other movements from 0 to 1.
      */
     private record Motion(float lean, float turn, float pitch, float strikePitch, float focus, float beam,
-            float raise, float leftArm, float release, float formed) {
-        static final Motion REST = new Motion(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            float raise, float leftArm, float release, float formed, MaelstromMotion maelstrom) {
+        static final Motion REST = new Motion(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, MaelstromMotion.NONE);
 
         Motion withTurn(float changed) {
-            return new Motion(lean, changed, pitch, strikePitch, focus, beam, raise, leftArm, release, formed);
+            return new Motion(lean, changed, pitch, strikePitch, focus, beam, raise, leftArm, release, formed,
+                    maelstrom);
         }
 
         Motion lerp(Motion next, float progress) {
@@ -269,7 +409,20 @@ final class LeviaramPosture {
                     Mth.lerp(progress, focus, next.focus), Mth.lerp(progress, beam, next.beam),
                     Mth.lerp(progress, raise, next.raise), Mth.lerp(progress, leftArm, next.leftArm),
                     Mth.lerp(progress, release, next.release),
-                    Mth.lerp(progress, formed, next.formed));
+                    Mth.lerp(progress, formed, next.formed), maelstrom.lerp(next.maelstrom, progress));
+        }
+    }
+
+    /**
+     * The maelstrom's part of the movements: the progress from 0 to 1 of lying down, tipping over and holding the
+     * trident to be planted, and the height of the boss's feet above the ground during the dive in model units.
+     */
+    private record MaelstromMotion(float flat, float dive, float planted, float drop) {
+        static final MaelstromMotion NONE = new MaelstromMotion(0, 0, 0, 0);
+
+        MaelstromMotion lerp(MaelstromMotion next, float progress) {
+            return new MaelstromMotion(Mth.lerp(progress, flat, next.flat), Mth.lerp(progress, dive, next.dive),
+                    Mth.lerp(progress, planted, next.planted), Mth.lerp(progress, drop, next.drop));
         }
     }
 }

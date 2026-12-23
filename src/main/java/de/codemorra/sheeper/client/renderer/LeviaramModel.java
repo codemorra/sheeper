@@ -21,9 +21,10 @@ import net.minecraft.util.Mth;
  * horns, built from plain cubes, and one cube per tail segment. At size 1 the upper body fills the boss's unscaled
  * hitbox; the renderer scales it with the boss and draws the tail cubes at the segments' places. The upper body leans
  * forward from the waist with the boss's swimming speed while the head stays level, and fades with the boss's bubble
- * form. The texture comes from {@code scripts/textures/generate_leviaram_textures.py}, which mirrors the texture
- * offsets and sizes of the cubes here; change both together. Arms, trident and lean follow {@link LeviaramPose}, which
- * also gives attacks their origins from the joints here.
+ * form; in the maelstrom it circles level and dives head first. The texture comes from
+ * {@code scripts/textures/generate_leviaram_textures.py}, which mirrors the texture offsets and sizes of the cubes
+ * here; change both together. Arms, trident and lean follow {@link LeviaramPose}, which also gives attacks their
+ * origins from the joints here.
  */
 public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     public static final ModelLayerLocation LAYER = new ModelLayerLocation(
@@ -38,6 +39,8 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     private static final PartPose FACE = PartPose.offsetAndRotation(0, -5.8F, -2.8F, 0.55F, 0, 0);
     /** Largest turn of the head against the upper body while that turns to a strike. */
     private static final float MAX_HEAD_YAW = 75;
+    /** How far the face points below the horizontal while the body lies level, so the neck does not bend fully. */
+    private static final float LEVEL_HEAD_PITCH = 15 * Mth.DEG_TO_RAD;
     /** Width and height of the texture in model units; the image holds two pixels per unit. */
     private static final int TEXTURE_SIZE = 64;
     private static final int TAIL_LENGTH = 5;
@@ -52,7 +55,7 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     private final ModelPart leftArm;
     private final ModelPart trident;
     private float opacity = 1;
-    private LeviaramPose pose = new LeviaramPose(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    private LeviaramPose pose = LeviaramPose.REST;
 
     public LeviaramModel(ModelPart root) {
         this.root = root;
@@ -153,16 +156,22 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     public void setupAnim(LeviaramEntity boss, float limbSwing, float limbSwingAmount, float age, float headYaw,
             float headPitch) {
         waist.xRot = pose.waist();
+        LeviaramPose.Maelstrom maelstrom = pose.maelstrom();
+        waist.zRot = -maelstrom.bank();
+        waist.y = WAIST.y - maelstrom.rise();
         // The head keeps looking where it did while the upper body turns, but follows the aim of throws and beam.
+        // The maelstrom has turned the body away from where the head would look.
+        float freedom = 1 - Math.max(maelstrom.level(), maelstrom.planted());
         float look = pose.turn() == 0 ? headYaw : Mth.clamp(Mth.wrapDegrees(headYaw - pose.turn()),
                 -MAX_HEAD_YAW, MAX_HEAD_YAW);
-        head.yRot = look * (1 - pose.focus()) * Mth.DEG_TO_RAD;
-        // The head turns back against the lean, so it stays level.
-        head.xRot = Mth.lerp(pose.focus(), headPitch * Mth.DEG_TO_RAD, pose.pitch()) - waist.xRot;
+        head.yRot = look * (1 - pose.focus()) * freedom * Mth.DEG_TO_RAD;
+        // The head turns back against the lean, so it stays level, but in a dive it only stretches ahead.
+        head.xRot = Mth.lerp(pose.focus(), headPitch * freedom * Mth.DEG_TO_RAD, pose.pitch())
+                - Math.min(waist.xRot, Mth.HALF_PI) + maelstrom.level() * LEVEL_HEAD_PITCH;
         float sway = 0.12F + 0.05F * Mth.sin(age * 0.09F);
         float stroke = Mth.cos(limbSwing * 0.6662F) * 0.6F * limbSwingAmount;
         // Swimming moves an arm only as far as no attack holds it, so hand and trident stay where attacks start.
-        float rightSwim = 1 - pose.rightAim();
+        float rightSwim = (1 - pose.rightAim()) * (1 - maelstrom.planted());
         float leftSwim = 1 - pose.leftAim();
         rightArm.zRot = sway * rightSwim;
         leftArm.zRot = -sway * leftSwim - pose.leftSpread();

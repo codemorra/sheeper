@@ -13,9 +13,10 @@ import net.minecraft.world.phys.Vec3;
  * Leviaram's tail: a chain of segments that continues the torso downward from the waist. Each segment is dragged by
  * the one before it and sinks back below it, so the tail hangs in a slight curve while the boss is still and sweeps
  * backward as it swims; near the ground it bends along it. In a tail spin it coils to one side and then sweeps once
- * around the body. Each side computes its own chain from the positions it sees; the chain settles within about a
- * second, so a client that starts tracking the boss soon shows the server's posture. After spawn, load or bubble form
- * the tail starts hanging down. Lengths below are at size 1 and scale with the boss.
+ * around the body. In the maelstrom it lies along the circle the body swims and trails its dive. Each side computes its
+ * own chain from the positions it sees; the chain settles within about a second, so a client that starts tracking the
+ * boss soon shows the server's posture. After spawn, load or bubble form the tail starts hanging down. Lengths below
+ * are at size 1 and scale with the boss.
  */
 final class LeviaramTail {
     static final int SEGMENTS = 5;
@@ -44,6 +45,9 @@ final class LeviaramTail {
     private static final double SWEEP_LAG = 0.4;
     /** How much further each segment is raised than the one before it in coil and sweep, up to level. */
     private static final double SWEEP_LIFT = 30 * Mth.DEG_TO_RAD;
+    /** Largest bend of each segment along the maelstrom's circle, and how far the tip winds about it, in degrees. */
+    private static final double MAX_CIRCLE_BEND = 25;
+    private static final double CIRCLE_WINDING = 15;
     /** Largest bend between neighbouring segments, and between the vertical and the first one, in open water. */
     private static final double MAX_BEND = 30 * Mth.DEG_TO_RAD;
     /** Steps and limit, from straight down, of the search for a direction clear of the ground. */
@@ -51,7 +55,6 @@ final class LeviaramTail {
     private static final double MAX_LIFT = 150 * Mth.DEG_TO_RAD;
     /** Halvings of the last lift step; coarser directions would make a tail on the ground tremble. */
     private static final int LIFT_REFINEMENTS = 5;
-    private static final Vec3 UP = new Vec3(0, 1, 0);
     private static final Vec3 DOWN = new Vec3(0, -1, 0);
 
     private final LeviaramEntity boss;
@@ -99,7 +102,12 @@ final class LeviaramTail {
         spinTicks = boss.isTailSpinning() ? spinTicks + 1 : 0;
         float size = boss.getSizeMultiplier();
         double length = LENGTH * size;
-        Vec3 waist = boss.position().add(0, WAIST_HEIGHT * size, 0);
+        LeviaramPose pose = boss.getUpperBodyPose(1);
+        float tilt = pose.maelstrom().tilt();
+        // Out of the torso: straight down, or behind the body circling and diving in the maelstrom.
+        Vec3 axis = tilted(boss.getUpperBodyYaw(1) + 180, tilt);
+        Vec3 waist = boss.position().add(boss.getMaelstromOffset(1)).add(0, pose.maelstrom().rise() / 16 * size, 0)
+                .subtract(axis.scale(WAIST_HEIGHT * size));
         boolean hidden = boss.isInBubbleForm();
         boolean snap = joints == null || hidden || size != placedSize;
         if (snap) {
@@ -117,7 +125,7 @@ final class LeviaramTail {
         Vec3 back = Vec3.directionFromRotation(0, boss.yBodyRot).reverse();
         Vec3 pull = DOWN.scale(DOWN_PULL).add(back.scale(BACK_PULL));
         Vec3 side = Vec3.directionFromRotation(0, boss.yBodyRot + 90);
-        Vec3 previous = DOWN;
+        Vec3 previous = axis;
         for (int index = 0; index < SEGMENTS; index++) {
             Vec3 dragged = joints[index + 1].subtract(moved[index]).normalize().add(pull);
             if (boss.isEvading()) {
@@ -129,6 +137,8 @@ final class LeviaramTail {
                 dragged = spinDirection(index);
             } else if (spinTicks > 0 && spinTicks <= LeviaramPushback.WIND_UP_TICKS) {
                 dragged = dragged.lerp(spinDirection(index), COIL_SMOOTHING).normalize();
+            } else if (tilt > 0) {
+                dragged = dragged.lerp(circleDirection(index, tilt, length), pose.maelstrom().level()).normalize();
             }
             Vec3 direction = clearOfGround(moved[index], limitBend(previous, dragged), back, length,
                     depth(index) * size / 2);
@@ -166,6 +176,21 @@ final class LeviaramTail {
     private Vec3 spinDirection(int index) {
         float yaw = boss.yBodyRot + 180 + COIL_ANGLE + spinAngle(index, spinTicks);
         return fromDown(Vec3.directionFromRotation(0, yaw), Math.min(SWEEP_LIFT * (index + 1), Math.PI / 2));
+    }
+
+    /** Returns a segment's direction in the maelstrom: back along the circle on which the body swims, or its dive. */
+    private Vec3 circleDirection(int index, float tilt, double length) {
+        LeviaramPosture posture = boss.posture();
+        double bend = Math.min(MAX_CIRCLE_BEND,
+                length / Math.max(length, posture.getCircleRadius(1)) * Mth.RAD_TO_DEG);
+        // The game time keeps the winding alike on both sides.
+        double winding = CIRCLE_WINDING * (index + 1) / SEGMENTS * Math.sin(boss.level.getGameTime() * 0.6 - index);
+        return tilted(posture.getCircleCourse(1) + 180 - (index + 0.5) * bend + winding, tilt);
+    }
+
+    /** Returns the direction turned by quarters from straight down: at 1 level in the given yaw, at 2 straight up. */
+    private static Vec3 tilted(double yaw, float quarters) {
+        return fromDown(Vec3.directionFromRotation(0, (float) yaw), quarters * Math.PI / 2);
     }
 
     /** Turns the direction toward the previous one until the bend between them is allowed. */
@@ -244,20 +269,24 @@ final class LeviaramTail {
     /**
      * @param partialTick interpolation fraction
      * @param bodyYaw the drawn body's yaw in degrees, which the segments' width follows
+     * @param body the drawn body's place in the maelstrom, whose tilt and roll the tail shares
      * @return the poses of all segments from the waist to the tip, empty before the tail was first placed
      */
-    List<TailPose> poses(float partialTick, float bodyYaw) {
+    List<TailPose> poses(float partialTick, float bodyYaw, LeviaramPose.Maelstrom body) {
         List<TailPose> poses = new ArrayList<>();
         if (joints == null) {
             return poses;
         }
-        Vec3 previous = UP;
+        Vec3 previous = tilted(bodyYaw + 180, body.tilt()).reverse();
         Vec3 side = Vec3.directionFromRotation(0, bodyYaw + 90);
         Vec3 front = previousJoints[0].lerp(joints[0], partialTick);
         for (int index = 0; index < SEGMENTS; index++) {
             Vec3 end = previousJoints[index + 1].lerp(joints[index + 1], partialTick);
             Vec3 direction = front.subtract(end).normalize();
             side = turnAlong(side, previous, direction);
+            if (index == 0) {
+                side = side.scale(Math.cos(body.bank())).add(direction.cross(side).scale(Math.sin(body.bank())));
+            }
             poses.add(new TailPose(front.lerp(end, 0.5), direction, side));
             previous = direction;
             front = end;

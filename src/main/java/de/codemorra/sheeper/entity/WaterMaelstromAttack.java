@@ -27,11 +27,18 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 
 /**
- * Owns Maelstrom's preparation, staged suction, collision-aware slam and
- * vulnerable recovery. Outgoing wave effects continue independently afterward.
+ * Owns Maelstrom's preparation, staged suction, collision-aware dive and
+ * vulnerable recovery at the planted trident. Outgoing wave effects continue independently afterward.
  */
 final class WaterMaelstromAttack {
     private static final float INITIAL_ROTATION_DEGREES_PER_SECOND = 180.0F;
+    /** Radius of the boss's circle at size 1 in the weakest suction, and how much tighter each stronger one is. */
+    private static final float CIRCLE_RADIUS = 1.2F;
+    private static final float CIRCLE_TIGHTENING = 0.15F;
+    /** Half the width at size 1 of the water the circling body needs, and the points checked on the circle. */
+    private static final double CIRCLING_BODY = 0.35;
+    private static final int CIRCLE_POINTS = 12;
+    private static final int CIRCLE_CHECK_INTERVAL = 10;
     private static final double PREPARATION_RADIUS = 6.0D;
     private static final double PREFERRED_FLOOR_CLEARANCE = 1;
     private static final double MAX_FLOOR_CLEARANCE = 2;
@@ -51,7 +58,7 @@ final class WaterMaelstromAttack {
     private static final int DIRECT_PAUSE_TICKS = 60;
 
     private enum Phase {
-        IDLE, APPROACH, ROTATION, ASCENT, MEDIUM_PULL, STRONG_PULL, DESCENT, RECOVERY
+        IDLE, APPROACH, ROTATION, ASCENT, MEDIUM_PULL, STRONG_PULL, TIP_OVER, DESCENT, RECOVERY
     }
 
     private final LeviaramEntity boss;
@@ -73,6 +80,8 @@ final class WaterMaelstromAttack {
     private double ascentStartY;
     private double ascentTargetY;
     private float rotationDegrees;
+    /** Ticks until the circle's radius is fitted to the terrain again. */
+    private int circleCheckTicks;
 
     /** @param boss owner whose existing swimming navigation handles the approach */
     WaterMaelstromAttack(LeviaramEntity boss) {
@@ -352,12 +361,18 @@ final class WaterMaelstromAttack {
                 return true;
             }
         }
+        if (phase == Phase.TIP_OVER) {
+            tipOver();
+            return true;
+        }
         if (phase == Phase.DESCENT) {
             return descend();
         }
         if (phase == Phase.RECOVERY) {
             holdPosition();
-            return ++phaseTicks < SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_MAELSTROM_RECOVERY.get());
+            phaseTicks++;
+            showMotion();
+            return phaseTicks < recoveryTicks();
         }
         holdPosition();
         phaseTicks++;
@@ -367,13 +382,13 @@ final class WaterMaelstromAttack {
         if (isPulling()) {
             pullPlayers();
         }
-        int rotationMultiplier = phase == Phase.STRONG_PULL ? 4 : phase == Phase.MEDIUM_PULL ? 2 : 1;
-        rotationDegrees += INITIAL_ROTATION_DEGREES_PER_SECOND
-                * rotationMultiplier / 20;
-        boss.setMaelstromRotation(rotationDegrees);
-        if (phaseTicks % 4 == 0) {
-            showVortex();
+        if (--circleCheckTicks <= 0) {
+            circleCheckTicks = CIRCLE_CHECK_INTERVAL;
+            boss.setMaelstromRadius(circleRadius());
         }
+        // Half a turn per second at first, a whole one in the strongest suction.
+        rotationDegrees += INITIAL_ROTATION_DEGREES_PER_SECOND * (1 + intensity()) / 2 / 20;
+        showMotion();
         if (phaseTicks % 40 == 1) {
             playVortexSound();
         }
@@ -388,16 +403,77 @@ final class WaterMaelstromAttack {
                 case ASCENT -> phase = Phase.MEDIUM_PULL;
                 case MEDIUM_PULL -> phase = Phase.STRONG_PULL;
                 case STRONG_PULL -> {
-                    phase = Phase.DESCENT;
+                    phase = Phase.TIP_OVER;
                     suction.clear();
-                    rotationDegrees = 0;
-                    boss.setMaelstromRotation(0);
+                    WaterAttackSounds.arenaCue(boss, boss.getBoundingBox().getCenter(),
+                            SoundEvents.TRIDENT_RIPTIDE_2, 1.4F, 0.7F);
                 }
                 default -> {
                     return false;
                 }
             }
             phaseTicks = 0;
+        }
+        return true;
+    }
+
+    /** Synchronizes circling, vortex and dive; near the end of the recovery the boss pulls its trident out. */
+    private void showMotion() {
+        int vortex = phase == Phase.ROTATION ? WaterVortexBubbles.FORMING
+                : isPulling() ? WaterVortexBubbles.FORMING + intensity() : WaterVortexBubbles.NONE;
+        LeviaramPosture.Dive dive = switch (phase) {
+            case TIP_OVER, DESCENT -> LeviaramPosture.Dive.DIVING;
+            case RECOVERY -> phaseTicks < recoveryTicks() - LeviaramPosture.PULL_OUT_TICKS
+                    ? LeviaramPosture.Dive.PLANTED : LeviaramPosture.Dive.NONE;
+            default -> LeviaramPosture.Dive.NONE;
+        };
+        // The planted trident keeps the direction in which it hit the ground.
+        boolean released = phase == Phase.RECOVERY && dive == LeviaramPosture.Dive.NONE;
+        boss.showMaelstrom(released ? 0 : rotationDegrees, vortex, dive);
+    }
+
+    /** Warns of the dive: the boss draws in to the center, tips over head first and stops turning. */
+    private void tipOver() {
+        holdPosition();
+        phaseTicks++;
+        rotationDegrees += INITIAL_ROTATION_DEGREES_PER_SECOND * 2 / 20
+                * (1 - (float) phaseTicks / LeviaramPosture.TIP_OVER_TICKS);
+        showMotion();
+        if (phaseTicks >= LeviaramPosture.TIP_OVER_TICKS) {
+            phase = Phase.DESCENT;
+            phaseTicks = 0;
+        }
+    }
+
+    private static int recoveryTicks() {
+        return SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_MAELSTROM_RECOVERY.get());
+    }
+
+    /** Returns 1 to 3 for the weak, medium and strong suction. */
+    private int intensity() {
+        return phase == Phase.STRONG_PULL ? 3 : phase == Phase.MEDIUM_PULL ? 2 : 1;
+    }
+
+    /** Returns the radius of the drawn body's circle, smaller where terrain leaves too little room around the boss. */
+    private float circleRadius() {
+        float size = boss.getSizeMultiplier();
+        float wanted = size * (CIRCLE_RADIUS - CIRCLE_TIGHTENING * (intensity() - 1));
+        for (int quarters = 4; quarters > 0; quarters--) {
+            float radius = wanted * quarters / 4;
+            if (isCircleOpen(radius, CIRCLING_BODY * size)) {
+                return radius;
+            }
+        }
+        return 0;
+    }
+
+    private boolean isCircleOpen(float radius, double halfWidth) {
+        Vec3 center = boss.getBoundingBox().getCenter();
+        for (int index = 0; index < CIRCLE_POINTS; index++) {
+            Vec3 point = center.add(Vec3.directionFromRotation(0, index * 360F / CIRCLE_POINTS).scale(radius));
+            if (!boss.isOpenWater(new AABB(point, point).inflate(halfWidth))) {
+                return false;
+            }
         }
         return true;
     }
@@ -426,6 +502,7 @@ final class WaterMaelstromAttack {
             phase = Phase.RECOVERY;
             phaseTicks = 0;
             holdPosition();
+            showMotion();
         }
         return phase == Phase.RECOVERY || ++phaseTicks < 200;
     }
@@ -521,7 +598,7 @@ final class WaterMaelstromAttack {
 
     /** Increasing volume and pitch distinguish the three suction intensities. */
     private void playVortexSound() {
-        int intensity = phase == Phase.STRONG_PULL ? 3 : phase == Phase.MEDIUM_PULL ? 2 : 1;
+        int intensity = intensity();
         WaterAttackSounds.arenaCue(boss, boss.getBoundingBox().getCenter(),
                 SoundEvents.BUBBLE_COLUMN_WHIRLPOOL_AMBIENT,
                 0.4F + intensity * 0.25F, 0.55F + intensity * 0.15F);
@@ -536,34 +613,6 @@ final class WaterMaelstromAttack {
     }
 
     /**
-     * Inward-moving spiral arms grow denser and wider with the suction phases.
-     * Particle motion is cosmetic and never changes the player's pull strength.
-     */
-    private void showVortex() {
-        int intensity = phase == Phase.STRONG_PULL ? 3 : phase == Phase.MEDIUM_PULL ? 2 : 1;
-        int arms = isPulling() ? 3 : 1;
-        int samples = 8 + intensity * 4;
-        Vec3 center = boss.getBoundingBox().getCenter();
-        double innerRadius = boss.getBbWidth() * 0.5D + 0.4D;
-        double reach = isPulling() ? 2 + intensity * 1.5D : 1;
-        double angle = rotationDegrees * Math.PI / 180;
-        for (int arm = 0; arm < arms; arm++) {
-            for (int index = 0; index < samples; index++) {
-                double progress = (double) index / (samples - 1);
-                double radius = innerRadius + progress * reach;
-                double theta = angle + arm * Math.PI * 2 / arms + progress * Math.PI * 1.5D;
-                double x = Math.cos(theta);
-                double z = Math.sin(theta);
-                Vec3 point = center.add(x * radius, (progress - 0.5D) * boss.getBbHeight(), z * radius);
-                double inward = isPulling() ? 0.8D + intensity * 0.4D : 0;
-                double tangent = 0.5D + intensity * 0.3D;
-                sendBubble(point, new Vec3(-x * inward - z * tangent, 0.1D,
-                        -z * inward + x * tangent));
-            }
-        }
-    }
-
-    /**
      * Releases a brief, dense outward burst at the exact start of the pressure
      * wave.
      */
@@ -571,6 +620,7 @@ final class WaterMaelstromAttack {
         Vec3 center = boss.getBoundingBox().getCenter();
         WaterAttackSounds.arenaCue(boss, center, SoundEvents.PLAYER_SPLASH_HIGH_SPEED, 2.0F, 0.6F);
         WaterAttackSounds.arenaCue(boss, center, SoundEvents.CONDUIT_ATTACK_TARGET, 1.4F, 0.6F);
+        WaterAttackSounds.arenaCue(boss, center, SoundEvents.TRIDENT_HIT_GROUND, 1.4F, 0.6F);
         double radius = boss.getBbWidth() * 0.5D + 0.3D;
         for (int layer = 0; layer < 3; layer++) {
             for (int index = 0; index < 24; index++) {
@@ -608,7 +658,7 @@ final class WaterMaelstromAttack {
     /** @return whether the current phase must remain stationary */
     boolean isStationary() {
         return phase == Phase.ROTATION || phase == Phase.MEDIUM_PULL || phase == Phase.STRONG_PULL
-                || phase == Phase.RECOVERY;
+                || phase == Phase.TIP_OVER || phase == Phase.RECOVERY;
     }
 
     /**
@@ -640,8 +690,9 @@ final class WaterMaelstromAttack {
         ascentStartY = 0;
         ascentTargetY = 0;
         rotationDegrees = 0;
+        circleCheckTicks = 0;
         suction.clear();
-        boss.setMaelstromRotation(0);
+        showMotion();
     }
 
     /**
@@ -682,13 +733,14 @@ final class WaterMaelstromAttack {
         ascentStartY = tag.getDouble("AscentStartY");
         ascentTargetY = tag.getDouble("AscentTargetY");
         if (!Double.isFinite(ascentStartY) || !Double.isFinite(ascentTargetY)
-                || ascentTargetY < ascentStartY || ascentTargetY - ascentStartY > 8) {
+                || ascentTargetY < ascentStartY
+                || ascentTargetY - ascentStartY > WaterSheeperConfig.MAX_MAELSTROM_ASCENT) {
             stop();
             return;
         }
         float savedRotation = tag.contains("RotationDegrees", Tag.TAG_FLOAT) ? tag.getFloat("RotationDegrees")
                 : phaseTicks * INITIAL_ROTATION_DEGREES_PER_SECOND / 20;
         rotationDegrees = Float.isFinite(savedRotation) ? Mth.clamp(savedRotation, 0, 1000000) : 0;
-        boss.setMaelstromRotation(rotationDegrees);
+        showMotion();
     }
 }
