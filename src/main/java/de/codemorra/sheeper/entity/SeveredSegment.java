@@ -9,15 +9,14 @@ import net.minecraft.world.phys.Vec3;
  *
  * @param index the segment's place from the waist, 0 for the first segment
  * @param pose where the segment was and how it was turned when it came off
- * @param width the segment's drawn width in blocks
- * @param depth the segment's drawn depth in blocks
- * @param length the segment's drawn length in blocks
+ * @param size the boss's size at that moment
+ * @param width the segment's width in blocks
  * @param startTick the boss's tick count when it came off
  * @param fall how far it sinks in blocks without ground below
  * @param drop how far it sinks in blocks before it rests: {@code fall}, or less where it lands on the ground
  */
-public record SeveredSegment(int index, TailPose pose, float width, float depth, float length, int startTick,
-        double fall, double drop) {
+public record SeveredSegment(int index, TailPose pose, float size, float width, int startTick, double fall,
+        double drop) {
     /** How long the segment sinks, or rests on the ground, before it is gone. */
     public static final int SINK_TICKS = 60;
     /** Share of the sinking time in which the segment speeds up; water holds it at an even speed afterwards. */

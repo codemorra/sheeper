@@ -40,13 +40,14 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
     private static final RenderType GLOW = RenderType.eyes(ResourceLocations.create(SheeperMod.MODID,
             "textures/entity/leviaram_glow.png"));
     private static final ResourceLocation WATER = ResourceLocations.create("minecraft", "block/water_flow");
-    /** Lets neighbouring tail cubes overlap, so bends show no gaps. */
-    private static final double SEGMENT_OVERLAP = 1.3;
     private final ModelPart[] tailSegments;
+    private final ModelPart[] tailStumps;
 
     public LeviaramRenderer(EntityRendererProvider.Context context) {
         super(context, new LeviaramModel(context.bakeLayer(LeviaramModel.LAYER)), 0.7F);
-        tailSegments = LeviaramModel.tailSegments(context.bakeLayer(LeviaramModel.TAIL_LAYER));
+        ModelPart tail = context.bakeLayer(LeviaramModel.TAIL_LAYER);
+        tailSegments = LeviaramModel.tailSegments(tail);
+        tailStumps = LeviaramModel.tailStumps(tail);
         // The water lies over the glow and would hide it if it were drawn first.
         addLayer(new GlowLayer(this));
         addLayer(new WaterSurfaceLayer(this));
@@ -96,33 +97,34 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
     }
 
     /**
-     * Draws a cube per shown segment and per severed segment still sinking away, then their glow and the
-     * water over them; the pose stack stands at the boss's position.
+     * Draws the attached segments with the stump behind them and every severed segment still sinking away, then their
+     * glow and the water over them; the pose stack stands at the boss's position.
      */
     private void renderTail(LeviaramEntity boss, float partialTick, PoseStack poses, MultiBufferSource buffers,
             int light) {
-        List<SegmentCube> cubes = tailCubes(boss, partialTick);
-        if (cubes.isEmpty()) {
+        List<TailPiece> pieces = tailPieces(boss, partialTick);
+        if (pieces.isEmpty()) {
             return;
         }
         // One render type after the other: fetching another buffer may end the previous one.
         int overlay = getOverlayCoords(boss, 0);
-        renderCubes(cubes, false, poses, buffers.getBuffer(model.renderType(TEXTURE)), light, overlay);
-        renderCubes(cubes, true, poses, buffers.getBuffer(RenderType.entityTranslucentCull(TEXTURE)), light, overlay);
+        renderPieces(pieces, false, poses, buffers.getBuffer(model.renderType(TEXTURE)), light, overlay);
+        renderPieces(pieces, true, poses, buffers.getBuffer(RenderType.entityTranslucentCull(TEXTURE)), light,
+                overlay);
         float age = boss.tickCount + partialTick;
         VertexConsumer glow = buffers.getBuffer(GLOW);
-        for (SegmentCube cube : cubes) {
-            float intensity = glowIntensity(age) * cube.opacity();
-            cube.push(poses);
-            tailSegments[cube.index()].render(poses, glow, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
+        for (TailPiece piece : pieces) {
+            float intensity = glowIntensity(age) * piece.opacity();
+            piece.push(poses);
+            piece.part().render(poses, glow, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
                     intensity, intensity, intensity, 1);
             poses.popPose();
         }
         VertexConsumer water = waterSurface(boss, buffers, age);
-        for (SegmentCube cube : cubes) {
-            cube.push(poses);
-            tailSegments[cube.index()].render(poses, water, light, OverlayTexture.NO_OVERLAY, 0.3F, 0.8F, 1.0F,
-                    waterOpacity(age) * cube.opacity());
+        for (TailPiece piece : pieces) {
+            piece.push(poses);
+            piece.part().render(poses, water, light, OverlayTexture.NO_OVERLAY, 0.3F, 0.8F, 1.0F,
+                    waterOpacity(age) * piece.opacity());
             poses.popPose();
         }
     }
@@ -142,56 +144,57 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
                 age * 0.002F % 1.0F);
     }
 
-    /** Draws the opaque or the fading cubes. */
-    private void renderCubes(List<SegmentCube> cubes, boolean fading, PoseStack poses, VertexConsumer vertices,
+    /** Draws the opaque or the fading pieces. */
+    private static void renderPieces(List<TailPiece> pieces, boolean fading, PoseStack poses, VertexConsumer vertices,
             int light, int overlay) {
-        for (SegmentCube cube : cubes) {
-            if (cube.opacity() < 1 == fading) {
-                cube.push(poses);
-                tailSegments[cube.index()].render(poses, vertices, light, overlay, 1, 1, 1, cube.opacity());
+        for (TailPiece piece : pieces) {
+            if (piece.opacity() < 1 == fading) {
+                piece.push(poses);
+                piece.part().render(poses, vertices, light, overlay, 1, 1, 1, piece.opacity());
                 poses.popPose();
             }
         }
     }
 
-    /** Collects the attached segments, shrinking with a dying boss, and the sinking severed ones. */
-    private static List<SegmentCube> tailCubes(LeviaramEntity boss, float partialTick) {
+    /** Collects the attached segments and the stump, shrinking with a dying boss, and the sinking severed ones. */
+    private List<TailPiece> tailPieces(LeviaramEntity boss, float partialTick) {
         LeviaramPart[] segments = boss.getTailSegments();
         List<TailPose> poses = boss.getTailPoses(partialTick);
-        Vec3 origin = new Vec3(Mth.lerp(partialTick, boss.xo, boss.getX()), Mth.lerp(partialTick, boss.yo, boss.getY()),
-                Mth.lerp(partialTick, boss.zo, boss.getZ()));
+        Vec3 origin = boss.getPosition(partialTick);
         float deathScale = boss.getDeathBodyScale(partialTick);
         float size = boss.getSizeMultiplier() * deathScale;
-        List<SegmentCube> cubes = new ArrayList<>();
+        int severedFrom = boss.getLastAttachedSegment() + 1;
+        List<TailPiece> pieces = new ArrayList<>();
         for (int index = 0; index < poses.size(); index++) {
-            LeviaramPart segment = segments[index];
-            if (segment.isShown()) {
+            // The stump goes with the segment before it; the waist is always there outside the bubble form.
+            boolean stump = index == severedFrom
+                    && (index == 0 ? !boss.isInBubbleForm() : segments[index - 1].isShown());
+            if (stump || segments[index].isShown()) {
                 TailPose pose = poses.get(index);
-                cubes.add(new SegmentCube(index, pose.center().subtract(origin).scale(deathScale), pose,
-                        (float) segment.modelWidth() * size, (float) segment.modelDepth() * size,
-                        (float) LeviaramPart.modelLength() * size, 0, 1));
+                pieces.add(new TailPiece(stump ? tailStumps[index] : tailSegments[index],
+                        pose.center().subtract(origin).scale(deathScale), pose, size, 0, 1));
             }
         }
         for (SeveredSegment severed : boss.getSinkingSegments()) {
             float age = boss.tickCount - severed.startTick() + partialTick;
-            cubes.add(new SegmentCube(severed.index(), severed.centerAt(age).subtract(origin), severed.pose(),
-                    severed.width(), severed.depth(), severed.length(), severed.tiltAt(age), severed.opacityAt(age)));
+            pieces.add(new TailPiece(tailSegments[severed.index()], severed.centerAt(age).subtract(origin),
+                    severed.pose(), severed.size(), severed.tiltAt(age), severed.opacityAt(age)));
         }
-        return cubes;
+        return pieces;
     }
 
     /**
-     * A tail cube to draw.
+     * A part of the tail to draw.
      *
-     * @param index the segment's place from the waist, which selects its texture
-     * @param center its center relative to the boss
+     * @param part the segment or stump
+     * @param center the segment's center relative to the boss
      * @param pose gives its direction and width axis
+     * @param size its scale
      * @param tilt how far a severed segment has tilted about its width axis, in degrees
-     * @param opacity 1 for an opaque cube, less while a severed segment fades out
+     * @param opacity 1 for an opaque piece, less while a severed segment fades out
      */
-    private record SegmentCube(int index, Vec3 center, TailPose pose, float width, float depth, float length,
-            float tilt, float opacity) {
-        /** Pushes a pose that centers the unit cube on the segment, its length along z and its width along x. */
+    private record TailPiece(ModelPart part, Vec3 center, TailPose pose, float size, float tilt, float opacity) {
+        /** Pushes a pose that centers the part on the segment, its length along z and its width along x. */
         void push(PoseStack poses) {
             Vec3 direction = pose.direction();
             float yaw = (float) Mth.atan2(direction.x, direction.z);
@@ -203,7 +206,7 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
             poses.mulPose(Vector3f.XP.rotation((float) -Mth.atan2(direction.y, direction.horizontalDistance())));
             poses.mulPose(Vector3f.ZP.rotation(roll));
             poses.mulPose(Vector3f.XP.rotationDegrees(-tilt));
-            poses.scale(width, depth, length * (float) SEGMENT_OVERLAP);
+            poses.scale(size, size, size);
         }
     }
 
