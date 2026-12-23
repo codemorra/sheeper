@@ -40,6 +40,11 @@ abstract class WaterArenaTemplate extends BasinArenaTemplate {
         return waterLevel + depth;
     }
 
+    /** Returns the y of the deepest water block where the fight takes place, right above the deepest floor. */
+    int lowestWater() {
+        return surface() - depth + 1;
+    }
+
     /**
      * Returns the horizontal radius of the open clearing in the layout's middle, inside its ring if it has one, around
      * {@link #center()}: the boss's home zone, where it waits for its fight.
