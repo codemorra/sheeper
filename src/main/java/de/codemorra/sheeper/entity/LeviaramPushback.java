@@ -1,6 +1,5 @@
 package de.codemorra.sheeper.entity;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -56,6 +55,11 @@ final class LeviaramPushback {
     /** The player a running trident strike aims at; null during a tail spin. */
     @Nullable
     private UUID strikeTarget;
+    /**
+     * Centers of the body parts players are reached from, relative to the boss. A running action keeps those of its
+     * start: the spinning tail rises and would lose the players below it who triggered the spin.
+     */
+    private List<Vec3> reachOffsets = List.of();
 
     LeviaramPushback(LeviaramEntity boss) {
         this.boss = boss;
@@ -136,8 +140,10 @@ final class LeviaramPushback {
      * @return each reached player with the center of the nearest body part that has a clear line to them
      */
     private Map<ServerPlayer, Vec3> findReached(ServerLevel level, List<ServerPlayer> participants, double radius) {
-        List<Vec3> centers = new ArrayList<>();
-        boss.getHitBoxes().forEach(box -> centers.add(box.getCenter()));
+        if (!isActing()) {
+            reachOffsets = boss.getHitBoxes().stream().map(box -> box.getCenter().subtract(boss.position())).toList();
+        }
+        List<Vec3> centers = reachOffsets.stream().map(boss.position()::add).toList();
         Map<ServerPlayer, Vec3> reached = new HashMap<>();
         for (ServerPlayer player : participants) {
             Vec3 origin = boss.containsAttackPoint(player.position())
