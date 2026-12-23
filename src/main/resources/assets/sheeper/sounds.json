@@ -21,14 +21,63 @@
   },
   "leviaram_ambient": {
     "subtitle": "subtitles.sheeper.leviaram_ambient",
-    "sounds": [{ "name": "minecraft:entity.goat.ambient", "type": "event" }]
+    "sounds": [
+      { "name": "minecraft:mob/goat/idle1", "volume": 0.82 },
+      { "name": "minecraft:mob/goat/idle2", "volume": 0.82 },
+      { "name": "minecraft:mob/goat/idle3", "volume": 0.84 },
+      { "name": "minecraft:mob/goat/idle4", "volume": 0.84 },
+      { "name": "minecraft:mob/goat/idle5", "volume": 0.84 },
+      { "name": "minecraft:mob/goat/idle6", "volume": 0.84 },
+      { "name": "minecraft:mob/goat/idle7", "volume": 0.83 },
+      { "name": "minecraft:mob/goat/idle8", "volume": 0.84 }
+    ]
   },
   "leviaram_hurt": {
     "subtitle": "subtitles.sheeper.leviaram_hurt",
-    "sounds": [{ "name": "minecraft:entity.goat.hurt", "type": "event" }]
+    "sounds": [
+      { "name": "minecraft:mob/goat/hurt1", "volume": 0.65 },
+      { "name": "minecraft:mob/goat/hurt2", "volume": 0.65 },
+      { "name": "minecraft:mob/goat/hurt3", "volume": 0.65 },
+      { "name": "minecraft:mob/goat/hurt4", "volume": 0.65 }
+    ]
   },
   "leviaram_death": {
     "subtitle": "subtitles.sheeper.leviaram_death",
-    "sounds": [{ "name": "minecraft:entity.goat.screaming.death", "type": "event" }]
+    "sounds": [
+      { "name": "minecraft:mob/goat/screaming_death1", "volume": 0.65 },
+      { "name": "minecraft:mob/goat/screaming_death2", "volume": 0.65 },
+      { "name": "minecraft:mob/goat/screaming_death3", "volume": 0.65 }
+    ]
+  },
+  "leviaram_death_bright": {
+    "subtitle": "subtitles.sheeper.leviaram_death",
+    "sounds": [{ "name": "minecraft:entity.goat.death", "type": "event" }]
+  },
+  "leviaram_ambient_echo": {
+    "sounds": [
+      { "name": "minecraft:mob/goat/idle1", "attenuation_distance": 24 },
+      { "name": "minecraft:mob/goat/idle2", "attenuation_distance": 24 },
+      { "name": "minecraft:mob/goat/idle3", "attenuation_distance": 24 },
+      { "name": "minecraft:mob/goat/idle4", "attenuation_distance": 24 },
+      { "name": "minecraft:mob/goat/idle5", "attenuation_distance": 24 },
+      { "name": "minecraft:mob/goat/idle6", "attenuation_distance": 24 },
+      { "name": "minecraft:mob/goat/idle7", "attenuation_distance": 24 },
+      { "name": "minecraft:mob/goat/idle8", "attenuation_distance": 24 }
+    ]
+  },
+  "leviaram_hurt_echo": {
+    "sounds": [
+      { "name": "minecraft:mob/goat/hurt1", "attenuation_distance": 19 },
+      { "name": "minecraft:mob/goat/hurt2", "attenuation_distance": 19 },
+      { "name": "minecraft:mob/goat/hurt3", "attenuation_distance": 19 },
+      { "name": "minecraft:mob/goat/hurt4", "attenuation_distance": 19 }
+    ]
+  },
+  "leviaram_death_echo": {
+    "sounds": [
+      { "name": "minecraft:mob/goat/screaming_death1", "attenuation_distance": 19 },
+      { "name": "minecraft:mob/goat/screaming_death2", "attenuation_distance": 19 },
+      { "name": "minecraft:mob/goat/screaming_death3", "attenuation_distance": 19 }
+    ]
   }
 }
