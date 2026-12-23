@@ -22,9 +22,12 @@ final class LeviaramTail {
     static final int SEGMENTS = 5;
     /** Length of a segment; five segments make a tail of about 1.3 blocks. */
     static final double LENGTH = 0.26;
-    /** Widths of the first and the last segment; the first is just narrower than the torso's waist (7/16). */
+    /**
+     * Widths of the first and the last segment; the first is just narrower than the torso's waist (7/16), the last
+     * narrow enough that the tail does not look cut off.
+     */
     private static final double FRONT_WIDTH = 0.42;
-    private static final double TIP_WIDTH = 0.21;
+    private static final double TIP_WIDTH = 0.12;
     /** Depth of a segment relative to its width, as at the torso's waist. */
     private static final double DEPTH_RATIO = 5.0 / 7;
     /** Smallest segment hitbox, so the thin end stays hittable; neighbouring hitboxes overlap. */

@@ -45,9 +45,9 @@ BOXES = {
     "neck": ((0, 51), (4, 3, 4)),
     "tail_0": ((0, 32), (7, 5, 5)),
     "tail_1": ((24, 32), (6, 4, 5)),
-    "tail_2": ((0, 42), (5, 4, 5)),
-    "tail_3": ((20, 42), (4, 3, 5)),
-    "tail_4": ((38, 42), (3, 2, 5)),
+    "tail_2": ((0, 42), (5, 3, 5)),
+    "tail_3": ((20, 42), (3, 2, 5)),
+    "tail_4": ((38, 42), (2, 1, 5)),
 }
 
 # Dark to light.
@@ -282,7 +282,7 @@ def color(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple
 def glow_spots(box: str, side: str, width: int, height: int) -> list:
     """Upper left texels of the 2 x 2 luminous spots on a face."""
     if box == "chest":
-        return {"front": [(2, 7), (width - 4, 7)], "back": [(4, 5), (width - 6, 5)]}.get(side, [])
+        return [(4, 5), (width - 6, 5)] if side == "back" else []
     if box == "waist":
         return {"left": [(4, 7)], "right": [(width - 6, 7)],
                 "back": [(3, 5), (width - 5, 5)]}.get(side, [])
@@ -312,7 +312,21 @@ def draw() -> tuple:
                             body[place] = mix(GLOW_CORE, SCALES[3], 0.35) + (255,)
                         elif core_x or core_y:
                             glow[place] = GLOW_HALO + (255,)
-    return body, glow
+    return pad(body), glow
+
+
+def pad(image: dict) -> dict:
+    """Continues every face by one texel into the unused area around it.
+
+    A pixel on a cube's edge may read the texel beyond the face. A transparent one would leave a hole there, which shows
+    as a thin line of background between two cubes.
+    """
+    padded = dict(image)
+    for x, y in image:
+        for beside in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+            if 0 <= beside[0] < SIZE and 0 <= beside[1] < SIZE:
+                padded.setdefault(beside, image[(x, y)])
+    return padded
 
 
 def main() -> None:

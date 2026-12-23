@@ -81,13 +81,14 @@ public class ElementalFleeceLayer extends SheepFurLayer {
     /**
      * Maps model UVs into an atlas sprite. The atlas supplies the current animation
      * frame and resource-pack textures, rather than sampling a full animation
-     * strip.
+     * strip. The surface stands out slightly from its model, so it writes no depth: its rim would
+     * otherwise cut a line of background out of whatever is drawn behind it later.
      */
     public static VertexConsumer blockSurface(
             MultiBufferSource buffers, ResourceLocation texture, float surfaceOffset, float flowOffset) {
         TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(texture);
         return new TiledFleeceVertexConsumer(
-                sprite.wrap(buffers.getBuffer(RenderType.entityTranslucent(InventoryMenu.BLOCK_ATLAS))),
+                sprite.wrap(buffers.getBuffer(RenderType.entityNoOutline(InventoryMenu.BLOCK_ATLAS))),
                 surfaceOffset, flowOffset);
     }
 
