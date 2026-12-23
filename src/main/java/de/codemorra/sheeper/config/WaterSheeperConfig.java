@@ -128,38 +128,42 @@ public final class WaterSheeperConfig {
 
     public static final ForgeConfigSpec.DoubleValue WATER_CLOSE_RANGE_STOP_DISTANCE = BUILDER
             .comment("Distance in blocks between body centers where the boss stops approaching in melee mode.",
-                    "Limited below melee entry distance and within enabled proximity push reach; approaching players cause no retreat.")
+                    "Limited below melee entry distance and within enabled tail spin reach.",
+                    "Approaching players cause no retreat.")
             .defineInRange("boss.movement.closeRange.stopDistanceBlocks", 2.0, 0.1, 10.0);
 
-    /** Water boss proximity push. */
-    public static final ForgeConfigSpec.BooleanValue WATER_PROXIMITY_PUSH_ENABLED = BUILDER
-            .comment("Allows the boss to damage and push players who stay too close.")
-            .define("boss.attacks.proximityPush.enabled", true);
+    /** Water boss tail spin against players who stay close. */
+    public static final ForgeConfigSpec.BooleanValue WATER_TAIL_SPIN_ENABLED = BUILDER
+            .comment("Allows the boss to damage and knock away players who stay too close, as long as it has a tail.")
+            .define("boss.attacks.tailSpin.enabled", true);
 
-    public static final ForgeConfigSpec.DoubleValue WATER_PROXIMITY_PUSH_RADIUS = BUILDER
-            .comment("Radius in blocks within which players can trigger and are hit by a proximity push.",
-                    "Leaving resets the timer. NoAI pauses timers; 0 disables pushes.")
-            .defineInRange("boss.attacks.proximityPush.radiusBlocks", 5.5, 0.0, 10.0);
+    public static final ForgeConfigSpec.DoubleValue WATER_TAIL_SPIN_RADIUS = BUILDER
+            .comment("Radius in blocks around the body and every remaining tail segment within which players trigger",
+                    "and are hit by a tail spin. Leaving resets the timer. NoAI pauses timers; 0 disables tail spins.")
+            .defineInRange("boss.attacks.tailSpin.radiusBlocks", 5.5, 0.0, 10.0);
 
-    public static final ForgeConfigSpec.DoubleValue WATER_PROXIMITY_PUSH_DELAY = BUILDER
-            .comment(
-                    "Continuous proximity seconds for any player to trigger a push against everyone in range.",
-                    "A push resets all nearby players' timers.")
-            .defineInRange("boss.attacks.proximityPush.delaySeconds", 2.0, 0.05, 10.0);
+    public static final ForgeConfigSpec.DoubleValue WATER_TAIL_SPIN_DELAY = BUILDER
+            .comment("Seconds any player must stay close without a break to trigger a tail spin against all in range.",
+                    "A tail spin resets all players' timers.")
+            .defineInRange("boss.attacks.tailSpin.delaySeconds", 2.0, 0.05, 10.0);
 
-    public static final ForgeConfigSpec.DoubleValue WATER_PROXIMITY_PUSH_DAMAGE = BUILDER
-            .comment("Damage per proximity push in health points; 2 = one heart. 0 disables damage, keeping knockback.")
-            .defineInRange("boss.attacks.proximityPush.damage", 3.66, 0.0, 20.0);
+    public static final ForgeConfigSpec.DoubleValue WATER_TAIL_SPIN_COOLDOWN = BUILDER
+            .comment("Minimum seconds between two tail spins; a timer that runs out earlier waits. 0 disables this.")
+            .defineInRange("boss.attacks.tailSpin.cooldownSeconds", 3.0, 0.0, 30.0);
 
-    public static final ForgeConfigSpec.DoubleValue WATER_PROXIMITY_PUSH_HORIZONTAL_SPEED = BUILDER
-            .comment("Horizontal launch velocity in blocks per tick away from the boss.",
-                    "0 disables horizontal launch from proximity pushes.")
-            .defineInRange("boss.attacks.proximityPush.horizontalSpeedBlocksPerTick", 2.0, 0.0, 3.9);
+    public static final ForgeConfigSpec.DoubleValue WATER_TAIL_SPIN_DAMAGE = BUILDER
+            .comment("Damage per tail spin in health points; 2 = one heart. 0 disables damage, keeping knockback.")
+            .defineInRange("boss.attacks.tailSpin.damage", 3.66, 0.0, 20.0);
 
-    public static final ForgeConfigSpec.DoubleValue WATER_PROXIMITY_PUSH_UPWARD_SPEED = BUILDER
-            .comment("Upward launch velocity in blocks per tick from proximity pushes.",
-                    "0 disables upward launch from proximity pushes.")
-            .defineInRange("boss.attacks.proximityPush.upwardSpeedBlocksPerTick", 1.0, 0.0, 3.9);
+    public static final ForgeConfigSpec.DoubleValue WATER_TAIL_SPIN_HORIZONTAL_SPEED = BUILDER
+            .comment("Horizontal launch velocity in blocks per tick away from the boss with 3 remaining tail segments.",
+                    "Every segment more or less changes it by a third, up to 3.9. 0 disables horizontal launch.")
+            .defineInRange("boss.attacks.tailSpin.horizontalSpeedBlocksPerTick", 2.0, 0.0, 3.9);
+
+    public static final ForgeConfigSpec.DoubleValue WATER_TAIL_SPIN_UPWARD_SPEED = BUILDER
+            .comment("Upward launch velocity in blocks per tick with 3 remaining tail segments; downward for players",
+                    "below the boss. Every segment more or less changes it by a third, up to 3.9. 0 disables it.")
+            .defineInRange("boss.attacks.tailSpin.upwardSpeedBlocksPerTick", 1.0, 0.0, 3.9);
 
     /** Water boss body. */
     public static final ForgeConfigSpec.DoubleValue WATER_SEVER_THRESHOLD = BUILDER

@@ -12,10 +12,10 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Leviaram's tail: a chain of segments that continues the torso downward from the waist. Each segment is dragged by
  * the one before it and sinks back below it, so the tail hangs in a slight curve while the boss is still and sweeps
- * backward as it swims; near the ground it bends along it. Each side computes its own chain from the positions it
- * sees; the chain settles within about a second, so a client that starts tracking the boss soon shows the server's
- * posture. After spawn, load or bubble form the tail starts hanging down. Lengths below are at size 1 and scale with
- * the boss.
+ * backward as it swims; near the ground it bends along it. In a tail spin it coils to one side and then sweeps once
+ * around the body. Each side computes its own chain from the positions it sees; the chain settles within about a
+ * second, so a client that starts tracking the boss soon shows the server's posture. After spawn, load or bubble form
+ * the tail starts hanging down. Lengths below are at size 1 and scale with the boss.
  */
 final class LeviaramTail {
     static final int SEGMENTS = 5;
@@ -36,6 +36,14 @@ final class LeviaramTail {
     private static final double BACK_PULL = 0.05;
     /** How strongly the tail winds from side to side during an evasion, relative to a segment's length. */
     private static final double SLITHER_PULL = 0.5;
+    /** Side, in degrees from behind the body, to which the tail coils before a spin and from which it sweeps. */
+    private static final float COIL_ANGLE = -70;
+    /** Share of the remaining way into the coil covered per tick; the tail is nearly there when the sweep starts. */
+    private static final double COIL_SMOOTHING = 0.5;
+    /** Ticks by which each segment follows the one before it in the sweep. */
+    private static final double SWEEP_LAG = 0.4;
+    /** How much further each segment is raised than the one before it in coil and sweep, up to level. */
+    private static final double SWEEP_LIFT = 30 * Mth.DEG_TO_RAD;
     /** Largest bend between neighbouring segments, and between the vertical and the first one, in open water. */
     private static final double MAX_BEND = 30 * Mth.DEG_TO_RAD;
     /** Steps and limit, from straight down, of the search for a direction clear of the ground. */
@@ -52,6 +60,8 @@ final class LeviaramTail {
     private Vec3[] joints;
     private Vec3[] previousJoints;
     private float placedSize;
+    /** Ticks since the boss began its tail spin, 0 without one. */
+    private int spinTicks;
 
     LeviaramTail(LeviaramEntity boss) {
         this.boss = boss;
@@ -86,6 +96,7 @@ final class LeviaramTail {
 
     /** Moves the chain after the waist and places every segment on it. Call once per tick after the boss has moved. */
     void tick() {
+        spinTicks = boss.isTailSpinning() ? spinTicks + 1 : 0;
         float size = boss.getSizeMultiplier();
         double length = LENGTH * size;
         Vec3 waist = boss.position().add(0, WAIST_HEIGHT * size, 0);
@@ -114,6 +125,11 @@ final class LeviaramTail {
                 dragged = dragged.add(side.scale(SLITHER_PULL * Math.sin(boss.level.getGameTime() * 0.9 - index)));
             }
             dragged = dragged.normalize();
+            if (isSweeping()) {
+                dragged = spinDirection(index);
+            } else if (spinTicks > 0 && spinTicks <= LeviaramPushback.WIND_UP_TICKS) {
+                dragged = dragged.lerp(spinDirection(index), COIL_SMOOTHING).normalize();
+            }
             Vec3 direction = clearOfGround(moved[index], limitBend(previous, dragged), back, length,
                     depth(index) * size / 2);
             moved[index + 1] = moved[index].add(direction.scale(length));
@@ -124,6 +140,32 @@ final class LeviaramTail {
         }
         previousJoints = snap ? moved : joints;
         joints = moved;
+    }
+
+    /** @return whether the tail sweeps around the body now, after its wind-up */
+    boolean isSweeping() {
+        return spinTicks > LeviaramPushback.WIND_UP_TICKS
+                && spinTicks <= LeviaramPushback.WIND_UP_TICKS + LeviaramPushback.SPIN_TICKS;
+    }
+
+    /**
+     * @param partialTick interpolation fraction
+     * @return how far the tail's front has turned around the body in its spin, 0 to 360 degrees of yaw
+     */
+    float getSpinAngle(float partialTick) {
+        return spinTicks == 0 ? 0 : spinAngle(0, spinTicks - 1 + partialTick);
+    }
+
+    private static float spinAngle(int index, float ticks) {
+        double duration = LeviaramPushback.SPIN_TICKS - (SEGMENTS - 1) * SWEEP_LAG;
+        double progress = (ticks - LeviaramPushback.WIND_UP_TICKS - index * SWEEP_LAG) / duration;
+        return 360 * (float) Mth.clamp(progress, 0, 1);
+    }
+
+    /** Returns a segment's direction in coil and sweep: raised toward the tip and trailing behind the front. */
+    private Vec3 spinDirection(int index) {
+        float yaw = boss.yBodyRot + 180 + COIL_ANGLE + spinAngle(index, spinTicks);
+        return fromDown(Vec3.directionFromRotation(0, yaw), Math.min(SWEEP_LIFT * (index + 1), Math.PI / 2));
     }
 
     /** Turns the direction toward the previous one until the bend between them is allowed. */

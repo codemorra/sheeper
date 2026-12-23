@@ -19,7 +19,6 @@ import de.codemorra.sheeper.world.arena.ArenaWaterBody;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -45,7 +44,7 @@ import net.minecraftforge.fluids.FluidType;
 
 /**
  * Owns its binding to the arena's encounter and water and the shared movement/attack
- * target. Dedicated controllers handle projectile timing and proximity pushes.
+ * target. Dedicated controllers handle projectile timing and tail spins.
  * A separate special scheduler owns beam timing and stationary movement locks.
  */
 public class LeviaramEntity extends ElementalBossEntity {
@@ -89,6 +88,10 @@ public class LeviaramEntity extends ElementalBossEntity {
             .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Boolean> DATA_EVADING = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_TAIL_SPIN = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_SPIN_WITH_TORSO = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_BUBBLE_FORM = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.BOOLEAN);
 
@@ -100,7 +103,7 @@ public class LeviaramEntity extends ElementalBossEntity {
 
     private final WaterCombatSettings combatSettings = new WaterCombatSettings(this);
     private final WaterDefaultAttack defaultAttack = new WaterDefaultAttack(this);
-    private final WaterProximityPush proximityPush = new WaterProximityPush(this);
+    private final LeviaramPushback pushback = new LeviaramPushback(this);
     private final WaterArenaCombat arenaCombat = new WaterArenaCombat(this);
     private final WaterArenaPlayers arenaPlayers = new WaterArenaPlayers(this);
     private final WaterSpecialAttacks specialAttacks = new WaterSpecialAttacks(this);
@@ -166,7 +169,7 @@ public class LeviaramEntity extends ElementalBossEntity {
      */
     public List<TailPose> getTailPoses(float partialTick) {
         return tail.poses(partialTick,
-                Mth.rotLerp(partialTick, yBodyRotO, yBodyRot) - getMaelstromRotation(partialTick));
+                Mth.rotLerp(partialTick, yBodyRotO, yBodyRot) - getSpinRotation(partialTick));
     }
 
     /** @return how many segments have been severed from the tail's end, from 0 to all */
@@ -370,6 +373,8 @@ public class LeviaramEntity extends ElementalBossEntity {
         entityData.define(DATA_BEAM_Z, 0.0F);
         entityData.define(DATA_BUBBLE_FORM, false);
         entityData.define(DATA_EVADING, false);
+        entityData.define(DATA_TAIL_SPIN, false);
+        entityData.define(DATA_SPIN_WITH_TORSO, false);
         entityData.define(DATA_SEVERED_SEGMENTS, 0);
         entityData.define(DATA_SEVER_PROGRESS, 0.0F);
     }
@@ -386,6 +391,22 @@ public class LeviaramEntity extends ElementalBossEntity {
 
     void setEvading(boolean evading) {
         entityData.set(DATA_EVADING, evading);
+    }
+
+    /** @return whether the tail winds up or spins against players nearby */
+    boolean isTailSpinning() {
+        return entityData.get(DATA_TAIL_SPIN);
+    }
+
+    /**
+     * Starts or ends the tail spin's animation on both sides.
+     *
+     * @param active whether the tail winds up and spins
+     * @param withTorso whether the upper body turns with it
+     */
+    void setTailSpin(boolean active, boolean withTorso) {
+        entityData.set(DATA_SPIN_WITH_TORSO, withTorso);
+        entityData.set(DATA_TAIL_SPIN, active);
     }
 
     /** @return whether an evasion or bubble travel owns the movement, which also pauses the default attacks */
@@ -456,10 +477,19 @@ public class LeviaramEntity extends ElementalBossEntity {
     }
 
     /**
+     * @param partialTick interpolation fraction
+     * @return the drawn body's rotation in degrees by maelstrom and tail spin, on top of its body yaw
+     */
+    public float getSpinRotation(float partialTick) {
+        float tailSpin = entityData.get(DATA_SPIN_WITH_TORSO) ? tail.getSpinAngle(partialTick) : 0;
+        return getMaelstromRotation(partialTick) - tailSpin;
+    }
+
+    /**
      * @return interpolated visual rotation, independent of navigation and head
      *         tracking
      */
-    public float getMaelstromRotation(float partialTick) {
+    private float getMaelstromRotation(float partialTick) {
         float rotation = entityData.get(DATA_MAELSTROM_ROTATION);
         // Clearing the effect must not interpolate backward through completed turns.
         return rotation == 0 ? 0 : Mth.lerp(partialTick, previousMaelstromRotation, rotation);
@@ -547,8 +577,7 @@ public class LeviaramEntity extends ElementalBossEntity {
     }
 
     /**
-     * @return a stopping distance compatible with melee entry and enabled proximity
-     *         pushes
+     * @return a stopping distance compatible with melee entry and an enabled tail spin
      */
     public double getMeleeStopDistance() {
         return combatSettings.meleeStopDistance();
@@ -897,7 +926,7 @@ public class LeviaramEntity extends ElementalBossEntity {
                 target = defaultAttack.extendProjectilePhase(participants);
                 setTarget(target);
             }
-            if (specialAttacks.allowsProjectileDodge()
+            if (specialAttacks.allowsProjectileDodge() && !pushback.isActing()
                     && level instanceof ServerLevel server && evasion.tryStart(server, participants)) {
                 return;
             }
@@ -972,7 +1001,7 @@ public class LeviaramEntity extends ElementalBossEntity {
      */
     void resetArenaEncounter() {
         defaultAttack.reset();
-        proximityPush.reset();
+        pushback.reset();
         specialAttacks.reset();
         evasion.reset();
         setTarget(null);
@@ -1047,8 +1076,8 @@ public class LeviaramEntity extends ElementalBossEntity {
                 specialAttacks.tickAttack();
                 if (!isRelocating() && !specialAttacks.suppressesDefault()) {
                     defaultAttack.tickProjectiles();
-                    proximityPush.tick(getCombatParticipants());
                 }
+                pushback.tick((ServerLevel) level, getCombatParticipants());
             }
         }
         tail.tick();
@@ -1060,6 +1089,9 @@ public class LeviaramEntity extends ElementalBossEntity {
             tickBubbleAnimation();
             if (isEvading() && !isInvisible()) {
                 spawnEvasionBubbles();
+            }
+            if (tail.isSweeping() && !isInvisible()) {
+                spawnTailBubbles(4);
             }
         }
         if (level.isClientSide && isAlive() && !isInvisible() && tickCount % 2 == 0) {
@@ -1097,9 +1129,14 @@ public class LeviaramEntity extends ElementalBossEntity {
                     getY() + random.nextDouble() * getBbHeight(), getZ() + Math.sin(angle) * getBbWidth() * 0.65,
                     motionX, 0.04, motionZ);
         }
+        spawnTailBubbles(2);
+    }
+
+    private void spawnTailBubbles(int countPerSegment) {
         for (LeviaramPart part : tail.parts()) {
             if (part.isShown()) {
-                spawnSegmentBubbles(part.position().add(0, part.getBbHeight() / 2, 0), part.getBbWidth() * 1.4, 2);
+                spawnSegmentBubbles(part.position().add(0, part.getBbHeight() / 2, 0), part.getBbWidth() * 1.4,
+                        countPerSegment);
             }
         }
     }
@@ -1153,6 +1190,7 @@ public class LeviaramEntity extends ElementalBossEntity {
         if (dead && !level.isClientSide) {
             setTarget(null);
             specialAttacks.reset();
+            pushback.stopActing();
             stopMovement();
             setNoGravity(true);
         }
@@ -1241,7 +1279,7 @@ public class LeviaramEntity extends ElementalBossEntity {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.put("WaterDefaultAttack", defaultAttack.save());
-        tag.put("WaterProximityPush", proximityPush.save());
+        tag.put("LeviaramPushback", pushback.save());
         tag.put("WaterArenaCombat", arenaCombat.save());
         tag.put("WaterSpecialAttacks", specialAttacks.save());
         tag.put("WaterBubbleTravel", bubbleTravel.save());
@@ -1255,7 +1293,7 @@ public class LeviaramEntity extends ElementalBossEntity {
         entityData.set(DATA_COMBAT_READY, false);
         entityData.set(DATA_DEATH_TICKS, Mth.clamp(deathTime, 0, DEATH_ANIMATION_TICKS));
         defaultAttack.load(tag.getCompound("WaterDefaultAttack"));
-        proximityPush.load(tag.getList("WaterProximityPush", Tag.TAG_COMPOUND));
+        pushback.load(tag.getCompound("LeviaramPushback"));
         arenaCombat.load(tag.getCompound("WaterArenaCombat"));
         specialAttacks.load(tag.getCompound("WaterSpecialAttacks"));
         setTarget(null);

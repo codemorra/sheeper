@@ -84,7 +84,7 @@ public final class LeviaramArenaGameTests {
         context.set(WaterSheeperConfig.WATER_DODGE_COOLDOWN_PER_SEGMENT, DODGE_COOLDOWN_PER_SEGMENT);
         context.set(WaterSheeperConfig.WATER_SEVER_THRESHOLD, SEVER_THRESHOLD_PERCENT);
         context.set(WaterSheeperConfig.WATER_SPEED_LOSS_PER_SEGMENT, SPEED_LOSS_PERCENT);
-        context.set(WaterSheeperConfig.WATER_PROXIMITY_PUSH_RADIUS, 0.0D);
+        context.set(WaterSheeperConfig.WATER_TAIL_SPIN_RADIUS, 0.0D);
         context.set(WaterSheeperConfig.WATER_MOVEMENT_SPEED, 1.0D);
         context.set(WaterSheeperConfig.WATER_MOVEMENT_ORBIT_DISTANCE, 3.0D);
         context.set(WaterSheeperConfig.WATER_MOVEMENT_HEIGHT_OFFSET, 0.0D);
