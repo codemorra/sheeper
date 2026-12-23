@@ -1,8 +1,8 @@
 package de.codemorra.sheeper.entity;
 
+import de.codemorra.sheeper.registry.ModParticles;
 import de.codemorra.sheeper.world.ArenaWater;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -97,7 +97,7 @@ final class WaterVortexBubbles {
         // A bubble covers about 1.3 times its initial speed before the water stops it.
         double tangent = Math.min(around, radius * 0.6);
         double pull = Math.min(inward, radius * 0.6);
-        boss.level.addAlwaysVisibleParticle(ParticleTypes.BUBBLE, point.x, point.y, point.z,
+        boss.level.addAlwaysVisibleParticle(ModParticles.ARENA_BUBBLE.get(), point.x, point.y, point.z,
                 -x * pull - z * tangent, upward, -z * pull + x * tangent);
     }
 }

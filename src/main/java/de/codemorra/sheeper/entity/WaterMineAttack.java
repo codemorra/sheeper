@@ -13,7 +13,6 @@ import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.particle.WaterMineWaveOptions;
 import de.codemorra.sheeper.registry.ModParticles;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -232,7 +231,7 @@ final class WaterMineAttack {
     /** Direct contact damages once; the expanding shell can only apply the same push. */
     private void explode(ServerLevel level, Mine mine, List<ServerPlayer> participants) {
         var wave = new PressureWave(mine);
-        level.sendParticles(ParticleTypes.BUBBLE, mine.center.x, mine.center.y, mine.center.z,
+        level.sendParticles(ModParticles.ARENA_BUBBLE.get(), mine.center.x, mine.center.y, mine.center.z,
                 24, mine.radius * 0.35, mine.radius * 0.35, mine.radius * 0.35, 0.3);
         level.playSound(null, mine.center.x, mine.center.y, mine.center.z,
                 SoundEvents.DOLPHIN_SPLASH, SoundSource.HOSTILE, 0.9F, 0.7F);

@@ -2,7 +2,7 @@ package de.codemorra.sheeper.entity;
 
 import javax.annotation.Nullable;
 
-import net.minecraft.core.particles.ParticleTypes;
+import de.codemorra.sheeper.registry.ModParticles;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -202,7 +202,7 @@ final class LeviaramDeath {
             double angle = boss.getRandom().nextDouble() * Math.PI * 2;
             double x = Math.cos(angle);
             double z = Math.sin(angle);
-            boss.level.addAlwaysVisibleParticle(ParticleTypes.BUBBLE, center.x + x * 0.3 * size, center.y,
+            boss.level.addAlwaysVisibleParticle(ModParticles.ARENA_BUBBLE.get(), center.x + x * 0.3 * size, center.y,
                     center.z + z * 0.3 * size, x * 0.35, 0.08, z * 0.35);
         }
     }

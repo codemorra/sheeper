@@ -1,5 +1,6 @@
 package de.codemorra.sheeper.client.particle;
 
+import de.codemorra.sheeper.client.ArenaEffectColors;
 import de.codemorra.sheeper.particle.MaelstromWaveOptions;
 import de.codemorra.sheeper.world.ArenaWater;
 import net.minecraft.world.level.Level;
@@ -21,17 +22,22 @@ import net.minecraft.world.phys.Vec3;
  * swimming height.
  */
 public final class MaelstromWaveParticle extends TextureSheetParticle {
+    private static final Vec3 COLOR = new Vec3(1, 1, 1);
+    /** How often the rainbow repeats around the wave. */
+    private static final int RAINBOWS = 4;
     private final MaelstromWaveOptions arena;
     private final double bottom;
     private final double top;
 
     private MaelstromWaveParticle(ClientLevel level, double x, double y, double z,
-            double motionX, double motionZ, SpriteSet sprites, MaelstromWaveOptions arena, double bottom, double top) {
+            double motionX, double motionZ, Vec3 color, SpriteSet sprites, MaelstromWaveOptions arena, double bottom,
+            double top) {
         super(level, x, y, z);
         this.arena = arena;
         this.bottom = bottom;
         this.top = top;
         pickSprite(sprites);
+        setColor((float) color.x, (float) color.y, (float) color.z);
         lifetime = 4;
         quadSize = 0.13F + random.nextFloat() * 0.05F;
         hasPhysics = false;
@@ -87,6 +93,8 @@ public final class MaelstromWaveParticle extends TextureSheetParticle {
             int samples = Mth.clamp(Mth.ceil(Math.PI * 2 * radius), 24, 512);
             double bottom = Math.max(y + 0.2D, camera.y - 4);
             double top = Math.min(y + height - 0.2D, camera.y + 4);
+            ArenaEffectColors colors = ArenaEffectColors.at(level, new BlockPos(x, y, z), COLOR, 0);
+            SpriteSet bubble = ArenaBubbleParticle.sprites(sprites, colors.look());
             for (int index = 0; index < samples; index++) {
                 double angle = index * Math.PI * 2 / samples;
                 double px = x + Math.cos(angle) * radius;
@@ -95,11 +103,12 @@ public final class MaelstromWaveParticle extends TextureSheetParticle {
                         || (px - camera.x) * (px - camera.x) + (pz - camera.z) * (pz - camera.z) > 24 * 24) {
                     continue;
                 }
+                Vec3 color = colors.flowing((double) RAINBOWS * index / samples);
                 for (double py = bottom; py <= top; py += 1.0D) {
                     if (isOpenWater(level, new Vec3(px, py, pz))) {
                         Minecraft.getInstance().particleEngine.add(new MaelstromWaveParticle(level,
-                                px, py, pz, Math.cos(angle) * speed, Math.sin(angle) * speed, sprites,
-                                arena, y, y + height));
+                                px, py, pz, Math.cos(angle) * speed, Math.sin(angle) * speed, color,
+                                bubble, arena, y, y + height));
                     }
                 }
             }
@@ -109,7 +118,7 @@ public final class MaelstromWaveParticle extends TextureSheetParticle {
     public static final class Provider implements ParticleProvider<MaelstromWaveOptions> {
         private final SpriteSet sprites;
 
-        /** @param sprites vanilla bubble sprite shared by every crest sample */
+        /** @param sprites vanilla's bubble and the gray one for tints, shared by every crest sample */
         public Provider(SpriteSet sprites) {
             this.sprites = sprites;
         }

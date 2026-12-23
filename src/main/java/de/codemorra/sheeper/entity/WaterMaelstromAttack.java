@@ -9,10 +9,10 @@ import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.config.SheeperConfig;
+import de.codemorra.sheeper.registry.ModParticles;
 import de.codemorra.sheeper.world.ArenaWater;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
@@ -642,7 +642,7 @@ final class WaterMaelstromAttack {
                 && WaterAttackBlocks.isLoaded((ServerLevel) boss.level, cell)
                 && boss.level.getFluidState(cell).is(FluidTags.WATER) && ArenaWater.isOpenCell(boss.level, cell)) {
             // Zero count preserves the velocity; positive counts randomize it.
-            ((ServerLevel) boss.level).sendParticles(ParticleTypes.BUBBLE,
+            ((ServerLevel) boss.level).sendParticles(ModParticles.ARENA_BUBBLE.get(),
                     point.x, point.y, point.z, 0, motion.x, motion.y, motion.z, 1);
         }
     }

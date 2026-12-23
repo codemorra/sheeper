@@ -11,6 +11,7 @@ import de.codemorra.sheeper.entity.goal.WaterOrbitGoal;
 import de.codemorra.sheeper.entity.goal.WaterIdleSwimGoal;
 import de.codemorra.sheeper.entity.navigation.WaterArenaNavigation;
 import de.codemorra.sheeper.entity.navigation.WaterSwimMoveControl;
+import de.codemorra.sheeper.registry.ModParticles;
 import de.codemorra.sheeper.registry.ModSounds;
 import de.codemorra.sheeper.world.ArenaGeometry;
 import de.codemorra.sheeper.world.ArenaWater;
@@ -18,7 +19,6 @@ import de.codemorra.sheeper.world.arena.ArenaBosses;
 import de.codemorra.sheeper.world.arena.ArenaEntry;
 import de.codemorra.sheeper.world.arena.ArenaWaterBody;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -325,7 +325,7 @@ public class LeviaramEntity extends ElementalBossEntity {
 
     void spawnSegmentBubbles(Vec3 center, double diameter, int count) {
         for (int index = 0; index < count; index++) {
-            level.addParticle(ParticleTypes.BUBBLE, center.x + (random.nextDouble() - 0.5D) * diameter,
+            level.addParticle(ModParticles.ARENA_BUBBLE.get(), center.x + (random.nextDouble() - 0.5D) * diameter,
                     center.y + (random.nextDouble() - 0.5D) * diameter,
                     center.z + (random.nextDouble() - 0.5D) * diameter, 0, 0.08D, 0);
         }
@@ -1023,6 +1023,12 @@ public class LeviaramEntity extends ElementalBossEntity {
         return bubbleTravel;
     }
 
+    /** Otherwise vanilla would show the bubbles of a drowning mob around the boss every second. */
+    @Override
+    public boolean canBreatheUnderwater() {
+        return true;
+    }
+
     /**
      * Ignores currents in ordinary water while preserving other
      * fluids' push behavior. Fluid drag and collision handling remain unchanged.
@@ -1392,7 +1398,7 @@ public class LeviaramEntity extends ElementalBossEntity {
             Vec3 way = new Vec3(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()).normalize()
                     .scale(CHARGE_BUBBLE_DISTANCE);
             // A bubble covers about 1.3 times its initial speed before the water stops it.
-            level.addAlwaysVisibleParticle(ParticleTypes.BUBBLE, tip.x + way.x, tip.y + way.y, tip.z + way.z,
+            level.addAlwaysVisibleParticle(ModParticles.ARENA_BUBBLE.get(), tip.x + way.x, tip.y + way.y, tip.z + way.z,
                     -way.x * 0.75, -way.y * 0.75, -way.z * 0.75);
         }
     }
@@ -1410,7 +1416,7 @@ public class LeviaramEntity extends ElementalBossEntity {
         double compactCenterY = getY() + bubbleSize.height * 0.5;
         double centerY = ArenaWater.isClearWaterColumn(level, torso, compactCenterY) ? torso.y : compactCenterY;
         for (int i = 0; i < count; i++) {
-            level.addAlwaysVisibleParticle(ParticleTypes.BUBBLE,
+            level.addAlwaysVisibleParticle(ModParticles.ARENA_BUBBLE.get(),
                     getX() + (random.nextDouble() - 0.5) * bubbleSize.width,
                     centerY + (random.nextDouble() - 0.5) * bubbleSize.height,
                     getZ() + (random.nextDouble() - 0.5) * bubbleSize.width, 0, 0.04, 0);
@@ -1423,7 +1429,8 @@ public class LeviaramEntity extends ElementalBossEntity {
         double motionZ = (getZ() - zo) * 0.5;
         for (int index = 0; index < 14; index++) {
             double angle = random.nextDouble() * Math.PI * 2;
-            level.addAlwaysVisibleParticle(ParticleTypes.BUBBLE, getX() + Math.cos(angle) * getBbWidth() * 0.65,
+            level.addAlwaysVisibleParticle(ModParticles.ARENA_BUBBLE.get(),
+                    getX() + Math.cos(angle) * getBbWidth() * 0.65,
                     getY() + random.nextDouble() * getBbHeight(), getZ() + Math.sin(angle) * getBbWidth() * 0.65,
                     motionX, 0.04, motionZ);
         }
@@ -1450,7 +1457,7 @@ public class LeviaramEntity extends ElementalBossEntity {
         int count = Math.min(24, (int) Math.ceil(offset.length() / 2));
         for (int index = 0; index < count; index++) {
             Vec3 point = start.add(offset.scale((index + random.nextDouble()) / count));
-            level.addParticle(ParticleTypes.BUBBLE,
+            level.addParticle(ModParticles.ARENA_BUBBLE.get(),
                     point.x + random.nextGaussian() * BEAM_RADIUS * 0.6D,
                     point.y + random.nextGaussian() * BEAM_RADIUS * 0.6D,
                     point.z + random.nextGaussian() * BEAM_RADIUS * 0.6D, motion.x, motion.y, motion.z);
@@ -1474,7 +1481,7 @@ public class LeviaramEntity extends ElementalBossEntity {
         Vec3 outward = Vec3.atLowerCornerOf(hit.getDirection().getNormal());
         Vec3 point = hit.getLocation().add(outward.scale(0.12D));
         for (int index = 0; index < 6; index++) {
-            level.addParticle(ParticleTypes.BUBBLE,
+            level.addParticle(ModParticles.ARENA_BUBBLE.get(),
                     point.x + random.nextGaussian() * 0.05D,
                     point.y + random.nextGaussian() * 0.05D,
                     point.z + random.nextGaussian() * 0.05D,

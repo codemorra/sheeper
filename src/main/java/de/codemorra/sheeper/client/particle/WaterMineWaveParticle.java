@@ -1,5 +1,6 @@
 package de.codemorra.sheeper.client.particle;
 
+import de.codemorra.sheeper.client.ArenaEffectColors;
 import de.codemorra.sheeper.particle.WaterMineWaveOptions;
 import de.codemorra.sheeper.world.ArenaWater;
 import net.minecraft.world.level.Level;
@@ -21,6 +22,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Draws a fast, expanding shell of mini bubbles from compact server snapshots. */
 public final class WaterMineWaveParticle extends NoRenderParticle {
+    private static final Vec3 COLOR = new Vec3(0.77, 0.95, 1);
     private static final int SAMPLES = 64;
     private static final double GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
     private final VolumeBounds arena;
@@ -45,6 +47,10 @@ public final class WaterMineWaveParticle extends NoRenderParticle {
         var client = Minecraft.getInstance();
         var eye = client.getCameraEntity();
         Vec3 center = new Vec3(x, y, z);
+        ArenaEffectColors colors = ArenaEffectColors.at(level, new BlockPos(center), COLOR, 0);
+        SpriteSet bubble = ArenaBubbleParticle.sprites(sprites, colors.look());
+        // The same colour as the mine that stood here.
+        Vec3 color = colors.paleSingle(center.hashCode());
         for (int index = 0; index < SAMPLES; index++) {
             double up = 1 - 2 * (index + 0.5) / SAMPLES;
             double horizontal = Math.sqrt(1 - up * up);
@@ -54,7 +60,8 @@ public final class WaterMineWaveParticle extends NoRenderParticle {
             if (arena.contains(point) && isClearWater(level, point)
                     && (eye == null || level.clip(new ClipContext(center, point, ClipContext.Block.COLLIDER,
                             ClipContext.Fluid.NONE, eye)).getType() == HitResult.Type.MISS)) {
-                client.particleEngine.add(new Crest(level, center, direction, radius, speed, maximum, arena, sprites));
+                client.particleEngine.add(new Crest(level, center, direction, radius, speed, maximum, arena, color,
+                        bubble));
             }
         }
         remove();
@@ -69,7 +76,7 @@ public final class WaterMineWaveParticle extends NoRenderParticle {
         private double radius;
 
         private Crest(ClientLevel level, Vec3 center, Vec3 direction, double radius, double speed,
-                double maximum, VolumeBounds arena, SpriteSet sprites) {
+                double maximum, VolumeBounds arena, Vec3 color, SpriteSet sprites) {
             super(level, center.x + direction.x * radius, center.y + direction.y * radius,
                     center.z + direction.z * radius);
             this.center = center;
@@ -81,7 +88,7 @@ public final class WaterMineWaveParticle extends NoRenderParticle {
             lifetime = 2;
             hasPhysics = false;
             quadSize = 0.045F + random.nextFloat() * 0.025F;
-            setColor(0.77F, 0.95F, 1.0F);
+            setColor((float) color.x, (float) color.y, (float) color.z);
             pickSprite(sprites);
         }
 

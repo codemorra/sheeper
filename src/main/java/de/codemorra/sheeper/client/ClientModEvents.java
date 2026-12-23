@@ -27,6 +27,7 @@ import de.codemorra.sheeper.client.renderer.SheeperRenderer;
 import de.codemorra.sheeper.client.renderer.WaterProjectileRenderer;
 import de.codemorra.sheeper.client.renderer.PrimedSheeperWoolRenderer;
 import de.codemorra.sheeper.client.renderer.layer.PlayerMuttonTintLayer;
+import de.codemorra.sheeper.client.particle.ArenaBubbleParticle;
 import de.codemorra.sheeper.client.particle.MuttonCloudParticle;
 import de.codemorra.sheeper.client.particle.MaelstromWaveParticle;
 import de.codemorra.sheeper.client.particle.WaterMineParticle;
@@ -112,6 +113,7 @@ public class ClientModEvents {
     @SubscribeEvent
     public static void registerParticleProviders(RegisterParticleProvidersEvent event) {
         event.register(ModParticles.MUTTON_CLOUD.get(), MuttonCloudParticle.Provider::new);
+        event.register(ModParticles.ARENA_BUBBLE.get(), ArenaBubbleParticle.Provider::new);
         event.register(ModParticles.WATER_MINE.get(), WaterMineParticle.Provider::new);
         event.register(ModParticles.WATER_MINE_WAVE.get(), WaterMineWaveParticle.Provider::new);
         event.register(ModParticles.MAELSTROM_WAVE.get(), MaelstromWaveParticle.Provider::new);
