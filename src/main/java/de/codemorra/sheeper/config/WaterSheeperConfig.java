@@ -176,13 +176,14 @@ public final class WaterSheeperConfig {
                     "0 keeps the speed; at most 19, so the boss keeps some speed without its tail. Applies at once.")
             .defineInRange("boss.body.speedLossPercentPerSegment", 10.0, 0.0, 19.0);
 
-    /** Defensive bubble dodge. */
+    /** Defensive evasion of projectiles. */
     public static final ForgeConfigSpec.BooleanValue WATER_DODGE_ENABLED = BUILDER
-            .comment("Allows the boss to dodge incoming player projectiles; switches no other movement.")
+            .comment("Allows the boss to dodge incoming player projectiles; switches no other movement.",
+                    "It takes no damage while it dodges.")
             .define("boss.defense.dodgeEnabled", true);
 
     public static final ForgeConfigSpec.DoubleValue WATER_DODGE_COOLDOWN = BUILDER
-            .comment("Minimum seconds between dodges while the whole tail is attached.")
+            .comment("Seconds from the end of a dodge until the next one may start, while the whole tail is attached.")
             .defineInRange("boss.defense.dodgeCooldownSeconds", 2.0, 1.0, 20.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_DODGE_COOLDOWN_PER_SEGMENT = BUILDER

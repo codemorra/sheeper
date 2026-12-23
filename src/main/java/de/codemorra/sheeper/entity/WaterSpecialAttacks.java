@@ -200,7 +200,7 @@ final class WaterSpecialAttacks {
      * Advances the active special and its visual effects after movement.
      */
     void tickAttack() {
-        if (boss.isInBubbleForm() && !boss.isDodgingProjectiles()) {
+        if (boss.isInBubbleForm()) {
             maelstrom.tickEffects();
             return;
         }
