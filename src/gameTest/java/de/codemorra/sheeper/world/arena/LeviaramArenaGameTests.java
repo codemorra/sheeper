@@ -43,8 +43,9 @@ import net.minecraft.world.phys.shapes.CollisionContext;
  * Leviaram in a built reef, one arena for the whole flow because each arena scene costs its build and
  * cleanup: where a summon is admitted, who fights and may hurt the boss through its body and tail, the entry rules
  * with window, lock, recovery and fight start, severing the tail and its regrowth on the return to its home zone,
- * health scaling, its bar, swimming, the rescue of players from lethal hits, reload and victory. The arena's entry rules advance by explicit arena ticks, so the flow runs within one game
- * tick.
+ * health scaling, its bar, swimming, the rescue of players from lethal hits, reload and victory. The arena's entry
+ * rules advance by explicit arena ticks, so the flow runs within one game tick. {@link LeviaramCombatGameTests} covers
+ * its defense.
  */
 public final class LeviaramArenaGameTests {
     private static final int BUILD_DEADLINE = 200;
@@ -175,7 +176,7 @@ public final class LeviaramArenaGameTests {
         });
     }
 
-    private static LeviaramEntity leviaram(ServerLevel level, Vec3 position) {
+    static LeviaramEntity leviaram(ServerLevel level, Vec3 position) {
         LeviaramEntity boss = ModEntities.LEVIARAM.get().create(level);
         boss.setNoAi(true);
         boss.setPos(position);
@@ -480,8 +481,8 @@ public final class LeviaramArenaGameTests {
 
     /**
      * Severs a tail segment, moves the boss a few blocks out of its home zone and lets every fighter leave: it swims
-     * back while it recovers, regrows its tail on full recovery and then roams only inside the zone while it waits. Starts the next fight afterwards, so the scene goes on with
-     * a running fight.
+     * back while it recovers, regrows its tail on full recovery and then roams only inside the zone while it
+     * waits. Starts the next fight afterwards, so the scene goes on with a running fight.
      */
     private static void home(GameTestContext context, ServerLevel level, ArenaSlots slots, ArenaWaterBody water,
             LeviaramEntity boss, TestPlayer swimmer, Vec3 sheltered) {
@@ -534,7 +535,7 @@ public final class LeviaramArenaGameTests {
     }
 
     /** Returns the tail segment at the index, which must be shown and take hits. */
-    private static LeviaramPart segment(GameTestContext context, LeviaramEntity boss, int index) {
+    static LeviaramPart segment(GameTestContext context, LeviaramEntity boss, int index) {
         LeviaramPart segment = boss.getTailSegments()[index];
         context.expect(segment.isPickable(), "Tail segment " + index + " must take hits, boss at " + boss.position()
                 + ", segment at " + segment.position());
@@ -542,7 +543,7 @@ public final class LeviaramArenaGameTests {
     }
 
     /** Lets the player hit the tail segment for the share of the boss's maximum health; the hit must hurt the boss. */
-    private static void hit(GameTestContext context, LeviaramEntity boss, LeviaramPart segment, TestPlayer player,
+    static void hit(GameTestContext context, LeviaramEntity boss, LeviaramPart segment, TestPlayer player,
             float share) {
         boss.invulnerableTime = 0;
         float health = boss.getHealth();
