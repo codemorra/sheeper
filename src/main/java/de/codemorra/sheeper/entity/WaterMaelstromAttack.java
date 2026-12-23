@@ -1,5 +1,6 @@
 package de.codemorra.sheeper.entity;
 
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -19,6 +20,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -34,6 +36,19 @@ final class WaterMaelstromAttack {
     private static final double PREFERRED_FLOOR_CLEARANCE = 1;
     private static final double MAX_FLOOR_CLEARANCE = 2;
     private static final double COLLISION_EPSILON = 0.001;
+    /** Nearest positions of a kind tried for a straight way there. */
+    private static final int DIRECT_CANDIDATES = 12;
+    /** How far ahead the way is checked while the boss follows it: blocks of a straight one, nodes of a route. */
+    private static final int LOOKAHEAD = 3;
+    /** Ticks between two looks for a straight way while the boss follows a route. */
+    private static final int DIRECT_CHECK_INTERVAL = 10;
+    /** Pause after a new plan, so a way that cannot be found is not searched for every tick. */
+    private static final int REPLAN_INTERVAL = 10;
+    /** The boss stalls when it moves less than this distance in this time. */
+    private static final double STALL_DISTANCE = 0.5;
+    private static final int STALL_TICKS = 20;
+    /** Ticks without a straight way after stalling, so the boss does not return to the one it got stuck on. */
+    private static final int DIRECT_PAUSE_TICKS = 60;
 
     private enum Phase {
         IDLE, APPROACH, ROTATION, ASCENT, MEDIUM_PULL, STRONG_PULL, DESCENT, RECOVERY
@@ -47,6 +62,14 @@ final class WaterMaelstromAttack {
     private Vec3 destination;
     private int phaseTicks;
     private int replanTicks;
+    /** The way of a swimming approach, straight or a route; null in bubble form and after loading. */
+    @Nullable
+    private Path approach;
+    private boolean direct;
+    private int directPauseTicks;
+    @Nullable
+    private Vec3 stallAnchor;
+    private int stallTicks;
     private double ascentStartY;
     private double ascentTargetY;
     private float rotationDegrees;
@@ -70,7 +93,8 @@ final class WaterMaelstromAttack {
 
     /**
      * Prioritizes reachable starts over the center, then nearby starts and
-     * finally the lower positions needed in shallow arenas.
+     * finally the lower positions needed in shallow arenas. The boss swims
+     * straight to a start whenever its body fits the line, otherwise along a route.
      */
     private boolean chooseApproach() {
         Vec3 current = boss.position();
@@ -82,9 +106,14 @@ final class WaterMaelstromAttack {
         Path partial = null;
         List<Set<BlockPos>> groups = findPreparationPositions();
         for (Set<BlockPos> candidates : groups) {
+            Path straight = directPauseTicks > 0 ? null : straightPath(candidates);
+            if (straight != null) {
+                followApproach(straight, true);
+                return true;
+            }
             Path path = approachPath(candidates);
             if (path != null && path.canReach()) {
-                followApproach(path);
+                followApproach(path, false);
                 return true;
             }
             if (partial == null) {
@@ -100,11 +129,12 @@ final class WaterMaelstromAttack {
         if (bubbleDestination != null) {
             destination = bubbleDestination;
             phase = Phase.APPROACH;
+            approach = null;
             return true;
         }
         // Beyond the pathfinder's range, keep a progressing route and retry at the next waypoint.
         if (partial != null) {
-            followApproach(partial);
+            followApproach(partial, false);
             return true;
         }
         return false;
@@ -199,11 +229,94 @@ final class WaterMaelstromAttack {
         return end.distanceToSqr(target) < boss.position().distanceToSqr(target) - 0.25D ? path : null;
     }
 
-    private void followApproach(Path path) {
+    /** Returns a way without turns to the nearest target the whole body can swim to in a straight line, or null. */
+    @Nullable
+    private Path straightPath(Set<BlockPos> targets) {
+        return targets.stream()
+                .sorted(Comparator.comparingDouble(node -> point(node).distanceToSqr(boss.position())))
+                .limit(DIRECT_CANDIDATES)
+                .filter(node -> boss.canSwimStraight(boss.position(), point(node)))
+                .findFirst()
+                .map(node -> new Path(List.of(new Node(node.getX(), node.getY(), node.getZ())), node, true))
+                .orElse(null);
+    }
+
+    private void followApproach(Path path, boolean isDirect) {
         destination = point(path.getTarget());
         phase = Phase.APPROACH;
-        boss.getNavigation().moveTo(path, WaterSheeperConfig.WATER_MAELSTROM_CENTER_SPEED.get());
-        replanTicks = 20;
+        approach = path;
+        direct = isDirect;
+        replanTicks = REPLAN_INTERVAL;
+        // Navigation would keep an equal way that it has already finished.
+        boss.getNavigation().stop();
+        swimApproach();
+    }
+
+    private void swimApproach() {
+        boss.getNavigation().moveTo(approach, WaterSheeperConfig.WATER_MAELSTROM_CENTER_SPEED.get());
+    }
+
+    /**
+     * Keeps to the chosen way as long as it works, and takes a straight one as soon as it opens.
+     *
+     * @return false when no way is left
+     */
+    private boolean advanceApproach() {
+        if (phaseTicks == 1 && approach != null) {
+            // Stopping the combat goal can cancel the way during the AI tick in which the approach began.
+            swimApproach();
+        }
+        if (directPauseTicks > 0) {
+            directPauseTicks--;
+        }
+        if (replanTicks > 0) {
+            replanTicks--;
+        }
+        boolean stalled = isStalled();
+        if (stalled) {
+            directPauseTicks = DIRECT_PAUSE_TICKS;
+        }
+        if (approach == null || stalled || replanTicks == 0 && (boss.getNavigation().isDone() || isWayBlocked())) {
+            return chooseApproach();
+        }
+        if (!direct && directPauseTicks == 0 && phaseTicks % DIRECT_CHECK_INTERVAL == 0) {
+            Path straight = straightPath(Set.of(approach.getTarget()));
+            if (straight != null) {
+                followApproach(straight, true);
+            }
+        }
+        return true;
+    }
+
+    private boolean isStalled() {
+        Vec3 position = boss.position();
+        if (stallAnchor == null || position.distanceToSqr(stallAnchor) >= STALL_DISTANCE * STALL_DISTANCE) {
+            stallAnchor = position;
+            stallTicks = 0;
+            return false;
+        }
+        if (++stallTicks < STALL_TICKS) {
+            return false;
+        }
+        stallTicks = 0;
+        return true;
+    }
+
+    /** Returns whether terrain has closed the next stretch of the way. */
+    private boolean isWayBlocked() {
+        if (direct) {
+            Vec3 way = destination.subtract(boss.position());
+            Vec3 ahead = way.length() <= LOOKAHEAD ? way : way.normalize().scale(LOOKAHEAD);
+            return !boss.canSwimStraight(boss.position(), boss.position().add(ahead));
+        }
+        Path followed = boss.getNavigation().getPath();
+        int last = Math.min(followed.getNodeCount(), followed.getNextNodeIndex() + LOOKAHEAD);
+        for (int index = followed.getNextNodeIndex(); index < last; index++) {
+            if (!boss.canSwimAt(followed.getEntityPosAtNode(boss, index))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -231,18 +344,8 @@ final class WaterMaelstromAttack {
                     .secondsToTicks(WaterSheeperConfig.WATER_MAELSTROM_CENTER_TIMEOUT.get())) {
                 return false;
             } else {
-                // Stopping the combat goal can cancel the initial route during
-                // the AI tick; immediately establish Maelstrom's own route again.
-                if (phaseTicks == 1 || --replanTicks <= 0) {
-                    double offset = (int) (boss.getBbWidth() + 1.0F) * 0.5D;
-                    Path path = approachPath(Set.of(new BlockPos(destination.x - offset, destination.y,
-                            destination.z - offset)));
-                    if (path != null) {
-                        boss.getNavigation().moveTo(path, WaterSheeperConfig.WATER_MAELSTROM_CENTER_SPEED.get());
-                    } else if (!chooseApproach()) {
-                        return false;
-                    }
-                    replanTicks = 20;
+                if (!advanceApproach()) {
+                    return false;
                 }
                 boss.getLookControl().setLookAt(destination.x, destination.y + boss.getBbHeight() * 0.5D,
                         destination.z);
@@ -529,6 +632,11 @@ final class WaterMaelstromAttack {
         destination = null;
         phaseTicks = 0;
         replanTicks = 0;
+        approach = null;
+        direct = false;
+        directPauseTicks = 0;
+        stallAnchor = null;
+        stallTicks = 0;
         ascentStartY = 0;
         ascentTargetY = 0;
         rotationDegrees = 0;

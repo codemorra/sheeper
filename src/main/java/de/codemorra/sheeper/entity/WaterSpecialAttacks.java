@@ -190,6 +190,11 @@ final class WaterSpecialAttacks {
         return maelstrom.isActive();
     }
 
+    /** @return whether the boss is on its way to the center for Maelstrom */
+    boolean isMaelstromApproaching() {
+        return maelstrom.isApproaching();
+    }
+
     /** Releases preparation and immunity when a blocked bubble route must be abandoned. */
     void cancelMaelstromApproach() {
         if (maelstrom.isApproaching()) {

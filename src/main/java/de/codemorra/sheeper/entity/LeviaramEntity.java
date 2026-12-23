@@ -215,9 +215,12 @@ public class LeviaramEntity extends ElementalBossEntity {
 
     /**
      * @return the factor on all of the boss's movement speeds: 1 with the whole tail, less with every severed
-     *         segment
+     *         segment; always 1 on the way to the center for the maelstrom, which must arrive in time
      */
     public double getSpeedFactor() {
+        if (specialAttacks.isMaelstromApproaching()) {
+            return 1;
+        }
         return 1 - WaterSheeperConfig.WATER_SPEED_LOSS_PER_SEGMENT.get() * getSeveredSegments() / 100;
     }
 
@@ -910,6 +913,20 @@ public class LeviaramEntity extends ElementalBossEntity {
     boolean canTravelAsBubbles(Vec3 from, Vec3 to) {
         return waterBody() != null && waterBody.fits(this, WaterBubbleTravel.DIMENSIONS.makeBoundingBox(from)
                 .expandTowards(to.subtract(from)).deflate(0.001));
+    }
+
+    /** Returns whether the whole normal body can swim along the straight line between two feet positions. */
+    boolean canSwimStraight(Vec3 from, Vec3 to) {
+        Vec3 way = to.subtract(from);
+        // Short stretches, because the box swept over a long diagonal would cover far more than the body passes.
+        int stretches = Math.max(1, Mth.ceil(way.length() / 0.5));
+        for (int index = 0; index < stretches; index++) {
+            if (!canTravelAtFullSize(from.add(way.scale((double) index / stretches)),
+                    from.add(way.scale((index + 1.0) / stretches)))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Lets the active movement goal report route progress before considering bubble travel. */

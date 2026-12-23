@@ -192,8 +192,8 @@ public final class WaterSheeperConfig {
 
     public static final ForgeConfigSpec.DoubleValue WATER_SPEED_LOSS_PER_SEGMENT = BUILDER
             .comment("Percent of its full speed the boss loses with each severed tail segment, in every movement:",
-                    "circling, sprinting, idling, returning home, approaching the maelstrom, sinking for the water",
-                    "orb and travelling as bubbles.",
+                    "circling, sprinting, idling, returning home, sinking for the water orb and travelling as bubbles.",
+                    "Only its way to the center for the maelstrom keeps the full speed.",
                     "0 keeps the speed; at most 19, so the boss keeps some speed without its tail. Applies at once.")
             .defineInRange("boss.body.speedLossPercentPerSegment", 10.0, 0.0, 19.0);
 
@@ -425,7 +425,8 @@ public final class WaterSheeperConfig {
             .defineInRange("boss.attacks.maelstrom.meleeDelaySeconds", 5.0, 0.0, 30.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_MAELSTROM_CENTER_SPEED = BUILDER
-            .comment("Navigation speed multiplier while moving to the arena center for Maelstrom.")
+            .comment("Navigation speed multiplier while moving to the arena center for Maelstrom.",
+                    "Severed tail segments do not slow this way.")
             .defineInRange("boss.attacks.maelstrom.centerSpeedMultiplier", 3.0, 0.1, 4.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_MAELSTROM_CENTER_TIMEOUT = BUILDER
