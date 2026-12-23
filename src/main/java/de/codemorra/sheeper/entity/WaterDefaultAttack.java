@@ -421,6 +421,7 @@ final class WaterDefaultAttack {
         }
         WaterProjectile projectile = new WaterProjectile(ModEntities.WATER_PROJECTILE.get(), boss.level);
         projectile.setOwner(boss);
+        projectile.setNumber(boss.getThrowNumber());
         projectile.setPos(hand.subtract(0, projectile.getBbHeight() / 2, 0));
         projectile.setDeltaMovement(eyes.subtract(projectile.position()).normalize()
                 .scale(WaterSheeperConfig.WATER_PROJECTILE_SPEED_PER_SECOND.get() / 20.0D));

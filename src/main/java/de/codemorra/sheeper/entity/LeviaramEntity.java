@@ -81,6 +81,9 @@ public class LeviaramEntity extends ElementalBossEntity {
     private static final double SURFACE_MARGIN = 0.15D;
     private static final EntityDataAccessor<Integer> DATA_STANCE = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.INT);
+    /** Counts the throws from the beginning of their warning; not saved, as it only picks colours. */
+    private static final EntityDataAccessor<Integer> DATA_THROW_NUMBER = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<BlockPos> DATA_ATTACK_ANCHOR = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.BLOCK_POS);
     private static final EntityDataAccessor<Float> DATA_AIM_X = SynchedEntityData
@@ -436,6 +439,7 @@ public class LeviaramEntity extends ElementalBossEntity {
         entityData.define(DATA_VORTEX_STRENGTH, WaterVortexBubbles.NONE);
         entityData.define(DATA_DIVE, LeviaramPosture.Dive.NONE.ordinal());
         entityData.define(DATA_STANCE, LeviaramPosture.Stance.NONE.ordinal());
+        entityData.define(DATA_THROW_NUMBER, 0);
         entityData.define(DATA_ATTACK_ANCHOR, BlockPos.ZERO);
         entityData.define(DATA_AIM_X, 0.0F);
         entityData.define(DATA_AIM_Y, 0.0F);
@@ -552,6 +556,11 @@ public class LeviaramEntity extends ElementalBossEntity {
         return LeviaramPosture.Stance.values()[entityData.get(DATA_STANCE)];
     }
 
+    /** @return the number of the current or last throw */
+    public int getThrowNumber() {
+        return entityData.get(DATA_THROW_NUMBER);
+    }
+
     /**
      * Turns the upper body to a target on both sides.
      *
@@ -559,6 +568,9 @@ public class LeviaramEntity extends ElementalBossEntity {
      * @param aim the world position it aims at
      */
     void setStance(LeviaramPosture.Stance stance, Vec3 aim) {
+        if (stance == LeviaramPosture.Stance.DRAW && getStance() != LeviaramPosture.Stance.DRAW) {
+            entityData.set(DATA_THROW_NUMBER, getThrowNumber() + 1);
+        }
         entityData.set(DATA_STANCE, stance.ordinal());
         Vec3 offset = aim.subtract(anchorAttackPoints());
         entityData.set(DATA_AIM_X, (float) offset.x);

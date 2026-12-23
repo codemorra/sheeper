@@ -13,6 +13,9 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -35,6 +38,8 @@ import net.minecraftforge.network.NetworkHooks;
 
 /** Constant-velocity water shot with one server-authoritative impact. */
 public class WaterProjectile extends Projectile {
+    private static final EntityDataAccessor<Integer> DATA_NUMBER = SynchedEntityData
+            .defineId(WaterProjectile.class, EntityDataSerializers.INT);
     private int flightTicks;
     @Nullable
     private UUID arenaOwner;
@@ -46,6 +51,16 @@ public class WaterProjectile extends Projectile {
 
     @Override
     protected void defineSynchedData() {
+        entityData.define(DATA_NUMBER, 0);
+    }
+
+    /** @return the number of the boss's throw, by which clients colour the water in the hand and in flight alike */
+    public int getNumber() {
+        return entityData.get(DATA_NUMBER);
+    }
+
+    void setNumber(int number) {
+        entityData.set(DATA_NUMBER, number);
     }
 
     @Override

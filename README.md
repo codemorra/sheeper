@@ -275,7 +275,7 @@ Client settings can also be changed in game: the **Config** button of Sheeper in
 | `arenas.water.fog.hazeDensityMultiplier` | 1.0 | Haze in the air and the reef's light shafts (0–3) |
 | `arenas.water.tint.strengthMultiplier` | 1.0 | Light and haze color of the water layouts (0–2) |
 | `arenas.water.lightShafts.mode` | `AUTO` | Reef light shafts: `AUTO` only without a shader pack, `ON`, `OFF` |
-| `arenas.rainbow.colors.animated` | `true` | Changing colors of the rainbow sky, haze, and water fog; `false` shows fixed colors |
+| `arenas.rainbow.colors.animated` | `true` | Changing colors of the rainbow sky, haze, water fog, and boss attacks; `false` shows fixed colors |
 | `arenas.rainbow.sound.musicEnabled` | `true` | The rainbow melody; `false` plays the game's music instead |
 
 Each world loads its gameplay files on startup; Forge also applies changes it detects while the world runs. Reopen the world or restart the server to be sure edits are loaded. Boss size and maximum health update on the next server ticks. Arenas keep the values they captured, and running timers keep their countdown.
