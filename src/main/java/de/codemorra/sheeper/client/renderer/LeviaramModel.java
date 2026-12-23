@@ -45,8 +45,8 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     private static final int TEXTURE_SIZE = 64;
     private static final int TAIL_LENGTH = 5;
     /** Per tail segment from the waist to the tip: texture offset (u, v), width and depth in model units. */
-    private static final int[][] TAIL_CUBES = {{0, 32, 7, 5}, {24, 32, 6, 4}, {0, 42, 5, 4}, {20, 42, 4, 3},
-            {38, 42, 3, 2}};
+    private static final int[][] TAIL_CUBES = {{0, 32, 7, 5}, {24, 32, 6, 4}, {0, 42, 5, 3}, {20, 42, 3, 2},
+            {38, 42, 2, 1}};
 
     private final ModelPart root;
     private final ModelPart waist;
