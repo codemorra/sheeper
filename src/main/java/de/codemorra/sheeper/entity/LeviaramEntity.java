@@ -11,6 +11,7 @@ import de.codemorra.sheeper.entity.goal.WaterOrbitGoal;
 import de.codemorra.sheeper.entity.goal.WaterIdleSwimGoal;
 import de.codemorra.sheeper.entity.navigation.WaterArenaNavigation;
 import de.codemorra.sheeper.entity.navigation.WaterSwimMoveControl;
+import de.codemorra.sheeper.registry.ModSounds;
 import de.codemorra.sheeper.world.ArenaGeometry;
 import de.codemorra.sheeper.world.ArenaWater;
 import de.codemorra.sheeper.world.arena.ArenaBosses;
@@ -24,6 +25,9 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
@@ -70,6 +74,11 @@ public class LeviaramEntity extends ElementalBossEntity {
     private static final float LEAN_SMOOTHING = 0.2F;
     /** The same while the boss slows down; it keeps the lean through the short stops between two waypoints. */
     private static final float LEAN_RETURN_SMOOTHING = 0.06F;
+    /** The voice carries farther than a goat's, through most of an arena. */
+    private static final float VOICE_VOLUME = 1.8F;
+    private static final float VOICE_PITCH = 0.62F;
+    /** Pitch of the voice's second layer relative to the first; the slight discord makes the bleat sound distorted. */
+    private static final float VOICE_DISCORD = 0.88F;
     // Keeps the body's top below the water surface, so the boss never breaks it.
     private static final double SURFACE_MARGIN = 0.15D;
     private static final EntityDataAccessor<Float> DATA_BEAM_EYES = SynchedEntityData
@@ -219,6 +228,7 @@ public class LeviaramEntity extends ElementalBossEntity {
      */
     void severLastSegment() {
         if (getLastAttachedSegment() >= 0) {
+            tail.parts()[getLastAttachedSegment()].playSound(SoundEvents.TURTLE_EGG_CRACK, 1.2F, 0.8F);
             entityData.set(DATA_SEVERED_SEGMENTS, getSeveredSegments() + 1);
             entityData.set(DATA_SEVER_PROGRESS, 0.0F);
         }
@@ -1213,9 +1223,58 @@ public class LeviaramEntity extends ElementalBossEntity {
     }
 
     @Override
+    public SoundSource getSoundSource() {
+        return SoundSource.HOSTILE;
+    }
+
+    @Override
+    protected SoundEvent getAmbientSound() {
+        return ModSounds.LEVIARAM_AMBIENT.get();
+    }
+
+    @Override
+    protected SoundEvent getHurtSound(DamageSource source) {
+        return ModSounds.LEVIARAM_HURT.get();
+    }
+
+    @Override
+    protected SoundEvent getDeathSound() {
+        return ModSounds.LEVIARAM_DEATH.get();
+    }
+
+    @Override
+    protected float getSoundVolume() {
+        return VOICE_VOLUME;
+    }
+
+    @Override
+    public float getVoicePitch() {
+        return VOICE_PITCH + (random.nextFloat() - 0.5F) * 0.08F;
+    }
+
+    @Override
+    public void playAmbientSound() {
+        super.playAmbientSound();
+        playVoiceDiscord(getAmbientSound());
+    }
+
+    @Override
+    protected void playHurtSound(DamageSource source) {
+        super.playHurtSound(source);
+        playVoiceDiscord(getHurtSound(source));
+    }
+
+    /** Adds the voice's second, lower layer to a sound of its own. */
+    private void playVoiceDiscord(SoundEvent sound) {
+        playSound(sound, getSoundVolume(), getVoicePitch() * VOICE_DISCORD);
+    }
+
+    @Override
     public void die(DamageSource source) {
         super.die(source);
         if (dead && !level.isClientSide) {
+            // Vanilla has just played the death sound itself.
+            playVoiceDiscord(getDeathSound());
             setTarget(null);
             specialAttacks.reset();
             pushback.stopActing();

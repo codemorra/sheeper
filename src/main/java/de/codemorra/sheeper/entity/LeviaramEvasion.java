@@ -8,6 +8,7 @@ import de.codemorra.sheeper.config.SheeperConfig;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.phys.Vec3;
@@ -65,6 +66,7 @@ final class LeviaramEvasion {
                     boss.getNavigation().stop();
                     boss.setDeltaMovement(Vec3.ZERO);
                     boss.setEvading(true);
+                    boss.playSound(SoundEvents.DOLPHIN_SWIM, 1.5F, 0.6F);
                     return true;
                 }
             }

@@ -22,6 +22,9 @@ public final class ModSounds {
     public static final RegistryObject<SoundEvent> RAW_INTERNAL_EXPLOSION = register("internal_explosion_raw");
     public static final RegistryObject<SoundEvent> COOKED_INTERNAL_EXPLOSION = register("internal_explosion_cooked");
     public static final RegistryObject<SoundEvent> LIGHTNING_FAN_CRACKLE = register("lightning_fan_crackle");
+    public static final RegistryObject<SoundEvent> LEVIARAM_AMBIENT = register("leviaram_ambient");
+    public static final RegistryObject<SoundEvent> LEVIARAM_HURT = register("leviaram_hurt");
+    public static final RegistryObject<SoundEvent> LEVIARAM_DEATH = register("leviaram_death");
 
     private ModSounds() {
     }
