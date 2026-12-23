@@ -18,9 +18,10 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeConfigSpec;
 
 /**
- * Runs the default phase between two specials: rounds of several projectiles at one target, a beam at another one if
- * possible, and a pause. Each attack starts only at a player it can see outside close range; without one the boss
- * looks for a clear line for a limited time, after which the round counts as done. The boss keeps swimming throughout.
+ * Runs the default phase between two specials: rounds of several projectiles at one target, a short pause, a beam at
+ * another one if possible, and a pause. Each attack starts only at a player it can see outside close range; without one
+ * the boss looks for a clear line for a limited time, after which the round counts as done. The boss keeps swimming
+ * throughout.
  */
 final class WaterDefaultAttack {
     private static final int CHARGE_FADE_TICKS = 10;
@@ -29,7 +30,7 @@ final class WaterDefaultAttack {
     private static final int MAX_MELEE_TICKS = 600;
 
     private enum Phase {
-        ENTRY, SEEK_SHOT, SHOTS, SEEK_BEAM, BEAM, PAUSE, COMPLETE
+        ENTRY, SEEK_SHOT, SHOTS, SHOT_PAUSE, SEEK_BEAM, BEAM, PAUSE, COMPLETE
     }
 
     private final LeviaramEntity boss;
@@ -43,7 +44,7 @@ final class WaterDefaultAttack {
     private Phase phase = Phase.ENTRY;
     private boolean closingOnTarget;
     private int meleeTicks;
-    /** Ticks left of the entry delay or the pause after a round. */
+    /** Ticks left of the entry delay, the pause after the projectiles or the pause after a round. */
     private int phaseTicks = entryDelayTicks();
     private int roundsLeft;
     private int shotsLeft;
@@ -121,6 +122,11 @@ final class WaterDefaultAttack {
                     }
                 }
             }
+            case SHOT_PAUSE -> {
+                if (--phaseTicks <= 0) {
+                    phase = Phase.SEEK_BEAM;
+                }
+            }
             case SHOTS -> {
                 if (findTarget(participants) == null) {
                     // The remaining shots go to another player.
@@ -144,7 +150,9 @@ final class WaterDefaultAttack {
                 && !WaterSheeperConfig.WATER_PROJECTILE_ENABLED.get()) {
             phase = Phase.SEEK_BEAM;
         }
-        if ((phase == Phase.SEEK_BEAM || phase == Phase.BEAM) && !WaterSheeperConfig.WATER_BEAM_ENABLED.get()) {
+        if ((phase == Phase.SHOT_PAUSE || phase == Phase.SEEK_BEAM || phase == Phase.BEAM)
+                && !WaterSheeperConfig.WATER_BEAM_ENABLED.get()) {
+            // The round's own pause follows, so the projectiles need none.
             finishRound();
         }
         if (isSeekingTarget()) {
@@ -358,7 +366,9 @@ final class WaterDefaultAttack {
                     shotTicks = interval;
                     searchTicks = 0;
                     if (--shotsLeft <= 0) {
-                        phase = Phase.SEEK_BEAM;
+                        phase = Phase.SHOT_PAUSE;
+                        phaseTicks = SheeperConfig.secondsToTicks(
+                                WaterSheeperConfig.WATER_PROJECTILE_RECOVERY.get());
                     }
                 }
             }
