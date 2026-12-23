@@ -321,7 +321,7 @@ final class WaterMineAttack {
         return radius * 4 + CONTACT_MARGIN;
     }
 
-    /** Launches with the mines' own speeds and the same arena protection as the proximity push. */
+    /** Launches with the mines' own speeds and the same arena protection as the tail spin. */
     private static void push(ServerPlayer player, Vec3 center) {
         Vec3 away = new Vec3(player.getX() - center.x, 0, player.getZ() - center.z);
         if (away.lengthSqr() < 1.0E-8) {

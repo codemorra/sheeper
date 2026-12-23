@@ -217,11 +217,11 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
         shadowRadius = 0.7F * size * boss.getBubbleBodyOpacity(partialTick);
     }
 
-    /** Spins the complete model without letting head AI counteract the vortex, and tilts it while it dies. */
+    /** Spins the complete model without letting head AI counteract the rotation, and tilts it while it dies. */
     @Override
     protected void setupRotations(LeviaramEntity boss, PoseStack poses, float age, float yaw, float partialTick) {
         super.setupRotations(boss, poses, age, yaw, partialTick);
-        poses.mulPose(Vector3f.YP.rotationDegrees(boss.getMaelstromRotation(partialTick)));
+        poses.mulPose(Vector3f.YP.rotationDegrees(boss.getSpinRotation(partialTick)));
         float progress = boss.getDeathAnimationProgress(partialTick);
         float tilt = progress * progress * (3 - 2 * progress);
         poses.mulPose(Vector3f.ZP.rotationDegrees(70 * tilt));
