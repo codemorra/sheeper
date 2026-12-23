@@ -30,8 +30,8 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Draws Leviaram's body at the server's size with luminous spots and a faint water shimmer, its tail hanging from the
- * waist, the water forming in its hand and at its trident, its water beam and orb, the maelstrom spin, the fade into
- * bubble form and the sinking, dissolving death.
+ * waist, the water forming in its hand and at its trident, its water beam and orb, the maelstrom's circling, the fade
+ * into bubble form and the sinking, dissolving death.
  */
 public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel> {
     private static final ResourceLocation TEXTURE = ResourceLocations.create(SheeperMod.MODID,
@@ -67,7 +67,11 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
         }
         poses.pushPose();
         poses.translate(0, -boss.getDeathSinkOffset(partialTick), 0);
+        Vec3 circling = boss.getMaelstromOffset(partialTick);
+        poses.pushPose();
+        poses.translate(circling.x, circling.y, circling.z);
         super.render(boss, yaw, partialTick, poses, buffers, light);
+        poses.popPose();
         renderTail(boss, partialTick, poses, buffers, light);
         poses.popPose();
         if (boss.isAlive() && !boss.isInvisible()) {

@@ -447,9 +447,12 @@ public final class WaterSheeperConfig {
             .comment("Seconds of slow ascent with weak suction after the initial rotation.")
             .defineInRange("boss.attacks.maelstrom.ascentSeconds", 3.0, 0.1, 10.0);
 
+    /** Highest configurable ascent in blocks, which also bounds a saved one. */
+    public static final double MAX_MAELSTROM_ASCENT = 24;
     public static final ForgeConfigSpec.DoubleValue WATER_MAELSTROM_ASCENT_HEIGHT = BUILDER
-            .comment("Rise above the preparation position in blocks; water surface and solid ceilings limit ascent.")
-            .defineInRange("boss.attacks.maelstrom.ascentHeightBlocks", 3.0, 0.0, 8.0);
+            .comment("Rise above the preparation position in blocks; water surface and solid ceilings limit ascent.",
+                    "The boss dives back down to the ground from there, so this also sets the length of its dive.")
+            .defineInRange("boss.attacks.maelstrom.ascentHeightBlocks", 12.0, 0.0, MAX_MAELSTROM_ASCENT);
 
     public static final ForgeConfigSpec.DoubleValue WATER_MAELSTROM_MEDIUM_DURATION = BUILDER
             .comment("Seconds of medium suction and faster rotation after ascent.")

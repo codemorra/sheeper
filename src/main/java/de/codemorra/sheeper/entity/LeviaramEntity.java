@@ -64,6 +64,8 @@ public class LeviaramEntity extends ElementalBossEntity {
     private static final double TRIDENT_REACH = 0.6D;
     /** The same while an attack stretches out an arm or the trident. */
     private static final double ATTACK_REACH = 1.9D;
+    /** How far below the boss the maelstrom's vortex and dive look for the ground, in blocks; beyond any ascent. */
+    private static final double GROUND_SEARCH_DEPTH = 32;
     private static final double CHARGE_BUBBLE_DISTANCE = 1.2D;
     /** Value of the synchronized strike target while no strike runs; entity ids are positive. */
     static final int NO_STRIKE = 0;
@@ -103,8 +105,14 @@ public class LeviaramEntity extends ElementalBossEntity {
             .defineId(LeviaramEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_DEATH_TICKS = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Float> DATA_MAELSTROM_RADIUS = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_MAELSTROM_ROTATION = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Integer> DATA_DIVE = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_VORTEX_STRENGTH = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_SEVERED_SEGMENTS = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> DATA_SEVER_PROGRESS = SynchedEntityData
@@ -143,7 +151,7 @@ public class LeviaramEntity extends ElementalBossEntity {
     @Nullable
     private Vec3 beamEnd;
     private final WaterOrbDisplay waterOrb = new WaterOrbDisplay(this);
-    private float previousMaelstromRotation;
+    private final WaterVortexBubbles vortexBubbles = new WaterVortexBubbles(this);
     private int previousBubbleFade;
     private int bubbleFade;
     private WaterOrbitGoal orbitGoal;
@@ -200,7 +208,7 @@ public class LeviaramEntity extends ElementalBossEntity {
      */
     public List<TailPose> getTailPoses(float partialTick) {
         return tail.poses(partialTick,
-                Mth.rotLerp(partialTick, yBodyRotO, yBodyRot) - getSpinRotation(partialTick));
+                getUpperBodyYaw(partialTick), posture.pose(partialTick).maelstrom());
     }
 
     /** @return how many segments have been severed from the tail's end, from 0 to all */
@@ -387,7 +395,7 @@ public class LeviaramEntity extends ElementalBossEntity {
                 getSizeMultiplier());
     }
 
-    private float getUpperBodyYaw(float partialTick) {
+    float getUpperBodyYaw(float partialTick) {
         return Mth.rotLerp(partialTick, yBodyRotO, yBodyRot) - getSpinRotation(partialTick);
     }
 
@@ -416,6 +424,9 @@ public class LeviaramEntity extends ElementalBossEntity {
         entityData.define(DATA_COMBAT_READY, false);
         entityData.define(DATA_DEATH_TICKS, 0);
         entityData.define(DATA_MAELSTROM_ROTATION, 0.0F);
+        entityData.define(DATA_MAELSTROM_RADIUS, 0.0F);
+        entityData.define(DATA_VORTEX_STRENGTH, WaterVortexBubbles.NONE);
+        entityData.define(DATA_DIVE, LeviaramPosture.Dive.NONE.ordinal());
         entityData.define(DATA_STANCE, LeviaramPosture.Stance.NONE.ordinal());
         entityData.define(DATA_ATTACK_ANCHOR, BlockPos.ZERO);
         entityData.define(DATA_AIM_X, 0.0F);
@@ -587,30 +598,68 @@ public class LeviaramEntity extends ElementalBossEntity {
      */
     public float getSpinRotation(float partialTick) {
         float tailSpin = entityData.get(DATA_SPIN_WITH_TORSO) ? tail.getSpinAngle(partialTick) : 0;
-        return getMaelstromRotation(partialTick) - tailSpin - posture.getTurn(partialTick);
+        return -posture.getSpin(partialTick) - tailSpin - posture.getTurn(partialTick);
     }
 
     /** @return whether the maelstrom currently turns the body */
     boolean isMaelstromSpinning() {
-        return entityData.get(DATA_MAELSTROM_ROTATION) != 0;
+        return getMaelstromRotation() != 0;
+    }
+
+    /** @return the synchronized rotation in degrees over all turns, in the vortex's direction; 0 without a spin */
+    float getMaelstromRotation() {
+        return entityData.get(DATA_MAELSTROM_ROTATION);
+    }
+
+    /** @return the synchronized radius in blocks of the circle the boss swims in the maelstrom */
+    float getMaelstromRadius() {
+        return entityData.get(DATA_MAELSTROM_RADIUS);
+    }
+
+    /** @param blocks radius of the maelstrom's circle, kept for the way back to its center */
+    void setMaelstromRadius(float blocks) {
+        entityData.set(DATA_MAELSTROM_RADIUS, blocks);
     }
 
     /**
-     * @return interpolated visual rotation, independent of navigation and head
-     *         tracking
+     * The main hitbox stays in the circle's center; only the drawn body and the tail swim around it and dive ahead.
+     *
+     * @param partialTick interpolation fraction
+     * @return where the maelstrom has carried the drawn waist horizontally, relative to the boss's position
      */
-    private float getMaelstromRotation(float partialTick) {
-        float rotation = entityData.get(DATA_MAELSTROM_ROTATION);
-        // Clearing the effect must not interpolate backward through completed turns.
-        return rotation == 0 ? 0 : Mth.lerp(partialTick, previousMaelstromRotation, rotation);
+    public Vec3 getMaelstromOffset(float partialTick) {
+        return posture.getMaelstromOffset(partialTick);
+    }
+
+    LeviaramPosture posture() {
+        return posture;
     }
 
     /**
-     * Synchronizes unwrapped rotation so crossing a full turn cannot reverse
-     * interpolation.
+     * @param degrees rotation over all turns, so crossing a full turn cannot reverse the interpolation; 0 ends it
+     * @param vortexStrength the vortex's strength, see {@link WaterVortexBubbles}
+     * @param dive what the boss does at the maelstrom's end
      */
-    void setMaelstromRotation(float degrees) {
+    void showMaelstrom(float degrees, int vortexStrength, LeviaramPosture.Dive dive) {
+        entityData.set(DATA_DIVE, dive.ordinal());
         entityData.set(DATA_MAELSTROM_ROTATION, degrees);
+        entityData.set(DATA_VORTEX_STRENGTH, vortexStrength);
+    }
+
+    /** @return the synchronized strength of the maelstrom's vortex, from none to 4 in the strongest suction */
+    int getVortexStrength() {
+        return entityData.get(DATA_VORTEX_STRENGTH);
+    }
+
+    LeviaramPosture.Dive getDive() {
+        return LeviaramPosture.Dive.values()[entityData.get(DATA_DIVE)];
+    }
+
+    /** @return the ground straight below the boss's feet, or a point far below without any */
+    Vec3 groundBelow() {
+        Vec3 start = position().add(0, 0.1, 0);
+        return level.clip(new ClipContext(start, start.subtract(0, GROUND_SEARCH_DEPTH, 0),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this)).getLocation();
     }
 
     /** @return whether an attack waits for a clear line to the target, which navigation should look for */
@@ -1252,7 +1301,6 @@ public class LeviaramEntity extends ElementalBossEntity {
         beamCharge = entityData.get(DATA_BEAM_CHARGE);
         previousBeamEnd = beamEnd;
         beamEnd = isBeamVisible() ? attackPoint(DATA_BEAM_X, DATA_BEAM_Y, DATA_BEAM_Z) : null;
-        previousMaelstromRotation = entityData.get(DATA_MAELSTROM_ROTATION);
         if (!level.isClientSide) {
             if (isAlive()) {
                 if (!bindEncounter()) {
@@ -1303,6 +1351,9 @@ public class LeviaramEntity extends ElementalBossEntity {
             }
             if (tail.isSweeping() && !isInvisible()) {
                 spawnTailBubbles(4);
+            }
+            if (!isInvisible()) {
+                vortexBubbles.tick();
             }
         }
         if (level.isClientSide && isAlive() && !isInvisible() && tickCount % 2 == 0) {
