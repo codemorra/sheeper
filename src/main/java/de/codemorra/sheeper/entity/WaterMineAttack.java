@@ -197,14 +197,15 @@ final class WaterMineAttack {
                 center = nearbyPlayer.getBoundingBox().getCenter().add(
                         Math.cos(angle) * horizontal * distance, up * distance,
                         Math.sin(angle) * horizontal * distance);
-                Vec3 contact = nearestBodyPoint(center, nearbyPlayer);
+                Vec3 contact = WaterAttackBlocks.nearestBodyPoint(center, nearbyPlayer);
                 if (!boss.containsAttackPoint(center) || center.distanceToSqr(contact) < 0.0625
                         || !hasOpenBlastPath(level, center, contact)) {
                     continue;
                 }
             }
             if (participants.stream().filter(player -> player != nearbyPlayer).anyMatch(player ->
-                            nearestBodyPoint(center, player).distanceToSqr(center) < spawnClearance * spawnClearance)
+                            WaterAttackBlocks.nearestBodyPoint(center, player).distanceToSqr(center)
+                                    < spawnClearance * spawnClearance)
                     || mines.stream().anyMatch(mine -> mine.center.distanceToSqr(center) < 1.0)) {
                 continue;
             }
@@ -239,7 +240,7 @@ final class WaterMineAttack {
             if (!player.isAlive() || !boss.containsAttackPoint(player.position())) {
                 continue;
             }
-            Vec3 contact = nearestBodyPoint(mine.center, player);
+            Vec3 contact = WaterAttackBlocks.nearestBodyPoint(mine.center, player);
             if (mine.center.distanceToSqr(contact) > wave.radius * wave.radius
                     || !hasOpenBlastPath(level, mine.center, contact)) {
                 continue;
@@ -267,7 +268,7 @@ final class WaterMineAttack {
                         || !boss.containsAttackPoint(player.position())) {
                     continue;
                 }
-                Vec3 contact = nearestBodyPoint(wave.center, player);
+                Vec3 contact = WaterAttackBlocks.nearestBodyPoint(wave.center, player);
                 if (wave.center.distanceToSqr(contact) <= wave.radius * wave.radius
                         && farthestBodyDistanceSquared(wave.center, player.getBoundingBox()) >= previous * previous
                         && hasOpenBlastPath(level, wave.center, contact)) {
@@ -298,12 +299,6 @@ final class WaterMineAttack {
     private boolean hasOpenBlastPath(ServerLevel level, Vec3 center, Vec3 contact) {
         BlockHitResult hit = WaterAttackBlocks.clipLoaded(boss, level, center, contact);
         return hit != null && hit.getType() == HitResult.Type.MISS;
-    }
-
-    private static Vec3 nearestBodyPoint(Vec3 center, ServerPlayer player) {
-        AABB box = player.getBoundingBox();
-        return new Vec3(Mth.clamp(center.x, box.minX, box.maxX), Mth.clamp(center.y, box.minY, box.maxY),
-                Mth.clamp(center.z, box.minZ, box.maxZ));
     }
 
     private static double farthestBodyDistanceSquared(Vec3 center, AABB box) {

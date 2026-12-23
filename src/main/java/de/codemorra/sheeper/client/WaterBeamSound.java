@@ -1,5 +1,7 @@
 package de.codemorra.sheeper.client;
 
+import java.util.Comparator;
+
 import de.codemorra.sheeper.entity.LeviaramEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.sounds.SoundEvents;
@@ -9,7 +11,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Layers brief bubble cues over water ambience at the closest point on an
- * active beam.
+ * active beam, that of the trident or those of the water orb.
  */
 final class WaterBeamSound {
     private final LeviaramEntity boss;
@@ -24,7 +26,12 @@ final class WaterBeamSound {
      */
     boolean isBeamActive() {
         return Minecraft.getInstance().level == boss.level && boss.isAlive() && !boss.isSilent()
-                && boss.isBeamVisible();
+                && isFiring(boss);
+    }
+
+    /** @return whether a beam leaves the boss's trident or water orb */
+    static boolean isFiring(LeviaramEntity boss) {
+        return boss.isBeamVisible() || !boss.getWaterOrb().getBeams(1).isEmpty();
     }
 
     /** Short bubble samples fill the ambient clip's built-in swells and pauses. */
@@ -51,8 +58,16 @@ final class WaterBeamSound {
      */
     private Vec3 closestPoint() {
         Vec3 listener = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-        Vec3 start = boss.getTridentTip(1);
-        Vec3 offset = boss.getBeamEnd(1).subtract(start);
+        if (boss.isBeamVisible()) {
+            Vec3 start = boss.getTridentTip(1);
+            return closestPoint(listener, start, boss.getBeamEnd(1).subtract(start));
+        }
+        Vec3 center = boss.getWaterOrb().getCenter(1);
+        return boss.getWaterOrb().getBeams(1).stream().map(beam -> closestPoint(listener, center, beam))
+                .min(Comparator.comparingDouble(listener::distanceToSqr)).orElse(center);
+    }
+
+    private static Vec3 closestPoint(Vec3 listener, Vec3 start, Vec3 offset) {
         double lengthSquared = offset.lengthSqr();
         double fraction = lengthSquared < 1.0E-8D ? 0
                 : Mth.clamp(listener.subtract(start).dot(offset) / lengthSquared, 0, 1);

@@ -4,7 +4,6 @@ import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -34,13 +33,9 @@ final class WaterAttackSounds {
      */
     static void segment(LeviaramEntity boss, Vec3 start, Vec3 end,
             SoundEvent sound, float volume, float pitch) {
-        Vec3 segment = end.subtract(start);
-        double lengthSquared = segment.lengthSqr();
         for (ServerPlayer player : boss.getCombatParticipants()) {
-            Vec3 listener = player.getEyePosition();
-            double fraction = lengthSquared < 1.0E-8D ? 0
-                    : Mth.clamp(listener.subtract(start).dot(segment) / lengthSquared, 0, 1);
-            nearby(player, start.add(segment.scale(fraction)), sound, volume, pitch);
+            nearby(player, WaterAttackBlocks.nearestOnSegment(start, end, player.getEyePosition()), sound, volume,
+                    pitch);
         }
     }
 

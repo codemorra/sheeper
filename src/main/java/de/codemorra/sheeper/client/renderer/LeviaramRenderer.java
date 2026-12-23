@@ -30,8 +30,8 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Draws Leviaram's body at the server's size with luminous spots and a faint water shimmer, its tail hanging from the
- * waist, the water forming in its hand and at its trident, its water beam, the maelstrom spin, the fade into bubble
- * form and the sinking, dissolving death.
+ * waist, the water forming in its hand and at its trident, its water beam and orb, the maelstrom spin, the fade into
+ * bubble form and the sinking, dissolving death.
  */
 public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel> {
     private static final ResourceLocation TEXTURE = ResourceLocations.create(SheeperMod.MODID,
@@ -72,6 +72,7 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
         poses.popPose();
         if (boss.isAlive() && !boss.isInvisible()) {
             WaterBeamRenderer.render(boss, poses, buffers, light, partialTick);
+            WaterOrbRenderer.render(boss, poses, buffers, light, partialTick);
             renderFormingProjectile(boss, partialTick, poses, buffers, light);
         }
     }
@@ -211,7 +212,7 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
         return super.getRenderType(boss, visible, translucent, glowing);
     }
 
-    /** Keeps a visible beam segment rendered even when the boss itself is outside the view. */
+    /** Keeps a visible beam and the water orb, whose beams reach all around, drawn while the boss is out of view. */
     @Override
     public boolean shouldRender(LeviaramEntity boss, Frustum frustum, double x, double y, double z) {
         if (boss.isBeamVisible()
@@ -219,7 +220,7 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
                         .inflate(LeviaramEntity.BEAM_RADIUS))) {
             return true;
         }
-        return super.shouldRender(boss, frustum, x, y, z);
+        return boss.getWaterOrb().isVisible() || super.shouldRender(boss, frustum, x, y, z);
     }
 
     /** Uses the synchronized scale that also defines the boss's collision bounds. */

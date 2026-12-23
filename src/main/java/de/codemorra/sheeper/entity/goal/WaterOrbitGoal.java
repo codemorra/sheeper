@@ -58,7 +58,7 @@ public final class WaterOrbitGoal extends Goal {
     @Override
     public boolean canUse() {
         return boss.isAlive() && !boss.isNoAi() && boss.isCombatReady() && !boss.isRelocating()
-                && !boss.isPerformingMaelstrom()
+                && !boss.isPerformingMaelstrom() && !boss.isPerformingWaterOrb()
                 && boss.getTarget() instanceof ServerPlayer && boss.getMovementRadius() > 0
                 && WaterSheeperConfig.WATER_MOVEMENT_SPEED.get() > 0
                 && (!boss.isPerformingBeam() || WaterSheeperConfig.WATER_BEAM_MOVEMENT_SPEED_PERCENT.get() > 0);
@@ -85,9 +85,9 @@ public final class WaterOrbitGoal extends Goal {
 
     @Override
     public void tick() {
-        if (boss.isPerformingMaelstrom() || boss.isRelocating()) {
+        if (boss.isPerformingMaelstrom() || boss.isPerformingWaterOrb() || boss.isRelocating()) {
             // Special selection runs before goal continuation checks. Do not
-            // overwrite the center route during that transition tick.
+            // overwrite the special's own movement during that transition tick.
             return;
         }
         if (!(boss.getTarget() instanceof ServerPlayer player) || !player.isAlive() || player.isRemoved()) {
