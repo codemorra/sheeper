@@ -260,6 +260,11 @@ public final class WaterSheeperConfig {
             .comment("Maximum number of projectiles per round. If set below the minimum, the minimum is used.")
             .defineInRange("boss.attacks.projectile.shotsMax", 6, 1, 30);
 
+    public static final ForgeConfigSpec.DoubleValue WATER_PROJECTILE_RECOVERY = BUILDER
+            .comment("Seconds of pause between the last projectile of a round and the warning of its beam.",
+                    "0 starts the warning at once. Rounds without a beam only have the pause at their end.")
+            .defineInRange("boss.attacks.projectile.recoverySeconds", 1.0, 0.0, 5.0);
+
     public static final ForgeConfigSpec.DoubleValue WATER_PROJECTILE_LIFETIME = BUILDER
             .comment("Maximum flight duration in seconds; range is speedBlocksPerSecond multiplied by lifetimeSeconds.")
             .defineInRange("boss.attacks.projectile.lifetimeSeconds", 5.0, 0.05, 10.0);
