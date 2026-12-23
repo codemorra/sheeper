@@ -42,6 +42,9 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     private static final PartPose NECK = PartPose.offset(0, -7, 0);
     /** The forehead, from which the long face slopes down. */
     private static final PartPose FACE = PartPose.offsetAndRotation(0, -5.8F, -2.8F, 0.55F, 0, 0);
+    private static final float EAR_DROOP = 0.5F;
+    /** How far the head points up or down while the body swims up or down at full speed. */
+    private static final float CLIMB_HEAD_PITCH = 0.3F;
     /** Largest turn of the head against the upper body while that turns to a strike. */
     private static final float MAX_HEAD_YAW = 75;
     /** How far the face points below the horizontal while the body lies level, so the neck does not bend fully. */
@@ -72,7 +75,12 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     private final ModelPart root;
     private final ModelPart waist;
     private final ModelPart chest;
+    private final ModelPart ribs;
+    private final ModelPart frontStrands;
+    private final ModelPart backStrands;
     private final ModelPart head;
+    private final ModelPart rightEar;
+    private final ModelPart leftEar;
     private final ModelPart rightArm;
     private final ModelPart leftArm;
     private final ModelPart trident;
@@ -83,7 +91,12 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         this.root = root;
         waist = root.getChild("waist");
         chest = waist.getChild("chest");
+        ribs = chest.getChild("ribs");
+        frontStrands = chest.getChild("collar").getChild("front_strands");
+        backStrands = chest.getChild("collar").getChild("back_strands");
         head = chest.getChild("head");
+        rightEar = head.getChild("right_ear");
+        leftEar = head.getChild("left_ear");
         rightArm = chest.getChild("right_arm");
         leftArm = chest.getChild("left_arm");
         trident = rightArm.getChild("trident");
@@ -96,9 +109,11 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
                 .texOffs(64, 29).addBox(-3.5F, -3, -2.5F, 7, 3, 5)
                 .texOffs(64, 20).addBox(-2.5F, -7.5F, -2, 5, 4.5F, 4), WAIST);
         // The ribs reach below their joint, so the bent torso shows no gap in front or behind.
-        PartDefinition chest = waist.addOrReplaceChild("chest", CubeListBuilder.create()
+        PartDefinition chest = waist.addOrReplaceChild("chest", CubeListBuilder.create(), CHEST);
+        // Breathing widens the ribs alone, so the arms stay where attacks start.
+        chest.addOrReplaceChild("ribs", CubeListBuilder.create()
                 .texOffs(64, 11).addBox(-4, -3, -2.75F, 8, 3.5F, 5.5F)
-                .texOffs(64, 0).addBox(-5, -7, -3.25F, 10, 4, 6.5F), CHEST);
+                .texOffs(64, 0).addBox(-5, -7, -3.25F, 10, 4, 6.5F), PartPose.ZERO);
         PartDefinition headPart = chest.addOrReplaceChild("head", CubeListBuilder.create()
                 .texOffs(0, 51).addBox(-2, -2.5F, -2.2F, 4, 3, 4)
                 .texOffs(30, 0).addBox(-3, -6.5F, -3, 6, 5, 5), NECK);
@@ -112,10 +127,10 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
                 .texOffs(30, 10).addBox(-2, 0.4F, -7.5F, 4, 4, 4), FACE);
         headPart.addOrReplaceChild("right_ear", CubeListBuilder.create().mirror()
                 .texOffs(52, 17).addBox(-3, 0, -0.5F, 3, 1.5F, 1),
-                PartPose.offsetAndRotation(-2.8F, -4.4F, -2.4F, 0, 0, -0.5F));
+                PartPose.offsetAndRotation(-2.8F, -4.4F, -2.4F, 0, 0, -EAR_DROOP));
         headPart.addOrReplaceChild("left_ear", CubeListBuilder.create()
                 .texOffs(52, 17).addBox(0, 0, -0.5F, 3, 1.5F, 1),
-                PartPose.offsetAndRotation(2.8F, -4.4F, -2.4F, 0, 0, 0.5F));
+                PartPose.offsetAndRotation(2.8F, -4.4F, -2.4F, 0, 0, EAR_DROOP));
         PartDefinition rightArm = chest.addOrReplaceChild("right_arm", CubeListBuilder.create()
                 .texOffs(98, 0).addBox(-3, -1.5F, -1.75F, 3, 4, 3.5F)
                 // The golden guard sits on the arm that never swings toward the head.
@@ -167,32 +182,35 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         }
     }
 
-    /** A crooked golden band around the forehead; one prong is a stump and half of the back has broken away. */
+    /** A crooked golden band around the head; one of its prongs has broken off to a stump. */
     private static void addCrown(PartDefinition head) {
         head.addOrReplaceChild("crown", CubeListBuilder.create()
                 .texOffs(64, 48).addBox(-3.25F, -1.5F, -3, 6.5F, 1.5F, 0.5F)
                 .texOffs(80, 48).addBox(-3.25F, -1.5F, -2.5F, 0.5F, 1.5F, 5)
                 .texOffs(80, 48).addBox(2.75F, -1.5F, -2.5F, 0.5F, 1.5F, 5)
-                .texOffs(64, 51).addBox(-3.25F, -1.5F, 2.5F, 3, 1.5F, 0.5F)
+                .texOffs(64, 51).addBox(-3.25F, -1.5F, 2.5F, 6.5F, 1.5F, 0.5F)
                 .texOffs(64, 54).addBox(-0.5F, -4, -3, 1, 2.5F, 0.5F)
                 .texOffs(68, 54).addBox(2.25F, -3, -3, 1, 1.5F, 0.5F)
                 .texOffs(72, 54).addBox(-3.25F, -2, -3, 1, 0.5F, 0.5F)
-                .texOffs(68, 54).addBox(-2, -3, 2.5F, 1, 1.5F, 0.5F),
+                .texOffs(68, 54).addBox(-2, -3, 2.5F, 1, 1.5F, 0.5F)
+                .texOffs(68, 54).addBox(1, -3, 2.5F, 1, 1.5F, 0.5F),
                 PartPose.offsetAndRotation(0, -6.25F, -0.5F, -0.06F, 0, 0.07F));
     }
 
     /** Wet wool around the neck, with tufts and strands hanging over chest and back. */
     private static void addCollar(PartDefinition chest) {
-        chest.addOrReplaceChild("collar", CubeListBuilder.create()
+        PartDefinition collar = chest.addOrReplaceChild("collar", CubeListBuilder.create()
                 .texOffs(64, 58).addBox(-4.5F, -1, -3.75F, 9, 2.5F, 7.5F)
                 .texOffs(98, 58).addBox(-3, 1, -4, 6, 2, 1)
-                .texOffs(98, 62).addBox(-3.5F, 1, 3, 7, 2, 1)
-                .texOffs(98, 66).addBox(-4.25F, 1, -3.9F, 1, 3, 0.5F)
-                .texOffs(98, 66).addBox(-1.5F, 2.5F, -3.9F, 1, 3, 0.5F)
-                .texOffs(98, 66).addBox(1.25F, 2, -3.9F, 1, 3, 0.5F)
-                .texOffs(98, 66).addBox(3.25F, 0.5F, -3.9F, 1, 3, 0.5F)
-                .texOffs(98, 66).addBox(-2.5F, 2, 3.4F, 1, 3, 0.5F)
-                .texOffs(98, 66).addBox(0.75F, 2.5F, 3.4F, 1, 3, 0.5F), NECK);
+                .texOffs(98, 62).addBox(-3.5F, 1, 3, 7, 2, 1), NECK);
+        collar.addOrReplaceChild("front_strands", CubeListBuilder.create()
+                .texOffs(98, 66).addBox(-4.25F, 0, -0.25F, 1, 3, 0.5F)
+                .texOffs(98, 66).addBox(-1.5F, 1.5F, -0.25F, 1, 3, 0.5F)
+                .texOffs(98, 66).addBox(1.25F, 1, -0.25F, 1, 3, 0.5F)
+                .texOffs(98, 66).addBox(3.25F, -0.5F, -0.25F, 1, 3, 0.5F), PartPose.offset(0, 1, -3.65F));
+        collar.addOrReplaceChild("back_strands", CubeListBuilder.create()
+                .texOffs(98, 66).addBox(-2.5F, 1, -0.25F, 1, 3, 0.5F)
+                .texOffs(98, 66).addBox(0.75F, 1.5F, -0.25F, 1, 3, 0.5F), PartPose.offset(0, 1, 3.65F));
     }
 
     /**
@@ -299,7 +317,8 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
                 -MAX_HEAD_YAW, MAX_HEAD_YAW);
         head.yRot = look * (1 - pose.focus()) * freedom * Mth.DEG_TO_RAD;
         // The head turns back against the lean, so it stays level, but in a dive it only stretches ahead.
-        head.xRot = Mth.lerp(pose.focus(), headPitch * freedom * Mth.DEG_TO_RAD, pose.pitch())
+        float gaze = headPitch * Mth.DEG_TO_RAD - CLIMB_HEAD_PITCH * pose.climb();
+        head.xRot = Mth.lerp(pose.focus(), gaze * freedom, pose.pitch())
                 - Math.min(pose.waist(), Mth.HALF_PI) + maelstrom.level() * LEVEL_HEAD_PITCH;
         float sway = 0.12F + 0.05F * Mth.sin(age * 0.09F);
         float stroke = Mth.cos(limbSwing * 0.6662F) * 0.6F * limbSwingAmount;
@@ -313,6 +332,30 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         leftArm.xRot = pose.leftArm() - stroke * leftSwim;
         trident.xRot = pose.trident() - rightArm.xRot;
         trident.zRot = -rightArm.zRot;
+        animateRest(boss.isDeadOrDying() ? 0 : age);
+    }
+
+    /** Breathes and lets ears and strands of wool move in the water; none of it moves where attacks start. */
+    private void animateRest(float age) {
+        float breath = 0.5F - 0.5F * Mth.cos(age * 0.08F);
+        ribs.xScale = 1 + 0.03F * breath;
+        ribs.zScale = 1 + 0.07F * breath;
+        // Swimming presses the ears back; now and then one twitches.
+        float lean = Mth.clamp(pose.waist(), 0, 0.6F);
+        float drift = 0.06F * Mth.sin(age * 0.07F);
+        rightEar.yRot = 0.5F * lean;
+        leftEar.yRot = -0.5F * lean;
+        rightEar.zRot = -EAR_DROOP + drift + 0.3F * twitch(age);
+        leftEar.zRot = EAR_DROOP - drift - 0.3F * twitch(age + 67);
+        // Strands hang down from the leaning chest in front and trail behind the back.
+        frontStrands.xRot = -0.6F * lean - 0.06F * (1 + Mth.sin(age * 0.1F));
+        backStrands.xRot = 0.3F * lean + 0.06F * (1 + Mth.sin(age * 0.1F + 1.5F));
+    }
+
+    /** @return a short double flick every seven seconds, from 0 to 1 */
+    private static float twitch(float age) {
+        float time = age % 140;
+        return time < 12 ? Math.abs(Mth.sin(time * Mth.PI / 6)) : 0;
     }
 
     /** Fades the body with the bubble form. */

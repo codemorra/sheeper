@@ -46,12 +46,18 @@ final class LeviaramPosture {
     /** Horizontal speed in blocks per tick at which the upper body leans fully; about half the default circling. */
     private static final double FULL_LEAN_SPEED = 0.08;
     private static final float FULL_LEAN = 30 * Mth.DEG_TO_RAD;
+    /** Vertical speed in blocks per tick at which the body stretches or lowers itself fully. */
+    private static final double FULL_CLIMB_SPEED = 0.1;
+    /** Share of the lean that full upward swimming takes away, and that full downward swimming adds. */
+    private static final float CLIMB_STRETCH = 0.7F;
+    private static final float DESCENT_LEAN = 0.45F;
     /** Share of the chest's lean that comes from the bend above the belly; the belly itself leans by the rest. */
     private static final float BEND_SHARE = 0.6F;
     /** Share of the remaining lean change applied per tick. */
     private static final float LEAN_SMOOTHING = 0.2F;
     /** The same while the boss slows down; it keeps the lean through the short stops between two waypoints. */
     private static final float LEAN_RETURN_SMOOTHING = 0.06F;
+    private static final float CLIMB_SMOOTHING = 0.12F;
     private static final float TURN_SMOOTHING = 0.4F;
     /** Steepest angle at which arms and trident follow a target above or below. */
     private static final float MAX_PITCH = 70 * Mth.DEG_TO_RAD;
@@ -157,7 +163,7 @@ final class LeviaramPosture {
         tickSpin();
         boolean throwing = stance == Stance.DRAW || followThroughTicks > 0;
         float leftArm = approach(current.leftArm, throwing, ARM_STEP);
-        current = new Motion(lean(), turn, pitch(current.pitch, aim), pitch(current.strikePitch, strikeAim),
+        current = new Motion(lean(), climb(), turn, pitch(current.pitch, aim), pitch(current.strikePitch, strikeAim),
                 current.focus + ((aim == null ? 0 : 1) - current.focus) * TURN_SMOOTHING,
                 approach(current.beam, stance == Stance.BEAM, ARM_STEP),
                 approach(current.raise, boss.isHoldingWaterOrb(), ARM_STEP), leftArm,
@@ -195,13 +201,25 @@ final class LeviaramPosture {
         }
     }
 
-    /** Leans with the horizontal swimming speed; upright when still, in bubble form and during the maelstrom. */
+    /** @return whether the body keeps upright whatever its speed: dead, in bubble form and during the maelstrom */
+    private boolean isUpright() {
+        return !boss.isAlive() || boss.isInBubbleForm() || boss.isMaelstromSpinning();
+    }
+
+    /** Leans with the horizontal swimming speed; upright when still. */
     private float lean() {
-        boolean upright = !boss.isAlive() || boss.isInBubbleForm() || boss.isMaelstromSpinning();
+        boolean upright = isUpright();
         float target = upright ? 0 : (float) Math.min(1,
                 Math.hypot(boss.getX() - boss.xo, boss.getZ() - boss.zo) / FULL_LEAN_SPEED);
         return current.lean + (target - current.lean)
                 * (upright || target > current.lean ? LEAN_SMOOTHING : LEAN_RETURN_SMOOTHING);
+    }
+
+    /** Follows the vertical swimming speed. */
+    private float climb() {
+        float target = isUpright() || boss.getDive() != Dive.NONE ? 0
+                : (float) Mth.clamp((boss.getY() - boss.yo) / FULL_CLIMB_SPEED, -1, 1);
+        return current.climb + (target - current.climb) * CLIMB_SMOOTHING;
     }
 
     private float turn(@Nullable Vec3 aim) {
@@ -329,18 +347,20 @@ final class LeviaramPosture {
 
     /** Returns how high above the feet the trident's tip is once it is fully raised. */
     double raisedTridentHeight() {
-        return compose(new Motion(0, 0, 0, 0, 0, 0, 1, 0, 0, 0, MaelstromMotion.NONE), 0, 0)
+        return compose(new Motion(0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, MaelstromMotion.NONE), 0, 0)
                 .tridentTip(Vec3.ZERO, 0, boss.getSizeMultiplier()).y;
     }
 
     private LeviaramPose aimedPose(Vec3 feet, Vec3 aim) {
-        return compose(new Motion(0, 0, pitchTo(feet, aim), 0, 1, 1, 0, 1, 0, 1, MaelstromMotion.NONE), 0, 0);
+        return compose(new Motion(0, 0, 0, pitchTo(feet, aim), 0, 1, 1, 0, 1, 0, 1, MaelstromMotion.NONE), 0, 0);
     }
 
     /** Turns the motion's progress values into the angles of torso, arms and trident. */
     private static LeviaramPose compose(Motion motion, float strike, float thrust) {
         // Turned to the side or back, the torso leans less or backward, as the body still swims its own way.
-        float waist = Mth.lerp(strike, motion.lean * FULL_LEAN * Mth.cos(motion.turn * Mth.DEG_TO_RAD),
+        float lean = motion.climb > 0 ? motion.lean * (1 - CLIMB_STRETCH * motion.climb)
+                : motion.lean - DESCENT_LEAN * motion.climb;
+        float waist = Mth.lerp(strike, lean * FULL_LEAN * Mth.cos(motion.turn * Mth.DEG_TO_RAD),
                 Mth.lerp(thrust, DRAWN_LEAN, THRUST_LEAN));
         float flat = ease(motion.maelstrom.flat);
         float dive = ease(motion.maelstrom.dive);
@@ -365,7 +385,7 @@ final class LeviaramPosture {
                 + strikeShare * (Mth.HALF_PI + motion.strikePitch) - waist;
         float leftAim = ease(motion.leftArm);
         float leftArm = Mth.lerp(ease(motion.release), DRAWN_LEFT_ARM, THROWN_LEFT_ARM + motion.pitch - waist);
-        return new LeviaramPose(waist, bend, motion.turn, motion.focus, motion.pitch, rightAim,
+        return new LeviaramPose(waist, bend, motion.climb, motion.turn, motion.focus, motion.pitch, rightAim,
                 Mth.lerp(rightAim, carryingArm, rightArm), Mth.lerp(rightAim, carriedTrident, trident), leftAim,
                 leftAim * leftArm, leftAim * (1 - ease(motion.release)) * DRAWN_LEFT_SPREAD,
                 composeMaelstrom(waist, carryingArm, flat, dive, planted, motion.maelstrom.drop));
@@ -395,20 +415,21 @@ final class LeviaramPosture {
     }
 
     /**
-     * The smoothed movements at the end of a tick: lean from 0 (upright) to 1 (full), turn in degrees, both pitches in
-     * radians, and the progress of the other movements from 0 to 1.
+     * The smoothed movements at the end of a tick: lean from 0 (upright) to 1 (full), climb from -1 (down)
+     * to 1 (up), turn in degrees, both pitches in radians, and the progress of the other movements from 0 to 1.
      */
-    private record Motion(float lean, float turn, float pitch, float strikePitch, float focus, float beam,
+    private record Motion(float lean, float climb, float turn, float pitch, float strikePitch, float focus, float beam,
             float raise, float leftArm, float release, float formed, MaelstromMotion maelstrom) {
-        static final Motion REST = new Motion(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, MaelstromMotion.NONE);
+        static final Motion REST = new Motion(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, MaelstromMotion.NONE);
 
         Motion withTurn(float changed) {
-            return new Motion(lean, changed, pitch, strikePitch, focus, beam, raise, leftArm, release, formed,
+            return new Motion(lean, climb, changed, pitch, strikePitch, focus, beam, raise, leftArm, release, formed,
                     maelstrom);
         }
 
         Motion lerp(Motion next, float progress) {
-            return new Motion(Mth.lerp(progress, lean, next.lean), Mth.lerp(progress, turn, next.turn),
+            return new Motion(Mth.lerp(progress, lean, next.lean), Mth.lerp(progress, climb, next.climb),
+                    Mth.lerp(progress, turn, next.turn),
                     Mth.lerp(progress, pitch, next.pitch), Mth.lerp(progress, strikePitch, next.strikePitch),
                     Mth.lerp(progress, focus, next.focus), Mth.lerp(progress, beam, next.beam),
                     Mth.lerp(progress, raise, next.raise), Mth.lerp(progress, leftArm, next.leftArm),
