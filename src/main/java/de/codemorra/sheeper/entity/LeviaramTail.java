@@ -1,41 +1,54 @@
 package de.codemorra.sheeper.entity;
 
-import java.util.ArrayDeque;
-import java.util.Iterator;
+import java.util.ArrayList;
+import java.util.List;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Leviaram's tail: segments that follow the trail of its waist along the swum path, so they pass where the main body
- * passed. Each side keeps its own trail from the positions it sees; a client that starts tracking the boss receives
- * the server's trail once with the spawn data. After spawn, load or bubble form the trail is empty, so the tail starts
- * gathered at the waist and unfolds as the boss swims. Lengths below are at size 1 and scale with the boss.
+ * Leviaram's tail: a chain of segments that continues the torso downward from the waist. Each segment is dragged by
+ * the one before it and sinks back below it, so the tail hangs in a slight curve while the boss is still and sweeps
+ * backward as it swims; near the ground it bends along it. Each side computes its own chain from the positions it
+ * sees; the chain settles within about a second, so a client that starts tracking the boss soon shows the server's
+ * posture. After spawn, load or bubble form the tail starts hanging down. Lengths below are at size 1 and scale with
+ * the boss.
  */
 final class LeviaramTail {
     static final int SEGMENTS = 5;
-    /** Distance between segment centers along the trail; five segments make a tail of about 1.3 blocks. */
-    static final double SPACING = 0.26;
-    /** Model diameters of the first and the last segment. */
-    private static final double FRONT_DIAMETER = 0.6;
-    private static final double TIP_DIAMETER = 0.3;
+    /** Length of a segment; five segments make a tail of about 1.3 blocks. */
+    static final double LENGTH = 0.26;
+    /** Widths of the first and the last segment; the first is just narrower than the torso's waist (7/16). */
+    private static final double FRONT_WIDTH = 0.42;
+    private static final double TIP_WIDTH = 0.21;
+    /** Depth of a segment relative to its width, as at the torso's waist. */
+    private static final double DEPTH_RATIO = 5.0 / 7;
     /** Smallest segment hitbox, so the thin end stays hittable; neighbouring hitboxes overlap. */
     private static final double MINIMUM_HITBOX = 0.4;
-    /** Height of the tail's center line above the feet: the first segment rests on the waist's bottom. */
-    private static final double WAIST_HEIGHT = FRONT_DIAMETER / 2;
-    /** Trail resolution. */
-    private static final double TRAIL_STEP = 0.05;
-    /** Bounds the trail a client accepts from the spawn data. */
-    private static final int MAX_SENT_POINTS = 128;
+    /** Height above the feet where the tail begins, inside the torso so that bends show no gap. */
+    private static final double WAIST_HEIGHT = 0.1;
+    /** How strongly a segment sinks below the one before it per tick, relative to its length. */
+    private static final double DOWN_PULL = 0.17;
+    /** How strongly a segment turns behind the body per tick, relative to its length; curves the hanging tail. */
+    private static final double BACK_PULL = 0.05;
+    /** Largest bend between neighbouring segments, and between the vertical and the first one, in open water. */
+    private static final double MAX_BEND = 30 * Mth.DEG_TO_RAD;
+    /** Steps and limit, from straight down, of the search for a direction clear of the ground. */
+    private static final double LIFT_STEP = 10 * Mth.DEG_TO_RAD;
+    private static final double MAX_LIFT = 150 * Mth.DEG_TO_RAD;
+    /** Halvings of the last lift step; coarser directions would make a tail on the ground tremble. */
+    private static final int LIFT_REFINEMENTS = 5;
+    private static final Vec3 UP = new Vec3(0, 1, 0);
+    private static final Vec3 DOWN = new Vec3(0, -1, 0);
 
     private final LeviaramEntity boss;
     private final LeviaramPart[] parts = new LeviaramPart[SEGMENTS];
-    /** Past waist positions, newest first. */
-    private final ArrayDeque<Vec3> trail = new ArrayDeque<>();
+    /** The segments' ends from the waist to the tip, now and one tick ago; null until the tail is placed. */
+    private Vec3[] joints;
+    private Vec3[] previousJoints;
     private float placedSize;
 
     LeviaramTail(LeviaramEntity boss) {
@@ -51,65 +64,108 @@ final class LeviaramTail {
 
     /**
      * @param index segment index, 0 at the waist
-     * @return the segment's model diameter at size 1
+     * @return the segment's drawn width at size 1
      */
-    static double diameter(int index) {
-        return Mth.lerp(index / (double) (SEGMENTS - 1), FRONT_DIAMETER, TIP_DIAMETER);
-    }
-
-    private static float hitboxWidth(int index, float size) {
-        return (float) (Math.max(diameter(index), MINIMUM_HITBOX) * size);
-    }
-
-    /** Gathers the tail at the waist; it unfolds again along the path swum from here. */
-    void gather() {
-        trail.clear();
+    static double width(int index) {
+        return Mth.lerp(index / (double) (SEGMENTS - 1), FRONT_WIDTH, TIP_WIDTH);
     }
 
     /**
-     * Extends the trail by the waist's current position and places every segment on it. Call on both sides once per
-     * tick after the boss has moved.
+     * @param index segment index, 0 at the waist
+     * @return the segment's drawn depth, from its front to its back, at size 1
      */
+    static double depth(int index) {
+        return width(index) * DEPTH_RATIO;
+    }
+
+    private static float hitboxWidth(int index, float size) {
+        return (float) (Math.max(width(index), MINIMUM_HITBOX) * size);
+    }
+
+    /** Moves the chain after the waist and places every segment on it. Call once per tick after the boss has moved. */
     void tick() {
         float size = boss.getSizeMultiplier();
-        if (size != placedSize) {
+        double length = LENGTH * size;
+        Vec3 waist = boss.position().add(0, WAIST_HEIGHT * size, 0);
+        boolean hidden = boss.isInBubbleForm();
+        boolean snap = joints == null || hidden || size != placedSize;
+        if (snap) {
+            joints = new Vec3[SEGMENTS + 1];
+            for (int index = 0; index <= SEGMENTS; index++) {
+                joints[index] = waist.subtract(0, index * length, 0);
+            }
             for (int index = 0; index < SEGMENTS; index++) {
                 parts[index].resize(hitboxWidth(index, size));
             }
+            placedSize = size;
         }
-        boolean hidden = boss.isInBubbleForm();
-        if (hidden) {
-            gather();
-        }
-        boolean snap = trail.isEmpty() || size != placedSize;
-        placedSize = size;
-        Vec3 waist = boss.position().add(0, WAIST_HEIGHT * size, 0);
-        if (trail.isEmpty() || trail.peekFirst().distanceToSqr(waist) >= TRAIL_STEP * size * TRAIL_STEP * size) {
-            trail.addFirst(waist);
-        }
-        Iterator<Vec3> points = trail.iterator();
-        Vec3 previous = waist;
-        Vec3 next = points.next();
-        double walked = 0;
-        int used = 1;
+        Vec3[] moved = new Vec3[SEGMENTS + 1];
+        moved[0] = waist;
+        Vec3 back = Vec3.directionFromRotation(0, boss.yBodyRot).reverse();
+        Vec3 pull = DOWN.scale(DOWN_PULL).add(back.scale(BACK_PULL));
+        Vec3 previous = DOWN;
         for (int index = 0; index < SEGMENTS; index++) {
-            double target = (index + 0.5) * SPACING * size;
-            double step = previous.distanceTo(next);
-            while (walked + step < target && points.hasNext()) {
-                walked += step;
-                previous = next;
-                next = points.next();
-                used++;
-                step = previous.distanceTo(next);
-            }
-            // A short trail leaves the remaining segments gathered at its end.
-            Vec3 center = step < 1.0E-9 ? next : previous.lerp(next, Math.min(1, (target - walked) / step));
+            Vec3 dragged = joints[index + 1].subtract(moved[index]).normalize().add(pull).normalize();
+            Vec3 direction = clearOfGround(moved[index], limitBend(previous, dragged), back, length,
+                    depth(index) * size / 2);
+            moved[index + 1] = moved[index].add(direction.scale(length));
+            previous = direction;
+            Vec3 center = moved[index].lerp(moved[index + 1], 0.5);
             boolean attached = index <= boss.getLastAttachedSegment();
-            place(parts[index], center, snap, !hidden && attached && isOpenWater(boss.level, center));
+            place(parts[index], center, snap, !hidden && attached && isOpenWater(center));
         }
-        while (trail.size() > used) {
-            trail.removeLast();
+        previousJoints = snap ? moved : joints;
+        joints = moved;
+    }
+
+    /** Turns the direction toward the previous one until the bend between them is allowed. */
+    private static Vec3 limitBend(Vec3 previous, Vec3 direction) {
+        double along = previous.dot(direction);
+        Vec3 across = direction.subtract(previous.scale(along));
+        if (along >= Math.cos(MAX_BEND) || across.lengthSqr() < 1.0E-8) {
+            return along >= 0 ? direction : previous;
         }
+        return previous.scale(Math.cos(MAX_BEND)).add(across.normalize().scale(Math.sin(MAX_BEND)));
+    }
+
+    /**
+     * Lifts a segment that would reach into the ground just far enough to lie on it. Without a clear direction it
+     * keeps its own and is hidden where it lies in rock.
+     */
+    private Vec3 clearOfGround(Vec3 start, Vec3 direction, Vec3 back, double length, double halfDepth) {
+        if (isClear(start, direction, length, halfDepth)) {
+            return direction;
+        }
+        Vec3 level = new Vec3(direction.x, 0, direction.z);
+        level = level.length() < 0.1 ? back : level.normalize();
+        double blocked = Math.acos(Mth.clamp(-direction.y, -1, 1));
+        for (double lifted = blocked + LIFT_STEP; lifted <= MAX_LIFT; lifted += LIFT_STEP) {
+            if (isClear(start, fromDown(level, lifted), length, halfDepth)) {
+                for (int step = 0; step < LIFT_REFINEMENTS; step++) {
+                    double middle = (blocked + lifted) / 2;
+                    if (isClear(start, fromDown(level, middle), length, halfDepth)) {
+                        lifted = middle;
+                    } else {
+                        blocked = middle;
+                    }
+                }
+                return fromDown(level, lifted);
+            }
+            blocked = lifted;
+        }
+        return direction;
+    }
+
+    /** Returns the direction at the angle from straight down toward the level direction. */
+    private static Vec3 fromDown(Vec3 level, double angle) {
+        return level.scale(Math.sin(angle)).add(0, -Math.cos(angle), 0);
+    }
+
+    /** Checks the underside of a segment at its middle and its end. */
+    private boolean isClear(Vec3 start, Vec3 direction, double length, double halfDepth) {
+        double underside = halfDepth * direction.horizontalDistance();
+        return isOpenWater(start.add(direction.scale(length / 2)).subtract(0, underside, 0))
+                && isOpenWater(start.add(direction.scale(length)).subtract(0, underside, 0));
     }
 
     private static void place(LeviaramPart part, Vec3 center, boolean snap, boolean shown) {
@@ -128,29 +184,44 @@ final class LeviaramTail {
     }
 
     /** A segment shows only in water without collision, so it never sticks out of rock or air. */
-    private static boolean isOpenWater(Level level, Vec3 point) {
+    private boolean isOpenWater(Vec3 point) {
+        Level level = boss.level;
         BlockPos pos = new BlockPos(point);
         return level.isLoaded(pos) && level.getFluidState(pos).is(FluidTags.WATER)
                 && level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
     }
 
-    void write(FriendlyByteBuf buffer) {
-        int count = Math.min(trail.size(), MAX_SENT_POINTS);
-        buffer.writeVarInt(count);
-        Iterator<Vec3> points = trail.iterator();
-        for (int index = 0; index < count; index++) {
-            Vec3 point = points.next();
-            buffer.writeDouble(point.x);
-            buffer.writeDouble(point.y);
-            buffer.writeDouble(point.z);
+    /**
+     * @param partialTick interpolation fraction
+     * @param bodyYaw the drawn body's yaw in degrees, which the segments' width follows
+     * @return the poses of all segments from the waist to the tip, empty before the tail was first placed
+     */
+    List<TailPose> poses(float partialTick, float bodyYaw) {
+        List<TailPose> poses = new ArrayList<>();
+        if (joints == null) {
+            return poses;
         }
+        Vec3 previous = UP;
+        Vec3 side = Vec3.directionFromRotation(0, bodyYaw + 90);
+        Vec3 front = previousJoints[0].lerp(joints[0], partialTick);
+        for (int index = 0; index < SEGMENTS; index++) {
+            Vec3 end = previousJoints[index + 1].lerp(joints[index + 1], partialTick);
+            Vec3 direction = front.subtract(end).normalize();
+            side = turnAlong(side, previous, direction);
+            poses.add(new TailPose(front.lerp(end, 0.5), direction, side));
+            previous = direction;
+            front = end;
+        }
+        return poses;
     }
 
-    void read(FriendlyByteBuf buffer) {
-        trail.clear();
-        int count = Math.min(buffer.readVarInt(), MAX_SENT_POINTS);
-        for (int index = 0; index < count; index++) {
-            trail.addLast(new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble()));
+    /** Turns a vector by the shortest rotation between two unit directions, so the tail bends without twisting. */
+    private static Vec3 turnAlong(Vec3 vector, Vec3 from, Vec3 to) {
+        double cosine = from.dot(to);
+        if (cosine < -0.999) {
+            return vector;
         }
+        Vec3 axis = from.cross(to);
+        return vector.scale(cosine).add(axis.cross(vector)).add(axis.scale(axis.dot(vector) / (1 + cosine)));
     }
 }

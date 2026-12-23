@@ -7,15 +7,15 @@ import net.minecraft.world.phys.Vec3;
  * A tail segment that has just been severed, sinking away on the client before it dissolves in bubbles. Purely
  * visual: the segment's part entity is already hidden and cannot be hit.
  *
- * @param center the segment's center when it came off
- * @param direction from the segment toward the waist when it came off
- * @param diameter the segment's drawn diameter in blocks
+ * @param pose where the segment was and how it was turned when it came off
+ * @param width the segment's drawn width in blocks
+ * @param depth the segment's drawn depth in blocks
  * @param length the segment's drawn length in blocks
  * @param startTick the boss's tick count when it came off
  * @param fall how far it sinks in blocks without ground below
  * @param drop how far it sinks in blocks before it rests: {@code fall}, or less where it lands on the ground
  */
-public record SeveredSegment(Vec3 center, Vec3 direction, float diameter, float length, int startTick, double fall,
+public record SeveredSegment(TailPose pose, float width, float depth, float length, int startTick, double fall,
         double drop) {
     /** How long the segment sinks, or rests on the ground, before it is gone. */
     public static final int SINK_TICKS = 60;
@@ -38,7 +38,7 @@ public record SeveredSegment(Vec3 center, Vec3 direction, float diameter, float 
     public Vec3 centerAt(float age) {
         float progress = progress(age);
         float sunk = progress < SPEED_UP ? progress * progress / (2 * SPEED_UP) : progress - SPEED_UP / 2;
-        return center.subtract(0, Math.min(drop, fall * sunk / (1 - SPEED_UP / 2)), 0);
+        return pose.center().subtract(0, Math.min(drop, fall * sunk / (1 - SPEED_UP / 2)), 0);
     }
 
     /** @return the opacity of the drawn segment: opaque while sinking, fading out in the last part */
