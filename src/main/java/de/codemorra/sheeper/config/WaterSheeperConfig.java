@@ -45,9 +45,9 @@ public final class WaterSheeperConfig {
 
     /** Fight timing (arena). */
     public static final ForgeConfigSpec.DoubleValue WATER_COMBAT_ENTRY_DELAY = BUILDER
-            .comment("Seconds after the first player enters the boss's arena before its first round of attacks",
+            .comment("Seconds after the first player enters the boss's arena before its first attack",
                     "begins, counted while players are in the arena outside its portal cave. Starts again when the",
-                    "boss resets after a full recovery. 0 starts the first round at once.")
+                    "boss resets after a full recovery. 0 starts the first attack at once.")
             .defineInRange("arena.entryDelaySeconds", 2.0, 0.0, 10.0);
 
     /** Boss recovery once every fighter has left. */
@@ -212,27 +212,28 @@ public final class WaterSheeperConfig {
                     "Applies from the next dodge.")
             .defineInRange("boss.defense.dodgeCooldownPerSegmentSeconds", 0.6, 0.0, 5.0);
 
-    /** Rounds of projectiles and a beam between two special attacks. */
-    public static final ForgeConfigSpec.IntValue WATER_ROUNDS_MIN = BUILDER
-            .comment("Minimum number of rounds before each special attack. A round is a volley of projectiles at one",
-                    "player, a water beam at another one if possible, and a pause. Applies after the next special.")
-            .defineInRange("boss.attacks.defaultPhase.roundsMin", 2, 1, 10);
+    /** Alternating volleys of projectiles and beams between two special attacks. */
+    public static final ForgeConfigSpec.IntValue WATER_ATTACKS_MIN = BUILDER
+            .comment("Minimum number of normal attacks before each special attack. Volleys of projectiles and water",
+                    "beams alternate; chance decides which comes first at the start of a fight and after each special.",
+                    "Applies after the next special.")
+            .defineInRange("boss.attacks.defaultPhase.attacksMin", 4, 1, 20);
 
-    public static final ForgeConfigSpec.IntValue WATER_ROUNDS_MAX = BUILDER
-            .comment("Maximum number of rounds before each special attack. If set below the minimum, the minimum is",
-                    "used. While no special attack is ready, single rounds follow.")
-            .defineInRange("boss.attacks.defaultPhase.roundsMax", 3, 1, 10);
+    public static final ForgeConfigSpec.IntValue WATER_ATTACKS_MAX = BUILDER
+            .comment("Maximum number of normal attacks before each special attack. If set below the minimum, the",
+                    "minimum is used. While no special attack is ready, further single attacks follow.")
+            .defineInRange("boss.attacks.defaultPhase.attacksMax", 6, 1, 20);
 
     public static final ForgeConfigSpec.DoubleValue WATER_TARGET_SEARCH = BUILDER
             .comment("Seconds the boss waits and looks for a player it can see outside close range before it gives up",
-                    "the round, so special attacks still reach players who hide or stay close.",
-                    "0 gives up the round at once. Applies at once.")
+                    "the attack. That counts as two attacks, so special attacks still reach players who hide or stay",
+                    "close. 0 gives up at once. Applies at once.")
             .defineInRange("boss.attacks.defaultPhase.targetSearchSeconds", 10.0, 0.0, 60.0);
 
     /** Water projectile attack. */
     public static final ForgeConfigSpec.BooleanValue WATER_PROJECTILE_ENABLED = BUILDER
             .comment("Allows the boss to fire water projectiles.",
-                    "When disabled, rounds go on without them.")
+                    "When disabled, they are left out but still count toward the next special attack.")
             .define("boss.attacks.projectile.enabled", true);
 
     public static final ForgeConfigSpec.DoubleValue WATER_PROJECTILE_DAMAGE = BUILDER
@@ -248,21 +249,20 @@ public final class WaterSheeperConfig {
             .defineInRange("boss.attacks.projectile.knockback", 0.5, 0.0, 3.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_PROJECTILE_INTERVAL = BUILDER
-            .comment("Seconds between two projectiles of a round. The arm draws back for the last 0.4 seconds before each",
-                    "throw as a warning; a shorter interval shortens it.")
+            .comment("Seconds between two projectiles of a volley. The arm draws back for the last 0.4 seconds before",
+                    "each throw as a warning; a shorter interval shortens it.")
             .defineInRange("boss.attacks.projectile.intervalSeconds", 1.25, 0.05, 10.0);
 
     public static final ForgeConfigSpec.IntValue WATER_PROJECTILE_SHOTS_MIN = BUILDER
-            .comment("Minimum number of projectiles per round, all at the same player. Applies from the next round.")
+            .comment("Minimum number of projectiles per volley, all at the same player. Applies from the next volley.")
             .defineInRange("boss.attacks.projectile.shotsMin", 4, 1, 30);
 
     public static final ForgeConfigSpec.IntValue WATER_PROJECTILE_SHOTS_MAX = BUILDER
-            .comment("Maximum number of projectiles per round. If set below the minimum, the minimum is used.")
+            .comment("Maximum number of projectiles per volley. If set below the minimum, the minimum is used.")
             .defineInRange("boss.attacks.projectile.shotsMax", 6, 1, 30);
 
     public static final ForgeConfigSpec.DoubleValue WATER_PROJECTILE_RECOVERY = BUILDER
-            .comment("Seconds of pause between the last projectile of a round and the warning of its beam.",
-                    "0 starts the warning at once. Rounds without a beam only have the pause at their end.")
+            .comment("Seconds of pause after the last projectile of a volley. 0 starts the next attack at once.")
             .defineInRange("boss.attacks.projectile.recoverySeconds", 1.0, 0.0, 5.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_PROJECTILE_LIFETIME = BUILDER
@@ -271,12 +271,12 @@ public final class WaterSheeperConfig {
 
     /** Continuous water beam attack. */
     public static final ForgeConfigSpec.BooleanValue WATER_BEAM_ENABLED = BUILDER
-            .comment("Allows the boss to fire a water beam in each round after its projectiles.",
-                    "When disabled, rounds go on without it.")
+            .comment("Allows the boss to fire water beams.",
+                    "When disabled, they are left out but still count toward the next special attack.")
             .define("boss.attacks.beam.enabled", true);
 
     public static final ForgeConfigSpec.DoubleValue WATER_BEAM_RECOVERY = BUILDER
-            .comment("Seconds of pause at the end of each round, after its beam; also in rounds without a beam.")
+            .comment("Seconds of pause after each water beam.")
             .defineInRange("boss.attacks.beam.recoverySeconds", 1.0, 0.1, 5.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_BEAM_PREPARATION = BUILDER

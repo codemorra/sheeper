@@ -272,7 +272,7 @@ public final class LeviaramCombatGameTests {
         context.set(WaterSheeperConfig.WATER_CLOSE_RANGE_DISTANCE, 3.0D);
         context.set(WaterSheeperConfig.WATER_PROJECTILE_DAMAGE, DAMAGE);
         context.set(WaterSheeperConfig.WATER_PROJECTILE_ENABLED, true);
-        scene.resumeRound("SEEK_SHOT", swimmer, attack -> attack.putInt("ShotsLeft", 1));
+        scene.resumeAttack("SEEK_SHOT", swimmer, attack -> attack.putInt("ShotsLeft", 1));
         List<WaterProjectile> thrown = List.of();
         for (int tick = 0; tick < HIT_LIMIT && thrown.isEmpty(); tick++) {
             scene.ticks(1);
@@ -498,7 +498,7 @@ public final class LeviaramCombatGameTests {
         /** Resumes the fight from a saved state in which a beam has just begun its warning, half of its ticks. */
         void startBeam(int ticks, TestPlayer target) {
             context.set(WaterSheeperConfig.WATER_BEAM_ENABLED, true);
-            resumeRound("BEAM", target, attack -> {
+            resumeAttack("BEAM", target, attack -> {
                 CompoundTag beam = attack.getCompound("Beam");
                 beam.putInt("PreparationDuration", ticks / 2);
                 beam.putInt("PreparationTicks", ticks / 2);
@@ -509,20 +509,20 @@ public final class LeviaramCombatGameTests {
             context.expect(boss.isPerformingBeam(), "The beam must run");
         }
 
-        /** Resumes the fight from a saved state in the given phase of its last round. */
-        void resumeRound(String phase, TestPlayer target, Consumer<CompoundTag> change) {
+        /** Resumes the fight from a saved state in the given phase of its last attack. */
+        void resumeAttack(String phase, TestPlayer target, Consumer<CompoundTag> change) {
             reload(saved -> {
                 CompoundTag attack = saved.getCompound("WaterDefaultAttack");
                 attack.putString("Phase", phase);
                 attack.putUUID("Target", target.getUUID());
-                attack.putInt("RoundsLeft", 1);
+                attack.putInt("AttacksLeft", 1);
                 attack.putInt("ShotTicks", 0);
                 attack.putInt("SearchTicks", 0);
                 change.accept(attack);
             });
         }
 
-        /** Lets the rounds be over, so the next tick starts the water orb if it has room. */
+        /** Lets the default attacks be over, so the next tick starts the water orb if it has room. */
         void startOrb(TestPlayer target) {
             context.set(WaterSheeperConfig.WATER_ORB_ENABLED, true);
             reload(saved -> {
@@ -530,7 +530,7 @@ public final class LeviaramCombatGameTests {
                 specials.putInt("OrbCooldown", 0);
                 specials.putInt("RecoveryTicks", 0);
             });
-            resumeRound("COMPLETE", target, attack -> { });
+            resumeAttack("COMPLETE", target, attack -> { });
             boss.tick();
         }
 

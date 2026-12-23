@@ -401,7 +401,7 @@ final class LeviaramSpecialScenes {
                 context::pass);
     }
 
-    /** Lets the rounds be over, so this tick starts the maelstrom. */
+    /** Lets the default attacks be over, so this tick starts the maelstrom. */
     private static void startMaelstrom(Scene scene, TestPlayer target) {
         scene.context().set(WaterSheeperConfig.WATER_MAELSTROM_ENABLED, true);
         scene.reload(saved -> {
@@ -410,7 +410,7 @@ final class LeviaramSpecialScenes {
             specials.putInt("MaelstromCooldown", 0);
             specials.putInt("RecoveryTicks", 0);
         });
-        scene.resumeRound("COMPLETE", target, attack -> { });
+        scene.resumeAttack("COMPLETE", target, attack -> { });
         scene.boss().tick();
         scene.context().expect(scene.boss().isPerformingMaelstrom(), "The maelstrom must start, boss at "
                 + scene.boss().position());

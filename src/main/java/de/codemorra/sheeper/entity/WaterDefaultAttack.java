@@ -18,19 +18,21 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeConfigSpec;
 
 /**
- * Runs the default phase between two specials: rounds of several projectiles at one target, a short pause, a beam at
- * another one if possible, and a pause. Each attack starts only at a player it can see outside close range; without one
- * the boss looks for a clear line for a limited time, after which the round counts as done. The boss keeps swimming
- * throughout.
+ * Runs the default phase between two specials: a number of attacks, each followed by a pause, that alternate between a
+ * volley of projectiles at one target and a beam, at another one if possible. Chance decides which comes first. Each
+ * attack starts only at a player it can see outside close range; without one the boss looks for a clear line for a
+ * limited time and then gives up. The boss keeps swimming throughout.
  */
 final class WaterDefaultAttack {
     private static final int CHARGE_FADE_TICKS = 10;
     /** How much nearer another player must be to replace the one the boss approaches while nobody can be attacked. */
     private static final double APPROACH_SWITCH_MARGIN = 2;
     private static final int MAX_MELEE_TICKS = 600;
+    /** A search in vain counts as both kinds of attack, so hiding does not hold back the specials. */
+    private static final int ATTACKS_PER_GIVEN_UP_SEARCH = 2;
 
     private enum Phase {
-        ENTRY, SEEK_SHOT, SHOTS, SHOT_PAUSE, SEEK_BEAM, BEAM, PAUSE, COMPLETE
+        ENTRY, SEEK_SHOT, SHOTS, SEEK_BEAM, BEAM, PAUSE, COMPLETE
     }
 
     private final LeviaramEntity boss;
@@ -44,9 +46,12 @@ final class WaterDefaultAttack {
     private Phase phase = Phase.ENTRY;
     private boolean closingOnTarget;
     private int meleeTicks;
-    /** Ticks left of the entry delay, the pause after the projectiles or the pause after a round. */
+    /** Ticks left of the entry delay or the pause after an attack. */
     private int phaseTicks = entryDelayTicks();
-    private int roundsLeft;
+    /** Attacks until the next special, the pending or running one included. */
+    private int attacksLeft;
+    /** Whether the attack after the pending or running one is a beam rather than projectiles. */
+    private boolean beamNext;
     private int shotsLeft;
     private int shotTicks;
     /** Whether the arm draws back for the next shot; not saved, a loaded boss draws back again. */
@@ -63,11 +68,11 @@ final class WaterDefaultAttack {
     }
 
     /**
-     * Advances the rounds before navigation and chooses the target of an attack that is about to start. An empty arena
-     * ends a running beam and freezes the rounds.
+     * Advances the attacks before navigation and chooses the target of an attack that is about to start. An empty arena
+     * ends a running beam and freezes the sequence.
      *
      * @param participants currently eligible arena players
-     * @param advanceCycle whether specials, their recovery and relocations let the rounds advance
+     * @param advanceCycle whether specials, their recovery and relocations let the attacks advance
      * @return shared movement and attack target, or {@code null} for an empty arena
      */
     @Nullable
@@ -77,7 +82,7 @@ final class WaterDefaultAttack {
         }
         if (participants.isEmpty()) {
             if (isBeamActive()) {
-                finishRound();
+                finishAttack(1);
             }
             stopThrowing();
             boss.clearStance();
@@ -110,21 +115,16 @@ final class WaterDefaultAttack {
         switch (phase) {
             case ENTRY -> {
                 if (--phaseTicks <= 0) {
-                    startRounds();
+                    startAttacks();
                 }
             }
             case PAUSE -> {
                 if (--phaseTicks <= 0) {
-                    if (roundsLeft > 0) {
-                        beginRound();
+                    if (attacksLeft > 0) {
+                        beginAttack();
                     } else {
                         phase = Phase.COMPLETE;
                     }
-                }
-            }
-            case SHOT_PAUSE -> {
-                if (--phaseTicks <= 0) {
-                    phase = Phase.SEEK_BEAM;
                 }
             }
             case SHOTS -> {
@@ -142,25 +142,37 @@ final class WaterDefaultAttack {
                 }
             }
             case SEEK_SHOT, SEEK_BEAM, COMPLETE -> {
-                // The search runs below; the scheduler chooses a special or adds a round.
+                // The search runs below; the scheduler chooses a special or adds an attack.
             }
         }
-        // Switched-off attacks are left out of the round.
-        if ((phase == Phase.SEEK_SHOT || phase == Phase.SHOTS)
-                && !WaterSheeperConfig.WATER_PROJECTILE_ENABLED.get()) {
-            phase = Phase.SEEK_BEAM;
-        }
-        if ((phase == Phase.SHOT_PAUSE || phase == Phase.SEEK_BEAM || phase == Phase.BEAM)
-                && !WaterSheeperConfig.WATER_BEAM_ENABLED.get()) {
-            // The round's own pause follows, so the projectiles need none.
-            finishRound();
-        }
+        skipSwitchedOffAttack();
         if (isSeekingTarget()) {
             seekTarget(participants);
         }
     }
 
-    /** Starts the pending attack at a player it can hit, or approaches one until the search limit ends the round. */
+    /** Leaves out a switched-off attack, which still counts; without the other one only its pause remains. */
+    private void skipSwitchedOffAttack() {
+        boolean shots = phase == Phase.SEEK_SHOT || phase == Phase.SHOTS;
+        if (!shots && !usesBeamOrigin()) {
+            return;
+        }
+        boolean shotsEnabled = WaterSheeperConfig.WATER_PROJECTILE_ENABLED.get();
+        boolean beamEnabled = WaterSheeperConfig.WATER_BEAM_ENABLED.get();
+        if (shots ? shotsEnabled : beamEnabled) {
+            return;
+        }
+        finishAttack(1);
+        if (shotsEnabled || beamEnabled) {
+            if (attacksLeft > 0) {
+                beginAttack();
+            } else {
+                phase = Phase.COMPLETE;
+            }
+        }
+    }
+
+    /** Starts the pending attack at a player it can hit, or approaches one until the search limit is reached. */
     private void seekTarget(List<ServerPlayer> participants) {
         if (phase == Phase.SEEK_BEAM && boss.getStrikeTargetId() != LeviaramEntity.NO_STRIKE) {
             // The strike's end frees the trident.
@@ -169,7 +181,9 @@ final class WaterDefaultAttack {
         List<ServerPlayer> attackable = attackable(participants);
         if (attackable.isEmpty()) {
             if (searchTicks++ >= searchLimitTicks()) {
-                finishRound();
+                // Both kinds count as done, so the same one is due again and they keep alternating.
+                beamNext = !beamNext;
+                finishAttack(ATTACKS_PER_GIVEN_UP_SEARCH);
             } else {
                 approachNearest(participants);
             }
@@ -216,41 +230,49 @@ final class WaterDefaultAttack {
         thrown = false;
     }
 
-    private void startRounds() {
-        roundsLeft = sample(WaterSheeperConfig.WATER_ROUNDS_MIN, WaterSheeperConfig.WATER_ROUNDS_MAX);
-        beginRound();
+    private void startAttacks() {
+        attacksLeft = sample(WaterSheeperConfig.WATER_ATTACKS_MIN, WaterSheeperConfig.WATER_ATTACKS_MAX);
+        beamNext = boss.getRandom().nextBoolean();
+        beginAttack();
     }
 
-    private void beginRound() {
-        phase = Phase.SEEK_SHOT;
+    private void beginAttack() {
+        phase = beamNext ? Phase.SEEK_BEAM : Phase.SEEK_SHOT;
+        beamNext = !beamNext;
         shotsLeft = sample(WaterSheeperConfig.WATER_PROJECTILE_SHOTS_MIN,
                 WaterSheeperConfig.WATER_PROJECTILE_SHOTS_MAX);
         searchTicks = 0;
     }
 
-    /** Ends the round at any point, a running beam included, and begins the pause after it. */
-    private void finishRound() {
+    /**
+     * Ends the pending or running attack at any point, a running beam included, and begins the pause after it.
+     *
+     * @param count as how many attacks it counts
+     */
+    private void finishAttack(int count) {
+        var recovery = usesBeamOrigin() ? WaterSheeperConfig.WATER_BEAM_RECOVERY
+                : WaterSheeperConfig.WATER_PROJECTILE_RECOVERY;
         beam.stop();
-        roundsLeft = Math.max(0, roundsLeft - 1);
+        attacksLeft = Math.max(0, attacksLeft - count);
         searchTicks = 0;
         phase = Phase.PAUSE;
-        phaseTicks = SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_BEAM_RECOVERY.get());
+        phaseTicks = SheeperConfig.secondsToTicks(recovery.get());
     }
 
-    /** @return whether all rounds are done and the next special may start */
+    /** @return whether all attacks are done and the next special may start */
     boolean isComplete() {
         return phase == Phase.COMPLETE;
     }
 
-    /** Adds one round before the next special check, for when no special is ready. */
-    void addRound() {
-        roundsLeft = 1;
-        beginRound();
+    /** Adds the next attack before another special check, for when no special is ready. */
+    void addAttack() {
+        attacksLeft = 1;
+        beginAttack();
     }
 
-    /** Starts fresh rounds without the entry delay once a special and its recovery are over. */
+    /** Starts anew without the entry delay once a special and its recovery are over. */
     void resumeAfterSpecial() {
-        startRounds();
+        startAttacks();
     }
 
     /** @return whether the beam warns or fires, which slows the boss and occupies its trident */
@@ -342,7 +364,7 @@ final class WaterDefaultAttack {
         if (phase == Phase.SHOTS) {
             tickShots(target);
         } else if (phase == Phase.BEAM && !beam.tick(target)) {
-            finishRound();
+            finishAttack(1);
         }
     }
 
@@ -366,9 +388,7 @@ final class WaterDefaultAttack {
                     shotTicks = interval;
                     searchTicks = 0;
                     if (--shotsLeft <= 0) {
-                        phase = Phase.SHOT_PAUSE;
-                        phaseTicks = SheeperConfig.secondsToTicks(
-                                WaterSheeperConfig.WATER_PROJECTILE_RECOVERY.get());
+                        finishAttack(1);
                     }
                 }
             }
@@ -379,8 +399,8 @@ final class WaterDefaultAttack {
                 thrown = false;
                 shotTicks = drawTicks;
             } else if (searchTicks++ >= searchLimitTicks()) {
-                // The time is used up, so the beam only starts if another player can be hit right away.
-                phase = Phase.SEEK_BEAM;
+                // The time is used up, so the volley only goes on if a player can be hit right away.
+                phase = Phase.SEEK_SHOT;
             }
         }
         LeviaramPosture.Stance stance = drawing ? LeviaramPosture.Stance.DRAW
@@ -424,14 +444,15 @@ final class WaterDefaultAttack {
         closingOnTarget = false;
         meleeTicks = 0;
         phaseTicks = entryDelayTicks();
-        roundsLeft = 0;
+        attacksLeft = 0;
+        beamNext = false;
         shotsLeft = 0;
         shotTicks = 0;
         searchTicks = 0;
     }
 
     /**
-     * @return round progress, targets, remaining timers and the beam, independent of world time while unloaded
+     * @return the attacks' progress, targets, remaining timers and the beam, independent of world time while unloaded
      */
     CompoundTag save() {
         CompoundTag tag = new CompoundTag();
@@ -445,7 +466,8 @@ final class WaterDefaultAttack {
         tag.putBoolean("ClosingOnTarget", closingOnTarget);
         tag.putInt("MeleeTicks", meleeTicks);
         tag.putInt("PhaseTicks", phaseTicks);
-        tag.putInt("RoundsLeft", roundsLeft);
+        tag.putInt("AttacksLeft", attacksLeft);
+        tag.putBoolean("BeamNext", beamNext);
         tag.putInt("ShotsLeft", shotsLeft);
         tag.putInt("ShotTicks", shotTicks);
         tag.putInt("SearchTicks", searchTicks);
@@ -454,7 +476,7 @@ final class WaterDefaultAttack {
     }
 
     /**
-     * Restores saved rounds; bosses without this data start with the entry delay.
+     * Restores saved attacks; bosses without this data start with the entry delay.
      *
      * @param tag saved default attack state
      */
@@ -475,7 +497,8 @@ final class WaterDefaultAttack {
         closingOnTarget = tag.getBoolean("ClosingOnTarget");
         meleeTicks = closingOnTarget ? Mth.clamp(tag.getInt("MeleeTicks"), 0, MAX_MELEE_TICKS) : 0;
         phaseTicks = Mth.clamp(tag.getInt("PhaseTicks"), 0, 200);
-        roundsLeft = Mth.clamp(tag.getInt("RoundsLeft"), 0, 10);
+        attacksLeft = Mth.clamp(tag.getInt("AttacksLeft"), 0, 20);
+        beamNext = tag.getBoolean("BeamNext");
         shotsLeft = Mth.clamp(tag.getInt("ShotsLeft"), 0, 30);
         shotTicks = Mth.clamp(tag.getInt("ShotTicks"), 0, 200);
         searchTicks = Mth.clamp(tag.getInt("SearchTicks"), 0, 1200);

@@ -48,7 +48,7 @@ import net.minecraftforge.fluids.FluidType;
 
 /**
  * Owns its binding to the arena's encounter and water and the shared movement/attack
- * target. Dedicated controllers handle the rounds of projectiles and beams, tail spins and trident strikes.
+ * target. Dedicated controllers handle the alternating projectiles and beams, tail spins and trident strikes.
  * A separate special scheduler owns the special attacks and their movement locks.
  */
 public class LeviaramEntity extends ElementalBossEntity {
@@ -1182,7 +1182,7 @@ public class LeviaramEntity extends ElementalBossEntity {
         if (target != null) {
             specialAttacks.tryStart(defaultAttack);
             if (defaultAttack.isComplete() && !specialAttacks.suppressesDefault()) {
-                defaultAttack.addRound();
+                defaultAttack.addAttack();
             }
             if (specialAttacks.allowsProjectileDodge() && !isPerformingBeam() && !pushback.isActing()
                     && level instanceof ServerLevel server && evasion.tryStart(server, participants)) {
