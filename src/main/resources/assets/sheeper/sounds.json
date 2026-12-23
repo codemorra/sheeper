@@ -18,5 +18,17 @@
   "lightning_fan_crackle": {
     "subtitle": "subtitles.sheeper.lightning_fan_crackle",
     "sounds": ["sheeper:lightning_fan_crackle"]
+  },
+  "leviaram_ambient": {
+    "subtitle": "subtitles.sheeper.leviaram_ambient",
+    "sounds": [{ "name": "minecraft:entity.goat.ambient", "type": "event" }]
+  },
+  "leviaram_hurt": {
+    "subtitle": "subtitles.sheeper.leviaram_hurt",
+    "sounds": [{ "name": "minecraft:entity.goat.hurt", "type": "event" }]
+  },
+  "leviaram_death": {
+    "subtitle": "subtitles.sheeper.leviaram_death",
+    "sounds": [{ "name": "minecraft:entity.goat.screaming.death", "type": "event" }]
   }
 }

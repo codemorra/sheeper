@@ -117,10 +117,12 @@ final class LeviaramPushback {
             actionTicks = 0;
             // While it aims a beam or throws mines, only the tail swings.
             boss.setTailSpin(true, !boss.isPerformingBeam() && !boss.isPerformingWaterMines());
+            boss.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1, 0.5F);
         } else if (!boss.isPerformingBeam()) {
             actionTicks = 0;
             strikeTarget = longest.getUUID();
             boss.setStrikeTargetId(longest.getId());
+            boss.playSound(SoundEvents.TRIDENT_THROW, 1, 0.7F);
         }
     }
 
@@ -238,7 +240,7 @@ final class LeviaramPushback {
     private void showStrikeBubbles(ServerLevel level, Vec3 target) {
         Vec3 chest = boss.getBoundingBox().getCenter();
         level.playSound(null, chest.x, chest.y, chest.z,
-                SoundEvents.PLAYER_SPLASH_HIGH_SPEED, SoundSource.HOSTILE, 0.8F, 1.2F);
+                SoundEvents.TRIDENT_RIPTIDE_1, SoundSource.HOSTILE, 0.8F, 1.2F);
         Vec3 way = target.subtract(chest);
         Vec3 direction = way.normalize();
         Vec3 end = chest.add(direction.scale(Math.min(way.length(), WaterSheeperConfig.WATER_TAIL_SPIN_RADIUS.get())));
