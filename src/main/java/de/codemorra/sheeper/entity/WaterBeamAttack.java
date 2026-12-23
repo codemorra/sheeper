@@ -1,21 +1,13 @@
 package de.codemorra.sheeper.entity;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
-
 import javax.annotation.Nullable;
 
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.config.SheeperConfig;
-import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -27,7 +19,7 @@ final class WaterBeamAttack {
     /** Nearer than this to the trident's tip, a target no longer steers the beam. */
     private static final double MINIMUM_AIM_DISTANCE = 0.5D;
     private final LeviaramEntity boss;
-    private final Map<UUID, Integer> damageCooldowns = new HashMap<>();
+    private final WaterContactCooldowns damageCooldowns = new WaterContactCooldowns();
     @Nullable
     private Vec3 aimPosition;
     private int preparationTicks;
@@ -78,8 +70,7 @@ final class WaterBeamAttack {
             return false;
         }
         // Cooldowns advance even while a player is outside the beam or arena.
-        damageCooldowns.replaceAll((id, ticks) -> ticks - 1);
-        damageCooldowns.values().removeIf(ticks -> ticks <= 0);
+        damageCooldowns.tick();
         if (aimPosition == null) {
             aimPosition = target.getEyePosition();
         } else {
@@ -103,7 +94,7 @@ final class WaterBeamAttack {
         Vec3 start = boss.getTridentTip(1);
         // Target movement controls direction only; length grows to a fixed range.
         Vec3 unit = direction(start);
-        Vec3 tip = loadedTip(start, unit, beamLength);
+        Vec3 tip = WaterAttackBlocks.loadedTip(boss, start, unit, beamLength);
         Vec3 end = WaterAttackBlocks.clipBeam(boss, start, tip).getLocation();
         if (end.distanceToSqr(start) < 1.0E-6D || !boss.isInFrontOfTerrain(start)) {
             // The trident reaches into or through a wall, which must not let the beam out on its other side.
@@ -127,13 +118,7 @@ final class WaterBeamAttack {
             if (!bounds.contains(start) && bounds.clip(start, end).isEmpty()) {
                 continue;
             }
-            // First contact is immediate. Only accepted damage starts the next
-            // one-second interval; invulnerability must not consume that interval.
-            if (!damageCooldowns.containsKey(player.getUUID())
-                    && player.hurt(DamageSource.mobAttack(boss),
-                            WaterSheeperConfig.WATER_BEAM_DAMAGE_PER_SECOND.get().floatValue())) {
-                damageCooldowns.put(player.getUUID(), 20);
-            }
+            damageCooldowns.hurt(boss, player, WaterSheeperConfig.WATER_BEAM_DAMAGE_PER_SECOND.get());
         }
         return --remainingAttackTicks > 0;
     }
@@ -146,44 +131,6 @@ final class WaterBeamAttack {
             way = ahead.lengthSqr() < 1.0E-8D ? boss.getLookAngle() : ahead;
         }
         return way.normalize();
-    }
-
-    /**
-     * Stops before an unloaded chunk instead of letting a long collision ray load
-     * terrain, and where the fight area ends (arena edge, portal cave). The beam
-     * also crosses the water surface. At chunk corners, both adjacent columns must
-     * also be loaded.
-     */
-    private Vec3 loadedTip(Vec3 start, Vec3 direction, double length) {
-        Vec3 end = start;
-        for (double distance = Math.min(0.5D, length); distance <= length; distance += 0.5D) {
-            Vec3 candidate = start.add(direction.scale(distance));
-            if (!isSegmentLoaded(end, candidate) || !boss.containsAttackPoint(candidate)) {
-                return end;
-            }
-            end = candidate;
-        }
-        Vec3 tip = start.add(direction.scale(length));
-        return isSegmentLoaded(end, tip) && boss.containsAttackPoint(tip) ? tip : end;
-    }
-
-    /**
-     * Checks every chunk touched by one short ray step, including diagonal
-     * crossings.
-     */
-    private boolean isSegmentLoaded(Vec3 from, Vec3 to) {
-        BlockPos first = new BlockPos(from);
-        BlockPos second = new BlockPos(to);
-        for (int x = Math.min(first.getX() >> 4, second.getX() >> 4); x <= Math.max(first.getX() >> 4,
-                second.getX() >> 4); x++) {
-            for (int z = Math.min(first.getZ() >> 4, second.getZ() >> 4); z <= Math.max(first.getZ() >> 4,
-                    second.getZ() >> 4); z++) {
-                if (!WaterAttackBlocks.isLoaded((ServerLevel) boss.level, new BlockPos(x * 16, 0, z * 16))) {
-                    return false;
-                }
-            }
-        }
-        return true;
     }
 
     /**
@@ -210,14 +157,7 @@ final class WaterBeamAttack {
             tag.putDouble("AimY", aimPosition.y);
             tag.putDouble("AimZ", aimPosition.z);
         }
-        ListTag contacts = new ListTag();
-        damageCooldowns.forEach((id, ticks) -> {
-            CompoundTag entry = new CompoundTag();
-            entry.putUUID("Player", id);
-            entry.putInt("Ticks", ticks);
-            contacts.add(entry);
-        });
-        tag.put("DamageCooldowns", contacts);
+        tag.put("DamageCooldowns", damageCooldowns.save());
         return tag;
     }
 
@@ -240,15 +180,6 @@ final class WaterBeamAttack {
                 aimPosition = savedAim;
             }
         }
-        damageCooldowns.clear();
-        for (Tag value : tag.getList("DamageCooldowns", Tag.TAG_COMPOUND)) {
-            CompoundTag entry = (CompoundTag) value;
-            if (entry.hasUUID("Player")) {
-                int remaining = Math.max(0, Math.min(20, entry.getInt("Ticks")));
-                if (remaining > 0) {
-                    damageCooldowns.put(entry.getUUID("Player"), remaining);
-                }
-            }
-        }
+        damageCooldowns.load(tag.getList("DamageCooldowns", Tag.TAG_COMPOUND));
     }
 }

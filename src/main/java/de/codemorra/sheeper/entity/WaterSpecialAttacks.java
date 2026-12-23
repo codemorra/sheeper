@@ -15,16 +15,18 @@ import net.minecraft.util.Mth;
  */
 final class WaterSpecialAttacks {
     private enum Special {
-        NONE, MINES, MAELSTROM
+        NONE, MINES, MAELSTROM, WATER_ORB
     }
 
     private final LeviaramEntity boss;
     private final WaterMaelstromAttack maelstrom;
     private final WaterMineAttack mines;
+    private final WaterOrbAttack orb;
     private int recoveryTicks;
     private Special lastSpecial = Special.NONE;
     private int maelstromCooldown = -1;
     private int mineCooldown;
+    private int orbCooldown;
 
     /**
      * @param boss owner whose default attack and movement are coordinated with
@@ -34,6 +36,7 @@ final class WaterSpecialAttacks {
         this.boss = boss;
         maelstrom = new WaterMaelstromAttack(boss);
         mines = new WaterMineAttack(boss);
+        orb = new WaterOrbAttack(boss);
     }
 
     /**
@@ -53,6 +56,9 @@ final class WaterSpecialAttacks {
             if (mines.isActive()) {
                 finishMines();
             }
+            if (orb.isActive()) {
+                finishOrb();
+            }
             return;
         }
         if (maelstromCooldown < 0) {
@@ -65,6 +71,9 @@ final class WaterSpecialAttacks {
         if (mineCooldown > 0) {
             mineCooldown--;
         }
+        if (orbCooldown > 0) {
+            orbCooldown--;
+        }
         if (recoveryTicks > 0 && --recoveryTicks == 0) {
             defaultAttack.resumeAfterSpecial();
         }
@@ -74,6 +83,9 @@ final class WaterSpecialAttacks {
     private void stopDisabledAttacks() {
         if (!WaterSheeperConfig.WATER_MINES_ENABLED.get() && mines.isActive()) {
             finishMines();
+        }
+        if (!WaterSheeperConfig.WATER_ORB_ENABLED.get() && orb.isActive()) {
+            finishOrb();
         }
         if (!WaterSheeperConfig.WATER_MAELSTROM_ENABLED.get()) {
             if (maelstrom.isActive()) {
@@ -96,20 +108,24 @@ final class WaterSpecialAttacks {
         }
         boolean minesEnabled = WaterSheeperConfig.WATER_MINES_ENABLED.get();
         boolean maelstromEnabled = WaterSheeperConfig.WATER_MAELSTROM_ENABLED.get();
+        boolean orbEnabled = WaterSheeperConfig.WATER_ORB_ENABLED.get();
         // Isolating one special for playtesting must still allow later casts after cooldown.
-        int enabledCount = (minesEnabled ? 1 : 0) + (maelstromEnabled ? 1 : 0);
+        int enabledCount = (minesEnabled ? 1 : 0) + (maelstromEnabled ? 1 : 0) + (orbEnabled ? 1 : 0);
         Special excluded = enabledCount > 1 ? lastSpecial : Special.NONE;
         boolean minesReady = minesEnabled && excluded != Special.MINES && mineCooldown == 0;
         boolean maelstromReady = maelstromEnabled && excluded != Special.MAELSTROM && maelstromCooldown == 0
                 && (!defaultAttack.isClosingOnTarget()
                 || defaultAttack.getMeleeTicks() >= SheeperConfig
                         .secondsToTicks(WaterSheeperConfig.WATER_MAELSTROM_MELEE_DELAY.get()));
-        var choices = new ArrayList<Special>(2);
+        var choices = new ArrayList<Special>(3);
         if (minesReady) {
             choices.add(Special.MINES);
         }
         if (maelstromReady) {
             choices.add(Special.MAELSTROM);
+        }
+        if (orbEnabled && excluded != Special.WATER_ORB && orbCooldown == 0) {
+            choices.add(Special.WATER_ORB);
         }
         while (!choices.isEmpty()) {
             switch (choices.remove(boss.getRandom().nextInt(choices.size()))) {
@@ -123,6 +139,12 @@ final class WaterSpecialAttacks {
                     }
                     // A blocked center leaves the other specials eligible this tick.
                     maelstromCooldown = SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_MAELSTROM_COOLDOWN.get());
+                }
+                case WATER_ORB -> {
+                    // Without room for the orb the other specials stay eligible this tick.
+                    if (orb.start()) {
+                        return;
+                    }
                 }
                 case NONE -> throw new IllegalStateException("No special attack selected");
             }
@@ -150,12 +172,15 @@ final class WaterSpecialAttacks {
                 finishMines();
             }
         }
+        if (orb.isActive() && !orb.tick(boss.getCombatParticipants())) {
+            finishOrb();
+        }
         maelstrom.tickEffects();
     }
 
-    /** @return whether a dodge can run without interrupting Maelstrom */
+    /** @return whether a dodge can run without interrupting Maelstrom or the water orb */
     boolean allowsProjectileDodge() {
-        return !maelstrom.isActive() && !maelstrom.hasExpandingWave();
+        return !maelstrom.isActive() && !maelstrom.hasExpandingWave() && !orb.isActive();
     }
 
     /**
@@ -177,6 +202,11 @@ final class WaterSpecialAttacks {
         return mines.isActive();
     }
 
+    /** @return whether the boss sinks for the water orb or holds it, without its recovery */
+    boolean isOrbActive() {
+        return orb.isActive();
+    }
+
     /** @return whether Maelstrom still grants immunity before its impact */
     boolean isMaelstromImmune() {
         return maelstrom.isImmune();
@@ -187,12 +217,12 @@ final class WaterSpecialAttacks {
      *         special
      */
     boolean locksMovement() {
-        return maelstrom.isStationary();
+        return maelstrom.isStationary() || orb.isStationary();
     }
 
     /** @return whether the default attack's rounds must pause */
     boolean suppressesDefault() {
-        return maelstrom.isActive() || mines.isActive() || recoveryTicks > 0;
+        return maelstrom.isActive() || mines.isActive() || orb.isActive() || recoveryTicks > 0;
     }
 
     private void finishMaelstrom() {
@@ -215,6 +245,12 @@ final class WaterSpecialAttacks {
         beginRecovery(Special.MINES, WaterSheeperConfig.WATER_MINES_RECOVERY.get());
     }
 
+    private void finishOrb() {
+        orb.stop();
+        orbCooldown = SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_ORB_COOLDOWN.get());
+        beginRecovery(Special.WATER_ORB, WaterSheeperConfig.WATER_ORB_RECOVERY.get());
+    }
+
     /**
      * Resets specials after full recovery, including Maelstrom's initial cooldown.
      */
@@ -225,6 +261,8 @@ final class WaterSpecialAttacks {
         maelstromCooldown = -1;
         mines.clear();
         mineCooldown = 0;
+        orb.stop();
+        orbCooldown = 0;
     }
 
     /** @return active specials and independent recovery/cooldown timers */
@@ -236,6 +274,8 @@ final class WaterSpecialAttacks {
         tag.put("Maelstrom", maelstrom.save());
         tag.putInt("MineCooldown", mineCooldown);
         tag.put("Mines", mines.save());
+        tag.putInt("OrbCooldown", orbCooldown);
+        tag.put("Orb", orb.save());
         return tag;
     }
 
@@ -255,9 +295,13 @@ final class WaterSpecialAttacks {
                 : -1;
         maelstrom.load(tag.getCompound("Maelstrom"));
         mineCooldown = Mth.clamp(tag.getInt("MineCooldown"), 0, 2400);
+        orbCooldown = Mth.clamp(tag.getInt("OrbCooldown"), 0, 6000);
         // Malformed or old state must never resume two specials together.
         if (!maelstrom.isActive()) {
             mines.load(tag.getCompound("Mines"));
+            if (!mines.isActive()) {
+                orb.load(tag.getCompound("Orb"));
+            }
         }
     }
 }

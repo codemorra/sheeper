@@ -111,14 +111,17 @@ final class LeviaramPushback {
         }
     }
 
-    /** Starts the spin or, without a tail, the strike at the given player, unless the beam occupies the trident. */
+    /**
+     * Starts the spin or, without a tail, the strike at the given player, unless beam or water orb occupy the trident.
+     */
     private void start(ServerPlayer longest, boolean hasTail) {
         if (hasTail) {
             actionTicks = 0;
-            // While it aims a beam or throws mines, only the tail swings.
-            boss.setTailSpin(true, !boss.isPerformingBeam() && !boss.isPerformingWaterMines());
+            // While it aims a beam, throws mines or holds the water orb, only the tail swings.
+            boss.setTailSpin(true, !boss.isPerformingBeam() && !boss.isPerformingWaterMines()
+                    && !boss.isPerformingWaterOrb());
             boss.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1, 0.5F);
-        } else if (!boss.isPerformingBeam()) {
+        } else if (!boss.isPerformingBeam() && !boss.isPerformingWaterOrb()) {
             actionTicks = 0;
             strikeTarget = longest.getUUID();
             boss.setStrikeTargetId(longest.getId());

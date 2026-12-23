@@ -192,7 +192,8 @@ public final class WaterSheeperConfig {
 
     public static final ForgeConfigSpec.DoubleValue WATER_SPEED_LOSS_PER_SEGMENT = BUILDER
             .comment("Percent of its full speed the boss loses with each severed tail segment, in every movement:",
-                    "circling, sprinting, idling, returning home, approaching the maelstrom and travelling as bubbles.",
+                    "circling, sprinting, idling, returning home, approaching the maelstrom, sinking for the water",
+                    "orb and travelling as bubbles.",
                     "0 keeps the speed; at most 19, so the boss keeps some speed without its tail. Applies at once.")
             .defineInRange("boss.body.speedLossPercentPerSegment", 10.0, 0.0, 19.0);
 
@@ -355,6 +356,55 @@ public final class WaterSheeperConfig {
             .comment("Upward launch velocity in blocks per tick from a mine's pressure wave.",
                     "0 disables upward launch from mines.")
             .defineInRange("boss.attacks.mines.upwardSpeedBlocksPerTick", 1.0, 0.0, 3.9);
+
+    /** Water orb attack. */
+    public static final ForgeConfigSpec.BooleanValue WATER_ORB_ENABLED = BUILDER
+            .comment("Enables the water orb special attack: the boss stands still and holds an orb above its trident,",
+                    "from which beams wander through the arena without aiming at anyone. Terrain gives cover.",
+                    "Switching it off ends a running orb.")
+            .define("boss.attacks.waterOrb.enabled", true);
+
+    public static final ForgeConfigSpec.DoubleValue WATER_ORB_COOLDOWN = BUILDER
+            .comment("Cooldown in seconds after the orb's beams end. The orb is ready at the start of a fight.")
+            .defineInRange("boss.attacks.waterOrb.cooldownSeconds", 30.0, 1.0, 300.0);
+
+    public static final ForgeConfigSpec.DoubleValue WATER_ORB_PREPARATION = BUILDER
+            .comment("Warning seconds during which the orb grows before its beams appear. Applies from the next orb.")
+            .defineInRange("boss.attacks.waterOrb.preparationSeconds", 2.0, 0.1, 5.0);
+
+    public static final ForgeConfigSpec.DoubleValue WATER_ORB_DURATION = BUILDER
+            .comment("Seconds the orb's beams last. Applies from the next orb.")
+            .defineInRange("boss.attacks.waterOrb.durationSeconds", 10.0, 0.5, 60.0);
+
+    public static final ForgeConfigSpec.DoubleValue WATER_ORB_RECOVERY = BUILDER
+            .comment("Seconds after the orb's beams end before the boss resumes its normal attacks.")
+            .defineInRange("boss.attacks.waterOrb.recoverySeconds", 2.0, 0.1, 5.0);
+
+    public static final ForgeConfigSpec.IntValue WATER_ORB_BEAM_COUNT = BUILDER
+            .comment("Number of beams. Three quarters of them stay within 30 degrees above or below the horizontal,",
+                    "the others wander in all directions; all of them keep apart from each other.",
+                    "Applies from the next orb.")
+            .defineInRange("boss.attacks.waterOrb.beamCount", 16, 1, 32);
+
+    public static final ForgeConfigSpec.DoubleValue WATER_ORB_BEAM_DIAMETER = BUILDER
+            .comment("Thickness of the beams in blocks. Above 2.5 the orb grows with it and needs more open water.",
+                    "Applies from the next orb.")
+            .defineInRange("boss.attacks.waterOrb.beamDiameterBlocks", 1.25, 0.5, 6.0);
+
+    public static final ForgeConfigSpec.DoubleValue WATER_ORB_BEAM_SPEED = BUILDER
+            .comment("How fast each beam turns, in degrees per second. 0 keeps the beams still.",
+                    "Applies from the next orb.")
+            .defineInRange("boss.attacks.waterOrb.beamSpeedDegreesPerSecond", 35.0, 0.0, 90.0);
+
+    public static final ForgeConfigSpec.DoubleValue WATER_ORB_RANGE = BUILDER
+            .comment("Maximum reach of the beams in blocks. Solid blocks and the arena boundary can shorten it.",
+                    "Applies from the next orb.")
+            .defineInRange("boss.attacks.waterOrb.rangeBlocks", 50.0, 1.0, 128.0);
+
+    public static final ForgeConfigSpec.DoubleValue WATER_ORB_DAMAGE_PER_SECOND = BUILDER
+            .comment("Damage in health points on first contact with a beam, then at least one second after the last",
+                    "accepted hit, however many beams touch the player. 0 disables damage. Applies at once.")
+            .defineInRange("boss.attacks.waterOrb.damagePerSecond", 4.0, 0.0, 20.0);
 
     /** Maelstrom preparation. */
     public static final ForgeConfigSpec.BooleanValue WATER_MAELSTROM_ENABLED = BUILDER

@@ -8,6 +8,7 @@ import de.codemorra.sheeper.world.ArenaWater;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.util.Mth;
@@ -27,6 +28,48 @@ final class WaterAttackBlocks {
     /** Clips a beam at the first block in its way. */
     static BlockHitResult clipBeam(LeviaramEntity boss, Vec3 start, Vec3 end) {
         return boss.level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
+    }
+
+    /**
+     * Follows a beam only as far as its chunks are loaded, instead of letting a long collision ray load terrain, and
+     * within the fight area (arena edge, portal cave). The beam also crosses the water surface.
+     *
+     * @param direction the beam's unit direction
+     * @param length the beam's full length
+     * @return the point where the beam ends before any terrain shortens it
+     */
+    static Vec3 loadedTip(LeviaramEntity boss, Vec3 start, Vec3 direction, double length) {
+        Vec3 end = start;
+        for (double distance = Math.min(0.5D, length); distance <= length; distance += 0.5D) {
+            Vec3 candidate = start.add(direction.scale(distance));
+            if (!isSegmentLoaded(boss, end, candidate) || !boss.containsAttackPoint(candidate)) {
+                return end;
+            }
+            end = candidate;
+        }
+        Vec3 tip = start.add(direction.scale(length));
+        return isSegmentLoaded(boss, end, tip) && boss.containsAttackPoint(tip) ? tip : end;
+    }
+
+    /** Checks every chunk touched by one short ray step; at chunk corners both adjacent columns must be loaded. */
+    private static boolean isSegmentLoaded(LeviaramEntity boss, Vec3 from, Vec3 to) {
+        return chunksLoaded((ServerLevel) boss.level, new AABB(from, to));
+    }
+
+    /** Returns the point of a segment nearest to another point. */
+    static Vec3 nearestOnSegment(Vec3 start, Vec3 end, Vec3 point) {
+        Vec3 segment = end.subtract(start);
+        double lengthSquared = segment.lengthSqr();
+        double fraction = lengthSquared < 1.0E-8D ? 0
+                : Mth.clamp(point.subtract(start).dot(segment) / lengthSquared, 0, 1);
+        return start.add(segment.scale(fraction));
+    }
+
+    /** Returns the point of a player's body nearest to another point. */
+    static Vec3 nearestBodyPoint(Vec3 point, ServerPlayer player) {
+        AABB box = player.getBoundingBox();
+        return new Vec3(Mth.clamp(point.x, box.minX, box.maxX), Mth.clamp(point.y, box.minY, box.maxY),
+                Mth.clamp(point.z, box.minZ, box.maxZ));
     }
 
     /** Traces blast cover only through terrain the server already has loaded. */

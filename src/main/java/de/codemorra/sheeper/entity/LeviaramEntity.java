@@ -96,6 +96,9 @@ public class LeviaramEntity extends ElementalBossEntity {
             .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_BEAM_Z = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
+    /** Settings and start of the water orb, see {@link #showWaterOrb}; empty without one. */
+    private static final EntityDataAccessor<CompoundTag> DATA_WATER_ORB = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private static final EntityDataAccessor<Boolean> DATA_COMBAT_READY = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_DEATH_TICKS = SynchedEntityData
@@ -139,6 +142,7 @@ public class LeviaramEntity extends ElementalBossEntity {
     private Vec3 previousBeamEnd;
     @Nullable
     private Vec3 beamEnd;
+    private final WaterOrbDisplay waterOrb = new WaterOrbDisplay(this);
     private float previousMaelstromRotation;
     private int previousBubbleFade;
     private int bubbleFade;
@@ -419,6 +423,7 @@ public class LeviaramEntity extends ElementalBossEntity {
         entityData.define(DATA_BEAM_X, 0.0F);
         entityData.define(DATA_BEAM_Y, 0.0F);
         entityData.define(DATA_BEAM_Z, 0.0F);
+        entityData.define(DATA_WATER_ORB, new CompoundTag());
         entityData.define(DATA_BUBBLE_FORM, false);
         entityData.define(DATA_EVADING, false);
         entityData.define(DATA_TAIL_SPIN, false);
@@ -668,10 +673,62 @@ public class LeviaramEntity extends ElementalBossEntity {
     }
 
     /**
+     * Synchronizes the water orb. Clients follow it by the game time of its start, so nothing changes from tick to
+     * tick while it runs.
+     *
+     * @param settings the orb's fixed settings
+     * @param age ticks since it began to form
+     */
+    void showWaterOrb(WaterOrbSettings settings, int age) {
+        // Only differences to the game time count, so the shortened value may wrap around.
+        int start = (int) level.getGameTime() - age;
+        CompoundTag shown = getWaterOrbData();
+        if (shown.isEmpty() || shown.getInt("Start") != start) {
+            CompoundTag tag = settings.save();
+            tag.putInt("Start", start);
+            entityData.set(DATA_WATER_ORB, tag);
+        }
+    }
+
+    void hideWaterOrb() {
+        if (isHoldingWaterOrb()) {
+            entityData.set(DATA_WATER_ORB, new CompoundTag());
+        }
+    }
+
+    CompoundTag getWaterOrbData() {
+        return entityData.get(DATA_WATER_ORB);
+    }
+
+    /** @return whether the water orb forms or fires above the raised trident, on both sides */
+    boolean isHoldingWaterOrb() {
+        return !getWaterOrbData().isEmpty();
+    }
+
+    /** @return the water orb as this client draws it */
+    public WaterOrbDisplay getWaterOrb() {
+        return waterOrb;
+    }
+
+    /**
+     * @param feet the boss's feet position
+     * @param radius the grown orb's radius
+     * @return the orb's center: above the body's middle, resting on the raised trident's tip
+     */
+    Vec3 getWaterOrbCenter(Vec3 feet, double radius) {
+        return feet.add(0, posture.raisedTridentHeight() + 0.85 * radius, 0);
+    }
+
+    /** @return whether the boss sinks for the water orb or holds it, without its recovery */
+    public boolean isPerformingWaterOrb() {
+        return specialAttacks.isOrbActive();
+    }
+
+    /**
      * Stops swimming at the current depth while retaining ordinary falling physics
      * outside water.
      */
-    private void stopMovement() {
+    void stopMovement() {
         getNavigation().stop();
         Vec3 velocity = getDeltaMovement();
         setDeltaMovement(0.0D, isInArenaWater() ? 0 : velocity.y, 0.0D);
@@ -828,6 +885,11 @@ public class LeviaramEntity extends ElementalBossEntity {
      */
     public boolean canSwimAt(Vec3 point) {
         return canSwimAt(point, getBoundingBox().move(point.subtract(position())));
+    }
+
+    /** Returns whether a box lies entirely in the arena's open water. */
+    boolean isOpenWater(AABB box) {
+        return waterBody() != null && waterBody.fits(this, box);
     }
 
     /** Checks whether the normal body can safely materialize at the given feet position. */
@@ -1215,6 +1277,7 @@ public class LeviaramEntity extends ElementalBossEntity {
         tail.tick();
         if (level.isClientSide) {
             tickSinkingSegments();
+            waterOrb.tick();
         }
         if (level.isClientSide && isAlive()) {
             tickBubbleAnimation();
@@ -1313,7 +1376,7 @@ public class LeviaramEntity extends ElementalBossEntity {
      * Shows an impact only when the synchronized tip actually touches solid
      * terrain.
      */
-    private void spawnBeamImpactBubbles(Vec3 tip, Vec3 direction) {
+    void spawnBeamImpactBubbles(Vec3 tip, Vec3 direction) {
         Vec3 step = direction.normalize().scale(0.2D);
         var hit = level.clip(new ClipContext(tip.subtract(step), tip.add(step),
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));

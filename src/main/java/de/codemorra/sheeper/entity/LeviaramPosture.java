@@ -8,8 +8,9 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Moves Leviaram's upper body: it leans with the swimming speed, turns to the target of an attack while the tail keeps
- * following the swimming direction, throws with the left arm and aims the trident with the right one. Server and
- * client each run it on the same synchronized state, so attacks leave from where the client draws hand and trident.
+ * following the swimming direction, throws with the left arm and aims or raises the trident with the right one.
+ * Server and client each run it on the same synchronized state, so attacks leave from where the client draws hand and
+ * trident.
  */
 final class LeviaramPosture {
     /** What the default attack does with the upper body; synchronized by its order. */
@@ -55,6 +56,8 @@ final class LeviaramPosture {
     private static final float THROWN_LEFT_ARM = -1.5F;
     /** The right arm behind the levelled trident during a beam; it follows half of the target's height. */
     private static final float BEAM_ARM = -0.5F;
+    /** The right arm holding the upright trident high below the water orb. */
+    private static final float RAISED_ARM = -2.7F;
     /** The right arm in a trident strike: drawn back and thrust forward at a target on the same height. */
     private static final float DRAWN_ARM = 0.6F;
     private static final float THRUST_ARM = -1.5F;
@@ -113,7 +116,8 @@ final class LeviaramPosture {
         float leftArm = approach(current.leftArm, throwing, ARM_STEP);
         current = new Motion(lean(), turn, pitch(current.pitch, aim), pitch(current.strikePitch, strikeAim),
                 current.focus + ((aim == null ? 0 : 1) - current.focus) * TURN_SMOOTHING,
-                approach(current.beam, stance == Stance.BEAM, ARM_STEP), leftArm,
+                approach(current.beam, stance == Stance.BEAM, ARM_STEP),
+                approach(current.raise, boss.isHoldingWaterOrb(), ARM_STEP), leftArm,
                 released && leftArm > 0 ? Math.min(1, current.release + RELEASE_STEP) : 0,
                 stance == Stance.DRAW ? Math.min(1, current.formed + 1F / DRAW_TICKS) : 0);
     }
@@ -160,7 +164,7 @@ final class LeviaramPosture {
 
     /** @return whether an arm or the trident is stretched out beyond the carried pose */
     boolean isReaching() {
-        return strikeTicks > 0 || current.beam > 0 || current.leftArm > 0;
+        return strikeTicks > 0 || current.beam > 0 || current.raise > 0 || current.leftArm > 0;
     }
 
     /**
@@ -208,8 +212,14 @@ final class LeviaramPosture {
         return aimedPose(feet, aim).leftHand(feet, yawTo(feet, aim), boss.getSizeMultiplier());
     }
 
+    /** Returns how high above the feet the trident's tip is once it is fully raised. */
+    double raisedTridentHeight() {
+        return compose(new Motion(0, 0, 0, 0, 0, 0, 1, 0, 0, 0), 0, 0)
+                .tridentTip(Vec3.ZERO, 0, boss.getSizeMultiplier()).y;
+    }
+
     private LeviaramPose aimedPose(Vec3 feet, Vec3 aim) {
-        return compose(new Motion(0, 0, pitchTo(feet, aim), 0, 1, 1, 1, 0, 1), 0, 0);
+        return compose(new Motion(0, 0, pitchTo(feet, aim), 0, 1, 1, 0, 1, 0, 1), 0, 0);
     }
 
     /** Turns the motion's progress values into the angles of torso, arms and trident. */
@@ -218,12 +228,17 @@ final class LeviaramPosture {
         float waist = Mth.lerp(strike, motion.lean * FULL_LEAN * Mth.cos(motion.turn * Mth.DEG_TO_RAD),
                 Mth.lerp(thrust, DRAWN_LEAN, THRUST_LEAN));
         float beam = ease(motion.beam);
-        float rightAim = Math.max(strike, beam);
-        // Beam and strike never start together, but one may still return while the other begins.
-        float strikeShare = rightAim == 0 ? 0 : strike / (strike + beam);
-        float rightArm = Mth.lerp(strikeShare, BEAM_ARM + motion.pitch / 2 - waist,
-                Mth.lerp(thrust, DRAWN_ARM, THRUST_ARM + motion.strikePitch - waist));
-        float trident = Mth.HALF_PI - waist + Mth.lerp(strikeShare, motion.pitch, motion.strikePitch);
+        float raise = ease(motion.raise);
+        float rightAim = Math.max(strike, Math.max(beam, raise));
+        // Beam, strike and raising never start together, but one may still return while another begins.
+        float strikeShare = rightAim == 0 ? 0 : strike / (strike + beam + raise);
+        float raiseShare = rightAim == 0 ? 0 : raise / (strike + beam + raise);
+        float beamShare = 1 - strikeShare - raiseShare;
+        float rightArm = beamShare * (BEAM_ARM + motion.pitch / 2 - waist)
+                + strikeShare * Mth.lerp(thrust, DRAWN_ARM, THRUST_ARM + motion.strikePitch - waist)
+                + raiseShare * (RAISED_ARM - waist);
+        float trident = beamShare * (Mth.HALF_PI + motion.pitch)
+                + strikeShare * (Mth.HALF_PI + motion.strikePitch) - waist;
         float leftAim = ease(motion.leftArm);
         float leftArm = Mth.lerp(ease(motion.release), DRAWN_LEFT_ARM, THROWN_LEFT_ARM + motion.pitch - waist);
         return new LeviaramPose(waist, motion.turn, motion.focus, motion.pitch, rightAim,
@@ -241,18 +256,19 @@ final class LeviaramPosture {
      * radians, and the progress of the other movements from 0 to 1.
      */
     private record Motion(float lean, float turn, float pitch, float strikePitch, float focus, float beam,
-            float leftArm, float release, float formed) {
-        static final Motion REST = new Motion(0, 0, 0, 0, 0, 0, 0, 0, 0);
+            float raise, float leftArm, float release, float formed) {
+        static final Motion REST = new Motion(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
         Motion withTurn(float changed) {
-            return new Motion(lean, changed, pitch, strikePitch, focus, beam, leftArm, release, formed);
+            return new Motion(lean, changed, pitch, strikePitch, focus, beam, raise, leftArm, release, formed);
         }
 
         Motion lerp(Motion next, float progress) {
             return new Motion(Mth.lerp(progress, lean, next.lean), Mth.lerp(progress, turn, next.turn),
                     Mth.lerp(progress, pitch, next.pitch), Mth.lerp(progress, strikePitch, next.strikePitch),
                     Mth.lerp(progress, focus, next.focus), Mth.lerp(progress, beam, next.beam),
-                    Mth.lerp(progress, leftArm, next.leftArm), Mth.lerp(progress, release, next.release),
+                    Mth.lerp(progress, raise, next.raise), Mth.lerp(progress, leftArm, next.leftArm),
+                    Mth.lerp(progress, release, next.release),
                     Mth.lerp(progress, formed, next.formed));
         }
     }
