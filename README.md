@@ -64,13 +64,20 @@ The Lightning Sheeper still builds a local arena around itself:
 An underwater serpent with an upright upper body, a ram's head, a trident, and a tail of five segments.
 
 - Swims only in the arena's water, but targets players at the surface, on land, and in the air. The arena's air vents restore air and give a lift.
-- The boss circles players and fires water projectiles. It slips through narrow openings as a cloud of bubbles.
+- The boss circles players while it attacks and slips through narrow openings as a cloud of bubbles.
+- **Rounds:** it fights two or three rounds, then uses a special attack. In each round it throws four to six water projectiles at one player, then fires a beam, at another player if it can. Both need a clear line, so terrain gives cover. After 10 seconds without a player it can hit, the round counts as done, so hiding does not hold back the special attacks.
+- **Projectiles:** its left arm stretches out to the side before every throw, while the projectile forms in its hand.
+- **Water beam:** a ball of water grows at the trident's tip for a second. Then the beam follows its target for 4 to 6 seconds, while the boss swims at half speed and does not dodge.
 - **Tail:** every part of the body can be hit. Hits on the last remaining segment sever it once they have removed 6 percent of the boss's maximum health. Each lost segment slows the boss, lengthens the pause between its dodges, and weakens its tail spin. The tail regrows only when the boss fully recovers.
 - **Dodge:** it slithers out of a projectile's way and takes no damage meanwhile.
 - **Tail spin:** staying within 5.5 blocks of its body or tail for 2 seconds triggers a spin that damages and knocks away everyone in reach, downward if they are below it. Leaving or taking cover resets the time.
 - **Trident strike:** without a tail it strikes with its trident instead, only at the player who has stayed close the longest. Getting out of reach or behind cover before the thrust avoids it.
-- A warned water beam tracks its target. Staggered mines burst and send out pushing waves.
-- **Maelstrom** forms at the arena's center, pulls swimmers inward, then sends a damaging wave out to the arena's edge. The boss is vulnerable after impact.
+
+Special attacks come in random order, never the same one twice in a row:
+
+- **Mines** appear around the arena one after another, burst, and send out pushing waves.
+- **Water orb:** the boss stands still and forms an orb above its raised trident for 2 seconds. Then 16 beams wander from it through the arena for 10 seconds without aiming at anyone. Terrain gives cover. The boss does not dodge until the beams end.
+- **Maelstrom:** the boss swims to the arena's center, circles there, and rises while its vortex pulls swimmers inward, taking no damage. Then it tips over, dives, and rams its trident into the ground, which sends a damaging wave outward. From the impact on it can be hurt again, and it stays in place until it has pulled the trident out.
 
 ### Lightning Sheeper
 
@@ -248,7 +255,7 @@ With a shader pack (not OptiFine's internal shader):
 | `<world>/serverconfig/sheeper/general.toml` | Regular Sheeper, spawning, breeding, wool, carpets, and mutton |
 | `<world>/serverconfig/sheeper/arenas.toml` | Rules shared by all arenas: special layout share, layout unlocks, limiting configured cores to the random ranges, the rescue in hardcore worlds and from `/kill` (`arena.rescue.hardcoreEnabled`, `arena.rescue.killCommandEnabled`), the bosses' entry window (`boss.entryWindow.enabled`, `boss.entryWindow.seconds`) |
 | `<world>/serverconfig/sheeper/lava.toml` | Lava Sheeper; lava arena area, layouts, lava forms, and geysers |
-| `<world>/serverconfig/sheeper/water.toml` | Water boss with its body (`boss.body`: severing the tail and its effect on speed), attacks, recovery, and health scaling (`boss.healthScaling.exceedHealthLimit` lifts the 1024 limit); water arena area, depth, layouts, air vents, and air supply |
+| `<world>/serverconfig/sheeper/water.toml` | Water boss with its body (`boss.body`: severing the tail and its effect on speed), attacks (`boss.attacks`: number of rounds, special attacks on or off), recovery, and health scaling (`boss.healthScaling.exceedHealthLimit` lifts the 1024 limit); water arena area, depth, layouts, air vents, and air supply |
 | `<world>/serverconfig/sheeper/lightning.toml` | Lightning boss and its attacks; lightning arena area, layouts, water share, and quicksand |
 | `config/sheeper-client.toml` | Local visuals, particles, and sound volumes |
 
