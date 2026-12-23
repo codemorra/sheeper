@@ -36,6 +36,7 @@ import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
@@ -43,15 +44,20 @@ import net.minecraft.world.phys.shapes.CollisionContext;
  * Leviaram in a built reef, one arena for the whole flow because each arena scene costs its build and
  * cleanup: where a summon is admitted, who fights and may hurt the boss through its body and tail, the entry rules
  * with window, lock, recovery and fight start, severing the tail and its regrowth on the return to its home zone,
- * health scaling, its bar, swimming, the rescue of players from lethal hits, reload and victory. The arena's entry
- * rules advance by explicit arena ticks, so the flow runs within one game tick. {@link LeviaramCombatGameTests} covers
- * its defense.
+ * health scaling, its bar, swimming, the rescue of players from lethal hits, reload, victory and the dead body's way
+ * to the ground. The arena's entry rules advance by explicit arena ticks, so the flow runs within one game tick.
+ * {@link LeviaramCombatGameTests} covers its defense.
  */
 public final class LeviaramArenaGameTests {
     private static final int BUILD_DEADLINE = 200;
     /** Ticks the boss swims toward its target; the old flat-world scene needed 45 for the same progress. */
     private static final int SWIM_TICKS = 60;
     private static final double BAR_DISTANCE = 2.5D;
+    /** Ticks after which a dead boss must be gone, and how long it at least lies visibly on the ground before. */
+    private static final int DEATH_DEADLINE = 200;
+    private static final int MIN_LYING_TICKS = 40;
+    /** Reach in blocks of the lying body at size 1. */
+    private static final double BODY_LENGTH = 1.5D;
     /** Ticks the boss may take to heal and swim back to its clearing from a few blocks outside it. */
     private static final int RETURN_TICKS = 400;
     /** Ticks the waiting boss roams and must stay in its clearing. */
@@ -168,13 +174,40 @@ public final class LeviaramArenaGameTests {
             projectileAboveWater(context, level, water, boss);
             rescue(context, level, slots, placement, boss, swimmer);
             LeviaramEntity loaded = reload(context, level, slots, reservation, boss, swimmer);
+            loaded.setPos(water.center().add(0, 1, 0));
             context.expect(loaded.hurt(DamageSource.playerAttack(swimmer), 1000.0F),
                     "A participant must deal the lethal hit");
             var victory = slots.encounter(reservation).orElseThrow();
             context.expect(victory.phase() == ArenaEncounter.Phase.VICTORY
                     && slots.isDefeatedBoss(loaded.getUUID()), "The boss's death must win the arena: " + victory);
+            dissolve(context, level, loaded);
+            context.expect(slots.encounter(reservation).filter(e -> e.phase() == ArenaEncounter.Phase.VICTORY)
+                    .isPresent(), "The arena must stay won once the body is gone: " + slots.encounter(reservation));
             context.pass();
         });
+    }
+
+    /** Runs the dead boss's ticks: it sinks to the ground, lies there for a while and is only then removed. */
+    private static void dissolve(GameTestContext context, ServerLevel level, LeviaramEntity boss) {
+        double startY = boss.getY();
+        int ticks = 0;
+        int lying = 0;
+        while (!boss.isRemoved() && ticks < DEATH_DEADLINE) {
+            double before = boss.getY();
+            boss.tick();
+            ticks++;
+            context.expect(boss.getY() <= before, "A dead boss must not rise: from " + before + " to " + boss.getY());
+            lying = boss.getY() == before && before < startY ? lying + 1 : 0;
+        }
+        context.expect(boss.getRemovalReason() == Entity.RemovalReason.KILLED,
+                "The dead boss must be gone within " + DEATH_DEADLINE + " ticks: " + boss.getRemovalReason());
+        // The body lies forward from its feet, so the ground may be found anywhere within its length.
+        Vec3 feet = boss.position();
+        AABB below = new AABB(feet, feet.subtract(0, 0.1D, 0)).inflate(BODY_LENGTH, 0, BODY_LENGTH);
+        context.expect(feet.y < startY && !level.noCollision(below),
+                "The dead boss must sink from " + startY + " to the ground, ended at " + feet);
+        context.expect(lying >= MIN_LYING_TICKS,
+                "The dead boss must stay on the ground until it has dissolved, lay " + lying + " ticks");
     }
 
     static LeviaramEntity leviaram(ServerLevel level, Vec3 position) {
