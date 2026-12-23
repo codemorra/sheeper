@@ -86,8 +86,8 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     }
 
     /**
-     * One block-sized cube centered on its origin, which the renderer scales to each tail segment's diameter and
-     * length.
+     * One block-sized cube centered on its origin, which the renderer scales to each tail segment's width, depth
+     * and length.
      *
      * @return the tail segment cube on the same repeating texture as the body
      */

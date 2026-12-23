@@ -20,8 +20,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -42,9 +40,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import net.minecraftforge.common.ForgeMod;
-import net.minecraftforge.entity.IEntityAdditionalSpawnData;
 import net.minecraftforge.entity.PartEntity;
-import net.minecraftforge.network.NetworkHooks;
 import net.minecraftforge.fluids.FluidType;
 
 /**
@@ -52,7 +48,7 @@ import net.minecraftforge.fluids.FluidType;
  * target. Dedicated controllers handle projectile timing and proximity pushes.
  * A separate special scheduler owns beam timing and stationary movement locks.
  */
-public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditionalSpawnData {
+public class LeviaramEntity extends ElementalBossEntity {
     // Counteracts the water's slowdown of mob movement; user tuning uses navigation speed.
     private static final double SWIM_SPEED_MULTIPLIER = 4.0D;
     private static final double LAVA_ESCAPE_SPEED = 0.16;
@@ -61,12 +57,14 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
     // Middle of the placeholder model's chest at size 1, in blocks above the feet.
     private static final double BUBBLE_TORSO_HEIGHT = 10.5 / 16;
     public static final double BEAM_RADIUS = 0.25D;
-    /** Horizontal speed in blocks per tick at which the upper body leans fully; about the default circling speed. */
-    private static final double FULL_LEAN_SPEED = 0.15D;
+    /** Horizontal speed in blocks per tick at which the upper body leans fully; about half the default circling. */
+    private static final double FULL_LEAN_SPEED = 0.08D;
     /** How far a severed segment sinks without ground below, at size 1; it clears the body before it dissolves. */
     private static final double SEVERED_FALL = 1.5D;
     /** Share of the remaining lean change applied per tick. */
     private static final float LEAN_SMOOTHING = 0.2F;
+    /** The same while the boss slows down; it keeps the lean through the short stops between two waypoints. */
+    private static final float LEAN_RETURN_SMOOTHING = 0.06F;
     // Keeps the body's top below the water surface, so the boss never breaks it.
     private static final double SURFACE_MARGIN = 0.15D;
     private static final EntityDataAccessor<Float> DATA_BEAM_EYES = SynchedEntityData
@@ -157,6 +155,15 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
         return tail.parts();
     }
 
+    /**
+     * @param partialTick interpolation fraction
+     * @return the drawn poses of all tail segments, from the waist to the tip, severed ones included
+     */
+    public List<TailPose> getTailPoses(float partialTick) {
+        return tail.poses(partialTick,
+                Mth.rotLerp(partialTick, yBodyRotO, yBodyRot) - getMaelstromRotation(partialTick));
+    }
+
     /** @return how many segments have been severed from the tail's end, from 0 to all */
     public int getSeveredSegments() {
         return entityData.get(DATA_SEVERED_SEGMENTS);
@@ -216,27 +223,29 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
             sinkingSegments.clear();
         }
         LeviaramPart[] parts = tail.parts();
+        List<TailPose> poses = getTailPoses(1);
         for (int index = parts.length - severed; tickCount > 0 && index < parts.length - shownSevered; index++) {
             LeviaramPart part = parts[index];
             if (!part.isShown()) {
                 continue;
             }
-            Vec3 center = part.position().add(0, part.getBbHeight() / 2, 0);
-            Vec3 direction = index == 0 ? Vec3.directionFromRotation(0, yBodyRot)
-                    : parts[index - 1].position().subtract(part.position());
+            TailPose pose = poses.get(index);
+            Vec3 center = pose.center();
             float size = getSizeMultiplier();
-            float diameter = (float) part.modelDiameter() * size;
+            float width = (float) part.modelWidth() * size;
+            float depth = (float) part.modelDepth() * size;
+            float length = (float) LeviaramPart.modelLength() * size;
+            double halfHeight = (Math.abs(pose.direction().y) * length
+                    + pose.direction().horizontalDistance() * depth) / 2;
             double fall = SEVERED_FALL * size;
             double drop = fall;
-            var ground = level.clip(new ClipContext(center, center.subtract(0, fall + diameter / 2, 0),
+            var ground = level.clip(new ClipContext(center, center.subtract(0, fall + halfHeight, 0),
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
             if (ground.getType() == HitResult.Type.BLOCK) {
-                drop = Math.max(0, center.y - diameter / 2 - ground.getLocation().y);
+                drop = Math.max(0, center.y - halfHeight - ground.getLocation().y);
             }
-            sinkingSegments.add(new SeveredSegment(center, direction.lengthSqr() < 1.0E-6
-                    ? Vec3.directionFromRotation(0, yBodyRot) : direction.normalize(), diameter,
-                    (float) LeviaramPart.modelLength() * size, tickCount, fall, drop));
-            spawnSegmentBubbles(center, diameter, 6);
+            sinkingSegments.add(new SeveredSegment(pose, width, depth, length, tickCount, fall, drop));
+            spawnSegmentBubbles(center, width, 6);
         }
         shownSevered = severed;
     }
@@ -247,10 +256,10 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
             int age = tickCount - segment.startTick();
             Vec3 center = segment.centerAt(age);
             if (age >= SeveredSegment.SINK_TICKS) {
-                spawnSegmentBubbles(center, segment.diameter(), 16);
+                spawnSegmentBubbles(center, segment.width(), 16);
                 return true;
             }
-            spawnSegmentBubbles(center, segment.diameter(), 1);
+            spawnSegmentBubbles(center, segment.width(), 1);
             return false;
         });
     }
@@ -293,26 +302,10 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
             }
         }
         for (SeveredSegment segment : sinkingSegments) {
-            Vec3 center = segment.center();
+            Vec3 center = segment.pose().center();
             bounds = bounds.minmax(new AABB(center, center.subtract(0, segment.drop(), 0)).inflate(segment.length()));
         }
         return bounds;
-    }
-
-    /** Carries the server's tail trail, so a client that starts tracking the boss shows the same tail. */
-    @Override
-    public Packet<?> getAddEntityPacket() {
-        return NetworkHooks.getEntitySpawningPacket(this);
-    }
-
-    @Override
-    public void writeSpawnData(FriendlyByteBuf buffer) {
-        tail.write(buffer);
-    }
-
-    @Override
-    public void readSpawnData(FriendlyByteBuf buffer) {
-        tail.read(buffer);
     }
 
     /**
@@ -329,7 +322,7 @@ public class LeviaramEntity extends ElementalBossEntity implements IEntityAdditi
         boolean upright = !isAlive() || isInBubbleForm() || entityData.get(DATA_BEAM_EYES) > 0
                 || entityData.get(DATA_MAELSTROM_ROTATION) != 0;
         float target = upright ? 0 : (float) Math.min(1, Math.hypot(getX() - xo, getZ() - zo) / FULL_LEAN_SPEED);
-        lean += (target - lean) * LEAN_SMOOTHING;
+        lean += (target - lean) * (upright || target > lean ? LEAN_SMOOTHING : LEAN_RETURN_SMOOTHING);
     }
 
     /**

@@ -11,6 +11,7 @@ import de.codemorra.sheeper.client.renderer.layer.WaterBeamEyesLayer;
 import de.codemorra.sheeper.entity.LeviaramEntity;
 import de.codemorra.sheeper.entity.LeviaramPart;
 import de.codemorra.sheeper.entity.SeveredSegment;
+import de.codemorra.sheeper.entity.TailPose;
 import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -27,7 +28,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Draws Leviaram's placeholder body at the server's size with a water shimmer, its tail along the segments' places,
+ * Draws Leviaram's placeholder body at the server's size with a water shimmer, its tail hanging from the waist,
  * its red beam eyes and water beam, the maelstrom spin, the fade into bubble form and the sinking, dissolving death.
  */
 public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel> {
@@ -106,36 +107,28 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
         }
     }
 
-    /** Places the attached segments along the line through their neighbours, and the sinking severed ones. */
+    /** Collects the attached segments, shrinking with a dying boss, and the sinking severed ones. */
     private static List<SegmentCube> tailCubes(LeviaramEntity boss, float partialTick) {
         LeviaramPart[] segments = boss.getTailSegments();
+        List<TailPose> poses = boss.getTailPoses(partialTick);
         Vec3 origin = new Vec3(Mth.lerp(partialTick, boss.xo, boss.getX()), Mth.lerp(partialTick, boss.yo, boss.getY()),
                 Mth.lerp(partialTick, boss.zo, boss.getZ()));
-        Vec3[] centers = new Vec3[segments.length];
-        for (int index = 0; index < segments.length; index++) {
-            LeviaramPart part = segments[index];
-            centers[index] = new Vec3(Mth.lerp(partialTick, part.xo, part.getX()),
-                    Mth.lerp(partialTick, part.yo, part.getY()) + part.getBbHeight() / 2,
-                    Mth.lerp(partialTick, part.zo, part.getZ())).subtract(origin);
-        }
-        float size = boss.getSizeMultiplier() * boss.getDeathBodyScale(partialTick);
-        Vec3 fallback = Vec3.directionFromRotation(0, Mth.rotLerp(partialTick, boss.yBodyRotO, boss.yBodyRot));
+        float deathScale = boss.getDeathBodyScale(partialTick);
+        float size = boss.getSizeMultiplier() * deathScale;
         List<SegmentCube> cubes = new ArrayList<>();
-        for (int index = 0; index < segments.length; index++) {
-            if (!segments[index].isShown()) {
-                continue;
+        for (int index = 0; index < poses.size(); index++) {
+            LeviaramPart segment = segments[index];
+            if (segment.isShown()) {
+                TailPose pose = poses.get(index);
+                cubes.add(new SegmentCube(pose.center().subtract(origin).scale(deathScale), pose,
+                        (float) segment.modelWidth() * size, (float) segment.modelDepth() * size,
+                        (float) LeviaramPart.modelLength() * size, 0, 1));
             }
-            // Points from the next segment toward the waist; a gathered tail lies along the body.
-            Vec3 front = index == 0 ? centers[0].add(fallback) : centers[index - 1];
-            Vec3 back = index == segments.length - 1 ? centers[index] : centers[index + 1];
-            Vec3 direction = front.subtract(back);
-            cubes.add(new SegmentCube(centers[index], direction.lengthSqr() < 1.0E-6 ? fallback : direction,
-                    (float) segments[index].modelDiameter() * size, (float) LeviaramPart.modelLength() * size, 0, 1));
         }
         for (SeveredSegment severed : boss.getSinkingSegments()) {
             float age = boss.tickCount - severed.startTick() + partialTick;
-            cubes.add(new SegmentCube(severed.centerAt(age).subtract(origin), severed.direction(),
-                    severed.diameter(), severed.length(), severed.tiltAt(age), severed.opacityAt(age)));
+            cubes.add(new SegmentCube(severed.centerAt(age).subtract(origin), severed.pose(), severed.width(),
+                    severed.depth(), severed.length(), severed.tiltAt(age), severed.opacityAt(age)));
         }
         return cubes;
     }
@@ -144,20 +137,25 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
      * A tail cube to draw.
      *
      * @param center its center relative to the boss
-     * @param direction from its tip end toward its waist end
-     * @param tilt how far the tip end tilts down, in degrees
+     * @param pose gives its direction and width axis
+     * @param tilt how far a severed segment has tilted about its width axis, in degrees
      * @param opacity 1 for an opaque cube, less while a severed segment fades out
      */
-    private record SegmentCube(Vec3 center, Vec3 direction, float diameter, float length, float tilt,
+    private record SegmentCube(Vec3 center, TailPose pose, float width, float depth, float length, float tilt,
             float opacity) {
-        /** Pushes a pose that centers the unit cube on the segment and turns it along its direction. */
+        /** Pushes a pose that centers the unit cube on the segment, its length along z and its width along x. */
         void push(PoseStack poses) {
+            Vec3 direction = pose.direction();
+            float yaw = (float) Mth.atan2(direction.x, direction.z);
+            Vec3 level = new Vec3(Mth.cos(yaw), 0, -Mth.sin(yaw));
+            float roll = (float) Mth.atan2(pose.side().dot(direction.cross(level)), pose.side().dot(level));
             poses.pushPose();
             poses.translate(center.x, center.y, center.z);
-            poses.mulPose(Vector3f.YP.rotation((float) Mth.atan2(direction.x, direction.z)));
+            poses.mulPose(Vector3f.YP.rotation(yaw));
             poses.mulPose(Vector3f.XP.rotation((float) -Mth.atan2(direction.y, direction.horizontalDistance())));
+            poses.mulPose(Vector3f.ZP.rotation(roll));
             poses.mulPose(Vector3f.XP.rotationDegrees(-tilt));
-            poses.scale(diameter, diameter, length * (float) SEGMENT_OVERLAP);
+            poses.scale(width, depth, length * (float) SEGMENT_OVERLAP);
         }
     }
 
