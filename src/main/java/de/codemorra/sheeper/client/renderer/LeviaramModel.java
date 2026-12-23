@@ -17,11 +17,12 @@ import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.util.Mth;
 
 /**
- * Leviaram's body: an upright torso with two arms and a ram's head with curled horns, built from plain cubes, and one
- * cube per tail segment. At size 1 the upper body fills the height of the boss's unscaled hitbox; the renderer scales
- * it with the boss and draws the tail cubes at the segments' places. The torso leans forward with the boss's swimming
- * speed, bending between belly and chest, while the head stays level. The body fades with the boss's bubble form; in
- * the maelstrom it circles level and dives head first. The texture comes from
+ * Leviaram's body: an upright torso with a wool collar, two arms and a ram's head with crown and curled horns, built
+ * from plain cubes, and one cube per tail segment. At size 1 torso and head fill the height of the boss's unscaled
+ * hitbox, which crown and horns exceed a little; the renderer scales the body with the boss and draws the tail cubes at
+ * the segments' places. The torso leans forward with the boss's swimming speed, bending between belly and chest, while
+ * the head stays level. The body fades with the boss's bubble form; in the maelstrom it circles level and dives head
+ * first. The texture comes from
  * {@code scripts/textures/generate_leviaram_textures.py}, which mirrors the texture offsets and sizes of the cubes
  * here; change both together. Arms, trident and lean follow {@link LeviaramPose}, which also gives attacks their
  * origins from the joints here.
@@ -47,6 +48,11 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     private static final float LEVEL_HEAD_PITCH = 15 * Mth.DEG_TO_RAD;
     /** Width and height of the texture in model units; the image holds two pixels per unit. */
     private static final int TEXTURE_SIZE = 128;
+    /** Per piece of a horn from the root to the tip: texture offset u, width, length and bend against the last one. */
+    private static final float[][] HORN = {{64, 3, 3, -0.85F}, {76, 2.5F, 3, -0.85F}, {86, 2.5F, 3, -0.85F},
+            {96, 2, 3, -0.85F}, {104, 2, 2.5F, -0.85F}, {112, 1.5F, 2.5F, -0.85F}, {118, 1, 2, -0.7F}};
+    /** How far each piece of a horn lies outward of the last one. */
+    private static final float HORN_SPREAD = 0.45F;
     private static final int TAIL_LENGTH = 5;
     /** Per tail segment from the waist to the tip: texture offset (u, v), width and depth in model units. */
     private static final int[][] TAIL_CUBES = {{0, 32, 7, 5}, {24, 32, 6, 4}, {0, 42, 5, 3}, {20, 42, 3, 2},
@@ -72,7 +78,7 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         trident = rightArm.getChild("trident");
     }
 
-    /** @return torso, arms with the trident in the right hand, and horned head */
+    /** @return torso with the wool collar, arms with the trident in the right hand, and the crowned, horned head */
     public static LayerDefinition createBodyLayer() {
         MeshDefinition mesh = new MeshDefinition();
         PartDefinition waist = mesh.getRoot().addOrReplaceChild("waist", CubeListBuilder.create()
@@ -82,29 +88,28 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         PartDefinition chest = waist.addOrReplaceChild("chest", CubeListBuilder.create()
                 .texOffs(64, 11).addBox(-4, -3, -2.75F, 8, 3.5F, 5.5F)
                 .texOffs(64, 0).addBox(-5, -7, -3.25F, 10, 4, 6.5F), CHEST);
-        CubeListBuilder head = CubeListBuilder.create()
+        PartDefinition headPart = chest.addOrReplaceChild("head", CubeListBuilder.create()
                 .texOffs(0, 51).addBox(-2, -2.5F, -2.2F, 4, 3, 4)
-                .texOffs(30, 0).addBox(-3, -6.5F, -3, 6, 5, 5);
-        // Each horn rises from the crown, curls back and down behind the ear and ends pointing forward.
-        for (int side = -1; side <= 1; side += 2) {
-            head.mirror(side < 0)
-                    .texOffs(52, 0).addBox(side < 0 ? -5 : 3, -7, -1, 2, 2, 3)
-                    .texOffs(52, 5).addBox(side < 0 ? -6 : 4, -6, 2, 2, 4, 2)
-                    .texOffs(52, 11).addBox(side < 0 ? -6 : 4.5F, -2.5F, -1.5F, 1.5F, 2, 3.5F);
-        }
-        PartDefinition headPart = chest.addOrReplaceChild("head", head.mirror(false), NECK);
+                .texOffs(30, 0).addBox(-3, -6.5F, -3, 6, 5, 5), NECK);
+        addHorn(headPart, "right_horn", -1);
+        addHorn(headPart, "left_horn", 1);
+        addCrown(headPart);
+        addCollar(chest);
         // A ram's long, narrow face, which narrows further to the muzzle.
         headPart.addOrReplaceChild("face", CubeListBuilder.create()
                 .texOffs(34, 20).addBox(-2.5F, 0, -4, 5, 5, 5)
                 .texOffs(30, 10).addBox(-2, 0.4F, -7.5F, 4, 4, 4), FACE);
         headPart.addOrReplaceChild("right_ear", CubeListBuilder.create().mirror()
                 .texOffs(52, 17).addBox(-3, 0, -0.5F, 3, 1.5F, 1),
-                PartPose.offsetAndRotation(-2.8F, -4.6F, -2, 0, 0, -0.35F));
+                PartPose.offsetAndRotation(-2.8F, -4.4F, -2.4F, 0, 0, -0.5F));
         headPart.addOrReplaceChild("left_ear", CubeListBuilder.create()
                 .texOffs(52, 17).addBox(0, 0, -0.5F, 3, 1.5F, 1),
-                PartPose.offsetAndRotation(2.8F, -4.6F, -2, 0, 0, 0.35F));
+                PartPose.offsetAndRotation(2.8F, -4.4F, -2.4F, 0, 0, 0.5F));
         PartDefinition rightArm = chest.addOrReplaceChild("right_arm", CubeListBuilder.create()
                 .texOffs(98, 0).addBox(-3, -1.5F, -1.75F, 3, 4, 3.5F)
+                // The golden guard sits on the arm that never swings toward the head.
+                .texOffs(64, 70).addBox(-3.5F, -2, -2.25F, 3.5F, 2.5F, 4.5F)
+                .texOffs(82, 70).addBox(-4, -1, -1.75F, 1, 3, 3.5F)
                 .texOffs(24, 19).addBox(-2.5F, 2, -1.25F, 2.5F, 7, 2.5F),
                 PartPose.offset(-LeviaramPose.SHOULDER_X, SHOULDER_Y, 0));
         // The trident turns about its grip in the hoof.
@@ -121,6 +126,62 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
                 .texOffs(24, 19).addBox(0, 2, -1.25F, 2.5F, 7, 2.5F),
                 PartPose.offset(LeviaramPose.SHOULDER_X, SHOULDER_Y, 0));
         return LayerDefinition.create(mesh, TEXTURE_SIZE, TEXTURE_SIZE);
+    }
+
+    /**
+     * A chain of pieces that rises from the crown and curls back, down behind the ear and forward again, moving outward
+     * and getting thinner. Barnacles and coral have grown on it, differently on each side.
+     */
+    private static void addHorn(PartDefinition head, String name, int side) {
+        PartDefinition piece = head;
+        for (int index = 0; index < HORN.length; index++) {
+            float[] horn = HORN[index];
+            float width = horn[1];
+            CubeListBuilder cubes = CubeListBuilder.create().mirror(side < 0).texOffs((int) horn[0], 40)
+                    .addBox(-width / 2, -horn[2], -width / 2, width, horn[2], width);
+            float surface = side * width / 2;
+            if (index == (side < 0 ? 1 : 2)) {
+                cubes.texOffs(64, 80).addBox(surface - 0.5F, -2, -1, 1, 1, 1)
+                        .texOffs(64, 80).addBox(surface - 0.5F, -1.25F, 0.25F, 1, 1, 1);
+            } else if (side < 0 && index == 3) {
+                cubes.texOffs(64, 80).addBox(surface - 0.5F, -1.5F, -0.5F, 1, 1, 1);
+            } else if (side > 0 && index == 1) {
+                cubes.texOffs(70, 80).addBox(-0.5F, -2, -width / 2 - 2, 1, 1, 2.5F)
+                        .texOffs(78, 80).addBox(-0.5F, -3, -width / 2 - 2, 1, 1, 1)
+                        .texOffs(78, 80).addBox(0.5F, -2, -width / 2 - 1.5F, 1, 1, 1);
+            }
+            piece = piece.addOrReplaceChild(index == 0 ? name : "piece" + index, cubes, index == 0
+                    ? PartPose.offsetAndRotation(side * 3.2F, -5.5F, -1.5F, horn[3], 0, 0)
+                    : PartPose.offsetAndRotation(side * HORN_SPREAD, 0.5F - HORN[index - 1][2], 0, horn[3], 0, 0));
+        }
+    }
+
+    /** A crooked golden band around the forehead; one prong is a stump and half of the back has broken away. */
+    private static void addCrown(PartDefinition head) {
+        head.addOrReplaceChild("crown", CubeListBuilder.create()
+                .texOffs(64, 48).addBox(-3.25F, -1.5F, -3, 6.5F, 1.5F, 0.5F)
+                .texOffs(80, 48).addBox(-3.25F, -1.5F, -2.5F, 0.5F, 1.5F, 5)
+                .texOffs(80, 48).addBox(2.75F, -1.5F, -2.5F, 0.5F, 1.5F, 5)
+                .texOffs(64, 51).addBox(-3.25F, -1.5F, 2.5F, 3, 1.5F, 0.5F)
+                .texOffs(64, 54).addBox(-0.5F, -4, -3, 1, 2.5F, 0.5F)
+                .texOffs(68, 54).addBox(2.25F, -3, -3, 1, 1.5F, 0.5F)
+                .texOffs(72, 54).addBox(-3.25F, -2, -3, 1, 0.5F, 0.5F)
+                .texOffs(68, 54).addBox(-2, -3, 2.5F, 1, 1.5F, 0.5F),
+                PartPose.offsetAndRotation(0, -6.25F, -0.5F, -0.06F, 0, 0.07F));
+    }
+
+    /** Wet wool around the neck, with tufts and strands hanging over chest and back. */
+    private static void addCollar(PartDefinition chest) {
+        chest.addOrReplaceChild("collar", CubeListBuilder.create()
+                .texOffs(64, 58).addBox(-4.5F, -1, -3.75F, 9, 2.5F, 7.5F)
+                .texOffs(98, 58).addBox(-3, 1, -4, 6, 2, 1)
+                .texOffs(98, 62).addBox(-3.5F, 1, 3, 7, 2, 1)
+                .texOffs(98, 66).addBox(-4.25F, 1, -3.9F, 1, 3, 0.5F)
+                .texOffs(98, 66).addBox(-1.5F, 2.5F, -3.9F, 1, 3, 0.5F)
+                .texOffs(98, 66).addBox(1.25F, 2, -3.9F, 1, 3, 0.5F)
+                .texOffs(98, 66).addBox(3.25F, 0.5F, -3.9F, 1, 3, 0.5F)
+                .texOffs(98, 66).addBox(-2.5F, 2, 3.4F, 1, 3, 0.5F)
+                .texOffs(98, 66).addBox(0.75F, 2.5F, 3.4F, 1, 3, 0.5F), NECK);
     }
 
     /**

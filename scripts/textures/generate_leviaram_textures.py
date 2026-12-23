@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Generate Leviaram's body texture and its glow texture using Python's standard library.
 
-The body has scales in deep-sea blue on back, flanks and arms, pale belly plates, a long,
-dark ram's head with a light muzzle, bone-colored ribbed horns and dark hooves; its trident is tarnished gold. The glow
-texture holds only the luminous spots, on black, for the additive glow layer.
+The body has scales in deep-sea blue on back, flanks and arms, pale belly plates, a long, dark ram's head with a light
+muzzle, bone-colored ribbed horns overgrown with barnacles and coral, dark hooves and a collar of wet wool; its trident,
+crown and shoulder guard are tarnished gold. The glow texture holds only the luminous spots, on black, for the additive
+glow layer.
 
 BOXES mirrors the cubes of LeviaramModel (texture offset and size in model units); change
 both together. Every model unit is SCALE texels wide.
@@ -35,9 +36,28 @@ BOXES = {
     "face": ((34, 20), (5, 5, 5)),
     "muzzle": ((30, 10), (4, 4, 4)),
     "ear": ((52, 17), (3, 1.5, 1)),
-    "horn_base": ((52, 0), (2, 2, 3)),
-    "horn_curl": ((52, 5), (2, 4, 2)),
-    "horn_tip": ((52, 11), (1.5, 2, 3.5)),
+    "horn_0": ((64, 40), (3, 3, 3)),
+    "horn_1": ((76, 40), (2.5, 3, 2.5)),
+    "horn_2": ((86, 40), (2.5, 3, 2.5)),
+    "horn_3": ((96, 40), (2, 3, 2)),
+    "horn_4": ((104, 40), (2, 2.5, 2)),
+    "horn_5": ((112, 40), (1.5, 2.5, 1.5)),
+    "horn_6": ((118, 40), (1, 2, 1)),
+    "barnacle": ((64, 80), (1, 1, 1)),
+    "coral_stem": ((70, 80), (1, 1, 2.5)),
+    "coral_twig": ((78, 80), (1, 1, 1)),
+    "crown_front": ((64, 48), (6.5, 1.5, 0.5)),
+    "crown_side": ((80, 48), (0.5, 1.5, 5)),
+    "crown_back": ((64, 51), (3, 1.5, 0.5)),
+    "crown_tall_prong": ((64, 54), (1, 2.5, 0.5)),
+    "crown_prong": ((68, 54), (1, 1.5, 0.5)),
+    "crown_stump": ((72, 54), (1, 0.5, 0.5)),
+    "collar": ((64, 58), (9, 2.5, 7.5)),
+    "collar_front": ((98, 58), (6, 2, 1)),
+    "collar_back": ((98, 62), (7, 2, 1)),
+    "collar_strand": ((98, 66), (1, 3, 0.5)),
+    "guard": ((64, 70), (3.5, 2.5, 4.5)),
+    "guard_plate": ((82, 70), (1, 3, 3.5)),
     "shoulder": ((98, 0), (3, 4, 3.5)),
     "arm": ((24, 19), (2.5, 7, 2.5)),
     "trident_shaft": ((60, 20), (1, 20, 1)),
@@ -69,6 +89,10 @@ HOOF = [(20, 18, 25), (38, 34, 43), (62, 57, 67)]
 GOLD = [(74, 60, 38), (132, 106, 56), (186, 152, 80), (228, 202, 130)]
 PATINA = (58, 122, 112)
 SHAFT = [(16, 26, 34), (28, 46, 54), (44, 70, 76)]
+# Wet wool, as dark and green as seaweed.
+WOOL = [(20, 40, 36), (36, 64, 50), (58, 92, 64), (92, 124, 82)]
+BARNACLE = [(70, 72, 70), (150, 150, 138), (196, 194, 178)]
+CORAL = [(112, 44, 52), (166, 72, 72), (206, 116, 100)]
 EYE = (228, 178, 82)
 FANG = (226, 216, 190)
 PUPIL = (12, 14, 20)
@@ -234,13 +258,63 @@ def ear(side: str, x: int, y: int, width: int, height: int) -> tuple:
 
 
 def horn(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple:
-    """Cross ribs along each piece of the horn; the pieces redden toward the root."""
-    lengthwise = {"horn_base": "z", "horn_curl": "y", "horn_tip": "z"}[box]
-    # Side faces run along z horizontally, all other faces along the horn vertically.
-    along = x if side in ("left", "right") and lengthwise == "z" else y
-    color = HORN[(3, 2, 0)[along % 3]]
-    root = {"horn_base": 0.35, "horn_curl": 0.15, "horn_tip": 0}[box]
-    return mix(color, HORN[0], root)
+    """Cross ribs along each piece of the horn; the pieces redden toward the root, where growth covers them."""
+    piece = int(box[-1])
+    if side in ("top", "bottom"):
+        return HORN[1 if piece < 6 else 3]
+    if piece < 4 and noise(x, y, 60 + 7 * piece + len(side)) > 0.9 + 0.02 * piece:
+        return BARNACLE[1]
+    # The texture's lower end lies toward the root.
+    color = HORN[(3, 2, 0)[y % 3]]
+    if piece < 3 and noise(x, y, 80 + 7 * piece + len(side)) > 0.84:
+        return mix(color, WOOL[1], 0.6)
+    return mix(color, HORN[0], max(0, 0.4 - 0.1 * piece))
+
+
+def growth(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple:
+    """Barnacles with a dark opening, and coral with lighter tips."""
+    if box == "barnacle":
+        return BARNACLE[0 if (x, y) == (1, 1) else 2 if y == 0 else 1]
+    if box == "coral_twig":
+        return CORAL[2 if noise(x, y, 90) > 0.4 else 1]
+    return CORAL[1 if noise(x, y, 91) > 0.35 else 0]
+
+
+def tarnished_gold(x: int, y: int, height: int, seed: int) -> tuple:
+    """Hammered gold, light along its upper edge and with patina toward the lower one."""
+    if noise(x, y, seed) > 0.86 - 0.25 * y / height:
+        return mix(PATINA, GOLD[0], 0.25)
+    if y == 0:
+        return GOLD[3]
+    if y == height - 1:
+        return GOLD[0]
+    return GOLD[1 if noise(x, y, seed + 1) > 0.6 else 2]
+
+
+def guard(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple:
+    if side == "bottom":
+        return GOLD[0]
+    if side == "top":
+        return GOLD[3 if x in (0, width - 1) else 2 if noise(x, y, 73) > 0.25 else 1]
+    # A groove divides the plates.
+    if y == height // 2:
+        return GOLD[0]
+    return tarnished_gold(x, y, height, 74)
+
+
+def wool(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple:
+    """Curls of 3 x 3 texels, each with a light upper rim; strands darken toward their ends."""
+    if box == "collar_strand":
+        return WOOL[2 if y < 2 else 1 if y < height - 1 or noise(x, y, 41) > 0.5 else 0]
+    if side == "bottom":
+        return WOOL[0]
+    row = y // 3
+    shifted = x + 2 * (row % 2)
+    inside = (shifted % 3, y % 3)
+    shade = 0 if inside == (2, 2) else 3 if inside == (0, 0) else 2 if 0 in inside else 1
+    if noise(shifted // 3, row, 42) > 0.65:
+        shade = max(0, shade - 1)
+    return WOOL[shade]
 
 
 def arm(side: str, x: int, y: int, width: int, height: int) -> tuple:
@@ -279,6 +353,14 @@ def color(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple
         return tail(int(box[-1]), side, x, y, width, height)
     if box.startswith("horn"):
         return horn(box, side, x, y, width, height)
+    if box in ("barnacle", "coral_stem", "coral_twig"):
+        return growth(box, side, x, y, width, height)
+    if box.startswith("crown"):
+        return tarnished_gold(x, y, height, 70)
+    if box.startswith("guard"):
+        return guard(box, side, x, y, width, height)
+    if box.startswith("collar"):
+        return wool(box, side, x, y, width, height)
     if box.startswith("trident"):
         return trident(box, side, x, y, width, height)
     if box == "neck":
@@ -290,8 +372,8 @@ def color(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple
 
 def glow_spots(box: str, side: str, width: int, height: int) -> list:
     """Upper left texels of the 2 x 2 luminous spots on a face."""
-    if box == "chest":
-        return [(4, 5), (width - 6, 5)] if side == "back" else []
+    if box == "ribs":
+        return [(3, 3), (width - 5, 3)] if side == "back" else []
     if box == "belly":
         return {"left": [(3, 4)], "right": [(width - 5, 4)],
                 "back": [(2, 3), (width - 4, 3)]}.get(side, [])
