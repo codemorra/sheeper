@@ -2,7 +2,7 @@
 """Generate Leviaram's body texture and its glow texture using Python's standard library.
 
 The body has scales in deep-sea blue on back, flanks and arms, pale belly plates, a long,
-dark ram's head with a light muzzle, bone-colored ribbed horns and dark hooves. The glow
+dark ram's head with a light muzzle, bone-colored ribbed horns and dark hooves; its trident is tarnished gold. The glow
 texture holds only the luminous spots, on black, for the additive glow layer.
 
 BOXES mirrors the cubes of LeviaramModel (texture offset and size in model units); change
@@ -37,6 +37,11 @@ BOXES = {
     "horn_curl": ((52, 5), (2, 4, 2)),
     "horn_tip": ((52, 11), (1.5, 2, 3.5)),
     "arm": ((24, 19), (2.5, 10, 2.5)),
+    "trident_shaft": ((60, 20), (1, 20, 1)),
+    "trident_bar": ((20, 52), (7, 1, 1)),
+    "trident_side_prong": ((20, 55), (1, 5, 1)),
+    "trident_middle_prong": ((26, 55), (1, 7, 1)),
+    "trident_collar": ((32, 55), (2, 2, 2)),
     "neck": ((0, 51), (4, 3, 4)),
     "tail_0": ((0, 32), (7, 5, 5)),
     "tail_1": ((24, 32), (6, 4, 5)),
@@ -54,6 +59,9 @@ SKIN = [(10, 28, 42), (17, 46, 62), (26, 64, 78), (40, 86, 96)]
 MUZZLE = [(34, 60, 68), (66, 98, 98), (100, 132, 124)]
 HORN = [(112, 74, 66), (176, 134, 108), (208, 178, 146), (232, 212, 182)]
 HOOF = [(20, 18, 25), (38, 34, 43), (62, 57, 67)]
+GOLD = [(74, 60, 38), (132, 106, 56), (186, 152, 80), (228, 202, 130)]
+PATINA = (58, 122, 112)
+SHAFT = [(16, 26, 34), (28, 46, 54), (44, 70, 76)]
 EYE = (228, 178, 82)
 FANG = (226, 216, 190)
 PUPIL = (12, 14, 20)
@@ -243,6 +251,20 @@ def arm(side: str, x: int, y: int, width: int, height: int) -> tuple:
     return scale_color(x, y, 0.05 + 0.25 * y / height, 30)
 
 
+def trident(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple:
+    """Tarnished gold with patina on a dark shaft with gold rings."""
+    if box == "trident_shaft" and y % 13 not in (0, 1):
+        # A winding groove; the sides continue it around the shaft.
+        return SHAFT[(y + x + (0 if side in ("left", "right") else width)) % 6 // 2]
+    if box in ("trident_side_prong", "trident_middle_prong") and side not in ("top", "bottom") and y < 3:
+        # Sharpened points.
+        return GOLD[3]
+    if noise(x, y, 50) > 0.8:
+        return PATINA
+    edge = x == 0 or y == height - 1
+    return GOLD[1 if edge else 2]
+
+
 def color(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple:
     if box in ("chest", "waist"):
         return torso(box, side, x, y, width, height)
@@ -250,6 +272,8 @@ def color(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple
         return tail(int(box[-1]), side, x, y, width, height)
     if box.startswith("horn"):
         return horn(box, side, x, y, width, height)
+    if box.startswith("trident"):
+        return trident(box, side, x, y, width, height)
     if box == "neck":
         return scale_color(x, y, 0.3, 40)
     return {"head": head, "face": face, "muzzle": muzzle, "ear": ear, "arm": arm}[box](side, x, y, width, height)

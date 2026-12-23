@@ -59,6 +59,8 @@ public class LeviaramEntity extends ElementalBossEntity {
     public static final double BEAM_RADIUS = 0.25D;
     /** Horizontal speed in blocks per tick at which the upper body leans fully; about half the default circling. */
     private static final double FULL_LEAN_SPEED = 0.08D;
+    /** How far the drawn trident reaches beyond the main hitbox at size 1. */
+    private static final double TRIDENT_REACH = 0.6D;
     /** How far a severed segment sinks without ground below, at size 1; it clears the body before it dissolves. */
     private static final double SEVERED_FALL = 1.5D;
     /** Share of the remaining lean change applied per tick. */
@@ -292,10 +294,10 @@ public class LeviaramEntity extends ElementalBossEntity {
         return boxes;
     }
 
-    /** Includes the tail and sinking severed segments, so they are drawn while the main body is out of view. */
+    /** Includes trident, tail and sinking severed segments, so they are drawn while the main body is out of view. */
     @Override
     public AABB getBoundingBoxForCulling() {
-        AABB bounds = super.getBoundingBoxForCulling();
+        AABB bounds = super.getBoundingBoxForCulling().inflate(TRIDENT_REACH * getSizeMultiplier());
         for (LeviaramPart part : tail.parts()) {
             if (part.isShown()) {
                 bounds = bounds.minmax(part.getBoundingBox());
