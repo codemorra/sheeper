@@ -3,6 +3,8 @@ package de.codemorra.sheeper.client;
 import java.io.IOException;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import net.minecraft.client.particle.BubbleColumnUpParticle;
+import net.minecraft.client.particle.BubbleParticle;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import de.codemorra.sheeper.SheeperMod;
@@ -113,7 +115,10 @@ public class ClientModEvents {
     @SubscribeEvent
     public static void registerParticleProviders(RegisterParticleProvidersEvent event) {
         event.register(ModParticles.MUTTON_CLOUD.get(), MuttonCloudParticle.Provider::new);
-        event.register(ModParticles.ARENA_BUBBLE.get(), ArenaBubbleParticle.Provider::new);
+        event.register(ModParticles.ARENA_BUBBLE.get(),
+                sprites -> new ArenaBubbleParticle.Provider(sprites, BubbleParticle.Provider::new));
+        event.register(ModParticles.ARENA_BUBBLE_COLUMN.get(),
+                sprites -> new ArenaBubbleParticle.Provider(sprites, BubbleColumnUpParticle.Provider::new));
         event.register(ModParticles.WATER_MINE.get(), WaterMineParticle.Provider::new);
         event.register(ModParticles.WATER_MINE_WAVE.get(), WaterMineWaveParticle.Provider::new);
         event.register(ModParticles.MAELSTROM_WAVE.get(), MaelstromWaveParticle.Provider::new);
