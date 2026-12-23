@@ -31,7 +31,7 @@ public final class ArenaWaterBody {
         BlockPos origin = placement.origin();
         center = Vec3.atBottomCenterOf(origin.offset(template.center()));
         surface = origin.getY() + template.surface();
-        bottom = placement.boundary().originY();
+        bottom = origin.getY() + template.lowestWater();
     }
 
     /**
@@ -93,7 +93,7 @@ public final class ArenaWaterBody {
         return surface + 1.0;
     }
 
-    /** Returns the lowest y a body in the arena can reach. */
+    /** Returns the y of the deepest water block, the lowest feet height of a body in the arena. */
     public int bottomY() {
         return bottom;
     }
