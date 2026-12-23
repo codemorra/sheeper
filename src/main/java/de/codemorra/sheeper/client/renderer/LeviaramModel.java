@@ -36,6 +36,10 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     private static final PartPose NECK = PartPose.offset(0, -14, 0);
     /** The forehead, from which the long face slopes down; shared by the body and the eye layer. */
     private static final PartPose FACE = PartPose.offsetAndRotation(0, -5.8F, -2.8F, 0.55F, 0, 0);
+    /** How far the right arm is raised forward to hold the trident. */
+    private static final float HOLDING_ARM = 0.95F;
+    /** Forward tilt of the held trident against the torso. */
+    private static final float TRIDENT_TILT = 0.12F;
     private static final float FULL_LEAN = 30 * Mth.DEG_TO_RAD;
     /** Width and height of the texture in model units; the image holds two pixels per unit. */
     private static final int TEXTURE_SIZE = 64;
@@ -49,6 +53,7 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     private final ModelPart head;
     private final ModelPart rightArm;
     private final ModelPart leftArm;
+    private final ModelPart trident;
     private float opacity = 1;
     private float lean;
 
@@ -58,9 +63,10 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         head = waist.getChild("head");
         rightArm = waist.getChild("right_arm");
         leftArm = waist.getChild("left_arm");
+        trident = rightArm.getChild("trident");
     }
 
-    /** @return torso, arms and horned head */
+    /** @return torso, arms with the trident in the right hand, and horned head */
     public static LayerDefinition createBodyLayer() {
         MeshDefinition mesh = new MeshDefinition();
         PartDefinition waist = mesh.getRoot().addOrReplaceChild("waist", CubeListBuilder.create()
@@ -87,8 +93,16 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         headPart.addOrReplaceChild("left_ear", CubeListBuilder.create()
                 .texOffs(52, 17).addBox(0, 0, -0.5F, 3, 1.5F, 1),
                 PartPose.offsetAndRotation(2.8F, -4.6F, -2, 0, 0, 0.35F));
-        waist.addOrReplaceChild("right_arm", CubeListBuilder.create()
+        PartDefinition rightArm = waist.addOrReplaceChild("right_arm", CubeListBuilder.create()
                 .texOffs(24, 19).addBox(-2.5F, -1, -1.25F, 2.5F, 10, 2.5F), PartPose.offset(-4.5F, -13, 0));
+        // The trident turns about its grip in the hoof.
+        rightArm.addOrReplaceChild("trident", CubeListBuilder.create()
+                .texOffs(60, 20).addBox(-0.5F, -12, -0.5F, 1, 20, 1)
+                .texOffs(32, 55).addBox(-1, -13, -1, 2, 2, 2)
+                .texOffs(20, 52).addBox(-3.5F, -14, -0.5F, 7, 1, 1)
+                .texOffs(20, 55).addBox(-3.5F, -19, -0.5F, 1, 5, 1)
+                .texOffs(20, 55).addBox(2.5F, -19, -0.5F, 1, 5, 1)
+                .texOffs(26, 55).addBox(-0.5F, -21, -0.5F, 1, 7, 1), PartPose.offset(-1.25F, 7.8F, 0));
         waist.addOrReplaceChild("left_arm", CubeListBuilder.create().mirror()
                 .texOffs(24, 19).addBox(0, -1, -1.25F, 2.5F, 10, 2.5F), PartPose.offset(4.5F, -13, 0));
         return LayerDefinition.create(mesh, TEXTURE_SIZE, TEXTURE_SIZE);
@@ -175,8 +189,11 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         float stroke = Mth.cos(limbSwing * 0.6662F) * 0.6F * limbSwingAmount;
         rightArm.zRot = sway;
         leftArm.zRot = -sway;
-        rightArm.xRot = stroke;
+        // The left arm swims; the right one hardly moves and keeps the trident upright to the torso.
+        rightArm.xRot = stroke * 0.2F - HOLDING_ARM;
         leftArm.xRot = -stroke;
+        trident.xRot = TRIDENT_TILT - rightArm.xRot;
+        trident.zRot = -sway;
     }
 
     /** Fades the body with the bubble form. */
