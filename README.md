@@ -34,7 +34,7 @@ A Lava Sheeper killed by a player rarely drops a Lava Core (`sheeper:lava_core`)
 
 | Boss | Summon command | Where |
 | --- | --- | --- |
-| Water | `/summon sheeper:leviaram` | Only inside a ready [water arena](#arenas) |
+| Water: [Leviaram, King of the Abyss](#leviaram-king-of-the-abyss) | `/summon sheeper:leviaram` | Only inside a ready [water arena](#arenas) |
 | Lightning | `/summon sheeper:lightning_sheeper` | Anywhere; builds a local arena |
 
 Each boss has an elemental appearance and its own health bar, size, and health settings. Shared fight rules:
@@ -61,8 +61,14 @@ The Lightning Sheeper still builds a local arena around itself:
 
 ### Leviaram, King of the Abyss
 
+An underwater serpent with an upright upper body, a ram's head, a trident, and a tail of five segments.
+
 - Swims only in the arena's water, but targets players at the surface, on land, and in the air. The arena's air vents restore air and give a lift.
-- The boss circles players, fires water projectiles, and pushes players who stay too close. It uses bubble form to dodge or slip through narrow openings.
+- The boss circles players and fires water projectiles. It slips through narrow openings as a cloud of bubbles.
+- **Tail:** every part of the body can be hit. Hits on the last remaining segment sever it once they have removed 6 percent of the boss's maximum health. Each lost segment slows the boss, lengthens the pause between its dodges, and weakens its tail spin. The tail regrows only when the boss fully recovers.
+- **Dodge:** it slithers out of a projectile's way and takes no damage meanwhile.
+- **Tail spin:** staying within 5.5 blocks of its body or tail for 2 seconds triggers a spin that damages and knocks away everyone in reach, downward if they are below it. Leaving or taking cover resets the time.
+- **Trident strike:** without a tail it strikes with its trident instead, only at the player who has stayed close the longest. Getting out of reach or behind cover before the thrust avoids it.
 - A warned water beam tracks its target. Staggered mines burst and send out pushing waves.
 - **Maelstrom** forms at the arena's center, pulls swimmers inward, then sends a damaging wave out to the arena's edge. The boss is vulnerable after impact.
 
@@ -242,7 +248,7 @@ With a shader pack (not OptiFine's internal shader):
 | `<world>/serverconfig/sheeper/general.toml` | Regular Sheeper, spawning, breeding, wool, carpets, and mutton |
 | `<world>/serverconfig/sheeper/arenas.toml` | Rules shared by all arenas: special layout share, layout unlocks, limiting configured cores to the random ranges, the rescue in hardcore worlds and from `/kill` (`arena.rescue.hardcoreEnabled`, `arena.rescue.killCommandEnabled`), the bosses' entry window (`boss.entryWindow.enabled`, `boss.entryWindow.seconds`) |
 | `<world>/serverconfig/sheeper/lava.toml` | Lava Sheeper; lava arena area, layouts, lava forms, and geysers |
-| `<world>/serverconfig/sheeper/water.toml` | Water boss and its attacks, recovery, and health scaling (`boss.healthScaling.exceedHealthLimit` lifts the 1024 limit); water arena area, depth, layouts, air vents, and air supply |
+| `<world>/serverconfig/sheeper/water.toml` | Water boss with its body (`boss.body`: severing the tail and its effect on speed), attacks, recovery, and health scaling (`boss.healthScaling.exceedHealthLimit` lifts the 1024 limit); water arena area, depth, layouts, air vents, and air supply |
 | `<world>/serverconfig/sheeper/lightning.toml` | Lightning boss and its attacks; lightning arena area, layouts, water share, and quicksand |
 | `config/sheeper-client.toml` | Local visuals, particles, and sound volumes |
 
