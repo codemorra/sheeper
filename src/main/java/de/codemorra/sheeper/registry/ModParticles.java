@@ -22,9 +22,13 @@ public final class ModParticles {
     public static final RegistryObject<SimpleParticleType> MUTTON_CLOUD = PARTICLES.register("mutton_cloud",
             () -> new SimpleParticleType(false));
 
-    /** A bubble of a boss's effects, which takes its colour from the arena's layout. */
+    /** A bubble of a boss's effects or an air vent, which takes its colour from the arena's layout. */
     public static final RegistryObject<SimpleParticleType> ARENA_BUBBLE = PARTICLES.register("arena_bubble",
             () -> new SimpleParticleType(false));
+
+    /** The same for a bubble that keeps rising through the water, as in vanilla's bubble columns. */
+    public static final RegistryObject<SimpleParticleType> ARENA_BUBBLE_COLUMN = PARTICLES.register(
+            "arena_bubble_column", () -> new SimpleParticleType(false));
 
     public static final RegistryObject<SimpleParticleType> WATER_MINE = PARTICLES.register("water_mine",
             () -> new SimpleParticleType(false));

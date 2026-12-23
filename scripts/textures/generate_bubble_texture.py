@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the gray bubble that boss effects tint in the void and rainbow layouts.
+"""Generate the gray bubble that boss effects and air vents tint in the void and rainbow layouts.
 
 It has the shape of vanilla's bubble, whose own blue would turn dark under most tints. Uses Python's standard library.
 

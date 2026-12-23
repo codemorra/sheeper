@@ -2,8 +2,8 @@ package de.codemorra.sheeper.block;
 
 import de.codemorra.sheeper.client.WaterArenaSight;
 import de.codemorra.sheeper.registry.ModBlockEntities;
+import de.codemorra.sheeper.registry.ModParticles;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
@@ -16,8 +16,9 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
 
 /**
- * Draws an air vent's column of rising bubbles on the client: from the floor above the buried vent up through the
- * water. It keeps no state worth saving; the column is measured again now and then, as nothing in an arena changes it.
+ * Draws an air vent's column of rising bubbles on the client, in the colours of the arena's layout: from the
+ * floor above the buried vent up through the water. It keeps no state worth saving; the column is measured again now
+ * and then, as nothing in an arena changes it.
  */
 public final class AirVentBlockEntity extends BlockEntity {
     /** The floor and the water above the vent are searched this many blocks up, again after this many ticks. */
@@ -57,12 +58,12 @@ public final class AirVentBlockEntity extends BlockEntity {
         RandomSource random = level.getRandom();
         for (int i = 0; i < 2; i++) {
             // Forced past the 32 blocks beyond which the game drops ordinary particles, so only the fog hides them.
-            level.addParticle(ParticleTypes.BUBBLE_COLUMN_UP, true, x + (random.nextDouble() - 0.5) * 0.6,
-                    columnBottom + random.nextDouble() * columnHeight, z + (random.nextDouble() - 0.5) * 0.6, 0, 0.04,
-                    0);
+            level.addParticle(ModParticles.ARENA_BUBBLE_COLUMN.get(), true,
+                    x + (random.nextDouble() - 0.5) * 0.6, columnBottom + random.nextDouble() * columnHeight,
+                    z + (random.nextDouble() - 0.5) * 0.6, 0, 0.04, 0);
         }
-        level.addParticle(ParticleTypes.BUBBLE, true, x + (random.nextDouble() - 0.5) * 0.4, columnBottom + 0.05,
-                z + (random.nextDouble() - 0.5) * 0.4, 0, 0.1, 0);
+        level.addParticle(ModParticles.ARENA_BUBBLE.get(), true, x + (random.nextDouble() - 0.5) * 0.4,
+                columnBottom + 0.05, z + (random.nextDouble() - 0.5) * 0.4, 0, 0.1, 0);
         if (random.nextInt(200) == 0) {
             level.playLocalSound(x, columnBottom + 0.5, z, SoundEvents.BUBBLE_COLUMN_UPWARDS_AMBIENT,
                     SoundSource.BLOCKS, 0.6F, 0.9F + random.nextFloat() * 0.2F, false);
