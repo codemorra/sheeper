@@ -43,6 +43,7 @@ Each boss has an elemental appearance and its own health bar, size, and health s
 - Maximum health scales with the number of players and keeps the boss's remaining health percentage.
 - With recovery enabled, an empty fight lets the boss heal. Full healing resets the fight.
 - Both bosses dodge incoming projectiles when they have time and room to react.
+- The boss bar is purple in void layouts and pink in rainbow layouts, otherwise in the boss's own color.
 
 Leviaram fights in an arena of its element. Summoned in a water arena that is ready and has had no boss yet, it starts that arena's encounter and its fight at once; anywhere else it is removed at once. Defeating it wins the arena.
 
@@ -61,7 +62,7 @@ The Lightning Sheeper still builds a local arena around itself:
 
 ### Leviaram, King of the Abyss
 
-An underwater serpent with an upright upper body, a ram's head, a trident, and a tail of five segments.
+An underwater serpent and sunken king: an upright upper body with a collar of wet wool and a golden shoulder guard, a ram's head with overgrown horns and a broken crown, a trident, and a tail of five segments with a crest, gold rings, and a fin.
 
 - Swims only in the arena's water, but targets players at the surface, on land, and in the air. The arena's air vents restore air and give a lift.
 - The boss circles players while it attacks and slips through narrow openings as a cloud of bubbles.
@@ -78,6 +79,13 @@ Special attacks come in random order, never the same one twice in a row:
 - **Mines** appear around the arena one after another, burst, and send out pushing waves.
 - **Water orb:** the boss stands still and forms an orb above its raised trident for 2 seconds. Then 16 beams wander from it through the arena for 10 seconds without aiming at anyone. Terrain gives cover. The boss does not dodge until the beams end.
 - **Maelstrom:** the boss swims to the arena's center, circles there, and rises while its vortex pulls swimmers inward, taking no damage. Then it tips over, dives, and rams its trident into the ground, which sends a damaging wave outward. From the impact on it can be hurt again, and it stays in place until it has pulled the trident out.
+
+**Death:** the arena is won with the last hit. The body slumps, sinks to the ground, and lies there for about 2 seconds before it dissolves into bubbles from tail to head.
+
+**Special layouts** change only its look and voice; hitboxes, damage, and warnings stay the same:
+
+- **Void:** scales, glow, and everything its attacks show are purple. Its voice echoes.
+- **Rainbow:** colorful scales, a friendly face, and an unbroken crown. Every projectile, mine, and orb beam has its own color, and the colors run through the water beam and the maelstrom. Its voice is high and bright.
 
 ### Lightning Sheeper
 
@@ -208,13 +216,13 @@ Settings are under `[arena]` in `<world>/serverconfig/sheeper/water.toml`. Water
 - Nobody can climb out of the water except by the way to the portal.
 - Under water every player sees 64 blocks at once; in the void, up to the render distance.
 - `arena.environment.airSupplySeconds`: how long a full air bar lasts (default 40, vanilla 15; applies at once).
-- Air vents in the floor send up bubbles that restore air quickly and lift gently. `arena.environment.airVents.densityPercent` sets their number (default 50; `0` none, `100` one per 300 blocks²). The void has no other air: every plateau gets at least one vent, and its density is at least 10.
+- Air vents in the floor send up bubbles that restore air quickly and lift gently; in the void the bubbles are purple. `arena.environment.airVents.densityPercent` sets their number (default 50; `0` none, `100` one per 300 blocks²). The void has no other air: every plateau gets at least one vent, and its density is at least 10.
 
 The reef is clear and blue-green with shafts of daylight through its roof, the hall dimmer and greenish, the grotto dark, the void black-blue. Each layout has its own sounds under and above water.
 
 ### Rainbow layouts
 
-Every element has a rainbow layout based on one of its others. Every surface is arena wool in large patches of all sixteen colors; rock formations, pillars, and boulders are stacked in rainbow bands, and bridges, stairs, and railings are wool slabs, stairs, and walls. Arena wool looks and sounds like wool but never burns and cannot be mined or obtained. Lava, water, geysers, air vents, light sources, and the portal keep their look. All three share a portal hall of colored wool.
+Every element has a rainbow layout based on one of its others. Every surface is arena wool in large patches of all sixteen colors; rock formations, pillars, and boulders are stacked in rainbow bands, and bridges, stairs, and railings are wool slabs, stairs, and walls. Arena wool looks and sounds like wool but never burns and cannot be mined or obtained. Lava, water, geysers, light sources, and the portal keep their look; the air vents' bubbles rise in all colors. All three share a portal hall of colored wool.
 
 - Color streaks reshape across a cloudless sky, with a sheep's head in changing wool colors as the sun.
 - The haze, and under water the water fog, cycle through the rainbow.
@@ -275,7 +283,7 @@ Client settings can also be changed in game: the **Config** button of Sheeper in
 | `arenas.water.fog.hazeDensityMultiplier` | 1.0 | Haze in the air and the reef's light shafts (0–3) |
 | `arenas.water.tint.strengthMultiplier` | 1.0 | Light and haze color of the water layouts (0–2) |
 | `arenas.water.lightShafts.mode` | `AUTO` | Reef light shafts: `AUTO` only without a shader pack, `ON`, `OFF` |
-| `arenas.rainbow.colors.animated` | `true` | Changing colors of the rainbow sky, haze, water fog, and boss attacks; `false` shows fixed colors |
+| `arenas.rainbow.colors.animated` | `true` | Changing colors of the rainbow sky, haze, water fog, boss attacks, and air vents' bubbles; `false` shows fixed colors |
 | `arenas.rainbow.sound.musicEnabled` | `true` | The rainbow melody; `false` plays the game's music instead |
 
 Each world loads its gameplay files on startup; Forge also applies changes it detects while the world runs. Reopen the world or restart the server to be sure edits are loaded. Boss size and maximum health update on the next server ticks. Arenas keep the values they captured, and running timers keep their countdown.
