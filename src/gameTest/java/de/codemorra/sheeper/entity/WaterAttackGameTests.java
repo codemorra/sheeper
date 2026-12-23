@@ -22,21 +22,23 @@ public final class WaterAttackGameTests {
     private static final int SHOT_PAUSE_TICKS = 15;
     private static final int SEARCH_TICKS = 20;
     private static final int MINES_RECOVERY_TICKS = 7;
+    /** Enough random starts to see both kinds of attack practically always. */
+    private static final int START_ATTEMPTS = 64;
 
     private WaterAttackGameTests() {
     }
 
     public static void add(List<Scenario> tests) {
-        tests.add(new Scenario("water_rounds_choose_visible_targets_and_yield_to_specials",
-                WaterAttackGameTests::rounds));
+        tests.add(new Scenario("water_attacks_alternate_choose_visible_targets_and_yield_to_specials",
+                WaterAttackGameTests::attacks));
     }
 
-    private static void rounds(GameTestContext c) {
+    private static void attacks(GameTestContext c) {
         var boss = WaterTestScene.boss(c);
         c.set(WaterSheeperConfig.WATER_COMBAT_ENTRY_DELAY, 0.1D);
-        c.set(WaterSheeperConfig.WATER_ROUNDS_MIN, 2);
-        c.set(WaterSheeperConfig.WATER_ROUNDS_MAX, 2);
         // A maximum below its minimum must use the minimum.
+        c.set(WaterSheeperConfig.WATER_ATTACKS_MIN, 4);
+        c.set(WaterSheeperConfig.WATER_ATTACKS_MAX, 1);
         c.set(WaterSheeperConfig.WATER_PROJECTILE_SHOTS_MIN, 2);
         c.set(WaterSheeperConfig.WATER_PROJECTILE_SHOTS_MAX, 1);
         c.set(WaterSheeperConfig.WATER_PROJECTILE_INTERVAL, 0.5D);
@@ -51,6 +53,7 @@ public final class WaterAttackGameTests {
         TestPlayer second = WaterTestScene.player(c, 10, 1, 15);
 
         order(c, boss, first, second);
+        start(c, boss, first);
         switchedOffAttacks(c, boss, first);
         warning(c, boss, first);
         unreachableTargets(c, boss, first, second);
@@ -58,9 +61,10 @@ public final class WaterAttackGameTests {
         c.pass();
     }
 
-    /** Two full rounds and one added round, with a reload after a shot and one during a beam. */
+    /** Four attacks and added ones, with a reload after a shot, in the pause and during a beam. */
     private static void order(GameTestContext c, LeviaramEntity boss, TestPlayer first, TestPlayer second) {
         Fight fight = new Fight(c, boss, first, second);
+        fight.startWith(false);
         fight.awaitEvents(1);
         fight.reload();
         fight.awaitEvents(2);
@@ -72,30 +76,54 @@ public final class WaterAttackGameTests {
         fight.reload();
         c.expect(fight.attack.isBeamActive(), "Reload must keep a running beam");
         fight.awaitComplete();
-        c.expect(fight.events.size() == 6, "Two rounds must have two shots and a beam each: " + fight.events);
-        expectRound(c, fight.events.subList(0, 3));
-        expectRound(c, fight.events.subList(3, 6));
+        c.expect(fight.events.size() == 6, "Four attacks must be two volleys and two beams: " + fight.events);
+        expectVolleyAndBeam(c, fight.events.subList(0, 3));
+        expectVolleyAndBeam(c, fight.events.subList(3, 6));
 
         fight.events.clear();
-        fight.attack.addRound();
+        fight.attack.addAttack();
         fight.awaitComplete();
-        c.expect(fight.events.size() == 3, "An added round must stay the only one: " + fight.events);
+        c.expect(fight.events.size() == 2 && fight.events.stream().noneMatch(Event::beam),
+                "One added attack must follow the beam with a volley: " + fight.events);
 
-        fight.attack.addRound();
-        fight.awaitEvents(6);
+        fight.attack.addAttack();
+        fight.awaitEvents(3);
+        c.expect(fight.attack.isBeamActive(), "The next added attack must be a beam again: " + fight.events);
         fight.players = List.of();
         fight.tick();
         c.expect(!fight.attack.isBeamActive() && boss.getTarget() == null, "An empty arena must end a running beam");
         CompoundTag paused = fight.attack.save();
         WaterTestScene.ticks(PAUSE_TICKS * 2, fight::tick);
-        c.expect(fight.attack.save().equals(paused), "An empty arena must pause the rounds: " + fight.attack.save());
+        c.expect(fight.attack.save().equals(paused), "An empty arena must pause the attacks: " + fight.attack.save());
     }
 
-    private static void expectRound(GameTestContext c, List<Event> round) {
-        c.expect(!round.get(0).beam && !round.get(1).beam && round.get(2).beam,
-                "A round must be its shots, then its beam: " + round);
-        c.expect(round.get(0).target == round.get(1).target, "All shots of a round must aim at one player: " + round);
-        c.expect(round.get(2).target != round.get(0).target, "The beam must take the other visible player: " + round);
+    private static void expectVolleyAndBeam(GameTestContext c, List<Event> attacks) {
+        c.expect(!attacks.get(0).beam && !attacks.get(1).beam && attacks.get(2).beam,
+                "A beam must follow the shots of a volley: " + attacks);
+        c.expect(attacks.get(0).target == attacks.get(1).target,
+                "All shots of a volley must aim at one player: " + attacks);
+        c.expect(attacks.get(2).target != attacks.get(0).target,
+                "The beam must take the other visible player: " + attacks);
+    }
+
+    /** Chance must decide the first attack, and an odd number of attacks must end with the kind it began with. */
+    private static void start(GameTestContext c, LeviaramEntity boss, TestPlayer player) {
+        c.set(WaterSheeperConfig.WATER_ATTACKS_MIN, 3);
+        Fight fight = new Fight(c, boss, player);
+        fight.startWith(true);
+        fight.awaitComplete();
+        c.expect(fight.events.stream().map(Event::beam).toList().equals(List.of(true, false, false, true)),
+                "Three attacks from a beam on must be beam, volley, beam: " + fight.events);
+        c.set(WaterSheeperConfig.WATER_ATTACKS_MIN, 4);
+        boolean beamSeen = false;
+        boolean volleySeen = false;
+        for (int attempt = 0; attempt < START_ATTEMPTS && !(beamSeen && volleySeen); attempt++) {
+            WaterDefaultAttack attack = new WaterDefaultAttack(boss);
+            attack.resumeAfterSpecial();
+            beamSeen |= attack.usesBeamOrigin();
+            volleySeen |= !attack.usesBeamOrigin();
+        }
+        c.expect(beamSeen && volleySeen, "Both kinds of attack must be able to come first after a special");
     }
 
     private static void switchedOffAttacks(GameTestContext c, LeviaramEntity boss, TestPlayer player) {
@@ -103,22 +131,23 @@ public final class WaterAttackGameTests {
         c.set(WaterSheeperConfig.WATER_PROJECTILE_ENABLED, false);
         fight.awaitComplete();
         c.expect(fight.events.size() == 2 && fight.events.stream().allMatch(Event::beam),
-                "Rounds without projectiles must keep their beams: " + fight.events);
+                "Switched-off projectiles must leave the beams: " + fight.events);
         c.set(WaterSheeperConfig.WATER_BEAM_ENABLED, false);
         fight = new Fight(c, boss, player);
         fight.awaitComplete();
-        c.expect(fight.events.isEmpty(), "Rounds without attacks must pass as pauses: " + fight.events);
+        c.expect(fight.events.isEmpty(), "Without any attack only pauses must pass: " + fight.events);
         c.set(WaterSheeperConfig.WATER_PROJECTILE_ENABLED, true);
         fight = new Fight(c, boss, player);
         fight.awaitComplete();
         c.expect(fight.events.size() == 4 && fight.events.stream().noneMatch(Event::beam),
-                "Rounds without beams must keep their projectiles: " + fight.events);
+                "Switched-off beams must leave the projectiles: " + fight.events);
         c.set(WaterSheeperConfig.WATER_BEAM_ENABLED, true);
     }
 
     /** A throw must follow its full warning, and cover or an evasion during the warning must break it off. */
     private static void warning(GameTestContext c, LeviaramEntity boss, TestPlayer player) {
         Fight fight = new Fight(c, boss, player);
+        fight.startWith(false);
         fight.awaitDraw();
         WaterTestScene.ticks(LeviaramPosture.DRAW_TICKS - 1, fight::tick);
         c.expect(fight.events.isEmpty() && boss.getStance() == LeviaramPosture.Stance.DRAW,
@@ -138,7 +167,7 @@ public final class WaterAttackGameTests {
                 + ticks + " ticks");
     }
 
-    /** Players behind cover or in close range must not be attacked, and must not hold the rounds up either. */
+    /** Players behind cover or in close range must not be attacked, and must not hold the specials up either. */
     private static void unreachableTargets(GameTestContext c, LeviaramEntity boss, TestPlayer first,
             TestPlayer second) {
         wall(c, Blocks.GLASS);
@@ -148,6 +177,7 @@ public final class WaterAttackGameTests {
                 "Only the visible player may be attacked, twice in a row if need be: " + fight.events);
 
         fight = new Fight(c, boss, first);
+        fight.startWith(true);
         fight.tick();
         fight.tick();
         c.expect(fight.attack.isSeekingSight() && !fight.attack.isClosingOnTarget(),
@@ -157,6 +187,7 @@ public final class WaterAttackGameTests {
         first.standAt(c.point(12, 1, 10));
         wall(c, Blocks.AIR);
         fight = new Fight(c, boss, first);
+        fight.startWith(true);
         fight.tick();
         fight.tick();
         c.expect(fight.attack.isClosingOnTarget() && !fight.attack.isSeekingSight(),
@@ -165,8 +196,9 @@ public final class WaterAttackGameTests {
 
         c.set(WaterSheeperConfig.WATER_TARGET_SEARCH, 0.0D);
         fight = new Fight(c, boss, first);
+        fight.startWith(true);
         int ticks = fight.awaitComplete();
-        c.expect(ticks <= 3 * (PAUSE_TICKS + 1), "A search of 0 must give rounds up at once, took " + ticks);
+        c.expect(ticks <= 3 * (PAUSE_TICKS + 1), "A search of 0 must give up at once, took " + ticks);
         c.set(WaterSheeperConfig.WATER_TARGET_SEARCH, SEARCH_TICKS / 20.0D);
         first.standAt(c.point(15, 1, 10));
     }
@@ -174,11 +206,12 @@ public final class WaterAttackGameTests {
     private static void expectGivenUp(GameTestContext c, Fight fight, String target) {
         int ticks = fight.awaitComplete();
         int expected = 2 * (SEARCH_TICKS + PAUSE_TICKS);
-        c.expect(fight.events.isEmpty() && Math.abs(ticks - expected) <= 6, "Two rounds against " + target
-                + " must be given up after about " + expected + " ticks, took " + ticks + ": " + fight.events);
+        c.expect(fight.events.isEmpty() && Math.abs(ticks - expected) <= 6, "Four attacks against " + target
+                + " must be given up in two searches after about " + expected + " ticks, took " + ticks + ": "
+                + fight.events);
     }
 
-    /** Specials must wait for the rounds, start new ones after their recovery and not repeat while others exist. */
+    /** Specials must wait for the default attacks, let new ones begin afterwards and not repeat while others exist. */
     private static void specials(GameTestContext c, LeviaramEntity boss, TestPlayer player) {
         List<ServerPlayer> players = List.of(player);
         Fight fight = new Fight(c, boss, player);
@@ -188,12 +221,12 @@ public final class WaterAttackGameTests {
         WaterSpecialAttacks specials = new WaterSpecialAttacks(boss);
         specials.load(state);
         specials.tryStart(fight.attack);
-        c.expect(!specials.isMineAttackActive(), "A ready special must wait for the end of the rounds");
+        c.expect(!specials.isMineAttackActive(), "A ready special must wait for the end of the default attacks");
         fight.awaitComplete();
         specials.tryStart(fight.attack);
         // The water orb is ready as well, but has no room outside the arena's water.
         c.expect(specials.isMineAttackActive() && specials.suppressesDefault() && !specials.locksMovement(),
-                "The ready special must follow the rounds and pause them");
+                "The ready special must follow the default attacks and pause them");
 
         specials.tickTimers(List.of(), fight.attack);
         c.expect(!specials.isMineAttackActive() && specials.suppressesDefault(),
@@ -203,7 +236,7 @@ public final class WaterAttackGameTests {
                 "The recovery must last its configured time");
         specials.tickTimers(players, fight.attack);
         c.expect(!specials.suppressesDefault() && !fight.attack.isComplete(),
-                "New rounds must begin after the recovery");
+                "New attacks must begin after the recovery");
 
         state = specials.save();
         CompoundTag orb = new CompoundTag();
@@ -267,6 +300,16 @@ public final class WaterAttackGameTests {
             attack.reset();
         }
 
+        /** Fixes the first attack, which chance decides otherwise. */
+        void startWith(boolean beam) {
+            CompoundTag state = attack.save();
+            state.putString("Phase", "PAUSE");
+            state.putInt("PhaseTicks", 1);
+            state.putInt("AttacksLeft", WaterSheeperConfig.WATER_ATTACKS_MIN.get());
+            state.putBoolean("BeamNext", beam);
+            attack.load(state);
+        }
+
         void tick() {
             boolean beamBefore = attack.isBeamActive();
             boss.setTarget(attack.tickTarget(players, true));
@@ -292,13 +335,13 @@ public final class WaterAttackGameTests {
             return ticks;
         }
 
-        /** Returns the ticks until all rounds are done. */
+        /** Returns the ticks until all attacks are done. */
         int awaitComplete() {
             int ticks = 0;
             for (; ticks < LIMIT && !attack.isComplete(); ticks++) {
                 tick();
             }
-            context.expect(attack.isComplete(), "The rounds must end within " + LIMIT + " ticks: " + events + ", "
+            context.expect(attack.isComplete(), "The attacks must end within " + LIMIT + " ticks: " + events + ", "
                     + attack.save());
             return ticks;
         }

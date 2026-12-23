@@ -11,7 +11,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Continuous beam timing and contact damage; the default attack's rounds own
+ * Continuous beam timing and contact damage; the default attack owns
  * its start and target.
  * Target distance changes direction only, never the configured maximum range.
  */

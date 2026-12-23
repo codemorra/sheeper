@@ -65,7 +65,7 @@ An underwater serpent with an upright upper body, a ram's head, a trident, and a
 
 - Swims only in the arena's water, but targets players at the surface, on land, and in the air. The arena's air vents restore air and give a lift.
 - The boss circles players while it attacks and slips through narrow openings as a cloud of bubbles.
-- **Rounds:** it fights two or three rounds, then uses a special attack. In each round it throws four to six water projectiles at one player, then fires a beam, at another player if it can. Both need a clear line, so terrain gives cover. After 10 seconds without a player it can hit, the round counts as done, so hiding does not hold back the special attacks.
+- **Attacks:** volleys of four to six water projectiles alternate with a water beam. Chance decides which comes first, at the start of the fight and after each special attack. After four to six of these attacks it uses a special attack. A volley goes at one player; the beam picks a different player if it can. Both need a clear line, so terrain gives cover. When it finds no player it can hit for 10 seconds, that counts as two attacks, so hiding does not hold back the special attacks.
 - **Projectiles:** its left arm stretches out to the side before every throw, while the projectile forms in its hand.
 - **Water beam:** a ball of water grows at the trident's tip for a second. Then the beam follows its target for 4 to 6 seconds, while the boss swims at half speed and does not dodge.
 - **Tail:** every part of the body can be hit. Hits on the last remaining segment sever it once they have removed 6 percent of the boss's maximum health. Each lost segment slows the boss, lengthens the pause between its dodges, and weakens its tail spin. The tail regrows only when the boss fully recovers.
@@ -255,7 +255,7 @@ With a shader pack (not OptiFine's internal shader):
 | `<world>/serverconfig/sheeper/general.toml` | Regular Sheeper, spawning, breeding, wool, carpets, and mutton |
 | `<world>/serverconfig/sheeper/arenas.toml` | Rules shared by all arenas: special layout share, layout unlocks, limiting configured cores to the random ranges, the rescue in hardcore worlds and from `/kill` (`arena.rescue.hardcoreEnabled`, `arena.rescue.killCommandEnabled`), the bosses' entry window (`boss.entryWindow.enabled`, `boss.entryWindow.seconds`) |
 | `<world>/serverconfig/sheeper/lava.toml` | Lava Sheeper; lava arena area, layouts, lava forms, and geysers |
-| `<world>/serverconfig/sheeper/water.toml` | Water boss with its body (`boss.body`: severing the tail and its effect on speed), attacks (`boss.attacks`: number of rounds, special attacks on or off), recovery, and health scaling (`boss.healthScaling.exceedHealthLimit` lifts the 1024 limit); water arena area, depth, layouts, air vents, and air supply |
+| `<world>/serverconfig/sheeper/water.toml` | Water boss with its body (`boss.body`: severing the tail and its effect on speed), attacks (`boss.attacks`: number of attacks between two special attacks, special attacks on or off), recovery, and health scaling (`boss.healthScaling.exceedHealthLimit` lifts the 1024 limit); water arena area, depth, layouts, air vents, and air supply |
 | `<world>/serverconfig/sheeper/lightning.toml` | Lightning boss and its attacks; lightning arena area, layouts, water share, and quicksand |
 | `config/sheeper-client.toml` | Local visuals, particles, and sound volumes |
 

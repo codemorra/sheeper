@@ -10,8 +10,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 
 /**
- * Schedules one eligible special after the default attack's rounds, followed by
- * shared recovery before the next rounds.
+ * Schedules one eligible special after the default attacks, followed by
+ * shared recovery before the next ones.
  */
 final class WaterSpecialAttacks {
     private enum Special {
@@ -100,7 +100,7 @@ final class WaterSpecialAttacks {
     /**
      * Selects uniformly among eligible specials, avoiding repeats if multiple specials are enabled.
      *
-     * @param defaultAttack default attack that must have completed its rounds
+     * @param defaultAttack default attack sequence that must be complete
      */
     void tryStart(WaterDefaultAttack defaultAttack) {
         if (suppressesDefault() || maelstrom.hasExpandingWave() || !defaultAttack.isComplete()) {
@@ -225,7 +225,7 @@ final class WaterSpecialAttacks {
         return maelstrom.isStationary() || orb.isStationary();
     }
 
-    /** @return whether the default attack's rounds must pause */
+    /** @return whether the default attacks must pause */
     boolean suppressesDefault() {
         return maelstrom.isActive() || mines.isActive() || orb.isActive() || recoveryTicks > 0;
     }
