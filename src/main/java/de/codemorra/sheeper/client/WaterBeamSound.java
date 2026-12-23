@@ -24,7 +24,7 @@ final class WaterBeamSound {
      */
     boolean isBeamActive() {
         return Minecraft.getInstance().level == boss.level && boss.isAlive() && !boss.isSilent()
-                && boss.getBeamOffset().lengthSqr() > 1.0E-8D;
+                && boss.isBeamVisible();
     }
 
     /** Short bubble samples fill the ambient clip's built-in swells and pauses. */
@@ -51,8 +51,8 @@ final class WaterBeamSound {
      */
     private Vec3 closestPoint() {
         Vec3 listener = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-        Vec3 start = boss.getBeamOrigin();
-        Vec3 offset = boss.getBeamOffset();
+        Vec3 start = boss.getTridentTip(1);
+        Vec3 offset = boss.getBeamEnd(1).subtract(start);
         double lengthSquared = offset.lengthSqr();
         double fraction = lengthSquared < 1.0E-8D ? 0
                 : Mth.clamp(listener.subtract(start).dot(offset) / lengthSquared, 0, 1);

@@ -15,29 +15,39 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Animated water tube with an opaque-looking core and a gently rippling outer
- * surface.
+ * surface, and the water ball at the trident's tip that warns of it and stays as its source.
  */
 final class WaterBeamRenderer {
     private static final ResourceLocation WATER = ResourceLocations.create("minecraft",
             "block/water_flow");
 
+    /** Radius of the fully grown ball, slightly wider than the tube. */
+    private static final double BALL_RADIUS = 0.3D;
+    private static final int BALL_RINGS = 6;
+    private static final int BALL_SIDES = 10;
+
     private WaterBeamRenderer() {
     }
 
     /**
-     * Renders in entity-local world axes after the sheep model restores its pose.
+     * Renders in entity-local world axes after the boss's model restores its pose, from the drawn trident's tip.
      * Repeated short texture sections avoid stretching one water sprite over the
-     * full range; geometry uses the server's clipped collision segment.
+     * full range; the tube ends where the server has clipped the beam.
      *
-     * @param boss        owner supplying the synchronized segment and mouth height
+     * @param boss        owner supplying the trident's tip and the synchronized end
      * @param poses       entity-local pose stack
      * @param buffers     shared render buffers
      * @param light       world lighting at the boss
-     * @param partialTick interpolation fraction for the cosmetic surface ripples
+     * @param partialTick interpolation fraction
      */
     static void render(LeviaramEntity boss, PoseStack poses, MultiBufferSource buffers, int light,
             float partialTick) {
-        Vec3 offset = boss.getBeamOffset();
+        Vec3 tip = boss.getTridentTip(partialTick);
+        renderBall(boss, tip, poses, buffers, light, partialTick);
+        if (!boss.isBeamVisible()) {
+            return;
+        }
+        Vec3 offset = boss.getBeamEnd(partialTick).subtract(tip);
         double length = offset.length();
         if (length < 1.0E-4D) {
             return;
@@ -49,7 +59,8 @@ final class WaterBeamRenderer {
         TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(WATER);
         VertexConsumer vertices = buffers.getBuffer(RenderType.entityTranslucent(InventoryMenu.BLOCK_ATLAS));
         poses.pushPose();
-        poses.translate(0, boss.getBeamOrigin().y - boss.getY(), 0);
+        Vec3 origin = tip.subtract(boss.getPosition(partialTick));
+        poses.translate(origin.x, origin.y, origin.z);
         for (int layer = 0; layer < 2; layer++) {
             double radius = layer == 0 ? 0.15D : 0.22D;
             float alpha = layer == 0 ? 0.98F : 0.8F;
@@ -76,6 +87,40 @@ final class WaterBeamRenderer {
             }
         }
         poses.popPose();
+    }
+
+    /** Draws the slowly turning ball, which grows with the beam's charge. */
+    private static void renderBall(LeviaramEntity boss, Vec3 tip, PoseStack poses, MultiBufferSource buffers,
+            int light, float partialTick) {
+        double radius = BALL_RADIUS * boss.getBeamCharge(partialTick);
+        if (radius <= 0) {
+            return;
+        }
+        TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(WATER);
+        VertexConsumer vertices = buffers.getBuffer(RenderType.entityTranslucent(InventoryMenu.BLOCK_ATLAS));
+        Vec3 origin = tip.subtract(boss.getPosition(partialTick));
+        double turn = (boss.tickCount + partialTick) * 0.1D;
+        poses.pushPose();
+        poses.translate(origin.x, origin.y, origin.z);
+        for (int ring = 0; ring < BALL_RINGS; ring++) {
+            for (int side = 0; side < BALL_SIDES; side++) {
+                ballVertex(vertices, poses.last(), sprite, radius, turn, ring, side, light);
+                ballVertex(vertices, poses.last(), sprite, radius, turn, ring + 1, side, light);
+                ballVertex(vertices, poses.last(), sprite, radius, turn, ring + 1, side + 1, light);
+                ballVertex(vertices, poses.last(), sprite, radius, turn, ring, side + 1, light);
+            }
+        }
+        poses.popPose();
+    }
+
+    private static void ballVertex(VertexConsumer vertices, PoseStack.Pose pose, TextureAtlasSprite sprite,
+            double radius, double turn, int ring, int side, int light) {
+        double height = Math.PI * ring / BALL_RINGS;
+        double angle = turn + 2 * Math.PI * side / BALL_SIDES;
+        Vec3 normal = new Vec3(Math.sin(height) * Math.cos(angle), Math.cos(height),
+                Math.sin(height) * Math.sin(angle));
+        vertex(vertices, pose, normal.scale(radius), normal, sprite.getU(16.0D * side / BALL_SIDES),
+                sprite.getV(16.0D * ring / BALL_RINGS), 0.95F, light);
     }
 
     private static void vertex(VertexConsumer vertices, PoseStack.Pose pose, Vec3 point, Vec3 normal,

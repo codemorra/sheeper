@@ -24,25 +24,39 @@ import net.minecraft.world.inventory.InventoryMenu;
 public class WaterProjectileRenderer extends EntityRenderer<WaterProjectile> {
     private static final ResourceLocation WATER = ResourceLocations.create("minecraft",
             "block/water_still");
-    private final ModelPart model;
+    private static final ModelPart CUBE = createCube();
 
     public WaterProjectileRenderer(EntityRendererProvider.Context context) {
         super(context);
+    }
+
+    private static ModelPart createCube() {
         MeshDefinition mesh = new MeshDefinition();
         mesh.getRoot().addOrReplaceChild("water", CubeListBuilder.create()
                 .texOffs(0, 0).addBox(-2.0F, -2.0F, -2.0F, 4.0F, 4.0F, 4.0F), PartPose.ZERO);
-        model = LayerDefinition.create(mesh, 16, 16).bakeRoot();
+        return LayerDefinition.create(mesh, 16, 16).bakeRoot();
+    }
+
+    /**
+     * Draws the projectile's water cube, also for water still held by its thrower.
+     *
+     * @param poses pose stack standing at the cube's center
+     * @param buffers shared render buffers
+     * @param light packed light of the cube
+     */
+    static void renderCube(PoseStack poses, MultiBufferSource buffers, int light) {
+        TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(WATER);
+        CUBE.render(poses,
+                sprite.wrap(buffers.getBuffer(RenderType.entityTranslucent(InventoryMenu.BLOCK_ATLAS))),
+                light, OverlayTexture.NO_OVERLAY, 0.3F, 0.8F, 1.0F, 0.85F);
     }
 
     @Override
     public void render(WaterProjectile projectile, float yaw, float partialTick, PoseStack poses,
             MultiBufferSource buffers, int light) {
-        TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(WATER);
         poses.pushPose();
         poses.translate(0.0D, projectile.getBbHeight() / 2.0D, 0.0D);
-        model.render(poses,
-                sprite.wrap(buffers.getBuffer(RenderType.entityTranslucent(getTextureLocation(projectile)))),
-                light, OverlayTexture.NO_OVERLAY, 0.3F, 0.8F, 1.0F, 0.85F);
+        renderCube(poses, buffers, light);
         poses.popPose();
         super.render(projectile, yaw, partialTick, poses, buffers, light);
     }
