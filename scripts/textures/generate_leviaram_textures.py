@@ -6,15 +6,20 @@ muzzle, bone-colored ribbed horns overgrown with barnacles and coral, dark hoove
 crown, shoulder guard and tail rings are tarnished gold. Crest and fin have membranes with rays, and stumps show flesh
 and bone. The glow texture holds only the luminous spots, on black, for the additive glow layer.
 
+The void and rainbow layouts have variants of both: in the void everything that is blue or green turns purple; in the
+rainbow layout it runs through all colors from head to tail, with fluffy pale wool, polished gold and a friendly face.
+
 BOXES mirrors the cubes of LeviaramModel (texture offset and size in model units); change
 both together. Every model unit is SCALE texels wide.
 
 Usage:
     python3 scripts/textures/generate_leviaram_textures.py
 
-Writes src/main/resources/assets/sheeper/textures/entity/leviaram.png and leviaram_glow.png.
+Writes leviaram.png and leviaram_glow.png, and the same with _void and _rainbow after "leviaram", to
+src/main/resources/assets/sheeper/textures/entity.
 """
 
+from colorsys import hsv_to_rgb, rgb_to_hsv
 from pathlib import Path
 
 from png_writer import encode_png
@@ -117,6 +122,26 @@ PUPIL = (12, 14, 20)
 EYE_START = 4
 GLOW_CORE = (130, 255, 236)
 GLOW_HALO = (18, 96, 92)
+# The void variant's eyes and luminous spots.
+VOID_EYE = (244, 128, 255)
+VOID_GLOW_CORE = (222, 140, 255)
+VOID_GLOW_HALO = (74, 24, 112)
+# The friendly face of the rainbow variant.
+FRIENDLY_SKIN = [(40, 72, 132), (54, 108, 164), (76, 146, 194), (112, 184, 214), (164, 220, 230)]
+FRIENDLY_MUZZLE = [(124, 142, 178), (172, 194, 212), (212, 226, 228), (242, 246, 238)]
+# From the upper lid down to the light lower part of the iris.
+FRIENDLY_EYE = [(30, 20, 48), (52, 32, 88), (104, 60, 156), (178, 116, 214)]
+SPARKLE = (255, 255, 255)
+BLUSH = (255, 132, 164)
+NOSE = [(156, 72, 104), (220, 124, 146), (250, 176, 186)]
+SMILE = (112, 50, 88)
+# Hues of blue and green parts, which the variants recolor.
+WATER_HUES = (0.28, 0.63)
+# Hue in the rainbow variant at the neck; one full turn leads from there to the tail's tip.
+NECK_HUE = 0.95
+# Texels from the neck to the hips' lower edge and from there to the tail's tip.
+TORSO_LENGTH = 28
+TAIL_LENGTH = 55
 BLACK = (0, 0, 0)
 TRANSPARENT = (0, 0, 0, 0)
 
@@ -432,6 +457,141 @@ def color(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple
     return {"head": head, "face": face, "muzzle": muzzle, "ear": ear, "arm": arm}[box](side, x, y, width, height)
 
 
+def rainbow_hue(box: str, side: str, x: int, y: int, width: int, height: int) -> float:
+    """The rainbow variant's hue: it runs from the neck to the tip of the tail, and along arms, shaft and fin."""
+    if box in TORSO:
+        along = y + TORSO[box][0] if side not in ("top", "bottom") else TORSO[box][0]
+    elif box.startswith(("tail", "ring")):
+        toward_tip = x if side == "left" else width - 1 - x if side == "right" else height - 1 - y
+        along = TORSO_LENGTH + 11 * int(box[-1]) + (toward_tip if side in ("left", "right", "top", "bottom") else 0)
+    elif box.startswith("fin"):
+        # Every ray has its own color.
+        return x / width
+    elif box.startswith("crest"):
+        return 0.55 + 0.4 * x / width
+    elif box in ("shoulder", "arm"):
+        return NECK_HUE + 0.04 * y + (0.3 if box == "arm" else 0)
+    elif box == "trident_shaft":
+        return y / height
+    else:
+        # Collar and neck; the head has its own colors.
+        return 0.55
+    return NECK_HUE + along / (TORSO_LENGTH + TAIL_LENGTH)
+
+
+def hsv(hue: float, saturation: float, value: float) -> tuple:
+    return tuple(round(255 * part) for part in hsv_to_rgb(hue % 1, min(1, saturation), min(1, value)))
+
+
+def ramp(shades: list, place: float) -> tuple:
+    """A color between the shades, dark to light; the place may lie between two of them."""
+    place = max(0, min(len(shades) - 1, place))
+    lower = min(int(place), len(shades) - 2)
+    return mix(shades[lower], shades[lower + 1], place - lower)
+
+
+def friendly_head(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple:
+    """Head, ears, face and muzzle of the rainbow variant: large eyes, rosy cheeks, a pink nose and a smile."""
+    column = x if x < width // 2 else width - 1 - x
+    # Tufts of fur, so no area is of one flat color.
+    fur = 0.7 * (noise(x, y, 110) - 0.5)
+    # On the sides, how far a texel lies from the back of the head toward the nose.
+    forward = x if side == "left" else width - 1 - x
+    if box == "head":
+        return ramp(FRIENDLY_SKIN, (2.6 if side == "top" else 2.2 - 1.6 * y / height) + fur)
+    if box == "ear":
+        inside = side == "front" and 0 < y < height - 1 and x > 0
+        return mix(NOSE[1], NOSE[2], x / width) if inside else ramp(FRIENDLY_SKIN, 2.4 - y / height + fur)
+    if box == "face":
+        return friendly_eyes(side, x, y, width, height, column, forward, fur)
+    if side == "front":
+        return friendly_mouth(column, y, fur)
+    if side == "top":
+        # The bridge of the nose catches the light and turns from fur into the pale muzzle.
+        light = 1.4 + 0.45 * column + fur
+        return mix(ramp(FRIENDLY_SKIN, light + 1), ramp(FRIENDLY_MUZZLE, light + 0.4), min(1, 0.35 + y / height))
+    if side in ("left", "right"):
+        if (forward, y) in ((7, 4), (6, 4), (5, 3), (4, 3)):
+            return SMILE
+        light = 2.6 - 2.2 * y / height + fur
+        base = mix(ramp(FRIENDLY_SKIN, light + 0.6), ramp(FRIENDLY_MUZZLE, light), min(1, 0.3 + forward / width))
+        # A dimple behind the corner of the mouth.
+        return mix(base, BLUSH, 0.6 if (forward, y) == (3, 2) else 0.3 if forward < 4 and 1 <= y < 4 else 0)
+    return FRIENDLY_MUZZLE[0]
+
+
+def friendly_eyes(side: str, x: int, y: int, width: int, height: int, column: int, forward: int,
+                  fur: float) -> tuple:
+    if side == "top":
+        eye_row = y - EYE_START + 1
+        if column < 3 and 0 <= eye_row < 4:
+            if (column, eye_row) == (1, 1):
+                return SPARKLE
+            # The corner toward the nose is rounded off.
+            if (column, eye_row) != (2, 3):
+                return FRIENDLY_EYE[eye_row]
+        # Raised brows, a light bridge, and the shadow of the crown over the forehead.
+        light = 1.5 + 0.5 * column + 0.08 * y + fur - (1.1 if y == 0 else 0)
+        if y == EYE_START - 2 and column in (1, 2):
+            light = 0.8
+        base = mix(ramp(FRIENDLY_SKIN, light), FRIENDLY_MUZZLE[2], 0.25 * y / height)
+        return mix(base, BLUSH, max(0, 0.75 - 0.22 * (column + abs(y - EYE_START - 4))) if y > EYE_START + 2 else 0)
+    if side in ("left", "right"):
+        if y < 2 and EYE_START - 1 <= forward < EYE_START + 3:
+            return FRIENDLY_EYE[max(0, forward - EYE_START + 1 - y)]
+        base = ramp(FRIENDLY_SKIN, 2.9 - 2.4 * y / height + fur)
+        distance = abs(forward - EYE_START - 4) + abs(y - 2)
+        return mix(base, BLUSH, max(0, 0.75 - 0.18 * distance))
+    if side == "front":
+        # The rim around the muzzle continues the shades of both, so the step does not look like a strap.
+        return mix(ramp(FRIENDLY_SKIN, 3.6 - 2 * y / height + fur), FRIENDLY_MUZZLE[2], 0.4 - 0.2 * y / height)
+    return ramp(FRIENDLY_SKIN, 0.5 + fur)
+
+
+def friendly_mouth(column: int, y: int, fur: float) -> tuple:
+    """The muzzle's front: a pink nose above a mouth that curves up on both sides of its cleft."""
+    if column >= 2 and y < 2:
+        return NOSE[0] if (column, y) == (2, 1) else NOSE[2 if y == 0 else 1]
+    if (column, y) in ((3, 2), (3, 3)):
+        return mix(NOSE[0], FRIENDLY_MUZZLE[1], 0.5)
+    if (column, y) in ((0, 4), (1, 5), (2, 5), (3, 4)):
+        return SMILE
+    # Round cheeks beside the nose, a light lower lip and the chin's shadow.
+    light = {0: 2.3, 1: 2.7, 2: 3, 3: 2.7, 4: 2.3, 5: 1.5, 6: 2.1, 7: 0.7}[y]
+    return ramp(FRIENDLY_MUZZLE, light - (0.6 if column == 0 else 0) + fur)
+
+
+def recolor(look: str, box: str, side: str, x: int, y: int, width: int, height: int, normal: tuple) -> tuple:
+    """Turns a texel of the normal texture into the look's."""
+    if look == "rainbow" and box in ("head", "ear", "face", "muzzle"):
+        return friendly_head(box, side, x, y, width, height)
+    hue, saturation, value = rgb_to_hsv(*(part / 255 for part in normal))
+    gold = box.startswith(("crown", "guard", "ring", "trident"))
+    if look == "rainbow" and gold and (saturation < 0.3 or hue > 0.2) and box != "trident_shaft":
+        # Polished: no patina.
+        return GOLD[2]
+    if look == "void" and normal == EYE:
+        return VOID_EYE
+    if saturation < 0.08 or not WATER_HUES[0] <= hue <= WATER_HUES[1]:
+        return normal
+    if look == "void":
+        return hsv(0.76 + (hue - 0.5) * 0.25, saturation, value * 1.05)
+    if box.startswith("collar"):
+        return hsv(rainbow_hue(box, side, x, y, width, height) + 0.35, 0.34 - 0.55 * value, 0.6 + 0.8 * value)
+    # Brightens dark scales most and keeps the steps between the pale belly plates.
+    return hsv(rainbow_hue(box, side, x, y, width, height), saturation * (1.4 if saturation < 0.4 else 0.95),
+               1 - (1 - value) ** 2.6)
+
+
+def glow_colors(look: str, hue: float) -> tuple:
+    """Core and halo of a luminous spot; in the rainbow variant they are paler than the scales around."""
+    if look == "void":
+        return VOID_GLOW_CORE, VOID_GLOW_HALO
+    if look == "rainbow":
+        return hsv(hue + 0.06, 0.3, 1), hsv(hue + 0.06, 0.75, 0.4)
+    return GLOW_CORE, GLOW_HALO
+
+
 def glow_spots(box: str, side: str, width: int, height: int) -> list:
     """Upper left texels of the 2 x 2 luminous spots on a face."""
     if box == "ribs":
@@ -446,25 +606,30 @@ def glow_spots(box: str, side: str, width: int, height: int) -> list:
     return []
 
 
-def draw() -> tuple:
-    """Draws body and glow texture as {(x, y): (r, g, b, a)}."""
+def draw(look: str) -> tuple:
+    """Draws a look's body and glow texture as {(x, y): (r, g, b, a)}; the normal look's name is empty."""
     body, glow = {}, {}
     for box in BOXES:
         for side, (left, top, width, height) in faces(box).items():
             for y in range(height):
                 for x in range(width):
                     assert (left + x, top + y) not in body, f"{box} overlaps another cube"
-                    body[(left + x, top + y)] = color(box, side, x, y, width, height) + (255,)
+                    texel = color(box, side, x, y, width, height)
+                    if look:
+                        texel = recolor(look, box, side, x, y, width, height, texel)
+                    body[(left + x, top + y)] = texel + (255,)
             for spot_x, spot_y in glow_spots(box, side, width, height):
+                core, halo = glow_colors(look, rainbow_hue(box, side, spot_x, spot_y, width, height))
+                around = recolor(look, box, side, spot_x, spot_y, width, height, SCALES[3]) if look else SCALES[3]
                 for y in range(max(0, spot_y - 1), min(height, spot_y + 3)):
                     for x in range(max(0, spot_x - 1), min(width, spot_x + 3)):
                         core_x, core_y = spot_x <= x < spot_x + 2, spot_y <= y < spot_y + 2
                         place = (left + x, top + y)
                         if core_x and core_y:
-                            glow[place] = GLOW_CORE + (255,)
-                            body[place] = mix(GLOW_CORE, SCALES[3], 0.35) + (255,)
+                            glow[place] = core + (255,)
+                            body[place] = mix(core, around, 0.35) + (255,)
                         elif core_x or core_y:
-                            glow[place] = GLOW_HALO + (255,)
+                            glow[place] = halo + (255,)
     return pad(body), glow
 
 
@@ -484,11 +649,13 @@ def pad(image: dict) -> dict:
 
 def main() -> None:
     DESTINATION.mkdir(parents=True, exist_ok=True)
-    for name, image in zip(("leviaram", "leviaram_glow"), draw()):
-        destination = DESTINATION / f"{name}.png"
-        pixels = [image.get((x, y), TRANSPARENT) for y in range(SIZE) for x in range(SIZE)]
-        destination.write_bytes(encode_png(SIZE, SIZE, pixels))
-        print(f"Wrote {destination.relative_to(PROJECT_ROOT)}")
+    for look in ("", "void", "rainbow"):
+        name = f"leviaram_{look}" if look else "leviaram"
+        for file, image in zip((name, f"{name}_glow"), draw(look)):
+            destination = DESTINATION / f"{file}.png"
+            pixels = [image.get((x, y), TRANSPARENT) for y in range(SIZE) for x in range(SIZE)]
+            destination.write_bytes(encode_png(SIZE, SIZE, pixels))
+            print(f"Wrote {destination.relative_to(PROJECT_ROOT)}")
 
 
 if __name__ == "__main__":

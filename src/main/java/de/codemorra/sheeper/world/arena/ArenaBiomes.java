@@ -67,6 +67,11 @@ public final class ArenaBiomes {
         return biome.is(LAVA_RAINBOW) || biome.is(LIGHTNING_RAINBOW) || biome.is(WATER_RAINBOW);
     }
 
+    /** Returns whether a biome belongs to a void layout, of any element. */
+    public static boolean isVoid(Holder<Biome> biome) {
+        return biome.is(LAVA_VOID) || biome.is(LIGHTNING_VOID) || biome.is(WATER_VOID);
+    }
+
     private static ResourceKey<Biome> key(String path) {
         return ResourceKey.create(Registry.BIOME_REGISTRY, ResourceLocations.create(SheeperMod.MODID, path));
     }

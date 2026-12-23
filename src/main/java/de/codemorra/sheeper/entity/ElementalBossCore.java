@@ -6,6 +6,7 @@ import java.util.Set;
 
 import de.codemorra.sheeper.entity.ElementalBoss.Element;
 import de.codemorra.sheeper.world.ArenaLimits;
+import de.codemorra.sheeper.world.arena.ArenaLook;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.server.level.ServerBossEvent;
@@ -134,12 +135,20 @@ public final class ElementalBossCore {
         }
     }
 
-    /** Updates the bar's audience using the shortest distance to the captured arena cylinder. */
+    /**
+     * Updates the bar's color and its audience, using the shortest distance to the captured arena cylinder. The color
+     * comes first, so a player never sees another one.
+     */
     void updateArenaBossBarViewers(BlockPos center, double radius, double minimumY, double maximumY,
             double displayDistance) {
         if (!(mob.level instanceof ServerLevel server)) {
             return;
         }
+        bossEvent.setColor(switch (ArenaLook.at(server, mob.blockPosition())) {
+            case NORMAL -> element.barColor;
+            case VOID -> BossEvent.BossBarColor.PURPLE;
+            case RAINBOW -> BossEvent.BossBarColor.PINK;
+        });
         Vec3 origin = Vec3.atBottomCenterOf(center);
         double distanceSquared = displayDistance * displayDistance;
         for (ServerPlayer viewer : List.copyOf(bossEvent.getPlayers())) {

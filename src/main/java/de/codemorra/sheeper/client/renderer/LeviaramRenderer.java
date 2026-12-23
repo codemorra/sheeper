@@ -2,6 +2,7 @@ package de.codemorra.sheeper.client.renderer;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -13,6 +14,7 @@ import de.codemorra.sheeper.entity.LeviaramPart;
 import de.codemorra.sheeper.entity.SeveredSegment;
 import de.codemorra.sheeper.entity.TailPose;
 import de.codemorra.sheeper.util.ResourceLocations;
+import de.codemorra.sheeper.world.arena.ArenaLook;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -34,11 +36,15 @@ import net.minecraft.world.phys.Vec3;
  * into bubble form and the sinking, dissolving death.
  */
 public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel> {
-    private static final ResourceLocation TEXTURE = ResourceLocations.create(SheeperMod.MODID,
-            "textures/entity/leviaram.png");
+    private static final Map<ArenaLook, ResourceLocation> TEXTURES = Map.of(
+            ArenaLook.NORMAL, texture("leviaram"),
+            ArenaLook.VOID, texture("leviaram_void"),
+            ArenaLook.RAINBOW, texture("leviaram_rainbow"));
     /** Luminous spots on black, added over the body regardless of the light around it. */
-    private static final RenderType GLOW = RenderType.eyes(ResourceLocations.create(SheeperMod.MODID,
-            "textures/entity/leviaram_glow.png"));
+    private static final Map<ArenaLook, RenderType> GLOW = Map.of(
+            ArenaLook.NORMAL, RenderType.eyes(texture("leviaram_glow")),
+            ArenaLook.VOID, RenderType.eyes(texture("leviaram_void_glow")),
+            ArenaLook.RAINBOW, RenderType.eyes(texture("leviaram_rainbow_glow")));
     private static final ResourceLocation WATER = ResourceLocations.create("minecraft", "block/water_flow");
     private final ModelPart[] tailSegments;
     private final ModelPart[] tailStumps;
@@ -55,7 +61,16 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
 
     @Override
     public ResourceLocation getTextureLocation(LeviaramEntity boss) {
-        return TEXTURE;
+        return TEXTURES.get(look(boss));
+    }
+
+    private static ResourceLocation texture(String name) {
+        return ResourceLocations.create(SheeperMod.MODID, "textures/entity/" + name + ".png");
+    }
+
+    /** Returns the look of the arena's layout around the boss. */
+    static ArenaLook look(LeviaramEntity boss) {
+        return ArenaLook.at(boss.level, boss.blockPosition());
     }
 
     /** Draws the water tube outside the model's rotation and scale transforms. */
@@ -104,12 +119,13 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
             return;
         }
         // One render type after the other: fetching another buffer may end the previous one.
+        ResourceLocation texture = getTextureLocation(boss);
         int overlay = overlay(boss);
-        renderPieces(pieces, false, poses, buffers.getBuffer(model.renderType(TEXTURE)), light, overlay);
-        renderPieces(pieces, true, poses, buffers.getBuffer(RenderType.entityTranslucentCull(TEXTURE)), light,
+        renderPieces(pieces, false, poses, buffers.getBuffer(model.renderType(texture)), light, overlay);
+        renderPieces(pieces, true, poses, buffers.getBuffer(RenderType.entityTranslucentCull(texture)), light,
                 overlay);
         float age = boss.tickCount + partialTick;
-        VertexConsumer glow = buffers.getBuffer(GLOW);
+        VertexConsumer glow = buffers.getBuffer(GLOW.get(look(boss)));
         for (TailPiece piece : pieces) {
             float intensity = glowIntensity(age) * piece.opacity();
             piece.push(poses);
@@ -267,7 +283,7 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
             if (boss.isInvisible()) {
                 return;
             }
-            VertexConsumer glow = buffers.getBuffer(GLOW);
+            VertexConsumer glow = buffers.getBuffer(GLOW.get(look(boss)));
             getParentModel().renderPieces(opacity -> {
                 float intensity = glowIntensity(age) * opacity;
                 getParentModel().root().render(poses, glow, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,

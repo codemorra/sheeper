@@ -8,6 +8,7 @@ import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.entity.LeviaramEntity;
 import de.codemorra.sheeper.entity.LeviaramPose;
 import de.codemorra.sheeper.util.ResourceLocations;
+import de.codemorra.sheeper.world.arena.ArenaLook;
 import it.unimi.dsi.fastutil.floats.FloatConsumer;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
@@ -88,6 +89,8 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     private final ModelPart frontStrands;
     private final ModelPart backStrands;
     private final ModelPart head;
+    /** Completes the crown's broken prong. */
+    private final ModelPart mendedProng;
     private final ModelPart rightEar;
     private final ModelPart leftEar;
     private final ModelPart rightArm;
@@ -110,6 +113,7 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         frontStrands = collar.getChild("front_strands");
         backStrands = collar.getChild("back_strands");
         head = chest.getChild("head");
+        mendedProng = head.getChild("crown").getChild("mended_prong");
         rightEar = head.getChild("right_ear");
         leftEar = head.getChild("left_ear");
         rightArm = chest.getChild("right_arm");
@@ -200,7 +204,7 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         }
     }
 
-    /** A crooked golden band around the head; one of its prongs has broken off to a stump. */
+    /** A crooked golden band around the head; one of its prongs has broken off, except in the rainbow layout. */
     private static void addCrown(PartDefinition head) {
         head.addOrReplaceChild("crown", CubeListBuilder.create()
                 .texOffs(64, 48).addBox(-3.25F, -1.5F, -3, 6.5F, 1.5F, 0.5F)
@@ -212,7 +216,9 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
                 .texOffs(72, 54).addBox(-3.25F, -2, -3, 1, 0.5F, 0.5F)
                 .texOffs(68, 54).addBox(-2, -3, 2.5F, 1, 1.5F, 0.5F)
                 .texOffs(68, 54).addBox(1, -3, 2.5F, 1, 1.5F, 0.5F),
-                PartPose.offsetAndRotation(0, -6.25F, -0.5F, -0.06F, 0, 0.07F));
+                PartPose.offsetAndRotation(0, -6.25F, -0.5F, -0.06F, 0, 0.07F))
+                .addOrReplaceChild("mended_prong", CubeListBuilder.create()
+                        .texOffs(68, 54).addBox(-3.25F, -3, -3, 1, 1, 0.5F), PartPose.ZERO);
     }
 
     /** Wet wool around the neck, with tufts and strands hanging over chest and back. */
@@ -319,6 +325,7 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         opacity = boss.getBubbleBodyOpacity(partialTick);
         pose = boss.getUpperBodyPose(partialTick);
         overlay = LeviaramRenderer.overlay(boss);
+        mendedProng.visible = LeviaramRenderer.look(boss) == ArenaLook.RAINBOW;
         dissolving = boss.isDissolving();
         pieceOpacities[0] = boss.getBellyOpacity(partialTick);
         pieceOpacities[1] = boss.getChestOpacity(partialTick);
