@@ -244,7 +244,7 @@ public class LeviaramEntity extends ElementalBossEntity {
             if (ground.getType() == HitResult.Type.BLOCK) {
                 drop = Math.max(0, center.y - halfHeight - ground.getLocation().y);
             }
-            sinkingSegments.add(new SeveredSegment(pose, width, depth, length, tickCount, fall, drop));
+            sinkingSegments.add(new SeveredSegment(index, pose, width, depth, length, tickCount, fall, drop));
             spawnSegmentBubbles(center, width, 6);
         }
         shownSevered = severed;

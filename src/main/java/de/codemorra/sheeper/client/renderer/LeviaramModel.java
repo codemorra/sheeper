@@ -19,8 +19,9 @@ import net.minecraft.util.Mth;
  * Placeholder body of Leviaram until its final model: an upright torso with two arms and a ram's head with curled
  * horns, built from plain cubes, and one cube per tail segment. At size 1 the upper body fills the boss's unscaled
  * hitbox; the renderer scales it with the boss and draws the tail cubes at the segments' places. The upper body leans
- * forward from the waist with the boss's swimming speed while the head stays level. Everything is tinted in the water
- * colour; the upper body fades with the boss's bubble form.
+ * forward from the waist with the boss's swimming speed while the head stays level, and fades with the boss's bubble
+ * form. The texture comes from {@code scripts/textures/generate_leviaram_textures.py}, which mirrors the texture
+ * offsets and sizes of the cubes here; change both together.
  */
 public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     public static final ModelLayerLocation LAYER = new ModelLayerLocation(
@@ -33,10 +34,15 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     private static final PartPose WAIST = PartPose.offset(0, 24, 0);
     /** The neck, where the head turns; shared by the body and the eye layer. */
     private static final PartPose NECK = PartPose.offset(0, -14, 0);
+    /** The forehead, from which the long face slopes down; shared by the body and the eye layer. */
+    private static final PartPose FACE = PartPose.offsetAndRotation(0, -5.8F, -2.8F, 0.55F, 0, 0);
     private static final float FULL_LEAN = 30 * Mth.DEG_TO_RAD;
-    private static final float RED = 0.4F;
-    private static final float GREEN = 0.8F;
-    private static final float BLUE = 0.85F;
+    /** Width and height of the texture in model units; the image holds two pixels per unit. */
+    private static final int TEXTURE_SIZE = 64;
+    private static final int TAIL_LENGTH = 5;
+    /** Per tail segment from the waist to the tip: texture offset (u, v), width and depth in model units. */
+    private static final int[][] TAIL_CUBES = {{0, 32, 7, 5}, {24, 32, 6, 4}, {0, 42, 5, 4}, {20, 42, 4, 3},
+            {38, 42, 3, 2}};
 
     private final ModelPart root;
     private final ModelPart waist;
@@ -54,62 +60,86 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         leftArm = waist.getChild("left_arm");
     }
 
-    /**
-     * The texture size is that of a block texture, which repeats over the cubes, so every cube is covered by opaque
-     * pixels wherever its texture offset lies.
-     *
-     * @return torso, arms and horned head on a repeating 16 × 16 texture
-     */
+    /** @return torso, arms and horned head */
     public static LayerDefinition createBodyLayer() {
         MeshDefinition mesh = new MeshDefinition();
         PartDefinition waist = mesh.getRoot().addOrReplaceChild("waist", CubeListBuilder.create()
-                .texOffs(0, 0).addBox(-3.5F, -7, -2.5F, 7, 7, 5)
-                .texOffs(0, 12).addBox(-4.5F, -14, -3, 9, 7, 6), WAIST);
+                .texOffs(0, 13).addBox(-3.5F, -7, -2.5F, 7, 7, 5)
+                .texOffs(0, 0).addBox(-4.5F, -14, -3, 9, 7, 6), WAIST);
         CubeListBuilder head = CubeListBuilder.create()
+                .texOffs(0, 51).addBox(-2, -2.5F, -2.2F, 4, 3, 4)
                 .texOffs(30, 0).addBox(-3, -6.5F, -3, 6, 5, 5);
         // Each horn rises from the crown, curls back and down behind the ear and ends pointing forward.
         for (int side = -1; side <= 1; side += 2) {
             head.mirror(side < 0)
-                    .texOffs(44, 12).addBox(side < 0 ? -5 : 3, -7, -1, 2, 2, 3)
-                    .texOffs(44, 17).addBox(side < 0 ? -6 : 4, -6, 2, 2, 4, 2)
-                    .texOffs(52, 12).addBox(side < 0 ? -6 : 4.5F, -2.5F, -1.5F, 1.5F, 2, 3.5F);
+                    .texOffs(52, 0).addBox(side < 0 ? -5 : 3, -7, -1, 2, 2, 3)
+                    .texOffs(52, 5).addBox(side < 0 ? -6 : 4, -6, 2, 2, 4, 2)
+                    .texOffs(52, 11).addBox(side < 0 ? -6 : 4.5F, -2.5F, -1.5F, 1.5F, 2, 3.5F);
         }
         PartDefinition headPart = waist.addOrReplaceChild("head", head.mirror(false), NECK);
-        // A ram's long, narrow face: it starts at the forehead and slopes down to the nose.
+        // A ram's long, narrow face, which narrows further to the muzzle.
         headPart.addOrReplaceChild("face", CubeListBuilder.create()
-                .texOffs(30, 12).addBox(-2, 0, -5, 4, 4, 5), PartPose.offsetAndRotation(0, -6, -3, 0.6F, 0, 0));
+                .texOffs(34, 20).addBox(-2.5F, 0, -4, 5, 5, 5)
+                .texOffs(30, 10).addBox(-2, 0.4F, -7.5F, 4, 4, 4), FACE);
+        headPart.addOrReplaceChild("right_ear", CubeListBuilder.create().mirror()
+                .texOffs(52, 17).addBox(-3, 0, -0.5F, 3, 1.5F, 1),
+                PartPose.offsetAndRotation(-2.8F, -4.6F, -2, 0, 0, -0.35F));
+        headPart.addOrReplaceChild("left_ear", CubeListBuilder.create()
+                .texOffs(52, 17).addBox(0, 0, -0.5F, 3, 1.5F, 1),
+                PartPose.offsetAndRotation(2.8F, -4.6F, -2, 0, 0, 0.35F));
         waist.addOrReplaceChild("right_arm", CubeListBuilder.create()
-                .texOffs(0, 26).addBox(-2.5F, -1, -1.25F, 2.5F, 10, 2.5F), PartPose.offset(-4.5F, -13, 0));
+                .texOffs(24, 19).addBox(-2.5F, -1, -1.25F, 2.5F, 10, 2.5F), PartPose.offset(-4.5F, -13, 0));
         waist.addOrReplaceChild("left_arm", CubeListBuilder.create().mirror()
-                .texOffs(0, 26).addBox(0, -1, -1.25F, 2.5F, 10, 2.5F), PartPose.offset(4.5F, -13, 0));
-        return LayerDefinition.create(mesh, 16, 16);
+                .texOffs(24, 19).addBox(0, -1, -1.25F, 2.5F, 10, 2.5F), PartPose.offset(4.5F, -13, 0));
+        return LayerDefinition.create(mesh, TEXTURE_SIZE, TEXTURE_SIZE);
     }
 
     /**
-     * One block-sized cube centered on its origin, which the renderer scales to each tail segment's width, depth
-     * and length.
+     * One cube per tail segment, centered on its origin: the width lies along x, the belly toward positive y and the
+     * waist end toward positive z.
      *
-     * @return the tail segment cube on the same repeating texture as the body
+     * @return the tail segments' cubes; {@link #tailSegments} brings them to block size
      */
     public static LayerDefinition createTailLayer() {
         MeshDefinition mesh = new MeshDefinition();
-        mesh.getRoot().addOrReplaceChild("segment", CubeListBuilder.create()
-                .texOffs(0, 0).addBox(-8, -8, -8, 16, 16, 16), PartPose.ZERO);
-        return LayerDefinition.create(mesh, 16, 16);
+        for (int index = 0; index < TAIL_CUBES.length; index++) {
+            int[] cube = TAIL_CUBES[index];
+            mesh.getRoot().addOrReplaceChild("segment" + index, CubeListBuilder.create().texOffs(cube[0], cube[1])
+                    .addBox(-cube[2] / 2F, -cube[3] / 2F, -TAIL_LENGTH / 2F, cube[2], cube[3], TAIL_LENGTH),
+                    PartPose.ZERO);
+        }
+        return LayerDefinition.create(mesh, TEXTURE_SIZE, TEXTURE_SIZE);
     }
 
     /**
-     * Two eye cubes on the head's front beside the face, mapped onto the red pixels of the 64 × 32 eye texture; the
-     * eye layer turns them with the head.
+     * @param root the baked tail layer
+     * @return the segments from the waist to the tip, each scaled to one block along every axis, so the renderer can
+     *         scale them to each segment's drawn size
+     */
+    static ModelPart[] tailSegments(ModelPart root) {
+        ModelPart[] segments = new ModelPart[TAIL_CUBES.length];
+        for (int index = 0; index < segments.length; index++) {
+            segments[index] = root.getChild("segment" + index);
+            segments[index].xScale = 16F / TAIL_CUBES[index][2];
+            segments[index].yScale = 16F / TAIL_CUBES[index][3];
+            segments[index].zScale = 16F / TAIL_LENGTH;
+        }
+        return segments;
+    }
+
+    /**
+     * Two eye cubes over the eyes painted on the upper edges of the face, so the warning shows from the front and
+     * from the side. They map onto the red pixels of the 64 × 32 eye texture; the eye layer turns them with the head.
      *
      * @return the eye cubes under a head part posed like the body's head
      */
     public static LayerDefinition createEyesLayer() {
         MeshDefinition mesh = new MeshDefinition();
         mesh.getRoot().addOrReplaceChild("waist", CubeListBuilder.create(), WAIST)
-                .addOrReplaceChild("head", CubeListBuilder.create()
-                        .texOffs(8, 9).addBox(-3, -5.5F, -3.2F, 1, 1, 1)
-                        .texOffs(11, 9).addBox(2, -5.5F, -3.2F, 1, 1, 1), NECK);
+                .addOrReplaceChild("head", CubeListBuilder.create(), NECK)
+                .addOrReplaceChild("face", CubeListBuilder.create()
+                        .texOffs(8, 9).addBox(-2.7F, -0.2F, -2, 1, 1, 1)
+                        .texOffs(11, 9).addBox(1.7F, -0.2F, -2, 1, 1, 1), FACE);
         return LayerDefinition.create(mesh, 64, 32);
     }
 
@@ -149,21 +179,15 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         leftArm.xRot = -stroke;
     }
 
-    /** Tints the body in the water colour and fades it with the bubble form. */
+    /** Fades the body with the bubble form. */
     @Override
     public void renderToBuffer(PoseStack poses, VertexConsumer vertices, int light, int overlay,
             float red, float green, float blue, float alpha) {
-        root.render(poses, vertices, light, overlay, red * RED, green * GREEN, blue * BLUE, alpha * opacity);
+        root.render(poses, vertices, light, overlay, red, green, blue, alpha * opacity);
     }
 
     /** @return the body's current opacity, which also fades the layers drawn over it */
     float opacity() {
         return opacity;
-    }
-
-    /** Draws a tail cube in the body's water tint, with the given opacity. */
-    static void renderTailSegment(ModelPart segment, PoseStack poses, VertexConsumer vertices, int light, int overlay,
-            float alpha) {
-        segment.render(poses, vertices, light, overlay, RED, GREEN, BLUE, alpha);
     }
 }
