@@ -11,6 +11,7 @@ import net.minecraft.world.phys.Vec3;
  *
  * @param waist forward lean of the chest, which carries arms and head
  * @param bend how much further the chest leans than the belly, as the torso bends between them
+ * @param climb how fast the body swims up, 1 at most, or down, -1 at most
  * @param turn yaw of the upper body in degrees on top of the body's yaw
  * @param focus how far the head follows the aim instead of looking around, 0 to 1
  * @param pitch direction of the aim below the horizontal
@@ -22,10 +23,11 @@ import net.minecraft.world.phys.Vec3;
  * @param leftSpread how far the left arm is spread to its side
  * @param maelstrom how the maelstrom moves the whole body
  */
-public record LeviaramPose(float waist, float bend, float turn, float focus, float pitch, float rightAim,
+public record LeviaramPose(float waist, float bend, float climb, float turn, float focus, float pitch, float rightAim,
         float rightArm, float trident, float leftAim, float leftArm, float leftSpread, Maelstrom maelstrom) {
     /** The body at rest. */
-    public static final LeviaramPose REST = new LeviaramPose(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Maelstrom.NONE);
+    public static final LeviaramPose REST = new LeviaramPose(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            Maelstrom.NONE);
     /**
      * Joints of the model in its units of 1/16 block; y points down, the shoulders are measured from the waist of the
      * unbent torso.
