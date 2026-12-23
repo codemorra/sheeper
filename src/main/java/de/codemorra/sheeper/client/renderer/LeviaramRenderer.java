@@ -66,15 +66,12 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
             shadowRadius = 0;
             return;
         }
-        poses.pushPose();
-        poses.translate(0, -boss.getDeathSinkOffset(partialTick), 0);
         Vec3 circling = boss.getMaelstromOffset(partialTick);
         poses.pushPose();
         poses.translate(circling.x, circling.y, circling.z);
         super.render(boss, yaw, partialTick, poses, buffers, light);
         poses.popPose();
         renderTail(boss, partialTick, poses, buffers, light);
-        poses.popPose();
         if (boss.isAlive() && !boss.isInvisible()) {
             WaterBeamRenderer.render(boss, poses, buffers, light, partialTick);
             WaterOrbRenderer.render(boss, poses, buffers, light, partialTick);
@@ -107,7 +104,7 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
             return;
         }
         // One render type after the other: fetching another buffer may end the previous one.
-        int overlay = getOverlayCoords(boss, 0);
+        int overlay = overlay(boss);
         renderPieces(pieces, false, poses, buffers.getBuffer(model.renderType(TEXTURE)), light, overlay);
         renderPieces(pieces, true, poses, buffers.getBuffer(RenderType.entityTranslucentCull(TEXTURE)), light,
                 overlay);
@@ -127,6 +124,11 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
                     waterOpacity(age) * piece.opacity());
             poses.popPose();
         }
+    }
+
+    /** Returns the red tint after a hit, which also fades from a dead boss, unlike vanilla's. */
+    static int overlay(LeviaramEntity boss) {
+        return OverlayTexture.pack(OverlayTexture.u(0), OverlayTexture.v(boss.hurtTime > 0));
     }
 
     /** Returns the slowly pulsing brightness of the luminous spots. */
@@ -156,13 +158,12 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
         }
     }
 
-    /** Collects the attached segments and the stump, shrinking with a dying boss, and the sinking severed ones. */
+    /** Collects the attached segments and the stump, dissolving with a dead boss, and the sinking severed ones. */
     private List<TailPiece> tailPieces(LeviaramEntity boss, float partialTick) {
         LeviaramPart[] segments = boss.getTailSegments();
         List<TailPose> poses = boss.getTailPoses(partialTick);
         Vec3 origin = boss.getPosition(partialTick);
-        float deathScale = boss.getDeathBodyScale(partialTick);
-        float size = boss.getSizeMultiplier() * deathScale;
+        float size = boss.getSizeMultiplier();
         int severedFrom = boss.getLastAttachedSegment() + 1;
         List<TailPiece> pieces = new ArrayList<>();
         for (int index = 0; index < poses.size(); index++) {
@@ -171,8 +172,11 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
                     && (index == 0 ? !boss.isInBubbleForm() : segments[index - 1].isShown());
             if (stump || segments[index].isShown()) {
                 TailPose pose = poses.get(index);
+                float opacity = !stump ? boss.getSegmentOpacity(index, partialTick)
+                        : index == 0 ? boss.getBellyOpacity(partialTick)
+                                : boss.getSegmentOpacity(index - 1, partialTick);
                 pieces.add(new TailPiece(stump ? tailStumps[index] : tailSegments[index],
-                        pose.center().subtract(origin).scale(deathScale), pose, size, 0, 1));
+                        pose.center().subtract(origin), pose, size, 0, opacity));
             }
         }
         for (SeveredSegment severed : boss.getSinkingSegments()) {
@@ -213,7 +217,7 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
     /** Selects alpha blending for the model while it dissolves or rematerializes. */
     @Override
     protected RenderType getRenderType(LeviaramEntity boss, boolean visible, boolean translucent, boolean glowing) {
-        if (visible && model.opacity() < 1) {
+        if (visible && model.isTranslucent()) {
             return RenderType.entityTranslucentCull(getTextureLocation(boss));
         }
         return super.getRenderType(boss, visible, translucent, glowing);
@@ -233,22 +237,19 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
     /** Uses the synchronized scale that also defines the boss's collision bounds. */
     @Override
     protected void scale(LeviaramEntity boss, PoseStack poses, float partialTick) {
-        float size = boss.getSizeMultiplier() * boss.getDeathBodyScale(partialTick);
+        float size = boss.getSizeMultiplier();
         poses.scale(size, size, size);
-        shadowRadius = 0.7F * size * boss.getBubbleBodyOpacity(partialTick);
+        shadowRadius = 0.7F * size * boss.getBubbleBodyOpacity(partialTick) * boss.getChestOpacity(partialTick);
     }
 
-    /** Spins the complete model without letting head AI counteract the rotation, and tilts it while it dies. */
+    /** Spins the complete model without letting head AI counteract the rotation. */
     @Override
     protected void setupRotations(LeviaramEntity boss, PoseStack poses, float age, float yaw, float partialTick) {
         super.setupRotations(boss, poses, age, yaw, partialTick);
         poses.mulPose(Vector3f.YP.rotationDegrees(boss.getSpinRotation(partialTick)));
-        float progress = boss.getDeathAnimationProgress(partialTick);
-        float tilt = progress * progress * (3 - 2 * progress);
-        poses.mulPose(Vector3f.ZP.rotationDegrees(70 * tilt));
     }
 
-    /** Keeps the body aligned with its custom death effect. */
+    /** Keeps the dead body in its own pose. */
     @Override
     protected float getFlipDegrees(LeviaramEntity boss) {
         return 0;
@@ -266,9 +267,12 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
             if (boss.isInvisible()) {
                 return;
             }
-            float intensity = glowIntensity(age) * getParentModel().opacity();
-            getParentModel().root().render(poses, buffers.getBuffer(GLOW), LightTexture.FULL_BRIGHT,
-                    OverlayTexture.NO_OVERLAY, intensity, intensity, intensity, 1);
+            VertexConsumer glow = buffers.getBuffer(GLOW);
+            getParentModel().renderPieces(opacity -> {
+                float intensity = glowIntensity(age) * opacity;
+                getParentModel().root().render(poses, glow, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
+                        intensity, intensity, intensity, 1);
+            });
         }
     }
 
@@ -284,8 +288,9 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
             if (boss.isInvisible()) {
                 return;
             }
-            getParentModel().root().render(poses, waterSurface(boss, buffers, age), light, OverlayTexture.NO_OVERLAY,
-                    0.3F, 0.8F, 1.0F, waterOpacity(age) * getParentModel().opacity());
+            VertexConsumer water = waterSurface(boss, buffers, age);
+            getParentModel().renderPieces(opacity -> getParentModel().root().render(poses, water, light,
+                    OverlayTexture.NO_OVERLAY, 0.3F, 0.8F, 1.0F, waterOpacity(age) * opacity));
         }
     }
 }

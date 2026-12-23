@@ -15,8 +15,8 @@ import net.minecraft.world.phys.Vec3;
  * backward as it swims; near the ground it bends along it. In a tail spin it coils to one side and then sweeps once
  * around the body. In the maelstrom it lies along the circle the body swims and trails its dive. Each side computes its
  * own chain from the positions it sees; the chain settles within about a second, so a client that starts tracking the
- * boss soon shows the server's posture. After spawn, load or bubble form the tail starts hanging down. Lengths below
- * are at size 1 and scale with the boss.
+ * boss soon shows the server's posture. A dead boss's tail hangs and comes to lie on the ground by the same rules.
+ * After spawn, load or bubble form the tail starts hanging down. Lengths below are at size 1 and scale with the boss.
  */
 final class LeviaramTail {
     static final int SEGMENTS = 5;
@@ -140,7 +140,7 @@ final class LeviaramTail {
                 dragged = spinDirection(index);
             } else if (spinTicks > 0 && spinTicks <= LeviaramPushback.WIND_UP_TICKS) {
                 dragged = dragged.lerp(spinDirection(index), COIL_SMOOTHING).normalize();
-            } else if (tilt > 0) {
+            } else if (tilt > 0 && boss.isAlive()) {
                 dragged = dragged.lerp(circleDirection(index, tilt, length), pose.maelstrom().level()).normalize();
             }
             Vec3 direction = clearOfGround(moved[index], limitBend(previous, dragged), back, length,

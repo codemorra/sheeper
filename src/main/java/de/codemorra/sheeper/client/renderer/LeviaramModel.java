@@ -1,11 +1,14 @@
 package de.codemorra.sheeper.client.renderer;
 
+import java.util.List;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.entity.LeviaramEntity;
 import de.codemorra.sheeper.entity.LeviaramPose;
 import de.codemorra.sheeper.util.ResourceLocations;
+import it.unimi.dsi.fastutil.floats.FloatConsumer;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
@@ -22,7 +25,7 @@ import net.minecraft.util.Mth;
  * hitbox, which crown and horns exceed a little; the renderer scales the body with the boss and draws the tail's parts
  * at the segments' places. The torso leans forward with the boss's swimming speed, bending between belly and chest,
  * while the head stays level. The body fades with the boss's bubble form; in the maelstrom it circles level and dives
- * head first. The texture comes from
+ * head first, and dead it goes limp, lies on the ground and dissolves piece by piece. The texture comes from
  * {@code scripts/textures/generate_leviaram_textures.py}, which mirrors the texture offsets and sizes of the cubes
  * here; change both together. Arms, trident and lean follow {@link LeviaramPose}, which also gives attacks their
  * origins from the joints here.
@@ -50,6 +53,12 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     /** How far the face points below the horizontal while the body lies level, so the neck does not bend fully. */
     private static final float LEVEL_HEAD_PITCH = 15 * Mth.DEG_TO_RAD;
     /** Width and height of the texture in model units; the image holds two pixels per unit. */
+    /** The head of the dead boss, hanging in the water and lying on the ground. */
+    private static final float LIMP_HEAD_PITCH = 0.35F;
+    private static final float LYING_HEAD_PITCH = -0.5F;
+    private static final float LYING_HEAD_YAW = 1.2F;
+    /** How far the dead right arm lies from the body, so that the trident lies clear of the head. */
+    private static final float LYING_RIGHT_SPREAD = 0.45F;
     private static final int TEXTURE_SIZE = 128;
     /** Per piece of a horn from the root to the tip: texture offset u, width, length and bend against the last one. */
     private static final float[][] HORN = {{64, 3, 3, -0.85F}, {76, 2.5F, 3, -0.85F}, {86, 2.5F, 3, -0.85F},
@@ -84,6 +93,11 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     private final ModelPart rightArm;
     private final ModelPart leftArm;
     private final ModelPart trident;
+    /** The parts drawn at one opacity while the body dissolves: belly, chest with arms and collar, head. */
+    private final List<List<ModelPart>> pieces;
+    private final float[] pieceOpacities = {1, 1, 1};
+    private boolean dissolving;
+    private int overlay;
     private float opacity = 1;
     private LeviaramPose pose = LeviaramPose.REST;
 
@@ -92,14 +106,18 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         waist = root.getChild("waist");
         chest = waist.getChild("chest");
         ribs = chest.getChild("ribs");
-        frontStrands = chest.getChild("collar").getChild("front_strands");
-        backStrands = chest.getChild("collar").getChild("back_strands");
+        ModelPart collar = chest.getChild("collar");
+        frontStrands = collar.getChild("front_strands");
+        backStrands = collar.getChild("back_strands");
         head = chest.getChild("head");
         rightEar = head.getChild("right_ear");
         leftEar = head.getChild("left_ear");
         rightArm = chest.getChild("right_arm");
         leftArm = chest.getChild("left_arm");
         trident = rightArm.getChild("trident");
+        pieces = List.of(List.of(waist),
+                List.of(chest, ribs, collar, frontStrands, backStrands, rightArm, leftArm, trident),
+                head.getAllParts().toList());
     }
 
     /** @return torso with the wool collar, arms with the trident in the right hand, and the crowned, horned head */
@@ -300,6 +318,11 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     public void prepareMobModel(LeviaramEntity boss, float limbSwing, float limbSwingAmount, float partialTick) {
         opacity = boss.getBubbleBodyOpacity(partialTick);
         pose = boss.getUpperBodyPose(partialTick);
+        overlay = LeviaramRenderer.overlay(boss);
+        dissolving = boss.isDissolving();
+        pieceOpacities[0] = boss.getBellyOpacity(partialTick);
+        pieceOpacities[1] = boss.getChestOpacity(partialTick);
+        pieceOpacities[2] = boss.getHeadOpacity(partialTick);
     }
 
     @Override
@@ -320,12 +343,17 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         float gaze = headPitch * Mth.DEG_TO_RAD - CLIMB_HEAD_PITCH * pose.climb();
         head.xRot = Mth.lerp(pose.focus(), gaze * freedom, pose.pitch())
                 - Math.min(pose.waist(), Mth.HALF_PI) + maelstrom.level() * LEVEL_HEAD_PITCH;
+        // A dead head hangs from the chest; on the ground it comes to rest on its cheek.
+        LeviaramPose.Collapse collapse = pose.collapse();
+        head.xRot = Mth.lerp(collapse.slump(), head.xRot, Mth.lerp(collapse.lying(), LIMP_HEAD_PITCH,
+                LYING_HEAD_PITCH));
+        head.yRot = Mth.lerp(collapse.slump(), head.yRot, collapse.lying() * LYING_HEAD_YAW);
         float sway = 0.12F + 0.05F * Mth.sin(age * 0.09F);
         float stroke = Mth.cos(limbSwing * 0.6662F) * 0.6F * limbSwingAmount;
         // Swimming moves an arm only as far as no attack holds it, so hand and trident stay where attacks start.
         float rightSwim = (1 - pose.rightAim()) * (1 - maelstrom.planted());
         float leftSwim = 1 - pose.leftAim();
-        rightArm.zRot = sway * rightSwim;
+        rightArm.zRot = sway * rightSwim + collapse.lying() * LYING_RIGHT_SPREAD;
         leftArm.zRot = -sway * leftSwim - pose.leftSpread();
         // The left arm swims; the right one hardly moves and keeps the trident upright to the torso.
         rightArm.xRot = pose.rightArm() + stroke * 0.2F * rightSwim;
@@ -358,15 +386,38 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         return time < 12 ? Math.abs(Mth.sin(time * Mth.PI / 6)) : 0;
     }
 
-    /** Fades the body with the bubble form. */
+    /** Fades the body with the bubble form and while it dissolves. */
     @Override
-    public void renderToBuffer(PoseStack poses, VertexConsumer vertices, int light, int overlay,
+    public void renderToBuffer(PoseStack poses, VertexConsumer vertices, int light, int vanillaOverlay,
             float red, float green, float blue, float alpha) {
-        root.render(poses, vertices, light, overlay, red, green, blue, alpha * opacity);
+        // Vanilla would tint the dead body red until it is gone.
+        renderPieces(opacity -> root.render(poses, vertices, light, overlay, red, green, blue, alpha * opacity));
     }
 
-    /** @return the body's current opacity, which also fades the layers drawn over it */
-    float opacity() {
-        return opacity;
+    /**
+     * Draws the whole body, at once or piece by piece while it dissolves; also for the layers over it.
+     *
+     * @param draw renders the root at the given opacity
+     */
+    void renderPieces(FloatConsumer draw) {
+        if (!dissolving) {
+            draw.accept(opacity);
+            return;
+        }
+        for (int index = 0; index < pieceOpacities.length; index++) {
+            if (pieceOpacities[index] > 0) {
+                for (int other = 0; other < pieceOpacities.length; other++) {
+                    boolean skipped = other != index;
+                    pieces.get(other).forEach(part -> part.skipDraw = skipped);
+                }
+                draw.accept(pieceOpacities[index]);
+            }
+        }
+        pieces.forEach(parts -> parts.forEach(part -> part.skipDraw = false));
+    }
+
+    /** @return whether some of the body is drawn translucent */
+    boolean isTranslucent() {
+        return dissolving || opacity < 1;
     }
 }

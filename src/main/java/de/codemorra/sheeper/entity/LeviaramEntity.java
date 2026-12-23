@@ -55,7 +55,6 @@ public class LeviaramEntity extends ElementalBossEntity {
     // Counteracts the water's slowdown of mob movement; user tuning uses navigation speed.
     private static final double SWIM_SPEED_MULTIPLIER = 4.0D;
     private static final double LAVA_ESCAPE_SPEED = 0.16;
-    private static final int DEATH_ANIMATION_TICKS = 60;
     private static final int BUBBLE_FADE_TICKS = 4;
     // Middle of the placeholder model's chest at size 1, in blocks above the feet.
     private static final double BUBBLE_TORSO_HEIGHT = 10.5 / 16;
@@ -107,6 +106,11 @@ public class LeviaramEntity extends ElementalBossEntity {
             .defineId(LeviaramEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_DEATH_TICKS = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.INT);
+    /** How long the dead body sinks and whether it then lies on the ground; fixed at the lethal hit. */
+    private static final EntityDataAccessor<Integer> DATA_DEATH_SINK_TICKS = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> DATA_DEATH_GROUNDED = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Float> DATA_MAELSTROM_RADIUS = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_MAELSTROM_ROTATION = SynchedEntityData
@@ -164,6 +168,7 @@ public class LeviaramEntity extends ElementalBossEntity {
     private final List<SeveredSegment> sinkingSegments = new ArrayList<>();
     private int shownSevered;
     private final LeviaramPosture posture = new LeviaramPosture(this);
+    private final LeviaramDeath death = new LeviaramDeath(this);
 
     public LeviaramEntity(EntityType<? extends LeviaramEntity> type, Level level) {
         super(type, level, Element.WATER);
@@ -315,7 +320,7 @@ public class LeviaramEntity extends ElementalBossEntity {
         });
     }
 
-    private void spawnSegmentBubbles(Vec3 center, double diameter, int count) {
+    void spawnSegmentBubbles(Vec3 center, double diameter, int count) {
         for (int index = 0; index < count; index++) {
             level.addParticle(ParticleTypes.BUBBLE, center.x + (random.nextDouble() - 0.5D) * diameter,
                     center.y + (random.nextDouble() - 0.5D) * diameter,
@@ -424,6 +429,8 @@ public class LeviaramEntity extends ElementalBossEntity {
         super.defineSynchedData();
         entityData.define(DATA_COMBAT_READY, false);
         entityData.define(DATA_DEATH_TICKS, 0);
+        entityData.define(DATA_DEATH_SINK_TICKS, 0);
+        entityData.define(DATA_DEATH_GROUNDED, false);
         entityData.define(DATA_MAELSTROM_ROTATION, 0.0F);
         entityData.define(DATA_MAELSTROM_RADIUS, 0.0F);
         entityData.define(DATA_VORTEX_STRENGTH, WaterVortexBubbles.NONE);
@@ -1520,88 +1527,78 @@ public class LeviaramEntity extends ElementalBossEntity {
             defaultAttack.reset();
             specialAttacks.reset();
             pushback.stopActing();
+            evasion.reset();
             stopMovement();
             setNoGravity(true);
+            // The dead body and its tail appear at once, whatever room the bubbles had.
+            setBubbleForm(false);
+            death.start();
         }
+    }
+
+    /** Replaces vanilla's short death: the body stays until it has sunk and dissolved. */
+    @Override
+    protected void tickDeath() {
+        setDeltaMovement(Vec3.ZERO);
+        setNoGravity(true);
+        death.tick();
+    }
+
+    /** @return synchronized ticks since the lethal hit */
+    int getDeathTicks() {
+        return entityData.get(DATA_DEATH_TICKS);
+    }
+
+    void setDeathTicks(int ticks) {
+        entityData.set(DATA_DEATH_TICKS, ticks);
+    }
+
+    /** @return ticks the dead body sinks after it has slumped */
+    int getDeathSinkTicks() {
+        return entityData.get(DATA_DEATH_SINK_TICKS);
+    }
+
+    /** @return whether the dead body comes to lie on the ground instead of dissolving in open water */
+    boolean isDeathGrounded() {
+        return entityData.get(DATA_DEATH_GROUNDED);
+    }
+
+    void setDeathFall(int sinkTicks, boolean grounded) {
+        entityData.set(DATA_DEATH_SINK_TICKS, sinkTicks);
+        entityData.set(DATA_DEATH_GROUNDED, grounded);
+    }
+
+    LeviaramPose.Collapse getCollapse() {
+        return death.collapse();
+    }
+
+    /** @return whether the dead body is dissolving, piece by piece from the tail to the head */
+    public boolean isDissolving() {
+        return death.isDissolving();
     }
 
     /**
-     * Retains the arena while the body dissolves. Removal still uses the ordinary
-     * killed reason, allowing the arena lifecycle event to perform the cleanup.
+     * @param index tail segment, 0 at the waist
+     * @param partialTick interpolation fraction
+     * @return the attached segment's opacity, below 1 only while it dissolves
      */
-    @Override
-    protected void tickDeath() {
-        int previousDeathTime = deathTime;
-        deathTime = Math.min(DEATH_ANIMATION_TICKS, Math.max(deathTime + 1, entityData.get(DATA_DEATH_TICKS)));
-        setDeltaMovement(Vec3.ZERO);
-        setNoGravity(true);
-        if (level.isClientSide) {
-            if (!isInvisible() && deathTime > previousDeathTime && deathTime < DEATH_ANIMATION_TICKS) {
-                spawnDeathBubbles();
-            }
-        } else {
-            entityData.set(DATA_DEATH_TICKS, deathTime);
-            if (deathTime >= DEATH_ANIMATION_TICKS) {
-                if (!isInvisible() && level instanceof ServerLevel server) {
-                    // Send the final burst before removal, even if a client missed the last animation tick.
-                    server.sendParticles(ParticleTypes.BUBBLE, getX(),
-                            getY() + getBbHeight() * 0.5D - getDeathSinkOffset(0), getZ(),
-                            48, getBbWidth() * 0.2D, getBbHeight() * 0.15D, getBbWidth() * 0.2D, 0.15D);
-                    for (LeviaramPart part : tail.parts()) {
-                        if (part.isShown()) {
-                            server.sendParticles(ParticleTypes.BUBBLE, part.getX(),
-                                    part.getY() + part.getBbHeight() * 0.5D - getDeathSinkOffset(0), part.getZ(),
-                                    8, part.getBbWidth() * 0.2D, part.getBbHeight() * 0.2D, part.getBbWidth() * 0.2D,
-                                    0.15D);
-                        }
-                    }
-                }
-                remove(RemovalReason.KILLED);
-            }
-        }
+    public float getSegmentOpacity(int index, float partialTick) {
+        return death.segmentOpacity(index, partialTick);
     }
 
-    /** @return synchronized death progress from zero to one, interpolated for rendering */
-    public float getDeathAnimationProgress(float partialTick) {
-        return isDeadOrDying() ? Mth.clamp((Math.max(deathTime, entityData.get(DATA_DEATH_TICKS))
-                + partialTick) / DEATH_ANIMATION_TICKS, 0, 1) : 0;
+    /** @return the belly's opacity, below 1 only while it dissolves */
+    public float getBellyOpacity(float partialTick) {
+        return death.opacity(LeviaramDeath.Piece.BELLY, partialTick);
     }
 
-    /** @return visual downward offset; collision and drops keep their original world positions */
-    public double getDeathSinkOffset(float partialTick) {
-        return 0.6D * getSizeMultiplier() * getDeathAnimationProgress(partialTick);
+    /** @return the opacity of chest and arms, below 1 only while they dissolve */
+    public float getChestOpacity(float partialTick) {
+        return death.opacity(LeviaramDeath.Piece.CHEST, partialTick);
     }
 
-    /** @return remaining body scale as the final part of the animation dissolves into bubbles */
-    public float getDeathBodyScale(float partialTick) {
-        float dissolve = Mth.clamp((getDeathAnimationProgress(partialTick) - 0.65F) / 0.35F, 0, 1);
-        return Math.max(0.001F, 1 - dissolve * dissolve * (3 - 2 * dissolve));
-    }
-
-    /** Local bubbles grow denser around the sinking body before a final outward burst. */
-    private void spawnDeathBubbles() {
-        float progress = getDeathAnimationProgress(0);
-        int count = 2 + (int) (progress * 10);
-        double width = getBbWidth() * Math.max(0.25F, getDeathBodyScale(0));
-        double height = getBbHeight() * 0.5D;
-        double centerY = getY() + height - getDeathSinkOffset(0);
-        for (int index = 0; index < count; index++) {
-            double dx = (random.nextDouble() - 0.5D) * width;
-            double dz = (random.nextDouble() - 0.5D) * width;
-            level.addParticle(ParticleTypes.BUBBLE, getX() + dx,
-                    centerY + (random.nextDouble() - 0.5D) * height, getZ() + dz,
-                    dx * 0.08D, 0.1D + progress * 0.1D, dz * 0.08D);
-        }
-        // The tail dissolves with the body.
-        for (LeviaramPart part : tail.parts()) {
-            if (part.isShown() && random.nextFloat() < 0.3F + progress * 0.5F) {
-                double radius = part.getBbWidth() * 0.5D * Math.max(0.25F, getDeathBodyScale(0));
-                level.addParticle(ParticleTypes.BUBBLE, part.getX() + (random.nextDouble() - 0.5D) * radius,
-                        part.getY() + part.getBbHeight() * 0.5D - getDeathSinkOffset(0)
-                                + (random.nextDouble() - 0.5D) * radius,
-                        part.getZ() + (random.nextDouble() - 0.5D) * radius, 0, 0.1D + progress * 0.1D, 0);
-            }
-        }
+    /** @return the head's opacity, below 1 only while it dissolves */
+    public float getHeadOpacity(float partialTick) {
+        return death.opacity(LeviaramDeath.Piece.HEAD, partialTick);
     }
 
     @Override
@@ -1620,7 +1617,7 @@ public class LeviaramEntity extends ElementalBossEntity {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         entityData.set(DATA_COMBAT_READY, false);
-        entityData.set(DATA_DEATH_TICKS, Mth.clamp(deathTime, 0, DEATH_ANIMATION_TICKS));
+        entityData.set(DATA_DEATH_TICKS, deathTime);
         defaultAttack.load(tag.getCompound("WaterDefaultAttack"));
         pushback.load(tag.getCompound("LeviaramPushback"));
         arenaCombat.load(tag.getCompound("WaterArenaCombat"));
