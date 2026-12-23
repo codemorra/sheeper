@@ -22,12 +22,14 @@ import net.minecraft.world.phys.Vec3;
  * @param leftArm angle of the left arm
  * @param leftSpread how far the left arm is spread to its side
  * @param maelstrom how the maelstrom moves the whole body
+ * @param collapse how far the dying body has collapsed
  */
 public record LeviaramPose(float waist, float bend, float climb, float turn, float focus, float pitch, float rightAim,
-        float rightArm, float trident, float leftAim, float leftArm, float leftSpread, Maelstrom maelstrom) {
+        float rightArm, float trident, float leftAim, float leftArm, float leftSpread, Maelstrom maelstrom,
+        Collapse collapse) {
     /** The body at rest. */
     public static final LeviaramPose REST = new LeviaramPose(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            Maelstrom.NONE);
+            Maelstrom.NONE, Collapse.NONE);
     /**
      * Joints of the model in its units of 1/16 block; y points down, the shoulders are measured from the waist of the
      * unbent torso.
@@ -46,6 +48,7 @@ public record LeviaramPose(float waist, float bend, float climb, float turn, flo
 
     /**
      * The whole body in the maelstrom, where it circles level, dives head first and stands up at its planted trident.
+     * A dead body lying on the ground is level in the same way.
      *
      * @param tilt quarter turns forward from upright: 1 level, 2 head down; already part of the waist's lean
      * @param bank roll to the right about the swimming direction
@@ -60,6 +63,27 @@ public record LeviaramPose(float waist, float bend, float climb, float turn, flo
         public float level() {
             return Math.min(1, tilt);
         }
+    }
+
+    /**
+     * The dying body, each value from 0 to 1.
+     *
+     * @param slump how far torso, head and arms have gone limp
+     * @param lying how far the body has settled on the ground
+     */
+    public record Collapse(float slump, float lying) {
+        static final Collapse NONE = new Collapse(0, 0);
+    }
+
+    /**
+     * @param feet the boss's position
+     * @param yaw the drawn upper body's yaw in degrees
+     * @param size the boss's size
+     * @param height distance above the waist along the torso, in model units
+     * @return the world position of a point in the middle of the chest or head, also while the body lies level
+     */
+    Vec3 onTorso(Vec3 feet, float yaw, float size, float height) {
+        return place(feet, yaw, size, 0, -height, 0).add(0, maelstrom.rise() * size / 16, 0);
     }
 
     /**
