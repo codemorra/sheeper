@@ -72,11 +72,6 @@ public class LeviaramEntity extends ElementalBossEntity {
     static final int NO_STRIKE = 0;
     /** How far a severed segment sinks without ground below, at size 1; it clears the body before it dissolves. */
     private static final double SEVERED_FALL = 1.5D;
-    /** The voice carries farther than a goat's, through most of an arena. */
-    private static final float VOICE_VOLUME = 1.8F;
-    private static final float VOICE_PITCH = 0.62F;
-    /** Pitch of the voice's second layer relative to the first; the slight discord makes the bleat sound distorted. */
-    private static final float VOICE_DISCORD = 0.88F;
     // Keeps the body's top below the water surface, so the boss never breaks it.
     private static final double SURFACE_MARGIN = 0.15D;
     private static final EntityDataAccessor<Integer> DATA_STANCE = SynchedEntityData
@@ -161,6 +156,7 @@ public class LeviaramEntity extends ElementalBossEntity {
     private Vec3 beamEnd;
     private final WaterOrbDisplay waterOrb = new WaterOrbDisplay(this);
     private final WaterVortexBubbles vortexBubbles = new WaterVortexBubbles(this);
+    private final LeviaramVoice voice = new LeviaramVoice(this);
     private int previousBubbleFade;
     private int bubbleFade;
     private WaterOrbitGoal orbitGoal;
@@ -1342,6 +1338,9 @@ public class LeviaramEntity extends ElementalBossEntity {
         }
         super.tick();
         posture.tick();
+        if (!level.isClientSide) {
+            voice.tick();
+        }
         if (!level.isClientSide && isAlive() && isCombatReady()) {
             if (!isNoAi()) {
                 arenaCombat.tick(getCombatParticipants());
@@ -1504,44 +1503,30 @@ public class LeviaramEntity extends ElementalBossEntity {
         return ModSounds.LEVIARAM_HURT.get();
     }
 
+    /** None for vanilla to play: the voice plays the death sound with all its layers in {@link #die}. */
     @Override
+    @Nullable
     protected SoundEvent getDeathSound() {
-        return ModSounds.LEVIARAM_DEATH.get();
-    }
-
-    @Override
-    protected float getSoundVolume() {
-        return VOICE_VOLUME;
-    }
-
-    @Override
-    public float getVoicePitch() {
-        return VOICE_PITCH + (random.nextFloat() - 0.5F) * 0.08F;
+        return null;
     }
 
     @Override
     public void playAmbientSound() {
-        super.playAmbientSound();
-        playVoiceDiscord(getAmbientSound());
+        voice.playAmbient(getAmbientSound());
     }
 
     @Override
     protected void playHurtSound(DamageSource source) {
-        super.playHurtSound(source);
-        playVoiceDiscord(getHurtSound(source));
-    }
-
-    /** Adds the voice's second, lower layer to a sound of its own. */
-    private void playVoiceDiscord(SoundEvent sound) {
-        playSound(sound, getSoundVolume(), getVoicePitch() * VOICE_DISCORD);
+        // As vanilla does: no ambient sound right after a hit.
+        ambientSoundTime = -getAmbientSoundInterval();
+        voice.playHurt(getHurtSound(source));
     }
 
     @Override
     public void die(DamageSource source) {
         super.die(source);
         if (dead && !level.isClientSide) {
-            // Vanilla has just played the death sound itself.
-            playVoiceDiscord(getDeathSound());
+            voice.playDeath();
             setTarget(null);
             defaultAttack.reset();
             specialAttacks.reset();
