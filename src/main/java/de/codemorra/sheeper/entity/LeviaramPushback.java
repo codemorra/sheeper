@@ -27,10 +27,11 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Leviaram's answer to players who stay close: a tail spin that hits everyone in reach. Reach is measured from the
- * main body and every tail segment that can be hit, along a clear line. Each player in reach has a timer, which
- * leaving or taking cover clears; the first expired one starts the spin, which hits about halfway around. Timers also
- * run while another action holds the spin back, so it follows right after. Server only.
+ * Leviaram's answer to players who stay close: a tail spin that hits everyone in reach or, once the tail is gone, a
+ * trident strike at the player who has stayed longest. Reach is measured from the main body and every tail segment
+ * that can be hit, along a clear line. Each player in reach has a timer, which leaving or taking cover clears; an
+ * expired one starts the action, which hits half a second later. Timers also run while another action holds this one
+ * back, so it follows right after. Server only.
  */
 final class LeviaramPushback {
     /** Short swing back before the tail sweeps around. */
@@ -38,8 +39,8 @@ final class LeviaramPushback {
     static final int SPIN_TICKS = 12;
     /** Just past half the sweep: clients draw the spin slightly late but apply the launch at once. */
     private static final int HIT_TICK = WIND_UP_TICKS + SPIN_TICKS / 2 + 1;
-    /** Keeps the spin's flag set until clients that received it late have finished their animation. */
-    private static final int SETTLE_TICKS = 2;
+    /** Length of a spin or strike; two ticks longer than the sweep, so late clients can finish their animation. */
+    static final int ACTION_TICKS = WIND_UP_TICKS + SPIN_TICKS + 2;
     /** Number of attached segments at which the configured launch speeds apply unscaled. */
     private static final double REFERENCE_SEGMENTS = 3;
     /** Faster motion would be cut off by the motion packet. */
@@ -47,31 +48,35 @@ final class LeviaramPushback {
     private static final int IDLE = -1;
 
     private final LeviaramEntity boss;
-    /** Ticks each player in reach has left; zero or less while an expired timer waits for the spin. */
+    /** Ticks each player in reach has left; zero or less while an expired timer waits. */
     private final Map<UUID, Integer> remainingTicks = new HashMap<>();
     private int cooldownTicks;
-    /** Ticks since the wind-up began, or {@link #IDLE}. */
+    /** Ticks since the spin or strike began, or {@link #IDLE}. */
     private int actionTicks = IDLE;
+    /** The player a running trident strike aims at; null during a tail spin. */
+    @Nullable
+    private UUID strikeTarget;
 
     LeviaramPushback(LeviaramEntity boss) {
         this.boss = boss;
     }
 
-    /** @return whether a wind-up or spin is running, which holds back evasions */
+    /** @return whether a spin or strike is running, which holds back evasions */
     boolean isActing() {
         return actionTicks != IDLE;
     }
 
     /**
-     * Advances the timers, the cooldown and a running spin. Not called for NoAI, so disabling AI preserves the
-     * players' reaction time.
+     * Advances the timers, the cooldown and a running spin or strike. Not called for NoAI, so disabling AI
+     * preserves the players' reaction time.
      *
      * @param level the boss's level
      * @param participants current arena players, excluding dead and outside players
      */
     void tick(ServerLevel level, List<ServerPlayer> participants) {
         double radius = WaterSheeperConfig.WATER_TAIL_SPIN_RADIUS.get();
-        if (!WaterCombatSettings.isTailSpinEffective()) {
+        boolean hasTail = boss.getLastAttachedSegment() >= 0;
+        if (!WaterCombatSettings.isPushbackEffective(hasTail)) {
             reset();
             return;
         }
@@ -81,20 +86,37 @@ final class LeviaramPushback {
         Map<ServerPlayer, Vec3> reached = findReached(level, participants, radius);
         tickTimers(reached.keySet());
 
-        boolean tailLost = boss.getLastAttachedSegment() < 0;
         if (isActing()) {
             actionTicks++;
-            if (tailLost && actionTicks <= HIT_TICK || boss.isInBubbleForm()
-                    || actionTicks >= WIND_UP_TICKS + SPIN_TICKS + SETTLE_TICKS) {
+            boolean tailLost = strikeTarget == null && !hasTail && actionTicks <= HIT_TICK;
+            if (tailLost || boss.isInBubbleForm() || actionTicks >= ACTION_TICKS) {
                 stopActing();
             } else if (actionTicks == HIT_TICK) {
-                strike(level, reached);
+                cooldownTicks = SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_TAIL_SPIN_COOLDOWN.get());
+                if (strikeTarget == null) {
+                    hitWithTail(level, reached);
+                } else {
+                    hitWithTrident(level, participants, reached);
+                }
             }
-        } else if (!tailLost && !boss.isRelocating() && !boss.isPerformingMaelstrom() && cooldownTicks == 0
-                && remainingTicks.values().stream().anyMatch(ticks -> ticks <= 0)) {
+        } else if (cooldownTicks == 0 && !boss.isRelocating() && !boss.isPerformingMaelstrom()) {
+            reached.keySet().stream()
+                    .filter(player -> remainingTicks.get(player.getUUID()) <= 0)
+                    .min(Comparator.comparingInt(player -> remainingTicks.get(player.getUUID())))
+                    .ifPresent(player -> start(player, hasTail));
+        }
+    }
+
+    /** Starts the spin or, without a tail, the strike at the given player, unless the beam occupies the trident. */
+    private void start(ServerPlayer longest, boolean hasTail) {
+        if (hasTail) {
             actionTicks = 0;
             // While it aims a beam or throws mines, only the tail swings.
             boss.setTailSpin(true, !boss.isPerformingBeam() && !boss.isPerformingWaterMines());
+        } else if (!boss.isPerformingBeam()) {
+            actionTicks = 0;
+            strikeTarget = longest.getUUID();
+            boss.setStrikeTargetId(longest.getId());
         }
     }
 
@@ -139,25 +161,40 @@ final class LeviaramPushback {
                 .findFirst().orElse(null);
     }
 
-    private void strike(ServerLevel level, Map<ServerPlayer, Vec3> reached) {
+    /** Hits everyone in reach, harder with more segments left, and restarts all timers. */
+    private void hitWithTail(ServerLevel level, Map<ServerPlayer, Vec3> reached) {
         remainingTicks.clear();
-        cooldownTicks = SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_TAIL_SPIN_COOLDOWN.get());
         double scale = (boss.getLastAttachedSegment() + 1) / REFERENCE_SEGMENTS;
         double horizontal = WaterSheeperConfig.WATER_TAIL_SPIN_HORIZONTAL_SPEED.get() * scale;
         double vertical = WaterSheeperConfig.WATER_TAIL_SPIN_UPWARD_SPEED.get() * scale;
-        double damage = WaterSheeperConfig.WATER_TAIL_SPIN_DAMAGE.get();
         reached.forEach((player, origin) -> hit(player, origin, Math.min(horizontal, MAX_LAUNCH_SPEED),
-                Math.min(vertical, MAX_LAUNCH_SPEED), damage));
+                Math.min(vertical, MAX_LAUNCH_SPEED)));
         showSpinBubbles(level);
+    }
+
+    /** Hits only the strike's target, if still in reach, and restarts its timer; the other timers keep running. */
+    private void hitWithTrident(ServerLevel level, List<ServerPlayer> participants,
+            Map<ServerPlayer, Vec3> reached) {
+        remainingTicks.remove(strikeTarget);
+        participants.stream().filter(player -> player.getUUID().equals(strikeTarget)).findFirst().ifPresent(player -> {
+            // Drawn before the hit, which can move the player.
+            showStrikeBubbles(level, player.getBoundingBox().getCenter());
+            Vec3 origin = reached.get(player);
+            if (origin != null) {
+                hit(player, origin, WaterSheeperConfig.WATER_TRIDENT_STRIKE_HORIZONTAL_SPEED.get(),
+                        WaterSheeperConfig.WATER_TRIDENT_STRIKE_UPWARD_SPEED.get());
+            }
+        });
     }
 
     /**
      * Damages a player once and launches them away from the body part that reached them: downward from more below than
      * beside it, otherwise upward. Damage immunity does not suppress the launch.
      */
-    private void hit(ServerPlayer player, Vec3 origin, double horizontal, double vertical, double damage) {
+    private void hit(ServerPlayer player, Vec3 origin, double horizontal, double vertical) {
         // Read before the damage, which can move or kill the player.
         Vec3 offset = player.getBoundingBox().getCenter().subtract(origin);
+        double damage = WaterSheeperConfig.WATER_TAIL_SPIN_DAMAGE.get();
         if (damage > 0) {
             player.hurt(DamageSource.mobAttack(boss), (float) damage);
         }
@@ -191,22 +228,43 @@ final class LeviaramPushback {
         }
     }
 
-    /** Ends a running wind-up or spin where it is; the timers keep their progress. */
-    void stopActing() {
-        if (isActing()) {
-            actionTicks = IDLE;
-            boss.setTailSpin(false, false);
+    /** Sends a jet of bubbles from the chest toward the target, up to the strike's reach or the first block. */
+    private void showStrikeBubbles(ServerLevel level, Vec3 target) {
+        Vec3 chest = boss.getBoundingBox().getCenter();
+        level.playSound(null, chest.x, chest.y, chest.z,
+                SoundEvents.PLAYER_SPLASH_HIGH_SPEED, SoundSource.HOSTILE, 0.8F, 1.2F);
+        Vec3 way = target.subtract(chest);
+        Vec3 direction = way.normalize();
+        Vec3 end = chest.add(direction.scale(Math.min(way.length(), WaterSheeperConfig.WATER_TAIL_SPIN_RADIUS.get())));
+        var cover = WaterAttackBlocks.clipLoaded(boss, level, chest, end);
+        double length = cover == null ? 0 : cover.getLocation().distanceTo(chest);
+        for (double distance = boss.getBbWidth() / 2; distance < length; distance += 0.2) {
+            Vec3 point = chest.add(direction.scale(distance));
+            // Zero count preserves the forward velocity instead of randomizing it.
+            level.sendParticles(ParticleTypes.BUBBLE, point.x, point.y, point.z,
+                    0, direction.x, direction.y, direction.z, 0.8);
+            level.sendParticles(ParticleTypes.BUBBLE, point.x, point.y, point.z, 2, 0.12, 0.12, 0.12, 0.02);
         }
     }
 
-    /** Ends a running spin and clears all timers and the cooldown, after the arena has fully reset. */
+    /** Ends a running spin or strike where it is; the timers keep their progress. */
+    void stopActing() {
+        if (isActing()) {
+            actionTicks = IDLE;
+            strikeTarget = null;
+            boss.setTailSpin(false, false);
+            boss.setStrikeTargetId(LeviaramEntity.NO_STRIKE);
+        }
+    }
+
+    /** Ends a running spin or strike and clears all timers and the cooldown, after the arena has fully reset. */
     void reset() {
         stopActing();
         remainingTicks.clear();
         cooldownTicks = 0;
     }
 
-    /** @return the timers and the cooldown for entity persistence; a running spin is not saved */
+    /** @return the timers and the cooldown for entity persistence; a running spin or strike is not saved */
     CompoundTag save() {
         ListTag timers = new ListTag();
         remainingTicks.forEach((id, ticks) -> {

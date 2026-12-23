@@ -132,27 +132,32 @@ public final class WaterSheeperConfig {
                     "Approaching players cause no retreat.")
             .defineInRange("boss.movement.closeRange.stopDistanceBlocks", 2.0, 0.1, 10.0);
 
-    /** Water boss tail spin against players who stay close. */
+    /** Water boss tail spin against players who stay close, and the trident strike that replaces it without a tail. */
     public static final ForgeConfigSpec.BooleanValue WATER_TAIL_SPIN_ENABLED = BUILDER
-            .comment("Allows the boss to damage and knock away players who stay too close, as long as it has a tail.")
+            .comment("Allows the boss to damage and knock away players who stay too close: with a tail spin or,",
+                    "once its tail is gone, with a trident strike.")
             .define("boss.attacks.tailSpin.enabled", true);
 
     public static final ForgeConfigSpec.DoubleValue WATER_TAIL_SPIN_RADIUS = BUILDER
             .comment("Radius in blocks around the body and every remaining tail segment within which players trigger",
-                    "and are hit by a tail spin. Leaving resets the timer. NoAI pauses timers; 0 disables tail spins.")
+                    "and are hit by a tail spin or trident strike. Leaving resets the timer. NoAI pauses timers;",
+                    "0 disables tail spins and trident strikes.")
             .defineInRange("boss.attacks.tailSpin.radiusBlocks", 5.5, 0.0, 10.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_TAIL_SPIN_DELAY = BUILDER
             .comment("Seconds any player must stay close without a break to trigger a tail spin against all in range.",
-                    "A tail spin resets all players' timers.")
+                    "A tail spin resets all players' timers. A trident strike uses the same time, but hits only the",
+                    "player who has stayed longest and resets only that player's timer.")
             .defineInRange("boss.attacks.tailSpin.delaySeconds", 2.0, 0.05, 10.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_TAIL_SPIN_COOLDOWN = BUILDER
-            .comment("Minimum seconds between two tail spins; a timer that runs out earlier waits. 0 disables this.")
+            .comment("Minimum seconds between two tail spins or trident strikes; a timer that runs out earlier waits.",
+                    "0 disables this.")
             .defineInRange("boss.attacks.tailSpin.cooldownSeconds", 3.0, 0.0, 30.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_TAIL_SPIN_DAMAGE = BUILDER
-            .comment("Damage per tail spin in health points; 2 = one heart. 0 disables damage, keeping knockback.")
+            .comment("Damage per tail spin or trident strike in health points; 2 = one heart.",
+                    "0 disables damage, keeping knockback.")
             .defineInRange("boss.attacks.tailSpin.damage", 3.66, 0.0, 20.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_TAIL_SPIN_HORIZONTAL_SPEED = BUILDER
@@ -164,6 +169,17 @@ public final class WaterSheeperConfig {
             .comment("Upward launch velocity in blocks per tick with 3 remaining tail segments; downward for players",
                     "below the boss. Every segment more or less changes it by a third, up to 3.9. 0 disables it.")
             .defineInRange("boss.attacks.tailSpin.upwardSpeedBlocksPerTick", 1.0, 0.0, 3.9);
+
+    public static final ForgeConfigSpec.DoubleValue WATER_TRIDENT_STRIKE_HORIZONTAL_SPEED = BUILDER
+            .comment("Horizontal launch velocity in blocks per tick away from the boss from trident strikes, which",
+                    "replace tail spins once the tail is gone; boss.attacks.tailSpin sets everything else about them.",
+                    "0 disables horizontal launch.")
+            .defineInRange("boss.attacks.tridentStrike.horizontalSpeedBlocksPerTick", 1.33, 0.0, 3.9);
+
+    public static final ForgeConfigSpec.DoubleValue WATER_TRIDENT_STRIKE_UPWARD_SPEED = BUILDER
+            .comment("Upward launch velocity in blocks per tick from trident strikes; downward for players below the",
+                    "boss. 0 disables it.")
+            .defineInRange("boss.attacks.tridentStrike.upwardSpeedBlocksPerTick", 0.67, 0.0, 3.9);
 
     /** Water boss body. */
     public static final ForgeConfigSpec.DoubleValue WATER_SEVER_THRESHOLD = BUILDER
