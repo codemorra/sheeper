@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Vector3f;
 import de.codemorra.sheeper.SheeperMod;
+import de.codemorra.sheeper.client.ArenaEffectColors;
 import de.codemorra.sheeper.client.renderer.layer.ElementalFleeceLayer;
 import de.codemorra.sheeper.entity.LeviaramEntity;
 import de.codemorra.sheeper.entity.LeviaramPart;
@@ -46,6 +47,7 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
             ArenaLook.VOID, RenderType.eyes(texture("leviaram_void_glow")),
             ArenaLook.RAINBOW, RenderType.eyes(texture("leviaram_rainbow_glow")));
     private static final ResourceLocation WATER = ResourceLocations.create("minecraft", "block/water_flow");
+    private static final Vec3 WATER_COLOR = new Vec3(0.3, 0.8, 1);
     private final ModelPart[] tailSegments;
     private final ModelPart[] tailStumps;
 
@@ -103,7 +105,8 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
             poses.pushPose();
             poses.translate(offset.x, offset.y, offset.z);
             poses.scale(size, size, size);
-            WaterProjectileRenderer.renderCube(poses, buffers, light);
+            WaterProjectileRenderer.renderCube(poses, buffers, light, boss.level, boss.blockPosition(),
+                    boss.getThrowNumber());
             poses.popPose();
         }
     }
@@ -134,10 +137,11 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
             poses.popPose();
         }
         VertexConsumer water = waterSurface(boss, buffers, age);
+        Vec3 color = waterColor(boss, partialTick);
         for (TailPiece piece : pieces) {
             piece.push(poses);
-            piece.part().render(poses, water, light, OverlayTexture.NO_OVERLAY, 0.3F, 0.8F, 1.0F,
-                    waterOpacity(age) * piece.opacity());
+            piece.part().render(poses, water, light, OverlayTexture.NO_OVERLAY, (float) color.x, (float) color.y,
+                    (float) color.z, waterOpacity(age) * piece.opacity());
             poses.popPose();
         }
     }
@@ -155,6 +159,11 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
     /** Returns the opacity of the water over the body, faint enough to leave the scales visible. */
     private static float waterOpacity(float age) {
         return 0.22F + 0.05F * Mth.sin(age * 0.08F);
+    }
+
+    /** Returns the colour of the water over the body. */
+    private static Vec3 waterColor(LeviaramEntity boss, float partialTick) {
+        return ArenaEffectColors.at(boss.level, boss.blockPosition(), WATER_COLOR, partialTick).pale();
     }
 
     private static VertexConsumer waterSurface(LeviaramEntity boss, MultiBufferSource buffers, float age) {
@@ -305,8 +314,10 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
                 return;
             }
             VertexConsumer water = waterSurface(boss, buffers, age);
+            Vec3 color = waterColor(boss, partialTick);
             getParentModel().renderPieces(opacity -> getParentModel().root().render(poses, water, light,
-                    OverlayTexture.NO_OVERLAY, 0.3F, 0.8F, 1.0F, waterOpacity(age) * opacity));
+                    OverlayTexture.NO_OVERLAY, (float) color.x, (float) color.y, (float) color.z,
+                    waterOpacity(age) * opacity));
         }
     }
 }

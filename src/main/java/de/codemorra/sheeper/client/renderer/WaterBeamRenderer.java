@@ -1,7 +1,10 @@
 package de.codemorra.sheeper.client.renderer;
 
+import java.util.function.DoubleFunction;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import de.codemorra.sheeper.client.ArenaEffectColors;
 import de.codemorra.sheeper.entity.LeviaramEntity;
 import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.client.Minecraft;
@@ -22,6 +25,9 @@ final class WaterBeamRenderer {
     private static final ResourceLocation WATER = ResourceLocations.create("minecraft",
             "block/water_flow");
 
+    private static final Vec3 COLOR = new Vec3(0.3, 0.75, 1);
+    /** Blocks of the beam covered by one whole rainbow. */
+    private static final double RAINBOW_LENGTH = 10;
     /** Radius of the fully grown ball, slightly wider than the tube. */
     private static final double BALL_RADIUS = 0.3D;
     private static final int BALL_RINGS = 6;
@@ -56,9 +62,16 @@ final class WaterBeamRenderer {
         Vec3 origin = tip.subtract(boss.getPosition(partialTick));
         poses.translate(origin.x, origin.y, origin.z);
         float time = boss.tickCount + partialTick;
-        drawTube(poses, buffers, Vec3.ZERO, offset, 0.15D, 1.0D, 0, time, 0.98F, light);
-        drawTube(poses, buffers, Vec3.ZERO, offset, 0.22D, 1.0D, 0.02D, time, 0.8F, light);
+        ArenaEffectColors colors = colors(boss, partialTick);
+        DoubleFunction<Vec3> color = distance -> colors.flowing(distance / RAINBOW_LENGTH);
+        drawTube(poses, buffers, Vec3.ZERO, offset, 0.15D, 1.0D, 0, time, color, 0.98F, light);
+        drawTube(poses, buffers, Vec3.ZERO, offset, 0.22D, 1.0D, 0.02D, time, color, 0.8F, light);
         poses.popPose();
+    }
+
+    /** Returns the colours of the boss's beams and water balls. */
+    static ArenaEffectColors colors(LeviaramEntity boss, float partialTick) {
+        return ArenaEffectColors.at(boss.level, boss.blockPosition(), COLOR, partialTick);
     }
 
     /** Draws the slowly turning ball, which grows with the beam's charge. */
@@ -71,7 +84,9 @@ final class WaterBeamRenderer {
         Vec3 origin = tip.subtract(boss.getPosition(partialTick));
         poses.pushPose();
         poses.translate(origin.x, origin.y, origin.z);
-        drawBall(poses, buffers, radius, BALL_RINGS, BALL_SIDES, (boss.tickCount + partialTick) * 0.1D, 0.95F, light);
+        ArenaEffectColors colors = colors(boss, partialTick);
+        drawBall(poses, buffers, radius, BALL_RINGS, BALL_SIDES, (boss.tickCount + partialTick) * 0.1D,
+                down -> colors.flowing(down / 2), 0.95F, light);
         poses.popPose();
     }
 
@@ -86,11 +101,12 @@ final class WaterBeamRenderer {
      * @param section length covered by one repetition of the water texture
      * @param ripple how far the surface moves in and out; 0 keeps it smooth
      * @param time animation time in ticks
+     * @param color the colour at a distance in blocks from the start
      * @param alpha opacity
      * @param light packed light
      */
     static void drawTube(PoseStack poses, MultiBufferSource buffers, Vec3 from, Vec3 to, double radius,
-            double section, double ripple, float time, float alpha, int light) {
+            double section, double ripple, float time, DoubleFunction<Vec3> color, float alpha, int light) {
         double length = to.distanceTo(from);
         Vec3 direction = to.subtract(from).normalize();
         Vec3 reference = Math.abs(direction.y) > 0.99D ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
@@ -100,7 +116,10 @@ final class WaterBeamRenderer {
         VertexConsumer vertices = waterVertices(buffers);
         for (double start = 0; start < length; start += section) {
             Vec3 near = from.add(direction.scale(start));
-            Vec3 far = from.add(direction.scale(Math.min(length, start + section)));
+            double end = Math.min(length, start + section);
+            Vec3 far = from.add(direction.scale(end));
+            Vec3 nearColor = color.apply(start);
+            Vec3 farColor = color.apply(end);
             double width = radius + ripple * Math.sin(time * 0.6D - start * 2);
             for (int face = 0; face < 8; face++) {
                 double angle = face * Math.PI / 4;
@@ -110,10 +129,14 @@ final class WaterBeamRenderer {
                 Vec3 normal = first.add(second).normalize();
                 Vec3 a = first.scale(width);
                 Vec3 b = second.scale(width);
-                vertex(vertices, poses.last(), a.add(near), normal, sprite.getU0(), sprite.getV0(), alpha, light);
-                vertex(vertices, poses.last(), a.add(far), normal, sprite.getU0(), sprite.getV1(), alpha, light);
-                vertex(vertices, poses.last(), b.add(far), normal, sprite.getU1(), sprite.getV1(), alpha, light);
-                vertex(vertices, poses.last(), b.add(near), normal, sprite.getU1(), sprite.getV0(), alpha, light);
+                vertex(vertices, poses.last(), a.add(near), normal, sprite.getU0(), sprite.getV0(), nearColor, alpha,
+                        light);
+                vertex(vertices, poses.last(), a.add(far), normal, sprite.getU0(), sprite.getV1(), farColor, alpha,
+                        light);
+                vertex(vertices, poses.last(), b.add(far), normal, sprite.getU1(), sprite.getV1(), farColor, alpha,
+                        light);
+                vertex(vertices, poses.last(), b.add(near), normal, sprite.getU1(), sprite.getV0(), nearColor, alpha,
+                        light);
             }
         }
     }
@@ -127,23 +150,26 @@ final class WaterBeamRenderer {
      * @param rings number of rows between the poles
      * @param sides number of faces around
      * @param turn its rotation about the vertical axis in radians
+     * @param color the colour at a share of the way from the upper to the lower pole
      * @param alpha opacity
      * @param light packed light
      */
     static void drawBall(PoseStack poses, MultiBufferSource buffers, double radius, int rings, int sides,
-            double turn, float alpha, int light) {
+            double turn, DoubleFunction<Vec3> color, float alpha, int light) {
         TextureAtlasSprite sprite = waterSprite();
         VertexConsumer vertices = waterVertices(buffers);
         for (int ring = 0; ring < rings; ring++) {
+            double top = (double) ring / rings;
+            double bottom = (double) (ring + 1) / rings;
+            Vec3 topColor = color.apply(top);
+            Vec3 bottomColor = color.apply(bottom);
             for (int side = 0; side < sides; side++) {
-                double top = (double) ring / rings;
-                double bottom = (double) (ring + 1) / rings;
                 double left = (double) side / sides;
                 double right = (double) (side + 1) / sides;
-                ballVertex(vertices, poses.last(), sprite, radius, turn, top, left, alpha, light);
-                ballVertex(vertices, poses.last(), sprite, radius, turn, bottom, left, alpha, light);
-                ballVertex(vertices, poses.last(), sprite, radius, turn, bottom, right, alpha, light);
-                ballVertex(vertices, poses.last(), sprite, radius, turn, top, right, alpha, light);
+                ballVertex(vertices, poses.last(), sprite, radius, turn, top, left, topColor, alpha, light);
+                ballVertex(vertices, poses.last(), sprite, radius, turn, bottom, left, bottomColor, alpha, light);
+                ballVertex(vertices, poses.last(), sprite, radius, turn, bottom, right, bottomColor, alpha, light);
+                ballVertex(vertices, poses.last(), sprite, radius, turn, top, right, topColor, alpha, light);
             }
         }
     }
@@ -158,19 +184,20 @@ final class WaterBeamRenderer {
 
     /** Adds the vertex at a share of the way from pole to pole and of the way around. */
     private static void ballVertex(VertexConsumer vertices, PoseStack.Pose pose, TextureAtlasSprite sprite,
-            double radius, double turn, double down, double around, float alpha, int light) {
+            double radius, double turn, double down, double around, Vec3 color, float alpha, int light) {
         double height = Math.PI * down;
         double angle = turn + 2 * Math.PI * around;
         Vec3 normal = new Vec3(Math.sin(height) * Math.cos(angle), Math.cos(height),
                 Math.sin(height) * Math.sin(angle));
         vertex(vertices, pose, normal.scale(radius), normal, sprite.getU(16.0D * around), sprite.getV(16.0D * down),
-                alpha, light);
+                color, alpha, light);
     }
 
     private static void vertex(VertexConsumer vertices, PoseStack.Pose pose, Vec3 point, Vec3 normal,
-            float u, float v, float alpha, int light) {
+            float u, float v, Vec3 color, float alpha, int light) {
         vertices.vertex(pose.pose(), (float) point.x, (float) point.y, (float) point.z)
-                .color(0.3F, 0.75F, 1.0F, alpha).uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
+                .color((float) color.x, (float) color.y, (float) color.z, alpha)
+                .uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
                 .normal(pose.normal(), (float) normal.x, (float) normal.y, (float) normal.z).endVertex();
     }
 }

@@ -148,7 +148,8 @@ public final class SheeperClientConfig {
     /** Presentation shared by the rainbow layouts of all elements. */
     public static final ForgeConfigSpec.BooleanValue RAINBOW_ANIMATED = BUILDER
             .comment("Animates the colours of the rainbow layouts of all elements: the rainbow sky, the haze's and the",
-                    "water fog's changing colours. false shows them in fixed colours. Takes effect immediately.")
+                    "water fog's changing colours, and the bosses' attacks. false shows them in fixed colours. Takes effect",
+                    "immediately.")
             .define("arenas.rainbow.colors.animated", true);
 
     public static final ForgeConfigSpec.BooleanValue RAINBOW_MUSIC = BUILDER
