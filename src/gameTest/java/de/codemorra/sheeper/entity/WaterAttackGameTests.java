@@ -185,6 +185,7 @@ public final class WaterAttackGameTests {
         c.expect(!specials.isMineAttackActive(), "A ready special must wait for the end of the rounds");
         fight.awaitComplete();
         specials.tryStart(fight.attack);
+        // The water orb is ready as well, but has no room outside the arena's water.
         c.expect(specials.isMineAttackActive() && specials.suppressesDefault() && !specials.locksMovement(),
                 "The ready special must follow the rounds and pause them");
 
@@ -198,8 +199,22 @@ public final class WaterAttackGameTests {
         c.expect(!specials.suppressesDefault() && !fight.attack.isComplete(),
                 "New rounds must begin after the recovery");
 
+        state = specials.save();
+        CompoundTag orb = new CompoundTag();
+        orb.put("Settings", WaterOrbSettings.create(boss.getRandom()).save());
+        orb.putInt("Age", 1);
+        state.put("Orb", orb);
+        specials.load(state);
+        c.expect(specials.isOrbActive() && specials.locksMovement(), "A saved orb must go on holding the boss");
+        specials.tickTimers(List.of(), fight.attack);
+        c.expect(!specials.isOrbActive() && !specials.locksMovement() && specials.suppressesDefault(),
+                "An empty arena must end the orb and leave its recovery");
+
+        c.set(WaterSheeperConfig.WATER_ORB_ENABLED, false);
         fight.awaitComplete();
         state = specials.save();
+        state.putInt("RecoveryTicks", 0);
+        state.putInt("LastSpecial", 1);
         state.putInt("MineCooldown", 0);
         WaterSpecialAttacks restored = new WaterSpecialAttacks(boss);
         restored.load(state);

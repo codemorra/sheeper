@@ -80,6 +80,7 @@ public final class LeviaramArenaGameTests {
         context.set(WaterSheeperConfig.WATER_BEAM_ENABLED, false);
         context.set(WaterSheeperConfig.WATER_MINES_ENABLED, false);
         context.set(WaterSheeperConfig.WATER_MAELSTROM_ENABLED, false);
+        context.set(WaterSheeperConfig.WATER_ORB_ENABLED, false);
         context.set(WaterSheeperConfig.WATER_DODGE_ENABLED, false);
         context.set(WaterSheeperConfig.WATER_DODGE_COOLDOWN, DODGE_COOLDOWN);
         context.set(WaterSheeperConfig.WATER_DODGE_COOLDOWN_PER_SEGMENT, DODGE_COOLDOWN_PER_SEGMENT);

@@ -26,8 +26,8 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Leviaram's fight in a built reef, one arena for the whole flow because each arena scene costs its build and
  * cleanup: evading a shot, the tail spin by remaining segments, below the tail and during a beam, the beam from the
- * trident, the throw from the left hand, and the trident strike once the tail is gone. The boss is ticked explicitly
- * and held in open water, so the flow runs within one game tick.
+ * trident, the throw from the left hand, the water orb, and the trident strike once the tail is gone. The boss is
+ * ticked explicitly and held in open water, so the flow runs within one game tick.
  */
 public final class LeviaramCombatGameTests {
     private static final int BUILD_DEADLINE = 200;
@@ -55,11 +55,17 @@ public final class LeviaramCombatGameTests {
     /** Length of the tested beam's warning and of its firing, long enough for three hits. */
     private static final int BEAM_TICKS = 50;
 
+    /** Lengths of the tested orb's warning and of its firing, long enough for all checks on its beams. */
+    private static final int ORB_WARNING_TICKS = 10;
+    private static final int ORB_FIRING_TICKS = 200;
+    /** Water the orb needs above the feet of a boss of size 1: raised trident and an orb of three blocks. */
+    private static final double ORB_HEIGHT = 5;
+
     private LeviaramCombatGameTests() {
     }
 
     public static void add(List<SheeperGameTests.Scenario> tests) {
-        tests.add(new SheeperGameTests.Scenario("leviaram_beam_throw_and_close_defense_in_the_reef", 300,
+        tests.add(new SheeperGameTests.Scenario("leviaram_beam_throw_water_orb_and_close_defense_in_the_reef", 300,
                 LeviaramCombatGameTests::fight));
     }
 
@@ -74,6 +80,7 @@ public final class LeviaramCombatGameTests {
         context.set(WaterSheeperConfig.WATER_BEAM_DAMAGE_PER_SECOND, 0.0D);
         context.set(WaterSheeperConfig.WATER_MINES_ENABLED, false);
         context.set(WaterSheeperConfig.WATER_MAELSTROM_ENABLED, false);
+        context.set(WaterSheeperConfig.WATER_ORB_ENABLED, false);
         context.set(WaterSheeperConfig.WATER_DODGE_ENABLED, true);
         context.set(WaterSheeperConfig.WATER_TAIL_SPIN_ENABLED, false);
         context.set(WaterSheeperConfig.WATER_TAIL_SPIN_RADIUS, RADIUS);
@@ -115,6 +122,7 @@ public final class LeviaramCombatGameTests {
                 tailSpin(scene, swimmer);
                 beam(scene, swimmer);
                 thrownProjectile(scene, swimmer, Vec3.atBottomCenterOf(placement.arrival()));
+                waterOrb(scene, swimmer, water);
                 tridentStrike(scene, swimmer);
                 context.pass();
             });
@@ -139,11 +147,7 @@ public final class LeviaramCombatGameTests {
     private static void evasion(Scene scene, TestPlayer swimmer) {
         GameTestContext context = scene.context;
         LeviaramEntity boss = scene.boss;
-        Arrow arrow = new Arrow(scene.level, swimmer);
-        arrow.setNoGravity(true);
-        arrow.setPos(scene.anchor.add(6, 0.65, 0));
-        arrow.setDeltaMovement(-1, 0, 0);
-        context.expect(scene.level.addFreshEntity(arrow), "The test's arrow must be in the arena");
+        Arrow arrow = scene.approachingArrow(swimmer, 6);
         boss.tick();
         context.expect(boss.isEvading(), "A predicted shot must start an evasion, boss at " + boss.position()
                 + ", arrow at " + arrow.position());
@@ -294,6 +298,93 @@ public final class LeviaramCombatGameTests {
         context.set(WaterSheeperConfig.WATER_PROJECTILE_ENABLED, false);
     }
 
+    /**
+     * The orb must not start without room, let the boss sink until it has some, warn harmlessly, hit once per second
+     * however many beams touch, also across a reload, and stop at cover. The boss stands still and vulnerable, does
+     * not evade, and goes on spinning its tail.
+     */
+    private static void waterOrb(Scene scene, TestPlayer swimmer, ArenaWaterBody water) {
+        GameTestContext context = scene.context;
+        LeviaramEntity boss = scene.boss;
+        context.set(WaterSheeperConfig.WATER_ORB_PREPARATION, ORB_WARNING_TICKS / 20.0D);
+        context.set(WaterSheeperConfig.WATER_ORB_DURATION, ORB_FIRING_TICKS / 20.0D);
+        context.set(WaterSheeperConfig.WATER_ORB_DAMAGE_PER_SECOND, DAMAGE);
+        // Many thick beams at rest: the player is always within several of them.
+        context.set(WaterSheeperConfig.WATER_ORB_BEAM_COUNT, 32);
+        context.set(WaterSheeperConfig.WATER_ORB_BEAM_DIAMETER, 2.5D);
+        context.set(WaterSheeperConfig.WATER_ORB_BEAM_SPEED, 0.0D);
+        swimmer.standAt(scene.anchor.add(IN_FRONT));
+
+        BlockPos feet = new BlockPos(scene.anchor);
+        var floor = scene.replace(feet.offset(-1, -1, -1), feet.offset(1, -1, 1));
+        scene.startOrb(swimmer);
+        context.expect(!boss.isPerformingWaterOrb(), "The orb must not start below the surface without room to sink");
+        floor.forEach(scene::setBlock);
+
+        scene.startOrb(swimmer);
+        context.expect(boss.isPerformingWaterOrb(), "The orb must start above open water");
+        for (int tick = 0; tick < 100 && scene.savedOrb().getInt("Age") == 0; tick++) {
+            boss.tick();
+        }
+        Vec3 held = boss.position();
+        context.expect(scene.savedOrb().getInt("Age") == 1 && water.surfaceY() - held.y >= ORB_HEIGHT,
+                "The boss must sink until the orb fits below the surface at " + water.surfaceY() + ", is at " + held
+                        + ", orb " + scene.savedOrb());
+
+        // Fixed paths make the hits repeatable.
+        scene.reload(saved -> saved.getCompound("WaterSpecialAttacks").getCompound("Orb").getCompound("Settings")
+                .putInt("Seed", 1));
+        context.set(WaterSheeperConfig.WATER_DODGE_ENABLED, true);
+        Arrow arrow = scene.approachingArrow(swimmer, 4);
+        swimmer.standAt(held.add(5, 3, 0));
+        swimmer.setHealth(swimmer.getMaxHealth());
+        swimmer.damageEvents.clear();
+        for (int tick = 1; tick < ORB_WARNING_TICKS; tick++) {
+            boss.tick();
+        }
+        context.expect(!boss.isEvading(), "A boss holding the orb must not evade");
+        arrow.discard();
+        context.set(WaterSheeperConfig.WATER_DODGE_ENABLED, false);
+        context.expect(swimmer.damageEvents.isEmpty(), "The warning must be harmless: " + swimmer.damageEvents);
+        boss.invulnerableTime = 0;
+        context.expect(boss.hurt(DamageSource.playerAttack(swimmer), 1.0F),
+                "A boss holding the orb must be vulnerable");
+        for (int tick = 0; tick < BEAM_TICKS; tick++) {
+            if (tick == 10) {
+                scene.reload(saved -> { });
+            }
+            // Its own invulnerability must not hide hits that come too early.
+            swimmer.invulnerableTime = 0;
+            boss.tick();
+        }
+        context.expect(swimmer.damageEvents.size() == 3, "The orb's beams must hit three times in " + BEAM_TICKS
+                + " ticks, once per second: " + swimmer.damageEvents);
+        context.expect(boss.position().equals(held), "The boss must stand still at " + held + ", is at "
+                + boss.position());
+
+        BlockPos base = new BlockPos(held);
+        var wall = scene.replace(base.offset(3, 0, -3), base.offset(3, 7, 3));
+        swimmer.damageEvents.clear();
+        for (int tick = 0; tick < BEAM_TICKS; tick++) {
+            boss.tick();
+        }
+        context.expect(swimmer.damageEvents.isEmpty(), "A wall must give cover from the beams: "
+                + swimmer.damageEvents);
+        wall.forEach(scene::setBlock);
+
+        context.set(WaterSheeperConfig.WATER_ORB_DAMAGE_PER_SECOND, 0.0D);
+        swimmer.standAt(held.add(BESIDE));
+        new Scene(context, scene.level, scene.reservation, boss, held).expectLaunch(swimmer, SPIN_HORIZONTAL / 3,
+                SPIN_UPWARD / 3, "A spin during the orb");
+        context.expect(boss.isPerformingWaterOrb(), "The orb must go on during a spin");
+        context.set(WaterSheeperConfig.WATER_ORB_ENABLED, false);
+        boss.tick();
+        context.expect(!boss.isPerformingWaterOrb(), "Switching the orb off must end it");
+        swimmer.standAt(scene.anchor.add(AWAY));
+        boss.setPos(scene.anchor);
+        scene.ticks(SETTLE_TICKS);
+    }
+
     /** Returns the tick in which the projectile was removed, or one more than the limit. */
     private static int tickUntilRemoved(WaterProjectile projectile, int limit) {
         int ticks = 0;
@@ -306,7 +397,7 @@ public final class LeviaramCombatGameTests {
 
     /**
      * Without a tail only the player who has stayed longest must be struck, the next one after the shared cooldown,
-     * and a strike must wait for the beam, which needs the trident.
+     * and a strike must wait for beam and water orb, which need the trident, but not for the orb's recovery.
      */
     private static void tridentStrike(Scene scene, TestPlayer swimmer) {
         GameTestContext context = scene.context;
@@ -337,6 +428,24 @@ public final class LeviaramCombatGameTests {
         scene.awaitBeamEnd();
         context.expect(swimmer.getDeltaMovement().equals(Vec3.ZERO), "A strike must wait for the beam's end");
         scene.expectLaunch(swimmer, STRIKE_HORIZONTAL, STRIKE_UPWARD, "The strike after the beam");
+
+        context.set(WaterSheeperConfig.WATER_ORB_DURATION, HIT_LIMIT / 20.0D);
+        context.set(WaterSheeperConfig.WATER_ORB_RECOVERY, 5.0D);
+        scene.startOrb(swimmer);
+        for (int tick = 0; tick < 200 && scene.boss.isPerformingWaterOrb(); tick++) {
+            // Out of reach until the strike that ran at the start is over; then the timer expires during the orb.
+            swimmer.standAt(scene.boss.position().add(scene.savedOrb().getInt("Age") == 0 ? AWAY : BESIDE));
+            swimmer.setDeltaMovement(Vec3.ZERO);
+            scene.boss.tick();
+            context.expect(swimmer.getDeltaMovement().equals(Vec3.ZERO) || !scene.boss.isPerformingWaterOrb(),
+                    "A strike must wait for the orb's end");
+        }
+        context.expect(!scene.boss.isPerformingWaterOrb(), "The orb must end after its beams");
+        new Scene(context, scene.level, scene.reservation, scene.boss, scene.boss.position()).expectLaunch(swimmer,
+                STRIKE_HORIZONTAL, STRIKE_UPWARD, "The strike during the orb's recovery");
+        context.set(WaterSheeperConfig.WATER_ORB_ENABLED, false);
+        scene.boss.setPos(scene.anchor);
+        swimmer.standAt(scene.anchor.add(BESIDE));
 
         context.set(WaterSheeperConfig.WATER_TAIL_SPIN_ENABLED, false);
         context.expect(scene.ticksUntilLaunch(swimmer) < 0, "Switching the tail spin off must stop strikes too");
@@ -399,22 +508,50 @@ public final class LeviaramCombatGameTests {
 
         /** Resumes the fight from a saved state in the given phase of its last round. */
         void resumeRound(String phase, TestPlayer target, Consumer<CompoundTag> change) {
+            reload(saved -> {
+                CompoundTag attack = saved.getCompound("WaterDefaultAttack");
+                attack.putString("Phase", phase);
+                attack.putUUID("Target", target.getUUID());
+                attack.putInt("RoundsLeft", 1);
+                attack.putInt("ShotTicks", 0);
+                attack.putInt("SearchTicks", 0);
+                change.accept(attack);
+            });
+        }
+
+        /** Lets the rounds be over, so the next tick starts the water orb if it has room. */
+        void startOrb(TestPlayer target) {
+            context.set(WaterSheeperConfig.WATER_ORB_ENABLED, true);
+            reload(saved -> {
+                CompoundTag specials = saved.getCompound("WaterSpecialAttacks");
+                specials.putInt("OrbCooldown", 0);
+                specials.putInt("RecoveryTicks", 0);
+            });
+            resumeRound("COMPLETE", target, attack -> { });
+            boss.tick();
+        }
+
+        CompoundTag savedOrb() {
+            return boss.saveWithoutId(new CompoundTag()).getCompound("WaterSpecialAttacks").getCompound("Orb");
+        }
+
+        /** Saves and loads the boss, with a change to its saved state in between. */
+        void reload(Consumer<CompoundTag> change) {
             CompoundTag saved = boss.saveWithoutId(new CompoundTag());
-            CompoundTag attack = saved.getCompound("WaterDefaultAttack");
-            attack.putString("Phase", phase);
-            attack.putUUID("Target", target.getUUID());
-            attack.putInt("RoundsLeft", 1);
-            attack.putInt("ShotTicks", 0);
-            attack.putInt("SearchTicks", 0);
-            change.accept(attack);
+            change.accept(saved);
             boss.readAdditionalSaveData(saved);
         }
 
         /** Builds a wall east of the boss and returns the blocks it replaced. */
         Map<BlockPos, BlockState> buildWall(int distance) {
-            Map<BlockPos, BlockState> replaced = new HashMap<>();
             BlockPos feet = new BlockPos(anchor).east(distance);
-            for (BlockPos pos : BlockPos.betweenClosed(feet.offset(0, -2, -2), feet.offset(0, 3, 2))) {
+            return replace(feet.offset(0, -2, -2), feet.offset(0, 3, 2));
+        }
+
+        /** Fills a box with stone and returns the blocks it replaced. */
+        Map<BlockPos, BlockState> replace(BlockPos from, BlockPos to) {
+            Map<BlockPos, BlockState> replaced = new HashMap<>();
+            for (BlockPos pos : BlockPos.betweenClosed(from, to)) {
                 replaced.put(pos.immutable(), level.getBlockState(pos));
                 setBlock(pos, Blocks.STONE.defaultBlockState());
             }
@@ -426,6 +563,16 @@ public final class LeviaramCombatGameTests {
             ArenaProtection.setBossBlock(level, reservation, pos, state);
             context.expect(level.getBlockState(pos) == state, "The scene must be able to place " + state + " at " + pos
                     + ", found " + level.getBlockState(pos));
+        }
+
+        /** Adds an arrow flying at the boss from the given distance in the east. */
+        Arrow approachingArrow(TestPlayer shooter, double distance) {
+            Arrow arrow = new Arrow(level, shooter);
+            arrow.setNoGravity(true);
+            arrow.setPos(boss.position().add(distance, 0.65, 0));
+            arrow.setDeltaMovement(-1, 0, 0);
+            context.expect(level.addFreshEntity(arrow), "The test's arrow must be in the arena");
+            return arrow;
         }
 
         /** Adds a resting projectile of the boss. */
