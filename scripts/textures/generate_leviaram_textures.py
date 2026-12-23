@@ -3,8 +3,8 @@
 
 The body has scales in deep-sea blue on back, flanks and arms, pale belly plates, a long, dark ram's head with a light
 muzzle, bone-colored ribbed horns overgrown with barnacles and coral, dark hooves and a collar of wet wool; its trident,
-crown and shoulder guard are tarnished gold. The glow texture holds only the luminous spots, on black, for the additive
-glow layer.
+crown, shoulder guard and tail rings are tarnished gold. Crest and fin have membranes with rays, and stumps show flesh
+and bone. The glow texture holds only the luminous spots, on black, for the additive glow layer.
 
 BOXES mirrors the cubes of LeviaramModel (texture offset and size in model units); change
 both together. Every model unit is SCALE texels wide.
@@ -66,11 +66,24 @@ BOXES = {
     "trident_middle_prong": ((26, 55), (1, 7, 1)),
     "trident_collar": ((32, 55), (2, 2, 2)),
     "neck": ((0, 51), (4, 3, 4)),
-    "tail_0": ((0, 32), (7, 5, 5)),
-    "tail_1": ((24, 32), (6, 4, 5)),
-    "tail_2": ((0, 42), (5, 3, 5)),
-    "tail_3": ((20, 42), (3, 2, 5)),
-    "tail_4": ((38, 42), (2, 1, 5)),
+    "tail_0": ((0, 32), (6.5, 4.5, 5.5)),
+    "tail_1": ((24, 32), (5.5, 4, 5.5)),
+    "tail_2": ((0, 42), (4.5, 3, 5.5)),
+    "tail_3": ((20, 42), (3, 2, 5.5)),
+    "tail_4": ((38, 42), (2, 1.5, 5.5)),
+    "crest": ((64, 84), (0.5, 1, 4)),
+    "crest_spine": ((74, 84), (0.5, 1, 3)),
+    "crest_low_spine": ((82, 84), (0.5, 0.5, 3)),
+    "ring_1": ((64, 90), (6.5, 5, 1)),
+    "ring_3": ((80, 90), (4, 3, 1)),
+    "fin_lobe": ((64, 98), (3.5, 0.5, 6.5)),
+    "fin_outer_lobe": ((84, 98), (3, 0.5, 5.5)),
+    "fin_middle": ((102, 98), (3, 0.5, 3.5)),
+    "stump_0": ((64, 106), (6, 4, 2.5)),
+    "stump_1": ((82, 106), (5.5, 3.5, 2.5)),
+    "stump_2": ((100, 106), (4.5, 3, 2.5)),
+    "stump_3": ((64, 114), (3.5, 2, 2.5)),
+    "stump_4": ((78, 114), (2, 1, 2.5)),
 }
 
 # Per torso cube: its upper edge in texels below the neck, so scales and plates run on from cube to cube, and the
@@ -93,6 +106,10 @@ SHAFT = [(16, 26, 34), (28, 46, 54), (44, 70, 76)]
 WOOL = [(20, 40, 36), (36, 64, 50), (58, 92, 64), (92, 124, 82)]
 BARNACLE = [(70, 72, 70), (150, 150, 138), (196, 194, 178)]
 CORAL = [(112, 44, 52), (166, 72, 72), (206, 116, 100)]
+# Membranes of crest and fin with their darker rays.
+FIN = [(18, 58, 72), (34, 100, 108), (62, 146, 142), (112, 190, 172)]
+FLESH = [(58, 24, 36), (96, 42, 50), (132, 66, 66)]
+BONE = (208, 200, 174)
 EYE = (228, 178, 82)
 FANG = (226, 216, 190)
 PUPIL = (12, 14, 20)
@@ -182,7 +199,44 @@ def tail(index: int, side: str, x: int, y: int, width: int, height: int) -> tupl
         if y == height - 1:
             return mix(BELLY[0], SCALES[1], 0.3 + darkness)
         return scale_color(y, along, darkness + 0.15 * (1 - y / height), 5 + index)
+    if side == "back":
+        # The waist end shows on a severed segment.
+        return wound(x, y, width, height)
     return mix(SCALES[1], SCALES[0], darkness)
+
+
+def wound(x: int, y: int, width: int, height: int) -> tuple:
+    """A cut end: flesh around the bone inside a rim of scales."""
+    if x in (0, width - 1) or y in (0, height - 1):
+        return SCALES[1]
+    across, along = abs(x - (width - 1) / 2), abs(y - (height - 1) / 2)
+    if across <= max(0.5, width / 10) and along <= 0.5:
+        return BONE
+    return FLESH[0 if noise(x, y, 95) > 0.7 else 2 if across < width / 4 and along < height / 4 else 1]
+
+
+def stump(side: str, x: int, y: int, width: int, height: int) -> tuple:
+    if side == "front":
+        return wound(x, y, width, height)
+    return mix(FLESH[1 if noise(x, y, 96) > 0.5 else 0], SCALES[0], 0.35)
+
+
+def crest(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple:
+    """Rays that rise from the back, lighter toward the edge."""
+    if side in ("left", "right"):
+        return FIN[0 if x % 3 == 2 else 1 if box == "crest" else 2]
+    return FIN[2 if side == "top" else 1]
+
+
+def fin(side: str, x: int, y: int, width: int, height: int) -> tuple:
+    """Rays along the lobes; the membrane lightens toward the rim, which is the texture's lower end."""
+    if side not in ("top", "bottom"):
+        return FIN[3 if side == "front" else 1]
+    if y == height - 1:
+        return FIN[3]
+    if x % 3 == 1:
+        return FIN[0]
+    return mix(FIN[1], FIN[2], y / height) if noise(x, y, 97) > 0.2 else FIN[1]
 
 
 def head(side: str, x: int, y: int, width: int, height: int) -> tuple:
@@ -361,6 +415,14 @@ def color(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple
         return guard(box, side, x, y, width, height)
     if box.startswith("collar"):
         return wool(box, side, x, y, width, height)
+    if box.startswith("crest"):
+        return crest(box, side, x, y, width, height)
+    if box.startswith("fin"):
+        return fin(side, x, y, width, height)
+    if box.startswith("ring"):
+        return tarnished_gold(x, y, height, 98)
+    if box.startswith("stump"):
+        return stump(side, x, y, width, height)
     if box.startswith("trident"):
         return trident(box, side, x, y, width, height)
     if box == "neck":

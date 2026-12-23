@@ -66,6 +66,8 @@ public class LeviaramEntity extends ElementalBossEntity {
     private static final double ATTACK_REACH = 1.9D;
     /** How far below the boss the maelstrom's vortex and dive look for the ground, in blocks; beyond any ascent. */
     private static final double GROUND_SEARCH_DEPTH = 32;
+    /** How far the drawn tail fin reaches beyond the hitbox of its segment at size 1. */
+    private static final double FIN_REACH = 0.35;
     private static final double CHARGE_BUBBLE_DISTANCE = 1.2D;
     /** Value of the synchronized strike target while no strike runs; entity ids are positive. */
     static final int NO_STRIKE = 0;
@@ -283,11 +285,9 @@ public class LeviaramEntity extends ElementalBossEntity {
             TailPose pose = poses.get(index);
             Vec3 center = pose.center();
             float size = getSizeMultiplier();
-            float width = (float) part.modelWidth() * size;
-            float depth = (float) part.modelDepth() * size;
-            float length = (float) LeviaramPart.modelLength() * size;
-            double halfHeight = (Math.abs(pose.direction().y) * length
-                    + pose.direction().horizontalDistance() * depth) / 2;
+            float width = (float) LeviaramTail.width(index) * size;
+            double halfHeight = (Math.abs(pose.direction().y) * LeviaramTail.LENGTH
+                    + pose.direction().horizontalDistance() * LeviaramTail.depth(index)) / 2 * size;
             double fall = SEVERED_FALL * size;
             double drop = fall;
             var ground = level.clip(new ClipContext(center, center.subtract(0, fall + halfHeight, 0),
@@ -295,7 +295,7 @@ public class LeviaramEntity extends ElementalBossEntity {
             if (ground.getType() == HitResult.Type.BLOCK) {
                 drop = Math.max(0, center.y - halfHeight - ground.getLocation().y);
             }
-            sinkingSegments.add(new SeveredSegment(index, pose, width, depth, length, tickCount, fall, drop));
+            sinkingSegments.add(new SeveredSegment(index, pose, size, width, tickCount, fall, drop));
             spawnSegmentBubbles(center, width, 6);
         }
         shownSevered = severed;
@@ -350,12 +350,13 @@ public class LeviaramEntity extends ElementalBossEntity {
                 .inflate((posture.isReaching() ? ATTACK_REACH : TRIDENT_REACH) * getSizeMultiplier());
         for (LeviaramPart part : tail.parts()) {
             if (part.isShown()) {
-                bounds = bounds.minmax(part.getBoundingBox());
+                bounds = bounds.minmax(part.getBoundingBox().inflate(FIN_REACH * getSizeMultiplier()));
             }
         }
         for (SeveredSegment segment : sinkingSegments) {
             Vec3 center = segment.pose().center();
-            bounds = bounds.minmax(new AABB(center, center.subtract(0, segment.drop(), 0)).inflate(segment.length()));
+            bounds = bounds.minmax(new AABB(center, center.subtract(0, segment.drop(), 0))
+                    .inflate(2 * FIN_REACH * segment.size()));
         }
         return bounds;
     }

@@ -18,11 +18,11 @@ import net.minecraft.util.Mth;
 
 /**
  * Leviaram's body: an upright torso with a wool collar, two arms and a ram's head with crown and curled horns, built
- * from plain cubes, and one cube per tail segment. At size 1 torso and head fill the height of the boss's unscaled
- * hitbox, which crown and horns exceed a little; the renderer scales the body with the boss and draws the tail cubes at
- * the segments' places. The torso leans forward with the boss's swimming speed, bending between belly and chest, while
- * the head stays level. The body fades with the boss's bubble form; in the maelstrom it circles level and dives head
- * first. The texture comes from
+ * from plain cubes, and one part per tail segment. At size 1 torso and head fill the height of the boss's unscaled
+ * hitbox, which crown and horns exceed a little; the renderer scales the body with the boss and draws the tail's parts
+ * at the segments' places. The torso leans forward with the boss's swimming speed, bending between belly and chest,
+ * while the head stays level. The body fades with the boss's bubble form; in the maelstrom it circles level and dives
+ * head first. The texture comes from
  * {@code scripts/textures/generate_leviaram_textures.py}, which mirrors the texture offsets and sizes of the cubes
  * here; change both together. Arms, trident and lean follow {@link LeviaramPose}, which also gives attacks their
  * origins from the joints here.
@@ -53,10 +53,21 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
             {96, 2, 3, -0.85F}, {104, 2, 2.5F, -0.85F}, {112, 1.5F, 2.5F, -0.85F}, {118, 1, 2, -0.7F}};
     /** How far each piece of a horn lies outward of the last one. */
     private static final float HORN_SPREAD = 0.45F;
-    private static final int TAIL_LENGTH = 5;
-    /** Per tail segment from the waist to the tip: texture offset (u, v), width and depth in model units. */
-    private static final int[][] TAIL_CUBES = {{0, 32, 7, 5}, {24, 32, 6, 4}, {0, 42, 5, 3}, {20, 42, 3, 2},
-            {38, 42, 2, 1}};
+    /**
+     * Per tail segment from the waist to the tip: texture offset (u, v), width and depth, about those of the segments
+     * that {@code LeviaramTail} moves.
+     */
+    private static final float[][] TAIL_CUBES = {{0, 32, 6.5F, 4.5F}, {24, 32, 5.5F, 4}, {0, 42, 4.5F, 3},
+            {20, 42, 3, 2}, {38, 42, 2, 1.5F}};
+    /** Longer than a segment, so neighbouring cubes overlap and bends show no gaps. */
+    private static final float TAIL_LENGTH = 5.5F;
+    /**
+     * Per tail segment the stump that shows in its place once it is severed: texture offset (u, v), width and depth,
+     * which fit into the segment or waist before it, and the place of its cut end.
+     */
+    private static final float[][] STUMPS = {{64, 106, 6, 4, -0.6F}, {82, 106, 5.5F, 3.5F, 0.4F},
+            {100, 106, 4.5F, 3, 0.4F}, {64, 114, 3.5F, 2, 0.4F}, {78, 114, 2, 1, 0.4F}};
+    private static final float STUMP_LENGTH = 2.5F;
 
     private final ModelPart root;
     private final ModelPart waist;
@@ -185,36 +196,81 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     }
 
     /**
-     * One cube per tail segment, centered on its origin: the width lies along x, the belly toward positive y and the
-     * waist end toward positive z.
+     * The tail segments and the stumps in their place, each centered on its segment: the width lies along x, the belly
+     * toward positive y and the waist end toward positive z.
      *
-     * @return the tail segments' cubes; {@link #tailSegments} brings them to block size
+     * @return the tail's parts for {@link #tailSegments} and {@link #tailStumps}
      */
     public static LayerDefinition createTailLayer() {
         MeshDefinition mesh = new MeshDefinition();
         for (int index = 0; index < TAIL_CUBES.length; index++) {
-            int[] cube = TAIL_CUBES[index];
-            mesh.getRoot().addOrReplaceChild("segment" + index, CubeListBuilder.create().texOffs(cube[0], cube[1])
-                    .addBox(-cube[2] / 2F, -cube[3] / 2F, -TAIL_LENGTH / 2F, cube[2], cube[3], TAIL_LENGTH),
-                    PartPose.ZERO);
+            float[] cube = TAIL_CUBES[index];
+            float back = -cube[3] / 2;
+            CubeListBuilder segment = CubeListBuilder.create().texOffs((int) cube[0], (int) cube[1])
+                    .addBox(-cube[2] / 2, back, -TAIL_LENGTH / 2, cube[2], cube[3], TAIL_LENGTH)
+                    // The crest along the back; its spines lean toward the tip.
+                    .texOffs(64, 84).addBox(-0.25F, back - 1, -2, 0.5F, 1, 4);
+            switch (index) {
+                case 0, 3 -> segment.texOffs(82, 84).addBox(-0.25F, back - 1.5F, -2.5F, 0.5F, 0.5F, 3);
+                case 1, 2 -> segment.texOffs(74, 84).addBox(-0.25F, back - 2, -2.5F, 0.5F, 1, 3);
+                default -> {
+                }
+            }
+            if (index == 1) {
+                segment.texOffs(64, 90).addBox(-3.25F, -2.5F, -0.5F, 6.5F, 5, 1);
+            } else if (index == 3) {
+                segment.texOffs(80, 90).addBox(-2, -1.5F, -0.5F, 4, 3, 1);
+            }
+            PartDefinition part = mesh.getRoot().addOrReplaceChild("segment" + index, segment, PartPose.ZERO);
+            if (index == TAIL_CUBES.length - 1) {
+                addFin(part);
+            }
+            float[] stump = STUMPS[index];
+            mesh.getRoot().addOrReplaceChild("stump" + index, CubeListBuilder.create()
+                    .texOffs((int) stump[0], (int) stump[1])
+                    .addBox(-stump[2] / 2, -stump[3] / 2, stump[4], stump[2], stump[3], STUMP_LENGTH), PartPose.ZERO);
         }
         return LayerDefinition.create(mesh, TEXTURE_SIZE, TEXTURE_SIZE);
     }
 
+    /** A broad level fin of two lobes on each side and a short one between them. */
+    private static void addFin(PartDefinition segment) {
+        segment.addOrReplaceChild("fin", CubeListBuilder.create()
+                .texOffs(102, 98).addBox(-1.5F, -0.25F, -3.5F, 3, 0.5F, 3.5F), PartPose.offset(0, 0, -1.5F));
+        for (int side = -1; side <= 1; side += 2) {
+            String name = side < 0 ? "right" : "left";
+            // Slightly different heights keep the lobes' surfaces from flickering where they overlap.
+            segment.addOrReplaceChild(name + "_lobe", CubeListBuilder.create().mirror(side < 0)
+                    .texOffs(64, 98).addBox(side < 0 ? -3.5F : 0, -0.25F, -6.5F, 3.5F, 0.5F, 6.5F),
+                    PartPose.offsetAndRotation(side * 0.25F, side * 0.05F, -1, 0, side * -0.42F, 0));
+            segment.addOrReplaceChild(name + "_outer_lobe", CubeListBuilder.create().mirror(side < 0)
+                    .texOffs(84, 98).addBox(side < 0 ? -3 : 0, -0.25F, -5.5F, 3, 0.5F, 5.5F),
+                    PartPose.offsetAndRotation(side * 0.5F, 0.15F + side * 0.05F, -0.5F, 0, side * -0.95F, 0));
+        }
+    }
+
     /**
      * @param root the baked tail layer
-     * @return the segments from the waist to the tip, each scaled to one block along every axis, so the renderer can
-     *         scale them to each segment's drawn size
+     * @return the segments from the waist to the tip
      */
     static ModelPart[] tailSegments(ModelPart root) {
-        ModelPart[] segments = new ModelPart[TAIL_CUBES.length];
-        for (int index = 0; index < segments.length; index++) {
-            segments[index] = root.getChild("segment" + index);
-            segments[index].xScale = 16F / TAIL_CUBES[index][2];
-            segments[index].yScale = 16F / TAIL_CUBES[index][3];
-            segments[index].zScale = 16F / TAIL_LENGTH;
+        return tailParts(root, "segment");
+    }
+
+    /**
+     * @param root the baked tail layer
+     * @return per segment the stump that closes the tail once the segment is severed
+     */
+    static ModelPart[] tailStumps(ModelPart root) {
+        return tailParts(root, "stump");
+    }
+
+    private static ModelPart[] tailParts(ModelPart root, String name) {
+        ModelPart[] parts = new ModelPart[TAIL_CUBES.length];
+        for (int index = 0; index < parts.length; index++) {
+            parts[index] = root.getChild(name + index);
         }
-        return segments;
+        return parts;
     }
 
     @Override

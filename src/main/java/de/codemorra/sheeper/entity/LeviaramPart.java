@@ -30,21 +30,6 @@ public final class LeviaramPart extends PartEntity<LeviaramEntity> {
         return index;
     }
 
-    /** @return the segment's drawn width at size 1; the hitbox may be larger */
-    public double modelWidth() {
-        return LeviaramTail.width(index);
-    }
-
-    /** @return the segment's drawn depth at size 1; the hitbox may be larger */
-    public double modelDepth() {
-        return LeviaramTail.depth(index);
-    }
-
-    /** @return the segment's length along the tail at size 1 */
-    public static double modelLength() {
-        return LeviaramTail.LENGTH;
-    }
-
     /**
      * @return whether the segment is drawn: it is attached, lies in open water and the boss is not a bubble cloud
      */
