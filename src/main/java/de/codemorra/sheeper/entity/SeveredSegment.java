@@ -7,6 +7,7 @@ import net.minecraft.world.phys.Vec3;
  * A tail segment that has just been severed, sinking away on the client before it dissolves in bubbles. Purely
  * visual: the segment's part entity is already hidden and cannot be hit.
  *
+ * @param index the segment's place from the waist, 0 for the first segment
  * @param pose where the segment was and how it was turned when it came off
  * @param width the segment's drawn width in blocks
  * @param depth the segment's drawn depth in blocks
@@ -15,8 +16,8 @@ import net.minecraft.world.phys.Vec3;
  * @param fall how far it sinks in blocks without ground below
  * @param drop how far it sinks in blocks before it rests: {@code fall}, or less where it lands on the ground
  */
-public record SeveredSegment(TailPose pose, float width, float depth, float length, int startTick, double fall,
-        double drop) {
+public record SeveredSegment(int index, TailPose pose, float width, float depth, float length, int startTick,
+        double fall, double drop) {
     /** How long the segment sinks, or rests on the ground, before it is gone. */
     public static final int SINK_TICKS = 60;
     /** Share of the sinking time in which the segment speeds up; water holds it at an even speed afterwards. */

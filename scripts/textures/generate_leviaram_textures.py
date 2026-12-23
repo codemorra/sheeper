@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+"""Generate Leviaram's body texture and its glow texture using Python's standard library.
+
+The body has scales in deep-sea blue on back, flanks and arms, pale belly plates, a long,
+dark ram's head with a light muzzle, bone-colored ribbed horns and dark hooves. The glow
+texture holds only the luminous spots, on black, for the additive glow layer.
+
+BOXES mirrors the cubes of LeviaramModel (texture offset and size in model units); change
+both together. Every model unit is SCALE texels wide.
+
+Usage:
+    python3 scripts/textures/generate_leviaram_textures.py
+
+Writes src/main/resources/assets/sheeper/textures/entity/leviaram.png and leviaram_glow.png.
+"""
+
+from pathlib import Path
+
+from png_writer import encode_png
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DESTINATION = PROJECT_ROOT / "src/main/resources/assets/sheeper/textures/entity"
+
+MODEL_SIZE = 64
+SCALE = 2
+SIZE = MODEL_SIZE * SCALE
+
+# Name: texture offset (u, v) and cube size (x, y, z), as in LeviaramModel.
+BOXES = {
+    "chest": ((0, 0), (9, 7, 6)),
+    "waist": ((0, 13), (7, 7, 5)),
+    "head": ((30, 0), (6, 5, 5)),
+    "face": ((34, 20), (5, 5, 5)),
+    "muzzle": ((30, 10), (4, 4, 4)),
+    "ear": ((52, 17), (3, 1.5, 1)),
+    "horn_base": ((52, 0), (2, 2, 3)),
+    "horn_curl": ((52, 5), (2, 4, 2)),
+    "horn_tip": ((52, 11), (1.5, 2, 3.5)),
+    "arm": ((24, 19), (2.5, 10, 2.5)),
+    "neck": ((0, 51), (4, 3, 4)),
+    "tail_0": ((0, 32), (7, 5, 5)),
+    "tail_1": ((24, 32), (6, 4, 5)),
+    "tail_2": ((0, 42), (5, 4, 5)),
+    "tail_3": ((20, 42), (4, 3, 5)),
+    "tail_4": ((38, 42), (3, 2, 5)),
+}
+
+# Dark to light.
+SCALES = [(9, 27, 44), (14, 44, 64), (21, 66, 86), (32, 94, 108), (56, 130, 134)]
+BELLY = [(62, 98, 96), (112, 150, 132), (146, 180, 152), (176, 204, 172)]
+# One scale from its root to its rim; the next row lies half a scale beside it.
+SCALE_SHADES = ((1, 2, 2, 1), (2, 3, 3, 2), (1, 2, 2, 1), (0, 1, 1, 0))
+SKIN = [(10, 28, 42), (17, 46, 62), (26, 64, 78), (40, 86, 96)]
+MUZZLE = [(34, 60, 68), (66, 98, 98), (100, 132, 124)]
+HORN = [(112, 74, 66), (176, 134, 108), (208, 178, 146), (232, 212, 182)]
+HOOF = [(20, 18, 25), (38, 34, 43), (62, 57, 67)]
+EYE = (228, 178, 82)
+FANG = (226, 216, 190)
+PUPIL = (12, 14, 20)
+# First texel of the eyes from the forehead; the red beam eyes of LeviaramModel lie over the same place.
+EYE_START = 4
+GLOW_CORE = (130, 255, 236)
+GLOW_HALO = (18, 96, 92)
+BLACK = (0, 0, 0)
+TRANSPARENT = (0, 0, 0, 0)
+
+
+def noise(x: int, y: int, seed: int) -> float:
+    """Deterministic pseudo-random value in [0, 1] for a texel."""
+    value = ((x + 1) * 73856093) ^ ((y + 1) * 19349663) ^ ((seed + 1) * 83492791)
+    return ((value * 2654435761) & 0xFFFFFF) / 0xFFFFFF
+
+
+def mix(a: tuple, b: tuple, amount: float) -> tuple:
+    return tuple(round(a[i] * (1 - amount) + b[i] * amount) for i in range(3))
+
+
+def faces(box: str) -> dict:
+    """Texel rectangles (x, y, width, height) of a cube's faces in Minecraft's box layout.
+
+    Keys name the cube side. In model space y points down, so "top" is the lowest y, and "front"
+    is the lowest z. On tail cubes "top" is the back, "bottom" the belly and "front" the tip end.
+    """
+    (u, v), (width, height, depth) = BOXES[box]
+    layout = {
+        "top": (u + depth, v, width, depth),
+        "bottom": (u + depth + width, v, width, depth),
+        "left": (u, v + depth, depth, height),
+        "front": (u + depth, v + depth, width, height),
+        "right": (u + depth + width, v + depth, depth, height),
+        "back": (u + 2 * depth + width, v + depth, width, height),
+    }
+    return {side: tuple(round(value * SCALE) for value in area) for side, area in layout.items()}
+
+
+def scale_color(across: int, along: int, darkness: float, seed: int) -> tuple:
+    """One texel of overlapping rounded scales, 4 x 4 texels each; `along` runs toward the tail tip."""
+    row = along // 4
+    shifted = across + (row % 2) * 2
+    shade = SCALE_SHADES[along % 4][shifted % 4]
+    if shade == 3 and noise(shifted // 4, row, seed) > 0.6:
+        shade = 4
+    return mix(SCALES[shade], SCALES[0], darkness)
+
+
+def belly_color(across: int, width: int, along: int, darkness: float) -> tuple:
+    """One texel of the cross plates, 4 texels long, darker toward their rim."""
+    shade = (3, 2, 2, 0)[along % 4]
+    if across in (0, width - 1):
+        shade = max(0, shade - 1)
+    return mix(BELLY[shade], SCALES[1], darkness)
+
+
+def torso(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple:
+    along = y + (14 if box == "waist" else 0)
+    if side == "top":
+        return scale_color(x, y, 0.25, 1)
+    if side == "bottom":
+        return SCALES[1]
+    if side == "front":
+        rim = 4 if box == "chest" else 3
+        # The breast plates narrow toward the neck.
+        rim += max(0, 2 - y // 2) if box == "chest" else 0
+        if rim <= x < width - rim:
+            return belly_color(x - rim, width - 2 * rim, along, 0)
+        return scale_color(x, along, 0.05, 2)
+    if side == "back":
+        spine = abs(x - (width - 1) / 2) < 1.1
+        return scale_color(x, along, 0.6 if spine else 0.3, 3)
+    return scale_color(x, along, 0.12, 4)
+
+
+def tail(index: int, side: str, x: int, y: int, width: int, height: int) -> tuple:
+    darkness = 0.08 + 0.1 * index
+    if side == "bottom":
+        # Drawn from the tip end up, so the plates continue those of the torso.
+        return belly_color(x, width, y, darkness * 0.8)
+    if side == "top":
+        spine = abs(x - (width - 1) / 2) < 1.1
+        return scale_color(x, y, min(0.85, darkness + (0.45 if spine else 0.2)), 5 + index)
+    if side in ("left", "right"):
+        along = x if side == "left" else width - 1 - x
+        if y == height - 1:
+            return mix(BELLY[0], SCALES[1], 0.3 + darkness)
+        return scale_color(y, along, darkness + 0.15 * (1 - y / height), 5 + index)
+    return mix(SCALES[1], SCALES[0], darkness)
+
+
+def head(side: str, x: int, y: int, width: int, height: int) -> tuple:
+    shade = 1 + (noise(x, y, 20) > 0.72)
+    if side == "bottom" or y >= height - 2 and side != "top":
+        shade = 0
+    if side == "top" and abs(x - (width - 1) / 2) < 1.1:
+        shade = 3
+    return SKIN[shade]
+
+
+def face(side: str, x: int, y: int, width: int, height: int) -> tuple:
+    """The upper part of the long face: stern eyes in dark sockets under brows that slant slightly toward
+    the nose."""
+    if side == "top":
+        column = x if x < width // 2 else width - 1 - x
+        # The upper end of the texture lies at the forehead, the lower one at the muzzle.
+        if column < 2 and y == EYE_START + 1 or column == 0 and y == EYE_START:
+            return EYE
+        brow = EYE_START - 1 + column // 2
+        if column < 4 and y in (brow - 1, brow):
+            return SKIN[0 if y == brow else 3]
+        if column < 3 and EYE_START <= y < EYE_START + 3:
+            return SKIN[0]
+        if y in (height - 3, height - 1) and column >= 2:
+            # Snarl folds across the bridge.
+            return SKIN[0]
+        return mix(SKIN[3 if column >= 3 else 1 + (noise(x, y, 21) > 0.7)], MUZZLE[1], 0.35 * y / height)
+    if side in ("left", "right"):
+        toward_muzzle = x if side == "left" else width - 1 - x
+        if y == 0 and toward_muzzle in (EYE_START, EYE_START + 1):
+            return EYE
+        if EYE_START - 2 <= toward_muzzle < EYE_START + 3 and y < 3:
+            return SKIN[0]
+        # The cheek darkens toward the jaw.
+        base = SKIN[2 if noise(x, y, 22) > 0.7 else 1]
+        return mix(mix(base, MUZZLE[1], 0.35 * toward_muzzle / width), SKIN[0], 0.6 * max(0, y - 5) / height)
+    # The rim around the muzzle; close to its color, so the step does not look like a strap.
+    return mix(SKIN[2], MUZZLE[1], 0.35) if side == "front" else SKIN[0]
+
+
+def muzzle(side: str, x: int, y: int, width: int, height: int) -> tuple:
+    """The narrow end of the face with flared nostrils and a grim mouth with fangs."""
+    column = x if x < width // 2 else width - 1 - x
+    if side == "front":
+        # The nostrils slant down toward the middle.
+        if (column, y) in ((1, 1), (2, 1), (2, 2)):
+            return PUPIL
+        if y in (4, 5):
+            fang = column == 1 or column == 3 and y == 4
+            return FANG if fang else PUPIL
+        if column == width // 2 - 1 and y == 3:
+            return MUZZLE[0]
+        return MUZZLE[2 if y < 3 else 1 if y == 3 else 0]
+    if side == "top":
+        if y in (1, 3) and column >= 1:
+            return SKIN[0]
+        return mix(SKIN[3 if column >= 2 else 2], MUZZLE[2], 0.25 + 0.5 * y / height)
+    if side in ("left", "right"):
+        toward_nose = x if side == "left" else width - 1 - x
+        # The corners of the mouth are drawn down toward the cheek.
+        mouth = 4 if toward_nose >= 5 else 5 if toward_nose >= 2 else 6
+        if y in (mouth, mouth + 1):
+            return FANG if toward_nose in (6, 3) and y == mouth or toward_nose == 6 else PUPIL
+        return mix(SKIN[1], MUZZLE[0 if y > mouth else 2], 0.35 + 0.6 * toward_nose / width)
+    return MUZZLE[0]
+
+
+def ear(side: str, x: int, y: int, width: int, height: int) -> tuple:
+    if side == "front" and 0 < y < height - 1 and x > 0:
+        return MUZZLE[1]
+    return SKIN[2 if side in ("top", "front") else 1]
+
+
+def horn(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple:
+    """Cross ribs along each piece of the horn; the pieces redden toward the root."""
+    lengthwise = {"horn_base": "z", "horn_curl": "y", "horn_tip": "z"}[box]
+    # Side faces run along z horizontally, all other faces along the horn vertically.
+    along = x if side in ("left", "right") and lengthwise == "z" else y
+    color = HORN[(3, 2, 0)[along % 3]]
+    root = {"horn_base": 0.35, "horn_curl": 0.15, "horn_tip": 0}[box]
+    return mix(color, HORN[0], root)
+
+
+def arm(side: str, x: int, y: int, width: int, height: int) -> tuple:
+    hoof = 5
+    if side == "top":
+        return scale_color(x, y, 0.1, 30)
+    if side == "bottom":
+        return HOOF[0]
+    if y >= height - hoof:
+        if side == "front" and x == width // 2:
+            return BLACK
+        return HOOF[2 if y == height - hoof else 1]
+    if y == height - hoof - 1:
+        return BELLY[1]
+    return scale_color(x, y, 0.05 + 0.25 * y / height, 30)
+
+
+def color(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple:
+    if box in ("chest", "waist"):
+        return torso(box, side, x, y, width, height)
+    if box.startswith("tail"):
+        return tail(int(box[-1]), side, x, y, width, height)
+    if box.startswith("horn"):
+        return horn(box, side, x, y, width, height)
+    if box == "neck":
+        return scale_color(x, y, 0.3, 40)
+    return {"head": head, "face": face, "muzzle": muzzle, "ear": ear, "arm": arm}[box](side, x, y, width, height)
+
+
+def glow_spots(box: str, side: str, width: int, height: int) -> list:
+    """Upper left texels of the 2 x 2 luminous spots on a face."""
+    if box == "chest":
+        return {"front": [(2, 7), (width - 4, 7)], "back": [(4, 5), (width - 6, 5)]}.get(side, [])
+    if box == "waist":
+        return {"left": [(4, 7)], "right": [(width - 6, 7)],
+                "back": [(3, 5), (width - 5, 5)]}.get(side, [])
+    if box.startswith("tail") and side in ("left", "right"):
+        return [(width // 2 - 1, max(0, height // 2 - 2))]
+    if box == "arm" and side in ("left", "right"):
+        return [(width // 2 - 1, 3)]
+    return []
+
+
+def draw() -> tuple:
+    """Draws body and glow texture as {(x, y): (r, g, b, a)}."""
+    body, glow = {}, {}
+    for box in BOXES:
+        for side, (left, top, width, height) in faces(box).items():
+            for y in range(height):
+                for x in range(width):
+                    assert (left + x, top + y) not in body, f"{box} overlaps another cube"
+                    body[(left + x, top + y)] = color(box, side, x, y, width, height) + (255,)
+            for spot_x, spot_y in glow_spots(box, side, width, height):
+                for y in range(max(0, spot_y - 1), min(height, spot_y + 3)):
+                    for x in range(max(0, spot_x - 1), min(width, spot_x + 3)):
+                        core_x, core_y = spot_x <= x < spot_x + 2, spot_y <= y < spot_y + 2
+                        place = (left + x, top + y)
+                        if core_x and core_y:
+                            glow[place] = GLOW_CORE + (255,)
+                            body[place] = mix(GLOW_CORE, SCALES[3], 0.35) + (255,)
+                        elif core_x or core_y:
+                            glow[place] = GLOW_HALO + (255,)
+    return body, glow
+
+
+def main() -> None:
+    DESTINATION.mkdir(parents=True, exist_ok=True)
+    for name, image in zip(("leviaram", "leviaram_glow"), draw()):
+        destination = DESTINATION / f"{name}.png"
+        pixels = [image.get((x, y), TRANSPARENT) for y in range(SIZE) for x in range(SIZE)]
+        destination.write_bytes(encode_png(SIZE, SIZE, pixels))
+        print(f"Wrote {destination.relative_to(PROJECT_ROOT)}")
+
+
+if __name__ == "__main__":
+    main()

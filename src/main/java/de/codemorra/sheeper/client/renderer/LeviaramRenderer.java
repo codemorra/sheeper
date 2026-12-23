@@ -6,6 +6,7 @@ import java.util.List;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Vector3f;
+import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.client.renderer.layer.ElementalFleeceLayer;
 import de.codemorra.sheeper.client.renderer.layer.WaterBeamEyesLayer;
 import de.codemorra.sheeper.entity.LeviaramEntity;
@@ -14,6 +15,7 @@ import de.codemorra.sheeper.entity.SeveredSegment;
 import de.codemorra.sheeper.entity.TailPose;
 import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -28,21 +30,26 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Draws Leviaram's placeholder body at the server's size with a water shimmer, its tail hanging from the waist,
- * its red beam eyes and water beam, the maelstrom spin, the fade into bubble form and the sinking, dissolving death.
+ * Draws Leviaram's body at the server's size with luminous spots and a faint water shimmer, its tail hanging from the
+ * waist, its red beam eyes and water beam, the maelstrom spin, the fade into bubble form and the sinking, dissolving
+ * death.
  */
 public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel> {
-    /** A fully opaque vanilla texture, tinted by the model, until Leviaram has its own. */
-    private static final ResourceLocation TEXTURE = ResourceLocations.create("minecraft",
-            "textures/block/prismarine_bricks.png");
+    private static final ResourceLocation TEXTURE = ResourceLocations.create(SheeperMod.MODID,
+            "textures/entity/leviaram.png");
+    /** Luminous spots on black, added over the body regardless of the light around it. */
+    private static final RenderType GLOW = RenderType.eyes(ResourceLocations.create(SheeperMod.MODID,
+            "textures/entity/leviaram_glow.png"));
     private static final ResourceLocation WATER = ResourceLocations.create("minecraft", "block/water_flow");
     /** Lets neighbouring tail cubes overlap, so bends show no gaps. */
     private static final double SEGMENT_OVERLAP = 1.3;
-    private final ModelPart tailSegment;
+    private final ModelPart[] tailSegments;
 
     public LeviaramRenderer(EntityRendererProvider.Context context) {
         super(context, new LeviaramModel(context.bakeLayer(LeviaramModel.LAYER)), 0.7F);
-        tailSegment = context.bakeLayer(LeviaramModel.TAIL_LAYER).getChild("segment");
+        tailSegments = LeviaramModel.tailSegments(context.bakeLayer(LeviaramModel.TAIL_LAYER));
+        // The water lies over the glow and would hide it if it were drawn first.
+        addLayer(new GlowLayer(this));
         addLayer(new WaterSurfaceLayer(this));
         addLayer(new WaterBeamEyesLayer(this, context.getModelSet()));
     }
@@ -71,8 +78,8 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
     }
 
     /**
-     * Draws a cube per shown segment and per severed segment still sinking away, then the water over them; the pose
-     * stack stands at the boss's position.
+     * Draws a cube per shown segment and per severed segment still sinking away, then their glow and the
+     * water over them; the pose stack stands at the boss's position.
      */
     private void renderTail(LeviaramEntity boss, float partialTick, PoseStack poses, MultiBufferSource buffers,
             int light) {
@@ -84,24 +91,46 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
         int overlay = getOverlayCoords(boss, 0);
         renderCubes(cubes, false, poses, buffers.getBuffer(model.renderType(TEXTURE)), light, overlay);
         renderCubes(cubes, true, poses, buffers.getBuffer(RenderType.entityTranslucentCull(TEXTURE)), light, overlay);
-        float shimmer = 0.58F + 0.08F * Mth.sin((boss.tickCount + partialTick) * 0.08F);
-        VertexConsumer water = ElementalFleeceLayer.blockSurface(buffers, WATER, boss.getSizeMultiplier() * 0.002F,
-                (boss.tickCount + partialTick) * 0.002F % 1.0F);
+        float age = boss.tickCount + partialTick;
+        VertexConsumer glow = buffers.getBuffer(GLOW);
+        for (SegmentCube cube : cubes) {
+            float intensity = glowIntensity(age) * cube.opacity();
+            cube.push(poses);
+            tailSegments[cube.index()].render(poses, glow, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
+                    intensity, intensity, intensity, 1);
+            poses.popPose();
+        }
+        VertexConsumer water = waterSurface(boss, buffers, age);
         for (SegmentCube cube : cubes) {
             cube.push(poses);
-            tailSegment.render(poses, water, light, OverlayTexture.NO_OVERLAY, 0.3F, 0.8F, 1.0F,
-                    shimmer * cube.opacity());
+            tailSegments[cube.index()].render(poses, water, light, OverlayTexture.NO_OVERLAY, 0.3F, 0.8F, 1.0F,
+                    waterOpacity(age) * cube.opacity());
             poses.popPose();
         }
     }
 
-    /** Draws the opaque or the fading cubes in the body's tint. */
+    /** Returns the slowly pulsing brightness of the luminous spots. */
+    private static float glowIntensity(float age) {
+        return 0.8F + 0.2F * Mth.sin(age * 0.06F);
+    }
+
+    /** Returns the opacity of the water over the body, faint enough to leave the scales visible. */
+    private static float waterOpacity(float age) {
+        return 0.22F + 0.05F * Mth.sin(age * 0.08F);
+    }
+
+    private static VertexConsumer waterSurface(LeviaramEntity boss, MultiBufferSource buffers, float age) {
+        return ElementalFleeceLayer.blockSurface(buffers, WATER, boss.getSizeMultiplier() * 0.002F,
+                age * 0.002F % 1.0F);
+    }
+
+    /** Draws the opaque or the fading cubes. */
     private void renderCubes(List<SegmentCube> cubes, boolean fading, PoseStack poses, VertexConsumer vertices,
             int light, int overlay) {
         for (SegmentCube cube : cubes) {
             if (cube.opacity() < 1 == fading) {
                 cube.push(poses);
-                LeviaramModel.renderTailSegment(tailSegment, poses, vertices, light, overlay, cube.opacity());
+                tailSegments[cube.index()].render(poses, vertices, light, overlay, 1, 1, 1, cube.opacity());
                 poses.popPose();
             }
         }
@@ -120,15 +149,15 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
             LeviaramPart segment = segments[index];
             if (segment.isShown()) {
                 TailPose pose = poses.get(index);
-                cubes.add(new SegmentCube(pose.center().subtract(origin).scale(deathScale), pose,
+                cubes.add(new SegmentCube(index, pose.center().subtract(origin).scale(deathScale), pose,
                         (float) segment.modelWidth() * size, (float) segment.modelDepth() * size,
                         (float) LeviaramPart.modelLength() * size, 0, 1));
             }
         }
         for (SeveredSegment severed : boss.getSinkingSegments()) {
             float age = boss.tickCount - severed.startTick() + partialTick;
-            cubes.add(new SegmentCube(severed.centerAt(age).subtract(origin), severed.pose(), severed.width(),
-                    severed.depth(), severed.length(), severed.tiltAt(age), severed.opacityAt(age)));
+            cubes.add(new SegmentCube(severed.index(), severed.centerAt(age).subtract(origin), severed.pose(),
+                    severed.width(), severed.depth(), severed.length(), severed.tiltAt(age), severed.opacityAt(age)));
         }
         return cubes;
     }
@@ -136,13 +165,14 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
     /**
      * A tail cube to draw.
      *
+     * @param index the segment's place from the waist, which selects its texture
      * @param center its center relative to the boss
      * @param pose gives its direction and width axis
      * @param tilt how far a severed segment has tilted about its width axis, in degrees
      * @param opacity 1 for an opaque cube, less while a severed segment fades out
      */
-    private record SegmentCube(Vec3 center, TailPose pose, float width, float depth, float length, float tilt,
-            float opacity) {
+    private record SegmentCube(int index, Vec3 center, TailPose pose, float width, float depth, float length,
+            float tilt, float opacity) {
         /** Pushes a pose that centers the unit cube on the segment, its length along z and its width along x. */
         void push(PoseStack poses) {
             Vec3 direction = pose.direction();
@@ -203,6 +233,24 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
         return 0;
     }
 
+    /** The luminous spots of the body, fading with it. */
+    private static final class GlowLayer extends RenderLayer<LeviaramEntity, LeviaramModel> {
+        private GlowLayer(RenderLayerParent<LeviaramEntity, LeviaramModel> parent) {
+            super(parent);
+        }
+
+        @Override
+        public void render(PoseStack poses, MultiBufferSource buffers, int light, LeviaramEntity boss,
+                float limbSwing, float limbSwingAmount, float partialTick, float age, float yaw, float pitch) {
+            if (boss.isInvisible()) {
+                return;
+            }
+            float intensity = glowIntensity(age) * getParentModel().opacity();
+            getParentModel().root().render(poses, buffers.getBuffer(GLOW), LightTexture.FULL_BRIGHT,
+                    OverlayTexture.NO_OVERLAY, intensity, intensity, intensity, 1);
+        }
+    }
+
     /** Flowing water over the body, fading with it. */
     private static final class WaterSurfaceLayer extends RenderLayer<LeviaramEntity, LeviaramModel> {
         private WaterSurfaceLayer(RenderLayerParent<LeviaramEntity, LeviaramModel> parent) {
@@ -215,11 +263,8 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
             if (boss.isInvisible()) {
                 return;
             }
-            float shimmer = 0.58F + 0.08F * Mth.sin(age * 0.08F);
-            float flow = age * 0.002F % 1.0F;
-            getParentModel().root().render(poses,
-                    ElementalFleeceLayer.blockSurface(buffers, WATER, boss.getSizeMultiplier() * 0.002F, flow),
-                    light, OverlayTexture.NO_OVERLAY, 0.3F, 0.8F, 1.0F, shimmer * getParentModel().opacity());
+            getParentModel().root().render(poses, waterSurface(boss, buffers, age), light, OverlayTexture.NO_OVERLAY,
+                    0.3F, 0.8F, 1.0F, waterOpacity(age) * getParentModel().opacity());
         }
     }
 }
