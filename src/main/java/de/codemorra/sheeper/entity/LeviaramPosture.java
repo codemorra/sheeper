@@ -46,6 +46,8 @@ final class LeviaramPosture {
     /** Horizontal speed in blocks per tick at which the upper body leans fully; about half the default circling. */
     private static final double FULL_LEAN_SPEED = 0.08;
     private static final float FULL_LEAN = 30 * Mth.DEG_TO_RAD;
+    /** Share of the chest's lean that comes from the bend above the belly; the belly itself leans by the rest. */
+    private static final float BEND_SHARE = 0.6F;
     /** Share of the remaining lean change applied per tick. */
     private static final float LEAN_SMOOTHING = 0.2F;
     /** The same while the boss slows down; it keeps the lean through the short stops between two waypoints. */
@@ -343,6 +345,8 @@ final class LeviaramPosture {
         float flat = ease(motion.maelstrom.flat);
         float dive = ease(motion.maelstrom.dive);
         float planted = ease(motion.maelstrom.planted);
+        // The maelstrom's geometry hangs on a straight torso.
+        float bend = waist * BEND_SHARE * (1 - flat) * (1 - dive) * (1 - planted);
         waist = Mth.lerp(flat, waist, Mth.HALF_PI) + dive * Mth.HALF_PI;
         float carryingArm = Mth.lerp(planted * Mth.clamp(1 - waist / Mth.PI, 0, 1), HOLDING_ARM, PLANTED_ARM);
         // Head down as well as upright, the planted trident points straight down.
@@ -361,7 +365,7 @@ final class LeviaramPosture {
                 + strikeShare * (Mth.HALF_PI + motion.strikePitch) - waist;
         float leftAim = ease(motion.leftArm);
         float leftArm = Mth.lerp(ease(motion.release), DRAWN_LEFT_ARM, THROWN_LEFT_ARM + motion.pitch - waist);
-        return new LeviaramPose(waist, motion.turn, motion.focus, motion.pitch, rightAim,
+        return new LeviaramPose(waist, bend, motion.turn, motion.focus, motion.pitch, rightAim,
                 Mth.lerp(rightAim, carryingArm, rightArm), Mth.lerp(rightAim, carriedTrident, trident), leftAim,
                 leftAim * leftArm, leftAim * (1 - ease(motion.release)) * DRAWN_LEFT_SPREAD,
                 composeMaelstrom(waist, carryingArm, flat, dive, planted, motion.maelstrom.drop));

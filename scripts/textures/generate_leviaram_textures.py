@@ -21,14 +21,16 @@ from png_writer import encode_png
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DESTINATION = PROJECT_ROOT / "src/main/resources/assets/sheeper/textures/entity"
 
-MODEL_SIZE = 64
+MODEL_SIZE = 128
 SCALE = 2
 SIZE = MODEL_SIZE * SCALE
 
 # Name: texture offset (u, v) and cube size (x, y, z), as in LeviaramModel.
 BOXES = {
-    "chest": ((0, 0), (9, 7, 6)),
-    "waist": ((0, 13), (7, 7, 5)),
+    "chest": ((64, 0), (10, 4, 6.5)),
+    "ribs": ((64, 11), (8, 3.5, 5.5)),
+    "belly": ((64, 20), (5, 4.5, 4)),
+    "hips": ((64, 29), (7, 3, 5)),
     "head": ((30, 0), (6, 5, 5)),
     "face": ((34, 20), (5, 5, 5)),
     "muzzle": ((30, 10), (4, 4, 4)),
@@ -36,7 +38,8 @@ BOXES = {
     "horn_base": ((52, 0), (2, 2, 3)),
     "horn_curl": ((52, 5), (2, 4, 2)),
     "horn_tip": ((52, 11), (1.5, 2, 3.5)),
-    "arm": ((24, 19), (2.5, 10, 2.5)),
+    "shoulder": ((98, 0), (3, 4, 3.5)),
+    "arm": ((24, 19), (2.5, 7, 2.5)),
     "trident_shaft": ((60, 20), (1, 20, 1)),
     "trident_bar": ((20, 52), (7, 1, 1)),
     "trident_side_prong": ((20, 55), (1, 5, 1)),
@@ -49,6 +52,10 @@ BOXES = {
     "tail_3": ((20, 42), (3, 2, 5)),
     "tail_4": ((38, 42), (2, 1, 5)),
 }
+
+# Per torso cube: its upper edge in texels below the neck, so scales and plates run on from cube to cube, and the
+# width of the scales on either side of the breast plates.
+TORSO = {"chest": (0, 5), "ribs": (8, 3), "belly": (13, 1), "hips": (22, 3)}
 
 # Dark to light.
 SCALES = [(9, 27, 44), (14, 44, 64), (21, 66, 86), (32, 94, 108), (56, 130, 134)]
@@ -120,13 +127,13 @@ def belly_color(across: int, width: int, along: int, darkness: float) -> tuple:
 
 
 def torso(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple:
-    along = y + (14 if box == "waist" else 0)
+    start, rim = TORSO[box]
+    along = y + start
     if side == "top":
         return scale_color(x, y, 0.25, 1)
     if side == "bottom":
         return SCALES[1]
     if side == "front":
-        rim = 4 if box == "chest" else 3
         # The breast plates narrow toward the neck.
         rim += max(0, 2 - y // 2) if box == "chest" else 0
         if rim <= x < width - rim:
@@ -266,7 +273,7 @@ def trident(box: str, side: str, x: int, y: int, width: int, height: int) -> tup
 
 
 def color(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple:
-    if box in ("chest", "waist"):
+    if box in TORSO:
         return torso(box, side, x, y, width, height)
     if box.startswith("tail"):
         return tail(int(box[-1]), side, x, y, width, height)
@@ -276,6 +283,8 @@ def color(box: str, side: str, x: int, y: int, width: int, height: int) -> tuple
         return trident(box, side, x, y, width, height)
     if box == "neck":
         return scale_color(x, y, 0.3, 40)
+    if box == "shoulder":
+        return scale_color(x, y, 0, 31)
     return {"head": head, "face": face, "muzzle": muzzle, "ear": ear, "arm": arm}[box](side, x, y, width, height)
 
 
@@ -283,9 +292,9 @@ def glow_spots(box: str, side: str, width: int, height: int) -> list:
     """Upper left texels of the 2 x 2 luminous spots on a face."""
     if box == "chest":
         return [(4, 5), (width - 6, 5)] if side == "back" else []
-    if box == "waist":
-        return {"left": [(4, 7)], "right": [(width - 6, 7)],
-                "back": [(3, 5), (width - 5, 5)]}.get(side, [])
+    if box == "belly":
+        return {"left": [(3, 4)], "right": [(width - 5, 4)],
+                "back": [(2, 3), (width - 4, 3)]}.get(side, [])
     if box.startswith("tail") and side in ("left", "right"):
         return [(width // 2 - 1, max(0, height // 2 - 2))]
     if box == "arm" and side in ("left", "right"):

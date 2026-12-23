@@ -9,7 +9,8 @@ import net.minecraft.world.phys.Vec3;
  * hand or the trident during it. Angles are in radians unless noted; arm angles are measured against the
  * torso, 0 hanging down and negative raised forward.
  *
- * @param waist forward lean of the torso
+ * @param waist forward lean of the chest, which carries arms and head
+ * @param bend how much further the chest leans than the belly, as the torso bends between them
  * @param turn yaw of the upper body in degrees on top of the body's yaw
  * @param focus how far the head follows the aim instead of looking around, 0 to 1
  * @param pitch direction of the aim below the horizontal
@@ -21,13 +22,18 @@ import net.minecraft.world.phys.Vec3;
  * @param leftSpread how far the left arm is spread to its side
  * @param maelstrom how the maelstrom moves the whole body
  */
-public record LeviaramPose(float waist, float turn, float focus, float pitch, float rightAim, float rightArm,
-        float trident, float leftAim, float leftArm, float leftSpread, Maelstrom maelstrom) {
+public record LeviaramPose(float waist, float bend, float turn, float focus, float pitch, float rightAim,
+        float rightArm, float trident, float leftAim, float leftArm, float leftSpread, Maelstrom maelstrom) {
     /** The body at rest. */
-    public static final LeviaramPose REST = new LeviaramPose(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Maelstrom.NONE);
-    /** Joints of the model in its units of 1/16 block; y points down, the shoulders are measured from the waist. */
-    public static final float SHOULDER_X = 4.5F;
+    public static final LeviaramPose REST = new LeviaramPose(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Maelstrom.NONE);
+    /**
+     * Joints of the model in its units of 1/16 block; y points down, the shoulders are measured from the waist of the
+     * unbent torso.
+     */
+    public static final float SHOULDER_X = 5;
     public static final float SHOULDER_Y = -13;
+    /** From the waist up to the joint between belly and chest. */
+    public static final float BELLY_LENGTH = 7;
     /** The trident's grip in the hand, measured from the shoulder of a hanging arm. */
     public static final float GRIP_X = 1.25F;
     public static final float GRIP_Y = 7.8F;
@@ -80,13 +86,20 @@ public record LeviaramPose(float waist, float turn, float focus, float pitch, fl
                 SHOULDER_Y + down * cos - GRIP_X * sin, HAND_Y * Mth.sin(leftArm));
     }
 
-    /** Applies the lean about the waist, which lies at the boss's feet, then turns the point with the body. */
+    /**
+     * Leans the chest about its joint and the belly about the waist, which lies at the boss's feet, then turns the
+     * point with the body.
+     */
     private Vec3 place(Vec3 feet, float yaw, float size, float left, float down, float back) {
         float cos = Mth.cos(waist);
         float sin = Mth.sin(waist);
+        float belly = waist - bend;
+        float chestDown = down + BELLY_LENGTH;
+        float forward = BELLY_LENGTH * Mth.sin(belly) - chestDown * sin - back * cos;
+        float up = BELLY_LENGTH * Mth.cos(belly) - chestDown * cos + back * sin;
         double scale = size / 16;
         return feet.add(Vec3.directionFromRotation(0, yaw - 90).scale(left * scale))
-                .add(Vec3.directionFromRotation(0, yaw).scale(-(down * sin + back * cos) * scale))
-                .add(0, -(down * cos - back * sin) * scale, 0);
+                .add(Vec3.directionFromRotation(0, yaw).scale(forward * scale))
+                .add(0, up * scale, 0);
     }
 }
