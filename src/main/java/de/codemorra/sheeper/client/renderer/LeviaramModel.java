@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.entity.LeviaramEntity;
+import de.codemorra.sheeper.entity.StrikePose;
 import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
@@ -40,6 +41,14 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     private static final float HOLDING_ARM = 0.95F;
     /** Forward tilt of the held trident against the torso. */
     private static final float TRIDENT_TILT = 0.12F;
+    /** The right arm's angles in a trident strike: drawn back and thrust forward at a target on the same height. */
+    private static final float DRAWN_ARM = 0.6F;
+    private static final float THRUST_ARM = -1.5F;
+    /** How far the upper body leans back while the trident is drawn, and forward in the thrust. */
+    private static final float DRAWN_LEAN = -0.2F;
+    private static final float THRUST_LEAN = 0.35F;
+    /** Largest turn of the head against the upper body while that turns to a strike. */
+    private static final float MAX_HEAD_YAW = 75;
     private static final float FULL_LEAN = 30 * Mth.DEG_TO_RAD;
     /** Width and height of the texture in model units; the image holds two pixels per unit. */
     private static final int TEXTURE_SIZE = 64;
@@ -56,6 +65,7 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     private final ModelPart trident;
     private float opacity = 1;
     private float lean;
+    private StrikePose strike = new StrikePose(0, 0, 0, 0);
 
     public LeviaramModel(ModelPart root) {
         this.root = root;
@@ -176,15 +186,18 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
     public void prepareMobModel(LeviaramEntity boss, float limbSwing, float limbSwingAmount, float partialTick) {
         opacity = boss.getBubbleBodyOpacity(partialTick);
         lean = boss.getLean(partialTick) * FULL_LEAN;
+        strike = boss.getStrikePose(partialTick);
     }
 
     @Override
     public void setupAnim(LeviaramEntity boss, float limbSwing, float limbSwingAmount, float age, float headYaw,
             float headPitch) {
-        waist.xRot = lean;
-        head.yRot = headYaw * Mth.DEG_TO_RAD;
+        waist.xRot = Mth.lerp(strike.aim(), lean, Mth.lerp(strike.thrust(), DRAWN_LEAN, THRUST_LEAN));
+        // The head keeps looking where it did while the upper body turns to a strike.
+        head.yRot = (strike.turn() == 0 ? headYaw : Mth.clamp(Mth.wrapDegrees(headYaw - strike.turn()),
+                -MAX_HEAD_YAW, MAX_HEAD_YAW)) * Mth.DEG_TO_RAD;
         // The head turns back against the lean, so it stays level.
-        head.xRot = headPitch * Mth.DEG_TO_RAD - lean;
+        head.xRot = headPitch * Mth.DEG_TO_RAD - waist.xRot;
         float sway = 0.12F + 0.05F * Mth.sin(age * 0.09F);
         float stroke = Mth.cos(limbSwing * 0.6662F) * 0.6F * limbSwingAmount;
         rightArm.zRot = sway;
@@ -194,6 +207,18 @@ public final class LeviaramModel extends HierarchicalModel<LeviaramEntity> {
         leftArm.xRot = -stroke;
         trident.xRot = TRIDENT_TILT - rightArm.xRot;
         trident.zRot = -sway;
+        if (strike.aim() > 0) {
+            poseStrike();
+        }
+    }
+
+    /** Blends the right arm and the trident from the carried pose into the strike, which points at the target. */
+    private void poseStrike() {
+        float carried = rightArm.xRot + trident.xRot;
+        float arm = Mth.lerp(strike.thrust(), DRAWN_ARM, THRUST_ARM + strike.pitch() - waist.xRot);
+        rightArm.xRot = Mth.lerp(strike.aim(), rightArm.xRot, arm);
+        float lowered = Mth.HALF_PI + strike.pitch() - waist.xRot;
+        trident.xRot = Mth.lerp(strike.aim(), carried, lowered) - rightArm.xRot;
     }
 
     /** Fades the body with the bubble form. */

@@ -44,7 +44,7 @@ import net.minecraftforge.fluids.FluidType;
 
 /**
  * Owns its binding to the arena's encounter and water and the shared movement/attack
- * target. Dedicated controllers handle projectile timing and tail spins.
+ * target. Dedicated controllers handle projectile timing, tail spins and trident strikes.
  * A separate special scheduler owns beam timing and stationary movement locks.
  */
 public class LeviaramEntity extends ElementalBossEntity {
@@ -60,6 +60,10 @@ public class LeviaramEntity extends ElementalBossEntity {
     private static final double FULL_LEAN_SPEED = 0.08D;
     /** How far the drawn trident reaches beyond the main hitbox at size 1. */
     private static final double TRIDENT_REACH = 0.6D;
+    /** The same during a trident strike, with the arm and the leaning body stretched out. */
+    private static final double STRIKE_REACH = 1.9D;
+    /** Value of the synchronized strike target while no strike runs; entity ids are positive. */
+    static final int NO_STRIKE = 0;
     /** How far a severed segment sinks without ground below, at size 1; it clears the body before it dissolves. */
     private static final double SEVERED_FALL = 1.5D;
     /** Share of the remaining lean change applied per tick. */
@@ -92,6 +96,8 @@ public class LeviaramEntity extends ElementalBossEntity {
             .defineId(LeviaramEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_SPIN_WITH_TORSO = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> DATA_STRIKE_TARGET = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_BUBBLE_FORM = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.BOOLEAN);
 
@@ -120,6 +126,8 @@ public class LeviaramEntity extends ElementalBossEntity {
     // Client only: severed segments still sinking away, and the severed count already shown.
     private final List<SeveredSegment> sinkingSegments = new ArrayList<>();
     private int shownSevered;
+    // Client only.
+    private final LeviaramStrikeAnimation strikeAnimation = new LeviaramStrikeAnimation(this);
     // Client only: the upper body's forward lean from 0 (upright) to 1 (full).
     private float previousLean;
     private float lean;
@@ -303,7 +311,8 @@ public class LeviaramEntity extends ElementalBossEntity {
     /** Includes trident, tail and sinking severed segments, so they are drawn while the main body is out of view. */
     @Override
     public AABB getBoundingBoxForCulling() {
-        AABB bounds = super.getBoundingBoxForCulling().inflate(TRIDENT_REACH * getSizeMultiplier());
+        AABB bounds = super.getBoundingBoxForCulling()
+                .inflate((strikeAnimation.isActive() ? STRIKE_REACH : TRIDENT_REACH) * getSizeMultiplier());
         for (LeviaramPart part : tail.parts()) {
             if (part.isShown()) {
                 bounds = bounds.minmax(part.getBoundingBox());
@@ -375,6 +384,7 @@ public class LeviaramEntity extends ElementalBossEntity {
         entityData.define(DATA_EVADING, false);
         entityData.define(DATA_TAIL_SPIN, false);
         entityData.define(DATA_SPIN_WITH_TORSO, false);
+        entityData.define(DATA_STRIKE_TARGET, NO_STRIKE);
         entityData.define(DATA_SEVERED_SEGMENTS, 0);
         entityData.define(DATA_SEVER_PROGRESS, 0.0F);
     }
@@ -407,6 +417,23 @@ public class LeviaramEntity extends ElementalBossEntity {
     void setTailSpin(boolean active, boolean withTorso) {
         entityData.set(DATA_SPIN_WITH_TORSO, withTorso);
         entityData.set(DATA_TAIL_SPIN, active);
+    }
+
+    /** @return the entity id of the player a running trident strike aims at, or {@link #NO_STRIKE} */
+    int getStrikeTargetId() {
+        return entityData.get(DATA_STRIKE_TARGET);
+    }
+
+    void setStrikeTargetId(int id) {
+        entityData.set(DATA_STRIKE_TARGET, id);
+    }
+
+    /**
+     * @param partialTick interpolation fraction
+     * @return the drawn trident strike, on the client; all zero without one
+     */
+    public StrikePose getStrikePose(float partialTick) {
+        return strikeAnimation.pose(partialTick);
     }
 
     /** @return whether an evasion or bubble travel owns the movement, which also pauses the default attacks */
@@ -478,11 +505,11 @@ public class LeviaramEntity extends ElementalBossEntity {
 
     /**
      * @param partialTick interpolation fraction
-     * @return the drawn body's rotation in degrees by maelstrom and tail spin, on top of its body yaw
+     * @return the drawn body's rotation in degrees by maelstrom, tail spin and trident strike, on top of its body yaw
      */
     public float getSpinRotation(float partialTick) {
         float tailSpin = entityData.get(DATA_SPIN_WITH_TORSO) ? tail.getSpinAngle(partialTick) : 0;
-        return getMaelstromRotation(partialTick) - tailSpin;
+        return getMaelstromRotation(partialTick) - tailSpin - getStrikePose(partialTick).turn();
     }
 
     /**
@@ -577,7 +604,7 @@ public class LeviaramEntity extends ElementalBossEntity {
     }
 
     /**
-     * @return a stopping distance compatible with melee entry and an enabled tail spin
+     * @return a stopping distance compatible with melee entry and an enabled tail spin or trident strike
      */
     public double getMeleeStopDistance() {
         return combatSettings.meleeStopDistance();
@@ -1083,6 +1110,7 @@ public class LeviaramEntity extends ElementalBossEntity {
         tail.tick();
         if (level.isClientSide) {
             tickLean();
+            strikeAnimation.tick();
             tickSinkingSegments();
         }
         if (level.isClientSide && isAlive()) {

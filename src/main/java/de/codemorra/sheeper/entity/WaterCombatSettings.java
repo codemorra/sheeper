@@ -18,29 +18,34 @@ final class WaterCombatSettings {
         this.boss = boss;
     }
 
-    /** @return whether the config lets the tail spin reach players and do anything to them */
-    static boolean isTailSpinEffective() {
+    /**
+     * @param hasTail whether the boss spins its tail; otherwise it strikes with its trident
+     * @return whether the config lets that action reach players and do anything to them
+     */
+    static boolean isPushbackEffective(boolean hasTail) {
+        double horizontal = hasTail ? WaterSheeperConfig.WATER_TAIL_SPIN_HORIZONTAL_SPEED.get()
+                : WaterSheeperConfig.WATER_TRIDENT_STRIKE_HORIZONTAL_SPEED.get();
+        double upward = hasTail ? WaterSheeperConfig.WATER_TAIL_SPIN_UPWARD_SPEED.get()
+                : WaterSheeperConfig.WATER_TRIDENT_STRIKE_UPWARD_SPEED.get();
         return WaterSheeperConfig.WATER_TAIL_SPIN_ENABLED.get() && WaterSheeperConfig.WATER_TAIL_SPIN_RADIUS.get() > 0
-                && (WaterSheeperConfig.WATER_TAIL_SPIN_DAMAGE.get() > 0
-                || WaterSheeperConfig.WATER_TAIL_SPIN_HORIZONTAL_SPEED.get() > 0
-                || WaterSheeperConfig.WATER_TAIL_SPIN_UPWARD_SPEED.get() > 0);
+                && (WaterSheeperConfig.WATER_TAIL_SPIN_DAMAGE.get() > 0 || horizontal > 0 || upward > 0);
     }
 
-    /** Keeps the stopping point inside melee entry and the reach of an enabled tail spin. */
+    /** Keeps the stopping point inside melee entry and the reach of an enabled tail spin or trident strike. */
     double meleeStopDistance() {
         double configured = WaterSheeperConfig.WATER_CLOSE_RANGE_STOP_DISTANCE.get();
         double entry = WaterSheeperConfig.WATER_CLOSE_RANGE_DISTANCE.get();
         // Very small custom entry distances still need a positive stopping point.
         double maximum = entry - Math.min(0.5D, entry * 0.5D);
-        double spinRadius = WaterSheeperConfig.WATER_TAIL_SPIN_RADIUS.get();
-        if (isTailSpinEffective()) {
-            maximum = Math.min(maximum, spinRadius);
+        double pushbackRadius = WaterSheeperConfig.WATER_TAIL_SPIN_RADIUS.get();
+        if (isPushbackEffective(boss.getLastAttachedSegment() >= 0)) {
+            maximum = Math.min(maximum, pushbackRadius);
         }
         double effective = Math.min(configured, maximum);
         if (effective < configured) {
             warnOnce("Melee stop distance " + configured + " exceeds the usable limit " + effective
                     + " (boss.movement.closeRange.distanceBlocks=" + entry
-                    + ", boss.attacks.tailSpin.radiusBlocks=" + spinRadius
+                    + ", boss.attacks.tailSpin.radiusBlocks=" + pushbackRadius
                     + "). Using " + effective + " without modifying the config.");
         }
         return effective;
