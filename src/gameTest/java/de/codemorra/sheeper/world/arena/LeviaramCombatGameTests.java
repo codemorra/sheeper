@@ -1,26 +1,33 @@
 package de.codemorra.sheeper.world.arena;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
 
 import de.codemorra.sheeper.config.ArenaConfig;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.entity.LeviaramEntity;
+import de.codemorra.sheeper.entity.WaterProjectile;
 import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.SheeperGameTests;
 import de.codemorra.sheeper.gametest.TestPlayer;
 import net.minecraft.core.BlockPos;
+import de.codemorra.sheeper.registry.ModEntities;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Leviaram's defense in a built reef, one arena for the whole flow because each arena scene costs its build and
- * cleanup: evading a shot, the tail spin by remaining segments, below the tail and during a beam, and the trident
- * strike once the tail is gone. The boss is ticked explicitly and held in open water, so the flow runs within one game
- * tick.
+ * Leviaram's fight in a built reef, one arena for the whole flow because each arena scene costs its build and
+ * cleanup: evading a shot, the tail spin by remaining segments, below the tail and during a beam, the beam from the
+ * trident, the throw from the left hand, and the trident strike once the tail is gone. The boss is ticked explicitly
+ * and held in open water, so the flow runs within one game tick.
  */
 public final class LeviaramCombatGameTests {
     private static final int BUILD_DEADLINE = 200;
@@ -43,23 +50,27 @@ public final class LeviaramCombatGameTests {
     /** Feet of a player in reach of the hanging tail's end, but of neither the main body nor the first segment. */
     private static final Vec3 BELOW = new Vec3(0, -4.4, 0);
     private static final Vec3 AWAY = new Vec3(10, 0, 0);
+    /** Feet of a player whom only beam and projectiles reach, still in the reef's clearing. */
+    private static final Vec3 IN_FRONT = new Vec3(5, 0, 0);
+    /** Length of the tested beam's warning and of its firing, long enough for three hits. */
+    private static final int BEAM_TICKS = 50;
 
     private LeviaramCombatGameTests() {
     }
 
     public static void add(List<SheeperGameTests.Scenario> tests) {
-        tests.add(new SheeperGameTests.Scenario("leviaram_tail_spin_trident_strike_and_evasion_in_the_reef", 300,
-                LeviaramCombatGameTests::defense));
+        tests.add(new SheeperGameTests.Scenario("leviaram_beam_throw_and_close_defense_in_the_reef", 300,
+                LeviaramCombatGameTests::fight));
     }
 
-    private static void defense(GameTestContext context) {
+    private static void fight(GameTestContext context) {
         context.difficulty(Difficulty.NORMAL);
         context.set(WaterSheeperConfig.WATER_SIZE, 1.0D);
         context.set(WaterSheeperConfig.WATER_MAX_HEALTH, 100.0D);
         context.set(WaterSheeperConfig.WATER_SEVER_THRESHOLD, 10.0D);
-        // Beams are started from saved state; nothing else but the tested action may move or hurt a player.
+        // Attacks are started from saved state; nothing else but the tested action may move or hurt a player.
         context.set(WaterSheeperConfig.WATER_PROJECTILE_ENABLED, false);
-        context.set(WaterSheeperConfig.WATER_BEAM_COOLDOWN, 120.0D);
+        context.set(WaterSheeperConfig.WATER_BEAM_ENABLED, false);
         context.set(WaterSheeperConfig.WATER_BEAM_DAMAGE_PER_SECOND, 0.0D);
         context.set(WaterSheeperConfig.WATER_MINES_ENABLED, false);
         context.set(WaterSheeperConfig.WATER_MAELSTROM_ENABLED, false);
@@ -99,9 +110,11 @@ public final class LeviaramCombatGameTests {
                 context.expect(boss.getCombatParticipants().equals(List.of(swimmer)),
                         "The swimmer must take part: " + boss.getCombatParticipants() + ", boss removed "
                                 + boss.isRemoved());
-                Scene scene = new Scene(context, level, boss, anchor);
+                Scene scene = new Scene(context, level, reservation, boss, anchor);
                 evasion(scene, swimmer);
                 tailSpin(scene, swimmer);
+                beam(scene, swimmer);
+                thrownProjectile(scene, swimmer, Vec3.atBottomCenterOf(placement.arrival()));
                 tridentStrike(scene, swimmer);
                 context.pass();
             });
@@ -175,7 +188,7 @@ public final class LeviaramCombatGameTests {
         scene.severDownTo(3, swimmer);
         scene.expectLaunch(swimmer, SPIN_HORIZONTAL, SPIN_UPWARD, "A spin with three segments");
 
-        scene.startBeam(60);
+        scene.startBeam(60, swimmer);
         scene.expectLaunch(swimmer, SPIN_HORIZONTAL, SPIN_UPWARD, "A spin during a beam");
         context.expect(scene.boss.isPerformingBeam(), "The beam must go on during a spin");
         scene.awaitBeamEnd();
@@ -185,6 +198,110 @@ public final class LeviaramCombatGameTests {
         swimmer.standAt(scene.anchor.add(BELOW));
         context.expect(scene.ticksUntilLaunch(swimmer) < 0,
                 "A player whom only severed segments would reach must not be hit");
+    }
+
+    /**
+     * The beam must start at the trident after its warning, extend, hit once per second also across a reload, and stop
+     * at a wall, even one that only the trident reaches through.
+     */
+    private static void beam(Scene scene, TestPlayer swimmer) {
+        GameTestContext context = scene.context;
+        LeviaramEntity boss = scene.boss;
+        context.set(WaterSheeperConfig.WATER_BEAM_DAMAGE_PER_SECOND, DAMAGE);
+        context.set(WaterSheeperConfig.WATER_BEAM_RANGE, 20.0D);
+        context.set(WaterSheeperConfig.WATER_BEAM_EXTENSION, 1.0D);
+        swimmer.standAt(scene.anchor.add(IN_FRONT));
+        scene.startBeam(2 * BEAM_TICKS, swimmer);
+        swimmer.damageEvents.clear();
+        for (int tick = 1; tick < BEAM_TICKS; tick++) {
+            context.expect(!boss.isBeamVisible(), "The beam must not show in tick " + tick + " of its warning");
+            scene.ticks(1);
+        }
+        context.expect(boss.getBeamCharge(1) > 0.5F && swimmer.damageEvents.isEmpty(),
+                "The warning must grow harmlessly: charge " + boss.getBeamCharge(1) + ", " + swimmer.damageEvents);
+        scene.ticks(1);
+        Vec3 tip = boss.getTridentTip(1);
+        context.expect(tip.x - scene.anchor.x > 1, "The trident must point at the player in the east, tip at "
+                + tip.subtract(scene.anchor) + " from the boss");
+        context.expect(boss.isBeamVisible(), "The beam must follow its warning");
+        // The scene moves the boss back to its anchor after each tick, so the tip has shifted slightly since.
+        double length = boss.getBeamEnd(1).distanceTo(tip);
+        context.expect(Math.abs(length - 1) < 0.1, "The beam must first reach 1 block from the trident's tip, reached "
+                + length);
+        for (int tick = 1; tick < BEAM_TICKS; tick++) {
+            if (tick == 10) {
+                boss.readAdditionalSaveData(boss.saveWithoutId(new CompoundTag()));
+                context.expect(boss.isPerformingBeam(), "Reload must keep the beam");
+            }
+            // Its own invulnerability must not hide hits that come too early.
+            swimmer.invulnerableTime = 0;
+            scene.ticks(1);
+        }
+        context.expect(swimmer.damageEvents.size() == 3, "A beam of " + BEAM_TICKS
+                + " ticks must hit three times, once per second: " + swimmer.damageEvents);
+        scene.awaitBeamEnd();
+
+        // From the boss's middle, its trident reaches between 1.5 and 2 blocks, depending on its lean.
+        for (int distance : new int[] {3, 1}) {
+            var wall = scene.buildWall(distance);
+            scene.startBeam(2 * BEAM_TICKS, swimmer);
+            swimmer.damageEvents.clear();
+            scene.ticks(2 * BEAM_TICKS - 5);
+            double end = boss.getBeamEnd(1).x - scene.anchor.x;
+            context.expect(boss.isPerformingBeam() && swimmer.damageEvents.isEmpty(), "A wall " + distance
+                    + " blocks from the boss must stop the beam: " + swimmer.damageEvents);
+            context.expect(distance == 1 ? !boss.isBeamVisible() : boss.isBeamVisible() && end < distance,
+                    "The beam must end at a wall " + distance + " blocks away and not start behind it: visible "
+                            + boss.isBeamVisible() + ", end " + end);
+            scene.awaitBeamEnd();
+            wall.forEach(scene::setBlock);
+        }
+        context.set(WaterSheeperConfig.WATER_BEAM_DAMAGE_PER_SECOND, 0.0D);
+    }
+
+    /** A projectile must leave from the left hand, hit, and end after its lifetime and at the fight area's edge. */
+    private static void thrownProjectile(Scene scene, TestPlayer swimmer, Vec3 outside) {
+        GameTestContext context = scene.context;
+        LeviaramEntity boss = scene.boss;
+        context.set(WaterSheeperConfig.WATER_CLOSE_RANGE_DISTANCE, 3.0D);
+        context.set(WaterSheeperConfig.WATER_PROJECTILE_DAMAGE, DAMAGE);
+        context.set(WaterSheeperConfig.WATER_PROJECTILE_ENABLED, true);
+        scene.resumeRound("SEEK_SHOT", swimmer, attack -> attack.putInt("ShotsLeft", 1));
+        List<WaterProjectile> thrown = List.of();
+        for (int tick = 0; tick < HIT_LIMIT && thrown.isEmpty(); tick++) {
+            scene.ticks(1);
+            thrown = scene.level.getEntitiesOfClass(WaterProjectile.class, boss.getBoundingBox().inflate(8));
+        }
+        context.expect(thrown.size() == 1, "The boss must throw one projectile within " + HIT_LIMIT + " ticks: "
+                + thrown);
+        WaterProjectile shot = thrown.get(0);
+        Vec3 start = shot.position().subtract(scene.anchor);
+        // Turned to the east, the left arm reaches north.
+        context.expect(start.z < -0.6 && start.distanceTo(boss.getLeftHand(1).subtract(scene.anchor)) < 0.5,
+                "The projectile must leave from the left hand at " + boss.getLeftHand(1).subtract(scene.anchor)
+                        + ", started at " + start);
+        swimmer.setHealth(swimmer.getMaxHealth());
+        swimmer.invulnerableTime = 0;
+        tickUntilRemoved(shot, HIT_LIMIT);
+        context.near(swimmer.getHealth(), swimmer.getMaxHealth() - DAMAGE, "The projectile must hit its target");
+
+        context.set(WaterSheeperConfig.WATER_PROJECTILE_LIFETIME, DELAY_TICKS / 20.0D);
+        int flown = tickUntilRemoved(scene.projectile(scene.anchor.add(0, 1.8, 0)), HIT_LIMIT);
+        context.expect(flown == DELAY_TICKS + 1, "A projectile must end after its " + DELAY_TICKS
+                + " ticks of flight, ended in tick " + flown);
+        flown = tickUntilRemoved(scene.projectile(outside), HIT_LIMIT);
+        context.expect(flown == 1, "A projectile must end outside the fight area, ended in tick " + flown);
+        context.set(WaterSheeperConfig.WATER_PROJECTILE_ENABLED, false);
+    }
+
+    /** Returns the tick in which the projectile was removed, or one more than the limit. */
+    private static int tickUntilRemoved(WaterProjectile projectile, int limit) {
+        int ticks = 0;
+        while (ticks <= limit && !projectile.isRemoved()) {
+            projectile.tick();
+            ticks++;
+        }
+        return ticks;
     }
 
     /**
@@ -215,7 +332,7 @@ public final class LeviaramCombatGameTests {
                         + swimmer.getDeltaMovement());
 
         partner.standAt(scene.anchor.add(AWAY));
-        scene.startBeam(HIT_LIMIT);
+        scene.startBeam(HIT_LIMIT, swimmer);
         swimmer.setDeltaMovement(Vec3.ZERO);
         scene.awaitBeamEnd();
         context.expect(swimmer.getDeltaMovement().equals(Vec3.ZERO), "A strike must wait for the beam's end");
@@ -226,7 +343,8 @@ public final class LeviaramCombatGameTests {
     }
 
     /** The boss held at its anchor, so distances to players stay exact while its AI runs. */
-    private record Scene(GameTestContext context, ServerLevel level, LeviaramEntity boss, Vec3 anchor) {
+    private record Scene(GameTestContext context, ServerLevel level, ArenaSlots.Reservation reservation,
+            LeviaramEntity boss, Vec3 anchor) {
         void ticks(int count) {
             for (int tick = 0; tick < count; tick++) {
                 boss.tick();
@@ -265,18 +383,58 @@ public final class LeviaramCombatGameTests {
             }
         }
 
-        /** Resumes the fight from a saved state in which a beam has just begun its warning. */
-        void startBeam(int ticks) {
-            CompoundTag saved = boss.saveWithoutId(new CompoundTag());
-            CompoundTag specials = saved.getCompound("WaterSpecialAttacks");
-            specials.putBoolean("BeamActive", true);
-            CompoundTag beam = specials.getCompound("Beam");
-            beam.putInt("PreparationDuration", ticks / 2);
-            beam.putInt("PreparationTicks", ticks / 2);
-            beam.putInt("RemainingAttackTicks", ticks / 2);
-            boss.readAdditionalSaveData(saved);
+        /** Resumes the fight from a saved state in which a beam has just begun its warning, half of its ticks. */
+        void startBeam(int ticks, TestPlayer target) {
+            context.set(WaterSheeperConfig.WATER_BEAM_ENABLED, true);
+            resumeRound("BEAM", target, attack -> {
+                CompoundTag beam = attack.getCompound("Beam");
+                beam.putInt("PreparationDuration", ticks / 2);
+                beam.putInt("PreparationTicks", ticks / 2);
+                beam.putInt("RemainingAttackTicks", ticks / 2);
+                beam.putDouble("BeamLength", 0);
+            });
             ticks(1);
             context.expect(boss.isPerformingBeam(), "The beam must run");
+        }
+
+        /** Resumes the fight from a saved state in the given phase of its last round. */
+        void resumeRound(String phase, TestPlayer target, Consumer<CompoundTag> change) {
+            CompoundTag saved = boss.saveWithoutId(new CompoundTag());
+            CompoundTag attack = saved.getCompound("WaterDefaultAttack");
+            attack.putString("Phase", phase);
+            attack.putUUID("Target", target.getUUID());
+            attack.putInt("RoundsLeft", 1);
+            attack.putInt("ShotTicks", 0);
+            attack.putInt("SearchTicks", 0);
+            change.accept(attack);
+            boss.readAdditionalSaveData(saved);
+        }
+
+        /** Builds a wall east of the boss and returns the blocks it replaced. */
+        Map<BlockPos, BlockState> buildWall(int distance) {
+            Map<BlockPos, BlockState> replaced = new HashMap<>();
+            BlockPos feet = new BlockPos(anchor).east(distance);
+            for (BlockPos pos : BlockPos.betweenClosed(feet.offset(0, -2, -2), feet.offset(0, 3, 2))) {
+                replaced.put(pos.immutable(), level.getBlockState(pos));
+                setBlock(pos, Blocks.STONE.defaultBlockState());
+            }
+            return replaced;
+        }
+
+        /** Changes a block as the encounter may; the arena's protection refuses every other write. */
+        void setBlock(BlockPos pos, BlockState state) {
+            ArenaProtection.setBossBlock(level, reservation, pos, state);
+            context.expect(level.getBlockState(pos) == state, "The scene must be able to place " + state + " at " + pos
+                    + ", found " + level.getBlockState(pos));
+        }
+
+        /** Adds a resting projectile of the boss. */
+        WaterProjectile projectile(Vec3 position) {
+            WaterProjectile projectile = new WaterProjectile(ModEntities.WATER_PROJECTILE.get(), level);
+            projectile.setOwner(boss);
+            projectile.setPos(position);
+            context.expect(level.addFreshEntity(projectile), "The test's projectile must be added");
+            return projectile;
         }
 
         void awaitBeamEnd() {
@@ -284,6 +442,7 @@ public final class LeviaramCombatGameTests {
                 ticks(1);
             }
             context.expect(!boss.isPerformingBeam(), "The beam must end");
+            context.set(WaterSheeperConfig.WATER_BEAM_ENABLED, false);
         }
     }
 }

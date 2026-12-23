@@ -22,9 +22,10 @@ public final class WaterArenaGameTests {
         var player = WaterTestScene.player(c, 13, 1, 10);
         CompoundTag interrupted = new CompoundTag();
         boss.addAdditionalSaveData(interrupted);
-        interrupted.getCompound("WaterSpecialAttacks").putInt("BeamCooldown", 400);
+        interrupted.getCompound("WaterSpecialAttacks").putInt("MineCooldown", 400);
         interrupted.getCompound("WaterSpecialAttacks").putInt("MaelstromCooldown", 300);
-        interrupted.getCompound("WaterDefaultAttack").putInt("ProjectilePhase", 2);
+        interrupted.getCompound("WaterDefaultAttack").putString("Phase", "SHOTS");
+        interrupted.getCompound("WaterDefaultAttack").putInt("RoundsLeft", 2);
         boss.readAdditionalSaveData(interrupted);
         WaterArenaCombat combat = new WaterArenaCombat(boss);
         combat.tick(List.of(player));
@@ -38,8 +39,9 @@ public final class WaterArenaGameTests {
         CompoundTag special = new CompoundTag();
         boss.addAdditionalSaveData(special);
         c.expect(special.getCompound("WaterSpecialAttacks").getInt("MaelstromCooldown") == -1
-                && special.getCompound("WaterSpecialAttacks").getInt("BeamCooldown") == 0
-                && special.getCompound("WaterDefaultAttack").getInt("ProjectilePhase") == 0
+                && special.getCompound("WaterSpecialAttacks").getInt("MineCooldown") == 0
+                && special.getCompound("WaterDefaultAttack").getString("Phase").equals("ENTRY")
+                && special.getCompound("WaterDefaultAttack").getInt("RoundsLeft") == 0
                 && special.getCompound("WaterDefaultAttack").getInt("PhaseTicks") > 0,
                 "Full recovery must reset special readiness and the encounter entry pause");
         c.pass();
