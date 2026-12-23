@@ -34,6 +34,8 @@ final class LeviaramTail {
     private static final double DOWN_PULL = 0.17;
     /** How strongly a segment turns behind the body per tick, relative to its length; curves the hanging tail. */
     private static final double BACK_PULL = 0.05;
+    /** How strongly the tail winds from side to side during an evasion, relative to a segment's length. */
+    private static final double SLITHER_PULL = 0.5;
     /** Largest bend between neighbouring segments, and between the vertical and the first one, in open water. */
     private static final double MAX_BEND = 30 * Mth.DEG_TO_RAD;
     /** Steps and limit, from straight down, of the search for a direction clear of the ground. */
@@ -103,9 +105,15 @@ final class LeviaramTail {
         moved[0] = waist;
         Vec3 back = Vec3.directionFromRotation(0, boss.yBodyRot).reverse();
         Vec3 pull = DOWN.scale(DOWN_PULL).add(back.scale(BACK_PULL));
+        Vec3 side = Vec3.directionFromRotation(0, boss.yBodyRot + 90);
         Vec3 previous = DOWN;
         for (int index = 0; index < SEGMENTS; index++) {
-            Vec3 dragged = joints[index + 1].subtract(moved[index]).normalize().add(pull).normalize();
+            Vec3 dragged = joints[index + 1].subtract(moved[index]).normalize().add(pull);
+            if (boss.isEvading()) {
+                // The game time keeps the wave alike on both sides.
+                dragged = dragged.add(side.scale(SLITHER_PULL * Math.sin(boss.level.getGameTime() * 0.9 - index)));
+            }
+            dragged = dragged.normalize();
             Vec3 direction = clearOfGround(moved[index], limitBend(previous, dragged), back, length,
                     depth(index) * size / 2);
             moved[index + 1] = moved[index].add(direction.scale(length));

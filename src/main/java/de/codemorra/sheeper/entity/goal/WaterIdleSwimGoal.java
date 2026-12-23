@@ -31,7 +31,7 @@ public final class WaterIdleSwimGoal extends Goal {
     @Override
     public boolean canUse() {
         return boss.isAlive() && !boss.isNoAi() && boss.isCombatReady() && boss.isInArenaWater()
-                && !boss.isInBubbleForm()
+                && !boss.isRelocating()
                 && boss.getTarget() == null && !boss.isPerformingBeam() && !boss.isPerformingMaelstrom()
                 && boss.getMovementRadius() > 0
                 && WaterSheeperConfig.WATER_MOVEMENT_SPEED.get() > 0

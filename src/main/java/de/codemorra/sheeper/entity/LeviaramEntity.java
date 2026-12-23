@@ -87,6 +87,8 @@ public class LeviaramEntity extends ElementalBossEntity {
             .defineId(LeviaramEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> DATA_SEVER_PROGRESS = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Boolean> DATA_EVADING = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_BUBBLE_FORM = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.BOOLEAN);
 
@@ -103,6 +105,7 @@ public class LeviaramEntity extends ElementalBossEntity {
     private final WaterArenaPlayers arenaPlayers = new WaterArenaPlayers(this);
     private final WaterSpecialAttacks specialAttacks = new WaterSpecialAttacks(this);
     private final WaterBubbleTravel bubbleTravel = new WaterBubbleTravel(this);
+    private final LeviaramEvasion evasion = new LeviaramEvasion(this);
     private float previousBeamEyeIntensity;
     private float previousMaelstromRotation;
     private int previousBubbleFade;
@@ -184,7 +187,7 @@ public class LeviaramEntity extends ElementalBossEntity {
         return 1 - WaterSheeperConfig.WATER_SPEED_LOSS_PER_SEGMENT.get() * getSeveredSegments() / 100;
     }
 
-    /** @return the minimum seconds between dodges, longer with every severed segment */
+    /** @return the seconds from the end of a dodge until the next may start, longer with every severed segment */
     public double getDodgeCooldownSeconds() {
         return WaterSheeperConfig.WATER_DODGE_COOLDOWN.get()
                 + WaterSheeperConfig.WATER_DODGE_COOLDOWN_PER_SEGMENT.get() * getSeveredSegments();
@@ -366,6 +369,7 @@ public class LeviaramEntity extends ElementalBossEntity {
         entityData.define(DATA_BEAM_Y, 0.0F);
         entityData.define(DATA_BEAM_Z, 0.0F);
         entityData.define(DATA_BUBBLE_FORM, false);
+        entityData.define(DATA_EVADING, false);
         entityData.define(DATA_SEVERED_SEGMENTS, 0);
         entityData.define(DATA_SEVER_PROGRESS, 0.0F);
     }
@@ -375,9 +379,18 @@ public class LeviaramEntity extends ElementalBossEntity {
         return bubbleTravel != null && entityData.get(DATA_BUBBLE_FORM);
     }
 
-    /** @return whether the server is following a dodge while other hazards may continue */
-    boolean isDodgingProjectiles() {
-        return bubbleTravel.isDodging();
+    /** @return whether the boss slithers out of a shot's way, visible but invulnerable */
+    public boolean isEvading() {
+        return entityData.get(DATA_EVADING);
+    }
+
+    void setEvading(boolean evading) {
+        entityData.set(DATA_EVADING, evading);
+    }
+
+    /** @return whether an evasion or bubble travel owns the movement, which also pauses the default attacks */
+    public boolean isRelocating() {
+        return isInBubbleForm() || isEvading();
     }
 
     @Override
@@ -612,7 +625,7 @@ public class LeviaramEntity extends ElementalBossEntity {
     /** Surfaces through open lava even when ordinary swim navigation cannot start. */
     @Override
     public void travel(Vec3 input) {
-        if (isInBubbleForm()) {
+        if (isRelocating()) {
             return;
         }
         if (!level.isClientSide && isAlive() && !isNoAi() && isInLava()
@@ -858,14 +871,21 @@ public class LeviaramEntity extends ElementalBossEntity {
     private void updateMovementTarget() {
         if (!isAlive() || !isCombatReady() || isNoAi()) {
             setTarget(null);
+            evasion.stop();
             stopMovement();
             return;
         }
         List<ServerPlayer> participants = getCombatParticipants();
         specialAttacks.tickTimers(participants, defaultAttack);
         ServerPlayer target = defaultAttack.tickTarget(participants,
-                !isInBubbleForm() && !specialAttacks.suppressesDefault());
+                !isRelocating() && !specialAttacks.suppressesDefault());
         setTarget(target);
+        if (isEvading()) {
+            if (target != null) {
+                getLookControl().setLookAt(target, 90.0F, 45.0F);
+            }
+            return;
+        }
         if (isInBubbleForm()) {
             return;
         }
@@ -878,7 +898,7 @@ public class LeviaramEntity extends ElementalBossEntity {
                 setTarget(target);
             }
             if (specialAttacks.allowsProjectileDodge()
-                    && level instanceof ServerLevel server && bubbleTravel.tryDodge(server, participants)) {
+                    && level instanceof ServerLevel server && evasion.tryStart(server, participants)) {
                 return;
             }
             if (isPerformingMaelstrom()) {
@@ -911,7 +931,7 @@ public class LeviaramEntity extends ElementalBossEntity {
     public boolean isInvulnerableTo(DamageSource source) {
         return super.isInvulnerableTo(source)
                 || source != DamageSource.OUT_OF_WORLD
-                        && (specialAttacks.isMaelstromImmune() || !arenaCombat.allowsDamage(source));
+                        && (isEvading() || specialAttacks.isMaelstromImmune() || !arenaCombat.allowsDamage(source));
     }
 
     /**
@@ -954,7 +974,7 @@ public class LeviaramEntity extends ElementalBossEntity {
         defaultAttack.reset();
         proximityPush.reset();
         specialAttacks.reset();
-        bubbleTravel.resetDodgeCooldown();
+        evasion.reset();
         setTarget(null);
         orbitGoal.reset();
         idleGoal.reset();
@@ -1023,8 +1043,9 @@ public class LeviaramEntity extends ElementalBossEntity {
                 if (isInBubbleForm() && bubbleTravel.tick()) {
                     specialAttacks.cancelMaelstromApproach();
                 }
+                evasion.tick();
                 specialAttacks.tickAttack();
-                if (!isInBubbleForm() && !specialAttacks.suppressesDefault()) {
+                if (!isRelocating() && !specialAttacks.suppressesDefault()) {
                     defaultAttack.tickProjectiles();
                     proximityPush.tick(getCombatParticipants());
                 }
@@ -1037,6 +1058,9 @@ public class LeviaramEntity extends ElementalBossEntity {
         }
         if (level.isClientSide && isAlive()) {
             tickBubbleAnimation();
+            if (isEvading() && !isInvisible()) {
+                spawnEvasionBubbles();
+            }
         }
         if (level.isClientSide && isAlive() && !isInvisible() && tickCount % 2 == 0) {
             spawnBeamParticles();
@@ -1060,6 +1084,23 @@ public class LeviaramEntity extends ElementalBossEntity {
                     getX() + (random.nextDouble() - 0.5) * bubbleSize.width,
                     centerY + (random.nextDouble() - 0.5) * bubbleSize.height,
                     getZ() + (random.nextDouble() - 0.5) * bubbleSize.width, 0, 0.04, 0);
+        }
+    }
+
+    /** Surrounds upper body and tail with a shell of bubbles that partly follows an evading boss. */
+    private void spawnEvasionBubbles() {
+        double motionX = (getX() - xo) * 0.5;
+        double motionZ = (getZ() - zo) * 0.5;
+        for (int index = 0; index < 14; index++) {
+            double angle = random.nextDouble() * Math.PI * 2;
+            level.addAlwaysVisibleParticle(ParticleTypes.BUBBLE, getX() + Math.cos(angle) * getBbWidth() * 0.65,
+                    getY() + random.nextDouble() * getBbHeight(), getZ() + Math.sin(angle) * getBbWidth() * 0.65,
+                    motionX, 0.04, motionZ);
+        }
+        for (LeviaramPart part : tail.parts()) {
+            if (part.isShown()) {
+                spawnSegmentBubbles(part.position().add(0, part.getBbHeight() / 2, 0), part.getBbWidth() * 1.4, 2);
+            }
         }
     }
 
