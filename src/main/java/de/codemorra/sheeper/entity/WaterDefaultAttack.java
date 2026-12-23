@@ -1,5 +1,6 @@
 package de.codemorra.sheeper.entity;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -9,133 +10,263 @@ import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.config.SheeperConfig;
 import de.codemorra.sheeper.registry.ModEntities;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.ForgeConfigSpec;
 
 /**
- * Runs two projectile intervals before the first special check, and one further
- * interval for each check without an available special.
- * Close-range approaches suppress shots while the intervals keep advancing.
+ * Runs the default phase between two specials: rounds of several projectiles at one target, a beam at another one if
+ * possible, and a pause. Each attack starts only at a player it can see outside close range; without one the boss
+ * looks for a clear line for a limited time, after which the round counts as done. The boss keeps swimming throughout.
  */
 final class WaterDefaultAttack {
+    private static final int BEAM_EYE_FADE_TICKS = 10;
+    /** How much nearer another player must be to replace the one the boss approaches while nobody can be attacked. */
+    private static final double APPROACH_SWITCH_MARGIN = 2;
+    private static final int MAX_MELEE_TICKS = 600;
+
     private enum Phase {
-        ENTRY, FIRST_INTERVAL, SECOND_INTERVAL, COMPLETE
+        ENTRY, SEEK_SHOT, SHOTS, SEEK_BEAM, BEAM, PAUSE, COMPLETE
     }
 
     private final LeviaramEntity boss;
+    private final WaterBeamAttack beam;
+    /** The player the boss moves around, looks at and, during an attack, aims at. */
     @Nullable
     private UUID targetId;
+    /** The player the last attack was started at, whom the beam avoids if it has a choice. */
+    @Nullable
+    private UUID attackedId;
     private Phase phase = Phase.ENTRY;
     private boolean closingOnTarget;
     private int meleeTicks;
+    /** Ticks left of the entry delay or the pause after a round. */
     private int phaseTicks = entryDelayTicks();
+    private int roundsLeft;
+    private int shotsLeft;
     private int shotTicks;
+    /** Ticks for which no attack or due shot has found a target it can hit. */
+    private int searchTicks;
 
-    /** @param boss owner whose navigation and projectile attacks share a target */
+    /** @param boss owner whose navigation and default attacks share a target */
     WaterDefaultAttack(LeviaramEntity boss) {
         this.boss = boss;
+        beam = new WaterBeamAttack(boss);
     }
 
     /**
-     * Advances the projectile phase before navigation. At the midpoint, a valid
-     * target is replaced if another participant is available.
+     * Advances the rounds before navigation and chooses the target of an attack that is about to start. An empty arena
+     * ends a running beam and freezes the rounds.
      *
      * @param participants currently eligible arena players
-     * @param advanceCycle whether a special or its recovery is letting the phase advance
-     * @return shared movement and firing target, or {@code null} for an empty arena
+     * @param advanceCycle whether specials, their recovery and relocations let the rounds advance
+     * @return shared movement and attack target, or {@code null} for an empty arena
      */
     @Nullable
     ServerPlayer tickTarget(List<ServerPlayer> participants, boolean advanceCycle) {
+        if (!isBeamActive()) {
+            boss.setBeamEyeIntensity(Mth.approach(boss.getBeamEyeIntensity(1), 0, 1.0F / BEAM_EYE_FADE_TICKS));
+        }
         if (participants.isEmpty()) {
-            // Keep the firing cycle frozen during a temporary arena exit.
-            targetId = null;
+            if (isBeamActive()) {
+                finishRound();
+            }
             closingOnTarget = false;
             meleeTicks = 0;
             return null;
         }
-        ServerPlayer target = participants.stream().filter(player -> player.getUUID().equals(targetId))
-                .findFirst().orElse(null);
-        if (advanceCycle && phase != Phase.COMPLETE && --phaseTicks <= 0) {
-            switch (phase) {
-                case ENTRY -> {
-                    phase = Phase.FIRST_INTERVAL;
-                    phaseTicks = sampleInterval();
-                    shotTicks = 0;
-                }
-                case FIRST_INTERVAL -> {
-                    phase = Phase.SECOND_INTERVAL;
-                    phaseTicks = sampleInterval();
-                    if (target != null && participants.size() > 1) {
-                        ServerPlayer previous = target;
-                        target = selectTarget(participants.stream().filter(player -> player != previous).toList());
-                    }
-                }
-                case SECOND_INTERVAL -> phase = Phase.COMPLETE;
-                case COMPLETE -> {
-                    // The scheduler chooses a special or extends the projectile phase.
-                }
-            }
+        if (advanceCycle) {
+            advance(participants);
         }
+        ServerPlayer target = findTarget(participants);
         if (target == null) {
-            target = selectTarget(participants);
+            target = random(participants);
+            targetId = target.getUUID();
         }
         updateCloseRange(target);
         if (closingOnTarget) {
-            meleeTicks = Math.min(600, meleeTicks + 1);
+            meleeTicks = Math.min(MAX_MELEE_TICKS, meleeTicks + 1);
         }
         return target;
     }
 
-    /** @return whether either of the two projectile intervals is running */
-    boolean isFiring() {
-        return phase == Phase.FIRST_INTERVAL || phase == Phase.SECOND_INTERVAL;
+    private void advance(List<ServerPlayer> participants) {
+        switch (phase) {
+            case ENTRY -> {
+                if (--phaseTicks <= 0) {
+                    startRounds();
+                }
+            }
+            case PAUSE -> {
+                if (--phaseTicks <= 0) {
+                    if (roundsLeft > 0) {
+                        beginRound();
+                    } else {
+                        phase = Phase.COMPLETE;
+                    }
+                }
+            }
+            case SHOTS -> {
+                if (findTarget(participants) == null) {
+                    // The remaining shots go to another player.
+                    phase = Phase.SEEK_SHOT;
+                }
+            }
+            case BEAM -> {
+                if (findTarget(participants) == null) {
+                    // The beam turns gradually to another player, preferably one it can hit.
+                    List<ServerPlayer> attackable = attackable(participants);
+                    targetId = random(attackable.isEmpty() ? participants : attackable).getUUID();
+                    attackedId = targetId;
+                }
+            }
+            case SEEK_SHOT, SEEK_BEAM, COMPLETE -> {
+                // The search runs below; the scheduler chooses a special or adds a round.
+            }
+        }
+        // Switched-off attacks are left out of the round.
+        if ((phase == Phase.SEEK_SHOT || phase == Phase.SHOTS)
+                && !WaterSheeperConfig.WATER_PROJECTILE_ENABLED.get()) {
+            phase = Phase.SEEK_BEAM;
+        }
+        if ((phase == Phase.SEEK_BEAM || phase == Phase.BEAM) && !WaterSheeperConfig.WATER_BEAM_ENABLED.get()) {
+            finishRound();
+        }
+        if (isSeekingTarget()) {
+            seekTarget(participants);
+        }
     }
 
-    /** @return whether the projectile phase has yielded to the next special */
+    /** Starts the pending attack at a player it can hit, or approaches one until the search limit ends the round. */
+    private void seekTarget(List<ServerPlayer> participants) {
+        List<ServerPlayer> attackable = attackable(participants);
+        if (attackable.isEmpty()) {
+            if (searchTicks++ >= searchLimitTicks()) {
+                finishRound();
+            } else {
+                approachNearest(participants);
+            }
+            return;
+        }
+        if (phase == Phase.SEEK_BEAM) {
+            List<ServerPlayer> others = attackable.stream()
+                    .filter(player -> !player.getUUID().equals(attackedId)).toList();
+            if (!others.isEmpty()) {
+                attackable = others;
+            }
+        }
+        targetId = random(attackable).getUUID();
+        attackedId = targetId;
+        searchTicks = 0;
+        if (phase == Phase.SEEK_SHOT) {
+            phase = Phase.SHOTS;
+        } else {
+            phase = Phase.BEAM;
+            beam.start();
+        }
+    }
+
+    /** Follows the nearest player, but does not swap between players at about the same distance. */
+    private void approachNearest(List<ServerPlayer> participants) {
+        ServerPlayer nearest = participants.stream().min(Comparator.comparingDouble(this::distanceTo)).orElseThrow();
+        ServerPlayer current = findTarget(participants);
+        if (current == null || isInCloseRange(nearest) && !isInCloseRange(current)
+                || distanceTo(nearest) + APPROACH_SWITCH_MARGIN < distanceTo(current)) {
+            targetId = nearest.getUUID();
+        }
+    }
+
+    /** Returns the players the pending or running attack can hit: visible from its origin and not in close range. */
+    private List<ServerPlayer> attackable(List<ServerPlayer> participants) {
+        return participants.stream()
+                .filter(player -> !isInCloseRange(player) && boss.hasAttackSightFrom(boss.position(), player))
+                .toList();
+    }
+
+    private void startRounds() {
+        roundsLeft = sample(WaterSheeperConfig.WATER_ROUNDS_MIN, WaterSheeperConfig.WATER_ROUNDS_MAX);
+        beginRound();
+    }
+
+    private void beginRound() {
+        phase = Phase.SEEK_SHOT;
+        shotsLeft = sample(WaterSheeperConfig.WATER_PROJECTILE_SHOTS_MIN,
+                WaterSheeperConfig.WATER_PROJECTILE_SHOTS_MAX);
+        searchTicks = 0;
+    }
+
+    /** Ends the round at any point, a running beam included, and begins the pause after it. */
+    private void finishRound() {
+        beam.stop();
+        roundsLeft = Math.max(0, roundsLeft - 1);
+        searchTicks = 0;
+        phase = Phase.PAUSE;
+        phaseTicks = SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_BEAM_RECOVERY.get());
+    }
+
+    /** @return whether all rounds are done and the next special may start */
     boolean isComplete() {
         return phase == Phase.COMPLETE;
     }
 
-    /**
-     * Adds one interval before the next special check without resetting shot spacing.
-     *
-     * @param participants eligible players, including the previous target
-     * @return the randomly selected target for the extension
-     */
-    ServerPlayer extendProjectilePhase(List<ServerPlayer> participants) {
-        phase = Phase.SECOND_INTERVAL;
-        phaseTicks = sampleInterval();
-        ServerPlayer target = selectTarget(participants);
-        updateCloseRange(target);
-        return target;
+    /** Adds one round before the next special check, for when no special is ready. */
+    void addRound() {
+        roundsLeft = 1;
+        beginRound();
     }
 
-    /** Starts a fresh projectile phase on the next cycle update. */
+    /** Starts fresh rounds without the entry delay once a special and its recovery are over. */
     void resumeAfterSpecial() {
-        phase = Phase.ENTRY;
-        phaseTicks = 1;
-        shotTicks = 0;
+        startRounds();
     }
 
-    /** Samples the two firing intervals independently. */
-    private int sampleInterval() {
-        int minimum = SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_PROJECTILE_DURATION_MIN.get());
-        int maximum = Math.max(minimum,
-                SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_PROJECTILE_DURATION_MAX.get()));
-        return minimum + boss.getRandom().nextInt(maximum - minimum + 1);
+    /** @return whether the beam warns or fires, which slows the boss and occupies its trident */
+    boolean isBeamActive() {
+        return phase == Phase.BEAM;
     }
 
-    private ServerPlayer selectTarget(List<ServerPlayer> participants) {
-        ServerPlayer target = participants.get(boss.getRandom().nextInt(participants.size()));
-        if (!target.getUUID().equals(targetId)) {
-            closingOnTarget = false;
-        }
-        targetId = target.getUUID();
-        return target;
+    /** @return whether the pending or running attack is the beam rather than projectiles */
+    boolean usesBeamOrigin() {
+        return phase == Phase.SEEK_BEAM || phase == Phase.BEAM;
+    }
+
+    /** @return the gradually tracked world position a running beam aims at */
+    Vec3 getBeamAimPosition() {
+        return beam.getAimPosition();
+    }
+
+    private boolean isSeekingTarget() {
+        return phase == Phase.SEEK_SHOT || phase == Phase.SEEK_BEAM;
+    }
+
+    /** @return whether navigation should look for a position with a clear line to the target */
+    boolean isSeekingSight() {
+        return !closingOnTarget && (isSeekingTarget() || phase == Phase.SHOTS && searchTicks > 0);
+    }
+
+    @Nullable
+    private ServerPlayer findTarget(List<ServerPlayer> participants) {
+        return participants.stream().filter(player -> player.getUUID().equals(targetId)).findFirst().orElse(null);
+    }
+
+    private ServerPlayer random(List<ServerPlayer> players) {
+        return players.get(boss.getRandom().nextInt(players.size()));
+    }
+
+    /** Samples a count between two configured bounds; a maximum below the minimum uses the minimum. */
+    private int sample(ForgeConfigSpec.IntValue minimum, ForgeConfigSpec.IntValue maximum) {
+        return minimum.get() + boss.getRandom().nextInt(Math.max(0, maximum.get() - minimum.get()) + 1);
+    }
+
+    private double distanceTo(ServerPlayer player) {
+        return boss.getBoundingBox().getCenter().distanceTo(player.getBoundingBox().getCenter());
+    }
+
+    private boolean isInCloseRange(ServerPlayer player) {
+        return distanceTo(player) <= WaterSheeperConfig.WATER_CLOSE_RANGE_DISTANCE.get();
     }
 
     /**
@@ -146,9 +277,7 @@ final class WaterDefaultAttack {
      * @param target current shared movement and attack target
      */
     private void updateCloseRange(ServerPlayer target) {
-        double threshold = WaterSheeperConfig.WATER_CLOSE_RANGE_DISTANCE.get();
-        closingOnTarget = boss.getBoundingBox().getCenter()
-                .distanceToSqr(target.getBoundingBox().getCenter()) <= threshold * threshold;
+        closingOnTarget = isInCloseRange(target);
         if (!closingOnTarget) {
             meleeTicks = 0;
         }
@@ -170,91 +299,123 @@ final class WaterDefaultAttack {
         return closingOnTarget;
     }
 
-    /**
-     * Fires after movement without changing the boss's body rotation. Blocked
-     * shots wait for clear sight instead of creating projectiles inside walls.
-     */
-    void tickProjectiles() {
+    /** Fires due shots and advances a running beam after movement, without changing the boss's body rotation. */
+    void tickAttack() {
         if (!(boss.getTarget() instanceof ServerPlayer target)) {
             return;
         }
         // Recheck after movement so entering close range cannot produce one final shot.
         updateCloseRange(target);
-        if (!isFiring() || !WaterSheeperConfig.WATER_PROJECTILE_ENABLED.get()) {
-            return;
-        }
         if (shotTicks > 0) {
             shotTicks--;
         }
-        if (!closingOnTarget && shotTicks == 0 && WaterAttackBlocks.hasLineOfSight(boss, target)) {
-            WaterProjectile projectile = new WaterProjectile(ModEntities.WATER_PROJECTILE.get(), boss.level);
-            projectile.setOwner(boss);
-            projectile.setPos(boss.getEyePosition());
-            Vec3 direction = target.getEyePosition().subtract(projectile.position());
-            if (direction.lengthSqr() < 1.0E-8D) {
-                direction = boss.getLookAngle();
+        if (phase == Phase.SHOTS && shotTicks == 0) {
+            tickDueShot(target);
+        } else if (phase == Phase.BEAM && !beam.tick(target)) {
+            finishRound();
+        }
+    }
+
+    /** Fires at a visible target outside close range; otherwise the shot waits, but no longer than the search limit. */
+    private void tickDueShot(ServerPlayer target) {
+        if (closingOnTarget || !boss.hasAttackSightFrom(boss.position(), target)) {
+            if (searchTicks++ >= searchLimitTicks()) {
+                // The time is used up, so the beam only starts if another player can be hit right away.
+                phase = Phase.SEEK_BEAM;
             }
-            projectile.setDeltaMovement(direction.normalize()
-                    .scale(WaterSheeperConfig.WATER_PROJECTILE_SPEED_PER_SECOND.get() / 20.0D));
-            if (boss.level.addFreshEntity(projectile)) {
-                boss.level.playSound(null, projectile.getX(), projectile.getY(), projectile.getZ(),
-                        SoundEvents.DOLPHIN_SPLASH, SoundSource.HOSTILE, 0.4F,
-                        1.4F + boss.getRandom().nextFloat() * 0.2F);
-                shotTicks = SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_PROJECTILE_INTERVAL.get());
+            return;
+        }
+        WaterProjectile projectile = new WaterProjectile(ModEntities.WATER_PROJECTILE.get(), boss.level);
+        projectile.setOwner(boss);
+        projectile.setPos(boss.getEyePosition());
+        Vec3 direction = target.getEyePosition().subtract(projectile.position());
+        if (direction.lengthSqr() < 1.0E-8D) {
+            direction = boss.getLookAngle();
+        }
+        projectile.setDeltaMovement(direction.normalize()
+                .scale(WaterSheeperConfig.WATER_PROJECTILE_SPEED_PER_SECOND.get() / 20.0D));
+        if (boss.level.addFreshEntity(projectile)) {
+            boss.level.playSound(null, projectile.getX(), projectile.getY(), projectile.getZ(),
+                    SoundEvents.DOLPHIN_SPLASH, SoundSource.HOSTILE, 0.4F,
+                    1.4F + boss.getRandom().nextFloat() * 0.2F);
+            shotTicks = SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_PROJECTILE_INTERVAL.get());
+            searchTicks = 0;
+            if (--shotsLeft <= 0) {
+                phase = Phase.SEEK_BEAM;
             }
         }
     }
 
     /** Restores the entry delay after the arena encounter has fully recovered. */
     void reset() {
+        beam.stop();
+        boss.setBeamEyeIntensity(0);
         targetId = null;
+        attackedId = null;
         phase = Phase.ENTRY;
         closingOnTarget = false;
         meleeTicks = 0;
         phaseTicks = entryDelayTicks();
+        roundsLeft = 0;
+        shotsLeft = 0;
         shotTicks = 0;
+        searchTicks = 0;
     }
 
     /**
-     * @return target and remaining timers, independent of world time while unloaded
+     * @return round progress, targets, remaining timers and the beam, independent of world time while unloaded
      */
     CompoundTag save() {
         CompoundTag tag = new CompoundTag();
         if (targetId != null) {
             tag.putUUID("Target", targetId);
         }
-        tag.putInt("ProjectilePhase", phase.ordinal());
+        if (attackedId != null) {
+            tag.putUUID("AttackedTarget", attackedId);
+        }
+        tag.putString("Phase", phase.name());
         tag.putBoolean("ClosingOnTarget", closingOnTarget);
         tag.putInt("MeleeTicks", meleeTicks);
         tag.putInt("PhaseTicks", phaseTicks);
+        tag.putInt("RoundsLeft", roundsLeft);
+        tag.putInt("ShotsLeft", shotsLeft);
         tag.putInt("ShotTicks", shotTicks);
+        tag.putInt("SearchTicks", searchTicks);
+        tag.put("Beam", beam.save());
         return tag;
     }
 
     /**
-     * Restores a saved cycle; bosses without this data start with the entry delay.
+     * Restores saved rounds; bosses without this data start with the entry delay.
      *
      * @param tag saved default attack state
      */
     void load(CompoundTag tag) {
         reset();
-        targetId = tag.hasUUID("Target") ? tag.getUUID("Target") : null;
-        if (tag.contains("ProjectilePhase", Tag.TAG_INT)) {
-            int savedPhase = tag.getInt("ProjectilePhase");
-            if (savedPhase >= 0 && savedPhase < Phase.values().length) {
-                phase = Phase.values()[savedPhase];
+        Phase saved = null;
+        for (Phase candidate : Phase.values()) {
+            if (candidate.name().equals(tag.getString("Phase"))) {
+                saved = candidate;
             }
-        } else if (tag.getBoolean("Firing")) {
-            // An older firing cycle can continue as the first interval.
-            phase = Phase.FIRST_INTERVAL;
         }
+        if (saved == null) {
+            return;
+        }
+        phase = saved;
+        targetId = tag.hasUUID("Target") ? tag.getUUID("Target") : null;
+        attackedId = tag.hasUUID("AttackedTarget") ? tag.getUUID("AttackedTarget") : null;
         closingOnTarget = tag.getBoolean("ClosingOnTarget");
-        meleeTicks = closingOnTarget ? Mth.clamp(tag.getInt("MeleeTicks"), 0, 600) : 0;
-        if (tag.contains("PhaseTicks", Tag.TAG_INT)) {
-            int savedTicks = tag.getInt("PhaseTicks");
-            phaseTicks = isComplete() ? 0 : Mth.clamp(savedTicks, phase == Phase.ENTRY ? 0 : 1, 1200);
-        }
-        shotTicks = Mth.clamp(tag.getInt("ShotTicks"), 0, 12000);
+        meleeTicks = closingOnTarget ? Mth.clamp(tag.getInt("MeleeTicks"), 0, MAX_MELEE_TICKS) : 0;
+        phaseTicks = Mth.clamp(tag.getInt("PhaseTicks"), 0, 200);
+        roundsLeft = Mth.clamp(tag.getInt("RoundsLeft"), 0, 10);
+        shotsLeft = Mth.clamp(tag.getInt("ShotsLeft"), 0, 30);
+        shotTicks = Mth.clamp(tag.getInt("ShotTicks"), 0, 200);
+        searchTicks = Mth.clamp(tag.getInt("SearchTicks"), 0, 1200);
+        beam.load(tag.getCompound("Beam"));
+    }
+
+    private static int searchLimitTicks() {
+        return SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_TARGET_SEARCH.get());
     }
 
     private static int entryDelayTicks() {

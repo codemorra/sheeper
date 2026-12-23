@@ -28,8 +28,8 @@ import net.minecraft.world.phys.Vec3;
 public final class WaterOrbitGoal extends Goal {
     private static final double MINE_RETREAT_DISTANCE = 3;
     private static final int MINE_RETREAT_TICKS = 20;
-    private static final int BEAM_SIGHT_REPLAN_TICKS = 10;
-    private static final int BEAM_SIGHT_SEARCH_RADIUS = 6;
+    private static final int SIGHT_REPLAN_TICKS = 10;
+    private static final int SIGHT_SEARCH_RADIUS = 6;
     private final LeviaramEntity boss;
     private UUID targetId;
     private Vec3 previousPlayerPosition;
@@ -41,7 +41,7 @@ public final class WaterOrbitGoal extends Goal {
     private long sprintReadyTick;
     private boolean closingOnTarget;
     private boolean mineAttack;
-    private boolean seekingBeamSight;
+    private boolean seekingSight;
     private Vec3 mineRetreat;
     private long mineRetreatEnd;
 
@@ -58,9 +58,10 @@ public final class WaterOrbitGoal extends Goal {
     @Override
     public boolean canUse() {
         return boss.isAlive() && !boss.isNoAi() && boss.isCombatReady() && !boss.isRelocating()
-                && !boss.isPerformingBeam() && !boss.isPerformingMaelstrom()
+                && !boss.isPerformingMaelstrom()
                 && boss.getTarget() instanceof ServerPlayer && boss.getMovementRadius() > 0
-                && WaterSheeperConfig.WATER_MOVEMENT_SPEED.get() > 0;
+                && WaterSheeperConfig.WATER_MOVEMENT_SPEED.get() > 0
+                && (!boss.isPerformingBeam() || WaterSheeperConfig.WATER_BEAM_MOVEMENT_SPEED_PERCENT.get() > 0);
     }
 
     @Override
@@ -99,8 +100,8 @@ public final class WaterOrbitGoal extends Goal {
         boolean changed = !player.getUUID().equals(targetId);
         boolean mining = boss.isPerformingWaterMines();
         boolean closing = !mining && boss.isClosingOnTarget();
-        boolean seeking = boss.isSeekingBeamSight();
-        boolean modeChanged = closingOnTarget != closing || mineAttack != mining || seekingBeamSight != seeking;
+        boolean seeking = boss.isSeekingAttackSight();
+        boolean modeChanged = closingOnTarget != closing || mineAttack != mining || seekingSight != seeking;
         if (mining && !mineAttack) {
             Vec3 away = horizontal(boss.position().subtract(player.position())).normalize();
             if (away.lengthSqr() < 1.0E-7D) {
@@ -115,8 +116,9 @@ public final class WaterOrbitGoal extends Goal {
         }
         closingOnTarget = closing;
         mineAttack = mining;
-        seekingBeamSight = seeking;
-        if (!mining && !seeking && boss.tryBubbleRecoveryToward(player)) {
+        seekingSight = seeking;
+        // A bubble cloud could not go on firing a beam.
+        if (!mining && !boss.isPerformingBeam() && boss.tryBubbleRecoveryToward(player)) {
             return;
         }
         if (closingOnTarget) {
@@ -142,11 +144,11 @@ public final class WaterOrbitGoal extends Goal {
         if (changed || modeChanged || directionChanged || approached || targetMoved || now >= nextPlanTick) {
             updateCircle(player, changed || modeChanged);
             if (seeking) {
-                nextPlanTick = now + BEAM_SIGHT_REPLAN_TICKS;
+                nextPlanTick = now + SIGHT_REPLAN_TICKS;
             } else {
                 scheduleNextPlan(now);
             }
-            Path path = seeking ? chooseBeamSightPath(player) : null;
+            Path path = seeking ? chooseSightPath(player) : null;
             if (path == null) {
                 path = choosePath(player);
             }
@@ -156,7 +158,7 @@ public final class WaterOrbitGoal extends Goal {
                 path = choosePath(player);
             }
             if (path != null) {
-                if (!closingOnTarget) {
+                if (!closingOnTarget && !boss.isPerformingBeam()) {
                     beginSprint(now);
                 }
                 boss.getNavigation().moveTo(path, speed(now));
@@ -173,15 +175,15 @@ public final class WaterOrbitGoal extends Goal {
      * Looks for a reachable firing position around or above cover. If none is
      * nearby, the orbit can still move the boss around larger obstacles.
      *
-     * @param player current beam target
+     * @param player target of the waiting attack
      * @return a full swim path to clear sight outside melee range, or null
      */
-    private Path chooseBeamSightPath(ServerPlayer player) {
+    private Path chooseSightPath(ServerPlayer player) {
         Vec3 start = boss.position();
         Vec3 centerOffset = boss.getBoundingBox().getCenter().subtract(start);
         Vec3 targetCenter = player.getBoundingBox().getCenter();
         double melee = WaterSheeperConfig.WATER_CLOSE_RANGE_DISTANCE.get();
-        int radius = BEAM_SIGHT_SEARCH_RADIUS;
+        int radius = SIGHT_SEARCH_RADIUS;
         BlockPos center = boss.blockPosition();
         var candidates = StreamSupport.stream(BlockPos.betweenClosed(
                 center.offset(-radius, -3, -radius), center.offset(radius, 3, radius)).spliterator(), false)
@@ -191,7 +193,7 @@ public final class WaterOrbitGoal extends Goal {
                     double distance = point.distanceToSqr(start);
                     return distance >= 0.25 && distance <= radius * radius
                             && point.add(centerOffset).distanceToSqr(targetCenter) > melee * melee
-                            && boss.canSwimAt(point) && boss.hasBeamSightFrom(point, player);
+                            && boss.canSwimAt(point) && boss.hasAttackSightFrom(point, player);
                 })
                 .sorted(Comparator.comparingDouble(node -> navigationPoint(node).distanceToSqr(start)))
                 .limit(24)
@@ -420,6 +422,9 @@ public final class WaterOrbitGoal extends Goal {
 
     private double speed(long now) {
         double speed = WaterSheeperConfig.WATER_MOVEMENT_SPEED.get();
+        if (boss.isPerformingBeam()) {
+            return speed * WaterSheeperConfig.WATER_BEAM_MOVEMENT_SPEED_PERCENT.get() / 100;
+        }
         return WaterSheeperConfig.WATER_MOVEMENT_SPRINT_ENABLED.get() && now < sprintEndTick
                 ? speed * WaterSheeperConfig.WATER_MOVEMENT_SPRINT_MULTIPLIER.get() : speed;
     }
@@ -445,7 +450,7 @@ public final class WaterOrbitGoal extends Goal {
     public void stop() {
         sprintEndTick = 0;
         mineAttack = false;
-        seekingBeamSight = false;
+        seekingSight = false;
         mineRetreat = null;
         boss.resetBubbleRecovery();
         stopSwimming();

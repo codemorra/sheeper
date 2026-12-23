@@ -48,8 +48,8 @@ import net.minecraftforge.fluids.FluidType;
 
 /**
  * Owns its binding to the arena's encounter and water and the shared movement/attack
- * target. Dedicated controllers handle projectile timing, tail spins and trident strikes.
- * A separate special scheduler owns beam timing and stationary movement locks.
+ * target. Dedicated controllers handle the rounds of projectiles and beams, tail spins and trident strikes.
+ * A separate special scheduler owns the special attacks and their movement locks.
  */
 public class LeviaramEntity extends ElementalBossEntity {
     // Counteracts the water's slowdown of mob movement; user tuning uses navigation speed.
@@ -499,11 +499,9 @@ public class LeviaramEntity extends ElementalBossEntity {
         entityData.set(DATA_BEAM_EYES, Mth.clamp(intensity, 0, 1));
     }
 
-    /**
-     * @return whether beam warning or firing currently locks swimming movement
-     */
+    /** @return whether the beam warns or fires, during which the boss swims at its beam speed */
     public boolean isPerformingBeam() {
-        return specialAttacks.isBeamActive();
+        return defaultAttack.isBeamActive();
     }
 
     /**
@@ -540,24 +538,25 @@ public class LeviaramEntity extends ElementalBossEntity {
         entityData.set(DATA_MAELSTROM_ROTATION, degrees);
     }
 
-    /** @return whether the boss is looking for a clear beam position before committing to the attack */
-    public boolean isSeekingBeamSight() {
-        return specialAttacks.isSeekingBeamSight();
+    /** @return whether an attack waits for a clear line to the target, which navigation should look for */
+    public boolean isSeekingAttackSight() {
+        return defaultAttack.isSeekingSight();
     }
 
     /**
-     * Tests the same mouth-to-target line used to aim the beam, using collision
+     * Tests the line of the pending or running default attack from its own origin, using collision
      * shapes so glass and other physical cover count.
      *
      * @param feet proposed boss position, or its current feet position
      * @param target player the boss is tracking
-     * @return whether the target is visible from the proposed beam origin
+     * @return whether the target is visible from the attack's origin at the proposed position
      */
-    public boolean hasBeamSightFrom(Vec3 feet, ServerPlayer target) {
+    public boolean hasAttackSightFrom(Vec3 feet, ServerPlayer target) {
         if (!(level instanceof ServerLevel server) || target.level != level) {
             return false;
         }
-        Vec3 origin = getBeamOrigin().add(feet.subtract(position()));
+        Vec3 origin = (defaultAttack.usesBeamOrigin() ? getBeamOrigin() : getEyePosition())
+                .add(feet.subtract(position()));
         var hit = WaterAttackBlocks.clipLoaded(this, server, origin, target.getEyePosition());
         return hit != null && hit.getType() == HitResult.Type.MISS;
     }
@@ -958,12 +957,11 @@ public class LeviaramEntity extends ElementalBossEntity {
         // An empty arena leaves navigation to the idle goal instead of cancelling
         // its current route every tick. Goal priorities handle combat transitions.
         if (target != null) {
-            specialAttacks.tryStart(defaultAttack, target);
-            if (defaultAttack.isComplete() && !specialAttacks.suppressesDefault() && !isSeekingBeamSight()) {
-                target = defaultAttack.extendProjectilePhase(participants);
-                setTarget(target);
+            specialAttacks.tryStart(defaultAttack);
+            if (defaultAttack.isComplete() && !specialAttacks.suppressesDefault()) {
+                defaultAttack.addRound();
             }
-            if (specialAttacks.allowsProjectileDodge() && !pushback.isActing()
+            if (specialAttacks.allowsProjectileDodge() && !isPerformingBeam() && !pushback.isActing()
                     && level instanceof ServerLevel server && evasion.tryStart(server, participants)) {
                 return;
             }
@@ -971,8 +969,7 @@ public class LeviaramEntity extends ElementalBossEntity {
                 return;
             }
             if (isPerformingBeam()) {
-                stopMovement();
-                Vec3 aim = specialAttacks.getAimPosition();
+                Vec3 aim = defaultAttack.getBeamAimPosition();
                 getLookControl().setLookAt(aim.x, aim.y, aim.z, 90.0F, 45.0F);
                 return;
             }
@@ -1112,7 +1109,7 @@ public class LeviaramEntity extends ElementalBossEntity {
                 evasion.tick();
                 specialAttacks.tickAttack();
                 if (!isRelocating() && !specialAttacks.suppressesDefault()) {
-                    defaultAttack.tickProjectiles();
+                    defaultAttack.tickAttack();
                 }
                 pushback.tick((ServerLevel) level, getCombatParticipants());
             }
@@ -1276,6 +1273,7 @@ public class LeviaramEntity extends ElementalBossEntity {
             // Vanilla has just played the death sound itself.
             playVoiceDiscord(getDeathSound());
             setTarget(null);
+            defaultAttack.reset();
             specialAttacks.reset();
             pushback.stopActing();
             stopMovement();

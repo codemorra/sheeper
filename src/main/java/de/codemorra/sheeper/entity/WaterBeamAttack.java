@@ -19,8 +19,8 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Continuous beam timing and contact damage; the special scheduler owns
- * selection.
+ * Continuous beam timing and contact damage; the default attack's rounds own
+ * its start and target.
  * Target distance changes direction only, never the configured maximum range.
  */
 final class WaterBeamAttack {
@@ -42,7 +42,7 @@ final class WaterBeamAttack {
         this.boss = boss;
     }
 
-    /** Begins a stationary warning and samples the subsequent firing duration. */
+    /** Begins the warning and samples the subsequent firing duration. */
     void start() {
         preparationDuration = SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_BEAM_PREPARATION.get());
         preparationTicks = preparationDuration;
@@ -230,14 +230,10 @@ final class WaterBeamAttack {
             }
         }
         damageCooldowns.clear();
-        boolean legacyContacts = !tag.contains("DamageCooldowns", Tag.TAG_LIST);
-        // Old saves stored elapsed contact time rather than the remaining delay.
-        // Convert it once so loading cannot grant an extra immediate hit.
-        for (Tag value : tag.getList(legacyContacts ? "ContactTicks" : "DamageCooldowns", Tag.TAG_COMPOUND)) {
+        for (Tag value : tag.getList("DamageCooldowns", Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag) value;
             if (entry.hasUUID("Player")) {
-                int remaining = legacyContacts ? 20 - Math.max(0, Math.min(19, entry.getInt("Ticks")))
-                        : Math.max(0, Math.min(20, entry.getInt("Ticks")));
+                int remaining = Math.max(0, Math.min(20, entry.getInt("Ticks")));
                 if (remaining > 0) {
                     damageCooldowns.put(entry.getUUID("Player"), remaining);
                 }

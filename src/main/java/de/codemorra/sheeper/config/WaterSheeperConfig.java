@@ -45,9 +45,9 @@ public final class WaterSheeperConfig {
 
     /** Fight timing (arena). */
     public static final ForgeConfigSpec.DoubleValue WATER_COMBAT_ENTRY_DELAY = BUILDER
-            .comment("Seconds after the first player enters the boss's arena before the projectile phase begins,",
-                    "counted while players are in the arena outside its portal cave. Starts again when the boss",
-                    "resets after a full recovery. 0 starts the projectile phase at once.")
+            .comment("Seconds after the first player enters the boss's arena before its first round of attacks",
+                    "begins, counted while players are in the arena outside its portal cave. Starts again when the",
+                    "boss resets after a full recovery. 0 starts the first round at once.")
             .defineInRange("arena.entryDelaySeconds", 2.0, 0.0, 10.0);
 
     /** Boss recovery once every fighter has left. */
@@ -211,10 +211,27 @@ public final class WaterSheeperConfig {
                     "Applies from the next dodge.")
             .defineInRange("boss.defense.dodgeCooldownPerSegmentSeconds", 0.6, 0.0, 5.0);
 
+    /** Rounds of projectiles and a beam between two special attacks. */
+    public static final ForgeConfigSpec.IntValue WATER_ROUNDS_MIN = BUILDER
+            .comment("Minimum number of rounds before each special attack. A round is a volley of projectiles at one",
+                    "player, a water beam at another one if possible, and a pause. Applies after the next special.")
+            .defineInRange("boss.attacks.defaultPhase.roundsMin", 2, 1, 10);
+
+    public static final ForgeConfigSpec.IntValue WATER_ROUNDS_MAX = BUILDER
+            .comment("Maximum number of rounds before each special attack. If set below the minimum, the minimum is",
+                    "used. While no special attack is ready, single rounds follow.")
+            .defineInRange("boss.attacks.defaultPhase.roundsMax", 3, 1, 10);
+
+    public static final ForgeConfigSpec.DoubleValue WATER_TARGET_SEARCH = BUILDER
+            .comment("Seconds the boss waits and looks for a player it can see outside close range before it gives up",
+                    "the round, so special attacks still reach players who hide or stay close.",
+                    "0 gives up the round at once. Applies at once.")
+            .defineInRange("boss.attacks.defaultPhase.targetSearchSeconds", 10.0, 0.0, 60.0);
+
     /** Water projectile attack. */
     public static final ForgeConfigSpec.BooleanValue WATER_PROJECTILE_ENABLED = BUILDER
             .comment("Allows the boss to fire water projectiles.",
-                    "Movement, target changes and the timing of special attacks continue when disabled.")
+                    "When disabled, rounds go on without them.")
             .define("boss.attacks.projectile.enabled", true);
 
     public static final ForgeConfigSpec.DoubleValue WATER_PROJECTILE_DAMAGE = BUILDER
@@ -233,14 +250,13 @@ public final class WaterSheeperConfig {
             .comment("Seconds between default projectile shots while moving around the selected player.")
             .defineInRange("boss.attacks.projectile.intervalSeconds", 1.25, 0.05, 10.0);
 
-    public static final ForgeConfigSpec.DoubleValue WATER_PROJECTILE_DURATION_MIN = BUILDER
-            .comment("Minimum seconds for each of the two projectile intervals.",
-                    "The boss can switch targets between intervals without pausing.")
-            .defineInRange("boss.attacks.projectile.phaseIntervalMinSeconds", 8.0, 0.05, 60.0);
+    public static final ForgeConfigSpec.IntValue WATER_PROJECTILE_SHOTS_MIN = BUILDER
+            .comment("Minimum number of projectiles per round, all at the same player. Applies from the next round.")
+            .defineInRange("boss.attacks.projectile.shotsMin", 4, 1, 30);
 
-    public static final ForgeConfigSpec.DoubleValue WATER_PROJECTILE_DURATION_MAX = BUILDER
-            .comment("Maximum seconds for each projectile interval; lower values use phaseIntervalMinSeconds.")
-            .defineInRange("boss.attacks.projectile.phaseIntervalMaxSeconds", 12.0, 0.05, 60.0);
+    public static final ForgeConfigSpec.IntValue WATER_PROJECTILE_SHOTS_MAX = BUILDER
+            .comment("Maximum number of projectiles per round. If set below the minimum, the minimum is used.")
+            .defineInRange("boss.attacks.projectile.shotsMax", 6, 1, 30);
 
     public static final ForgeConfigSpec.DoubleValue WATER_PROJECTILE_LIFETIME = BUILDER
             .comment("Maximum flight duration in seconds; range is speedBlocksPerSecond multiplied by lifetimeSeconds.")
@@ -248,33 +264,30 @@ public final class WaterSheeperConfig {
 
     /** Continuous water beam attack. */
     public static final ForgeConfigSpec.BooleanValue WATER_BEAM_ENABLED = BUILDER
-            .comment("Enables the water beam special attack.")
+            .comment("Allows the boss to fire a water beam in each round after its projectiles.",
+                    "When disabled, rounds go on without it.")
             .define("boss.attacks.beam.enabled", true);
 
-    public static final ForgeConfigSpec.DoubleValue WATER_BEAM_COOLDOWN = BUILDER
-            .comment("Seconds after a beam ends before another beam may start.")
-            .defineInRange("boss.attacks.beam.cooldownSeconds", 20.0, 1.0, 120.0);
-
     public static final ForgeConfigSpec.DoubleValue WATER_BEAM_RECOVERY = BUILDER
-            .comment("Seconds after the beam ends before the boss resumes its normal attacks.")
-            .defineInRange("boss.attacks.beam.recoverySeconds", 2.0, 0.1, 5.0);
-
-    public static final ForgeConfigSpec.DoubleValue WATER_BEAM_SIGHT_SEARCH = BUILDER
-            .comment("Maximum time in seconds to look for a clear shot before choosing another attack.",
-                    "Set to 0 to skip the search when the target is behind cover.")
-            .defineInRange("boss.attacks.beam.sightSearchSeconds", 3.0, 0.0, 10.0);
+            .comment("Seconds of pause at the end of each round, after its beam; also in rounds without a beam.")
+            .defineInRange("boss.attacks.beam.recoverySeconds", 1.0, 0.1, 5.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_BEAM_PREPARATION = BUILDER
-            .comment("Stationary warning seconds before firing; eyes gradually turn red.")
-            .defineInRange("boss.attacks.beam.preparationSeconds", 2.0, 0.1, 5.0);
+            .comment("Warning seconds before firing; the eyes gradually turn red.")
+            .defineInRange("boss.attacks.beam.preparationSeconds", 1.0, 0.1, 5.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_BEAM_DURATION_MIN = BUILDER
             .comment("Minimum firing duration in seconds, excluding preparation.")
-            .defineInRange("boss.attacks.beam.durationMinSeconds", 5.0, 0.5, 15.0);
+            .defineInRange("boss.attacks.beam.durationMinSeconds", 4.0, 0.5, 15.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_BEAM_DURATION_MAX = BUILDER
             .comment("Maximum firing duration in seconds. If set below the minimum, the minimum is used.")
-            .defineInRange("boss.attacks.beam.durationMaxSeconds", 8.0, 0.5, 15.0);
+            .defineInRange("boss.attacks.beam.durationMaxSeconds", 6.0, 0.5, 15.0);
+
+    public static final ForgeConfigSpec.DoubleValue WATER_BEAM_MOVEMENT_SPEED_PERCENT = BUILDER
+            .comment("Percent of its swimming speed the boss keeps from the beam's warning to its end, without",
+                    "sprinting. 0 makes it stand still. Applies at once.")
+            .defineInRange("boss.attacks.beam.movementSpeedPercent", 50.0, 0.0, 100.0);
 
     public static final ForgeConfigSpec.DoubleValue WATER_BEAM_RANGE = BUILDER
             .comment("Maximum beam reach in blocks. Solid blocks and the arena boundary can shorten it.")
@@ -291,7 +304,7 @@ public final class WaterSheeperConfig {
     public static final ForgeConfigSpec.DoubleValue WATER_BEAM_DAMAGE_PER_SECOND = BUILDER
             .comment(
                     "Beam damage in health points on first contact, then at least one second after the last accepted beam hit.")
-            .defineInRange("boss.attacks.beam.damagePerSecond", 4.88, 0.0, 20.0);
+            .defineInRange("boss.attacks.beam.damagePerSecond", 3.0, 0.0, 20.0);
 
     /** Water mine attack. */
     public static final ForgeConfigSpec.BooleanValue WATER_MINES_ENABLED = BUILDER

@@ -8,26 +8,19 @@ import de.codemorra.sheeper.config.SheeperConfig;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
-import net.minecraft.world.phys.Vec3;
 
 /**
- * Schedules one eligible special after each projectile phase, followed by
- * shared recovery before the next phase.
+ * Schedules one eligible special after the default attack's rounds, followed by
+ * shared recovery before the next rounds.
  */
 final class WaterSpecialAttacks {
-    private static final int BEAM_EYE_FADE_TICKS = 10;
-
     private enum Special {
-        NONE, BEAM, MINES, MAELSTROM
+        NONE, MINES, MAELSTROM
     }
 
     private final LeviaramEntity boss;
-    private final WaterBeamAttack beam;
     private final WaterMaelstromAttack maelstrom;
     private final WaterMineAttack mines;
-    private boolean beamActive;
-    private long beamSightDeadline;
-    private int beamCooldown;
     private int recoveryTicks;
     private Special lastSpecial = Special.NONE;
     private int maelstromCooldown = -1;
@@ -39,7 +32,6 @@ final class WaterSpecialAttacks {
      */
     WaterSpecialAttacks(LeviaramEntity boss) {
         this.boss = boss;
-        beam = new WaterBeamAttack(boss);
         maelstrom = new WaterMaelstromAttack(boss);
         mines = new WaterMineAttack(boss);
     }
@@ -54,17 +46,9 @@ final class WaterSpecialAttacks {
      */
     void tickTimers(List<ServerPlayer> participants, WaterDefaultAttack defaultAttack) {
         stopDisabledAttacks();
-        if (!beamActive) {
-            boss.setBeamEyeIntensity(Mth.approach(boss.getBeamEyeIntensity(1), 0,
-                    1.0F / BEAM_EYE_FADE_TICKS));
-        }
         if (participants.isEmpty()) {
-            beamSightDeadline = 0;
             if (maelstrom.isActive()) {
                 finishMaelstrom();
-            }
-            if (beamActive) {
-                finishBeam();
             }
             if (mines.isActive()) {
                 finishMines();
@@ -78,9 +62,6 @@ final class WaterSpecialAttacks {
         } else if (maelstromCooldown > 0) {
             maelstromCooldown--;
         }
-        if (beamCooldown > 0) {
-            beamCooldown--;
-        }
         if (mineCooldown > 0) {
             mineCooldown--;
         }
@@ -91,12 +72,6 @@ final class WaterSpecialAttacks {
 
     /** Releases active attacks and their hazards if their config switches are turned off. */
     private void stopDisabledAttacks() {
-        if (!WaterSheeperConfig.WATER_BEAM_ENABLED.get()) {
-            beamSightDeadline = 0;
-            if (beamActive) {
-                finishBeam();
-            }
-        }
         if (!WaterSheeperConfig.WATER_MINES_ENABLED.get() && mines.isActive()) {
             finishMines();
         }
@@ -112,44 +87,24 @@ final class WaterSpecialAttacks {
 
     /**
      * Selects uniformly among eligible specials, avoiding repeats if multiple specials are enabled.
-     * A selected beam gets one brief chance to find clear sight before the
-     * scheduler considers other specials for this opening.
      *
-     * @param defaultAttack projectile phase that must have completed both intervals
-     * @param target        current shared movement and attack target
+     * @param defaultAttack default attack that must have completed its rounds
      */
-    void tryStart(WaterDefaultAttack defaultAttack, ServerPlayer target) {
+    void tryStart(WaterDefaultAttack defaultAttack) {
         if (suppressesDefault() || maelstrom.hasExpandingWave() || !defaultAttack.isComplete()) {
             return;
         }
-        boolean beamEnabled = WaterSheeperConfig.WATER_BEAM_ENABLED.get();
         boolean minesEnabled = WaterSheeperConfig.WATER_MINES_ENABLED.get();
         boolean maelstromEnabled = WaterSheeperConfig.WATER_MAELSTROM_ENABLED.get();
         // Isolating one special for playtesting must still allow later casts after cooldown.
-        int enabledCount = (beamEnabled ? 1 : 0) + (minesEnabled ? 1 : 0) + (maelstromEnabled ? 1 : 0);
+        int enabledCount = (minesEnabled ? 1 : 0) + (maelstromEnabled ? 1 : 0);
         Special excluded = enabledCount > 1 ? lastSpecial : Special.NONE;
-        boolean beamReady = beamEnabled && excluded != Special.BEAM && beamCooldown == 0
-                && !defaultAttack.isClosingOnTarget();
-        long now = boss.level.getGameTime();
-        if (isSeekingBeamSight()) {
-            if (beamReady && now < beamSightDeadline) {
-                if (boss.hasBeamSightFrom(boss.position(), target)) {
-                    startBeam();
-                }
-                return;
-            }
-            beamSightDeadline = 0;
-            beamReady = false;
-        }
         boolean minesReady = minesEnabled && excluded != Special.MINES && mineCooldown == 0;
         boolean maelstromReady = maelstromEnabled && excluded != Special.MAELSTROM && maelstromCooldown == 0
                 && (!defaultAttack.isClosingOnTarget()
                 || defaultAttack.getMeleeTicks() >= SheeperConfig
                         .secondsToTicks(WaterSheeperConfig.WATER_MAELSTROM_MELEE_DELAY.get()));
-        var choices = new ArrayList<Special>(3);
-        if (beamReady) {
-            choices.add(Special.BEAM);
-        }
+        var choices = new ArrayList<Special>(2);
         if (minesReady) {
             choices.add(Special.MINES);
         }
@@ -158,17 +113,6 @@ final class WaterSpecialAttacks {
         }
         while (!choices.isEmpty()) {
             switch (choices.remove(boss.getRandom().nextInt(choices.size()))) {
-                case BEAM -> {
-                    if (boss.hasBeamSightFrom(boss.position(), target)) {
-                        startBeam();
-                        return;
-                    }
-                    int searchTicks = SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_BEAM_SIGHT_SEARCH.get());
-                    if (searchTicks > 0) {
-                        beamSightDeadline = now + searchTicks;
-                        return;
-                    }
-                }
                 case MINES -> {
                     mines.start();
                     return;
@@ -185,17 +129,6 @@ final class WaterSpecialAttacks {
         }
     }
 
-    private void startBeam() {
-        beamSightDeadline = 0;
-        beam.start();
-        beamActive = true;
-    }
-
-    /** @return whether navigation has a brief window to find an unobstructed beam position */
-    boolean isSeekingBeamSight() {
-        return beamSightDeadline != 0;
-    }
-
     /**
      * Advances the active special and its visual effects after movement.
      */
@@ -206,9 +139,6 @@ final class WaterSpecialAttacks {
         }
         if (maelstrom.isActive() && !maelstrom.tick()) {
             finishMaelstrom();
-        }
-        if (beamActive && (!(boss.getTarget() instanceof ServerPlayer target) || !beam.tick(target))) {
-            finishBeam();
         }
         if (mines.isActive()) {
             if (boss.getTarget() instanceof ServerPlayer) {
@@ -223,14 +153,9 @@ final class WaterSpecialAttacks {
         maelstrom.tickEffects();
     }
 
-    /** @return whether movement is locked for beam warning or firing */
-    boolean isBeamActive() {
-        return beamActive;
-    }
-
-    /** @return whether a dodge can run without interrupting the beam or Maelstrom */
+    /** @return whether a dodge can run without interrupting Maelstrom */
     boolean allowsProjectileDodge() {
-        return !beamActive && !maelstrom.isActive() && !maelstrom.hasExpandingWave();
+        return !maelstrom.isActive() && !maelstrom.hasExpandingWave();
     }
 
     /**
@@ -262,26 +187,12 @@ final class WaterSpecialAttacks {
      *         special
      */
     boolean locksMovement() {
-        return beamActive || maelstrom.isStationary();
+        return maelstrom.isStationary();
     }
 
-    /** @return whether projectile firing and its target-switch timer must pause */
+    /** @return whether the default attack's rounds must pause */
     boolean suppressesDefault() {
-        return beamActive || maelstrom.isActive() || mines.isActive() || recoveryTicks > 0;
-    }
-
-    /**
-     * @return the gradually tracked world position used by the boss's head control
-     */
-    Vec3 getAimPosition() {
-        return beam.getAimPosition();
-    }
-
-    private void finishBeam() {
-        beamActive = false;
-        beam.stop();
-        beamCooldown = SheeperConfig.secondsToTicks(WaterSheeperConfig.WATER_BEAM_COOLDOWN.get());
-        beginRecovery(Special.BEAM, WaterSheeperConfig.WATER_BEAM_RECOVERY.get());
+        return maelstrom.isActive() || mines.isActive() || recoveryTicks > 0;
     }
 
     private void finishMaelstrom() {
@@ -308,27 +219,19 @@ final class WaterSpecialAttacks {
      * Resets specials after full recovery, including Maelstrom's initial cooldown.
      */
     void reset() {
-        beamActive = false;
-        beamSightDeadline = 0;
-        beamCooldown = 0;
         recoveryTicks = 0;
         lastSpecial = Special.NONE;
         maelstrom.stop();
         maelstromCooldown = -1;
         mines.clear();
         mineCooldown = 0;
-        beam.stop();
-        boss.setBeamEyeIntensity(0);
     }
 
-    /** @return active beam progress and independent recovery/cooldown timers */
+    /** @return active specials and independent recovery/cooldown timers */
     CompoundTag save() {
         CompoundTag tag = new CompoundTag();
-        tag.putBoolean("BeamActive", beamActive);
-        tag.putInt("BeamCooldown", beamCooldown);
         tag.putInt("RecoveryTicks", recoveryTicks);
         tag.putInt("LastSpecial", lastSpecial.ordinal());
-        tag.put("Beam", beam.save());
         tag.putInt("MaelstromCooldown", maelstromCooldown);
         tag.put("Maelstrom", maelstrom.save());
         tag.putInt("MineCooldown", mineCooldown);
@@ -342,26 +245,19 @@ final class WaterSpecialAttacks {
      */
     void load(CompoundTag tag) {
         reset();
-        beamActive = tag.getBoolean("BeamActive");
-        beamCooldown = Mth.clamp(tag.getInt("BeamCooldown"), 0, 2400);
         recoveryTicks = Mth.clamp(tag.getInt("RecoveryTicks"), 0, 100);
         int savedSpecial = tag.getInt("LastSpecial");
         if (savedSpecial >= 0 && savedSpecial < Special.values().length) {
             lastSpecial = Special.values()[savedSpecial];
         }
-        beam.load(tag.getCompound("Beam"));
         maelstromCooldown = tag.contains("MaelstromCooldown")
                 ? Mth.clamp(tag.getInt("MaelstromCooldown"), -1, 6000)
                 : -1;
         maelstrom.load(tag.getCompound("Maelstrom"));
         mineCooldown = Mth.clamp(tag.getInt("MineCooldown"), 0, 2400);
-        if (!beamActive && !maelstrom.isActive()) {
+        // Malformed or old state must never resume two specials together.
+        if (!maelstrom.isActive()) {
             mines.load(tag.getCompound("Mines"));
-        }
-        if (maelstrom.isActive()) {
-            // Malformed or old state must never resume two specials together.
-            beamActive = false;
-            beam.stop();
         }
     }
 }

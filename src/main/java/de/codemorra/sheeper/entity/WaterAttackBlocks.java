@@ -11,11 +11,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -24,15 +22,6 @@ import net.minecraft.world.phys.Vec3;
  */
 final class WaterAttackBlocks {
     private WaterAttackBlocks() {
-    }
-
-    /** Checks the boss's sight to a target through terrain. */
-    static boolean hasLineOfSight(LeviaramEntity boss, Entity target) {
-        if (boss.level != target.level || boss.getEyePosition().distanceToSqr(target.getEyePosition()) > 128 * 128) {
-            return false;
-        }
-        return boss.level.clip(new ClipContext(boss.getEyePosition(), target.getEyePosition(),
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss)).getType() == HitResult.Type.MISS;
     }
 
     /** Clips a beam at the first block in its way. */
