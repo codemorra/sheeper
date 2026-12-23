@@ -26,8 +26,9 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Leviaram's fight in a built reef, one arena for the whole flow because each arena scene costs its build and
  * cleanup: evading a shot, the tail spin by remaining segments, below the tail and during a beam, the beam from the
- * trident, the throw from the left hand, the water orb, and the trident strike once the tail is gone. The boss is
- * ticked explicitly and held in open water, so the flow runs within one game tick.
+ * trident, the throw from the left hand, the water orb, the trident strike once the tail is gone, and maelstrom, mines
+ * and bubble travel from {@link LeviaramSpecialScenes}. The boss is ticked explicitly, so the flow runs within one game
+ * tick; only its escape from a cage needs real ones.
  */
 public final class LeviaramCombatGameTests {
     private static final int BUILD_DEADLINE = 200;
@@ -65,7 +66,7 @@ public final class LeviaramCombatGameTests {
     }
 
     public static void add(List<SheeperGameTests.Scenario> tests) {
-        tests.add(new SheeperGameTests.Scenario("leviaram_beam_throw_water_orb_and_close_defense_in_the_reef", 300,
+        tests.add(new SheeperGameTests.Scenario("leviaram_attacks_close_defense_and_bubble_travel_in_the_reef", 550,
                 LeviaramCombatGameTests::fight));
     }
 
@@ -124,7 +125,8 @@ public final class LeviaramCombatGameTests {
                 thrownProjectile(scene, swimmer, Vec3.atBottomCenterOf(placement.arrival()));
                 waterOrb(scene, swimmer, water);
                 tridentStrike(scene, swimmer);
-                context.pass();
+                LeviaramSpecialScenes.run(scene, swimmer, water, Vec3.atBottomCenterOf(placement.arrival()));
+                LeviaramSpecialScenes.escapeCage(scene, swimmer);
             });
         });
     }
@@ -449,10 +451,11 @@ public final class LeviaramCombatGameTests {
 
         context.set(WaterSheeperConfig.WATER_TAIL_SPIN_ENABLED, false);
         context.expect(scene.ticksUntilLaunch(swimmer) < 0, "Switching the tail spin off must stop strikes too");
+        partner.discard();
     }
 
     /** The boss held at its anchor, so distances to players stay exact while its AI runs. */
-    private record Scene(GameTestContext context, ServerLevel level, ArenaSlots.Reservation reservation,
+    record Scene(GameTestContext context, ServerLevel level, ArenaSlots.Reservation reservation,
             LeviaramEntity boss, Vec3 anchor) {
         void ticks(int count) {
             for (int tick = 0; tick < count; tick++) {
@@ -550,10 +553,15 @@ public final class LeviaramCombatGameTests {
 
         /** Fills a box with stone and returns the blocks it replaced. */
         Map<BlockPos, BlockState> replace(BlockPos from, BlockPos to) {
+            return fill(from, to, Blocks.STONE.defaultBlockState());
+        }
+
+        /** Fills a box with a block and returns the blocks it replaced. */
+        Map<BlockPos, BlockState> fill(BlockPos from, BlockPos to, BlockState state) {
             Map<BlockPos, BlockState> replaced = new HashMap<>();
             for (BlockPos pos : BlockPos.betweenClosed(from, to)) {
                 replaced.put(pos.immutable(), level.getBlockState(pos));
-                setBlock(pos, Blocks.STONE.defaultBlockState());
+                setBlock(pos, state);
             }
             return replaced;
         }

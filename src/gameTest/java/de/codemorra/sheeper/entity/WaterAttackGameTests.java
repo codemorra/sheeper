@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.Blocks;
  */
 public final class WaterAttackGameTests {
     private static final int PAUSE_TICKS = 4;
+    private static final int SHOT_PAUSE_TICKS = 15;
     private static final int SEARCH_TICKS = 20;
     private static final int MINES_RECOVERY_TICKS = 7;
 
@@ -39,6 +40,7 @@ public final class WaterAttackGameTests {
         c.set(WaterSheeperConfig.WATER_PROJECTILE_SHOTS_MIN, 2);
         c.set(WaterSheeperConfig.WATER_PROJECTILE_SHOTS_MAX, 1);
         c.set(WaterSheeperConfig.WATER_PROJECTILE_INTERVAL, 0.5D);
+        c.set(WaterSheeperConfig.WATER_PROJECTILE_RECOVERY, SHOT_PAUSE_TICKS / 20.0D);
         c.set(WaterSheeperConfig.WATER_TARGET_SEARCH, SEARCH_TICKS / 20.0D);
         c.set(WaterSheeperConfig.WATER_BEAM_PREPARATION, 0.1D);
         c.set(WaterSheeperConfig.WATER_BEAM_DURATION_MIN, 0.5D);
@@ -61,8 +63,12 @@ public final class WaterAttackGameTests {
         Fight fight = new Fight(c, boss, first, second);
         fight.awaitEvents(1);
         fight.reload();
-        fight.awaitEvents(3);
+        fight.awaitEvents(2);
+        fight.reload();
+        int waited = fight.awaitEvents(3);
         c.expect(fight.attack.isBeamActive(), "The beam must follow the last shot: " + fight.events);
+        c.expect(waited == SHOT_PAUSE_TICKS, "The beam must wait " + SHOT_PAUSE_TICKS
+                + " ticks after the last shot, also across a reload, waited " + waited);
         fight.reload();
         c.expect(fight.attack.isBeamActive(), "Reload must keep a running beam");
         fight.awaitComplete();
