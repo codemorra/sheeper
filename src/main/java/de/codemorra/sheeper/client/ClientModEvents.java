@@ -28,6 +28,7 @@ import de.codemorra.sheeper.client.renderer.LightningStrikeRenderer;
 import de.codemorra.sheeper.client.renderer.RainbowLightningBoltRenderer;
 import de.codemorra.sheeper.client.renderer.SheeperRenderer;
 import de.codemorra.sheeper.client.renderer.WaterProjectileRenderer;
+import de.codemorra.sheeper.client.renderer.WaterSheeperRenderer;
 import de.codemorra.sheeper.client.renderer.PrimedSheeperWoolRenderer;
 import de.codemorra.sheeper.client.renderer.layer.PlayerMuttonTintLayer;
 import de.codemorra.sheeper.client.particle.ArenaBubbleParticle;
@@ -176,6 +177,7 @@ public class ClientModEvents {
         event.registerBlockEntityRenderer(ModBlockEntities.ARENA_BARRIER.get(), ArenaBarrierRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.ARENA_ALTAR.get(), ArenaAltarRenderer::new);
         event.registerEntityRenderer(ModEntities.LAVA_SHEEPER.get(), LavaSheeperRenderer::new);
+        event.registerEntityRenderer(ModEntities.WATER_SHEEPER.get(), WaterSheeperRenderer::new);
         event.registerEntityRenderer(ModEntities.LAVA_PROJECTILE.get(), LavaProjectileRenderer::new);
         event.registerEntityRenderer(ModEntities.LIGHTNING_SHEEPER.get(), ElementalSheeperRenderer::new);
         event.registerEntityRenderer(ModEntities.LIGHTNING_STRIKE.get(), LightningStrikeRenderer::new);

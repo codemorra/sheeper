@@ -9,6 +9,7 @@ import de.codemorra.sheeper.entity.LeviaramEntity;
 import de.codemorra.sheeper.entity.LightningSheeperEntity;
 import de.codemorra.sheeper.entity.LightningStrikeEffect;
 import de.codemorra.sheeper.entity.WaterProjectile;
+import de.codemorra.sheeper.entity.WaterSheeperEntity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -47,6 +48,13 @@ public class ModEntities {
                     .fireImmune()
                     .clientTrackingRange(10)
                     .build(SheeperMod.MODID + ":lava_sheeper"));
+
+    public static final RegistryObject<EntityType<WaterSheeperEntity>> WATER_SHEEPER = ENTITY_TYPES.register(
+            "water_sheeper", () -> EntityType.Builder.<WaterSheeperEntity>of(
+                    WaterSheeperEntity::new, MobCategory.MONSTER)
+                    .sized(EntityType.SHEEP.getWidth(), EntityType.SHEEP.getHeight())
+                    .clientTrackingRange(10)
+                    .build(SheeperMod.MODID + ":water_sheeper"));
 
     public static final RegistryObject<EntityType<LavaProjectile>> LAVA_PROJECTILE = ENTITY_TYPES.register(
             "lava_projectile", () -> EntityType.Builder.<LavaProjectile>of(LavaProjectile::new, MobCategory.MISC)

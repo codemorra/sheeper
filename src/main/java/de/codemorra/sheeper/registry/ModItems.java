@@ -46,6 +46,10 @@ public class ModItems {
             () -> new ForgeSpawnEggItem(ModEntities.LAVA_SHEEPER, 0x39211C, 0xF57C23,
                     new Item.Properties().tab(ModCreativeTabs.SHEEPER)));
 
+    public static final RegistryObject<ForgeSpawnEggItem> WATER_SHEEPER_SPAWN_EGG = ITEMS.register("water_sheeper_spawn_egg",
+            () -> new ForgeSpawnEggItem(ModEntities.WATER_SHEEPER, 0x1D5C8F, 0x7FE0F0,
+                    new Item.Properties().tab(ModCreativeTabs.SHEEPER)));
+
     /** Rare drop of the Lava Sheeper; survives fire and lava like netherite. */
     public static final RegistryObject<Item> LAVA_CORE = ITEMS.register("lava_core",
             () -> new ElementalCoreItem(ArenaPortalBlock.Type.LAVA, new Item.Properties().fireResistant().tab(ModCreativeTabs.SHEEPER)));
