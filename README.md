@@ -45,9 +45,9 @@ Each boss has an elemental appearance and its own health bar, size, and health s
 - Both bosses dodge incoming projectiles when they have time and room to react.
 - The boss bar is purple in void layouts and pink in rainbow layouts, otherwise in the boss's own color.
 
-Leviaram fights in an arena of its element. Summoned in a water arena that is ready and has no living boss, it starts that arena's encounter and its fight at once; anywhere else, also in the portal hall, it is removed at once, and nearby operators see the reason in the chat. With nobody to fight, for example only players in Creative, it waits for its next fight instead. Defeating it wins the arena; until the portal then collapses, another summon starts a new encounter there.
+Leviaram fights in an arena of its element. Summoned in a water arena that is ready and has no living boss, it starts that arena's encounter and its fight at once; anywhere else, also in the portal temple, it is removed at once, and nearby operators see the reason in the chat. With nobody to fight, for example only players in Creative, it waits for its next fight instead. Defeating it wins the arena; until the portal then collapses, another summon starts a new encounter there.
 
-- **Rest zone:** the portal hall behind the barrier. Players there are safe and not in the fight; a player still touching the barrier is.
+- **Rest zone:** the portal temple behind the barrier. Players there are safe and not in the fight; a player still touching the barrier is.
 - **Entry window:** for 30 seconds from the fight start new players may join. Afterwards only the players in the fight stay in, and nobody else can enter. A player who leaves the running fight, by the barrier, the return portal, logging out, or a [rescue](#rescue-instead-of-death), stays out until it ends.
 - **Barrier:** invisible and without effect while no fight runs. During a fight it shows as fog: lighter to players who may still join, denser to everyone else. Fighters pass outwards slowed; players shut out cannot pass inwards. Near the barrier a fighter is warned that leaving locks them out.
 - **Recovery:** when every fighter has left, entry locks at once. The boss swims back to its home zone, the middle of its layout, and heals. Entry reopens once it is there and fully healed, at least 5 seconds later.
@@ -108,7 +108,9 @@ An elemental core opens an arena of its element in the dimension `sheeper:arenas
 | --- | --- |
 | Lava Core | fire charge |
 | Lightning Core (`sheeper:lightning_core`) | dark violet storm surface struck by a harmless bolt, thunder crack |
-| Water Core (`sheeper:water_core`) | translucent blue-green surface with bubbles, splash |
+| Water Core (`sheeper:water_core`) | blue-green surface with bubbles, splash |
+
+The surfaces are translucent.
 
 Lightning and Water Cores are for now only in the Creative tab or by command, for example `/give @s sheeper:water_core`.
 
@@ -207,12 +209,13 @@ The void has neither clouds nor rain, so only `wind` and `storm` change it. Each
 
 Settings are under `[arena]` in `<world>/serverconfig/sheeper/water.toml`. Water arenas are flooded with real water. Their depth, from the surface to the deepest floor, is drawn from `arena.randomMinWaterDepthBlocks` to `arena.randomMaxWaterDepthBlocks` (20–32). Codes end with the depth and the air vent density, for example `Riff@12000@reef@24@50`.
 
-- **Reef**: a lagoon in a rock shell under a vaulted roof on pillars, open to the sky in a few holes, with corals, kelp, and seagrass around a sandy clearing. The portal hall opens onto the water at the waterline.
-- **Sunken hall**: a flooded ruin of stone bricks, calcite, and aged copper with pillars, fallen pillars, a few air pockets under the ceiling, and a sunken fountain ring. The portal hall lies halfway down the water behind a dry opening.
-- **Grotto**: a flooded cave of chambers under a hanging rock ceiling, with pillars, dripstone, a few air domes, and a ring of boulders, lit only by glow lichen, sea pickles, and glow berries. The portal hall lies halfway down the water behind a dry opening.
-- **Void**: open water with no surface, where small plateaus of dark rock with a seabed float in the lower half. A ring of water around it darkens into pitch black; in its outer five blocks players in Survival or Adventure drown at once, whatever protects their breath, and are [rescued](#rescue-instead-of-death) to the portal hall; an invisible wall closes it off. Sheeper mobs stop at the arena's edge. The portal hall lies in a floating rock at the edge, with a flooded stairway into the water.
+- **Reef**: a lagoon in a rock shell under a vaulted roof on pillars, open to the sky in a few holes, with corals, kelp, and seagrass around a sandy clearing. The portal temple opens onto the water at the waterline.
+- **Sunken hall**: a flooded ruin of stone bricks, calcite, and aged copper with pillars, fallen pillars, a few air pockets under the ceiling, and a sunken fountain ring. The portal temple lies halfway down the water behind a dry opening.
+- **Grotto**: a flooded cave of chambers under a hanging rock ceiling, with pillars, dripstone, a few air domes, and a ring of boulders, lit only by glow lichen, sea pickles, and glow berries. The portal temple lies halfway down the water behind a dry opening.
+- **Void**: open water with no surface, where small plateaus of dark rock and obsidian with a seabed float in the lower half. A ring of water around it darkens into pitch black; in its outer five blocks players in Survival or Adventure drown at once, whatever protects their breath, and are [rescued](#rescue-instead-of-death) to the portal temple; an invisible wall closes it off. Sheeper mobs stop at the arena's edge. The portal temple lies in a floating rock at the edge, with a flooded stairway into the water.
 - **Rainbow**: the grotto built of wool (see [Rainbow layouts](#rainbow-layouts)), with bright blue water, pillars and boulders in rainbow bands, and wool posts instead of dripstone.
 
+- The portal lies at the end of a temple in ruins, built of its layout's blocks: a corridor with candles in niches, a hall with two flights of stairs, and a second corridor. The seed decides what has crumbled; the way through always stays clear.
 - Nobody can climb out of the water except by the way to the portal.
 - Under water every player sees 64 blocks at once; in the void, up to the render distance.
 - `arena.environment.airSupplySeconds`: how long a full air bar lasts (default 40, vanilla 15; applies at once).
@@ -222,11 +225,11 @@ The reef is clear and blue-green with shafts of daylight through its roof, the h
 
 ### Rainbow layouts
 
-Every element has a rainbow layout based on one of its others. Every surface is arena wool in large patches of all sixteen colors; rock formations, pillars, and boulders are stacked in rainbow bands, and bridges, stairs, and railings are wool slabs, stairs, and walls. Arena wool looks and sounds like wool but never burns and cannot be mined or obtained. Lava, water, geysers, light sources, and the portal keep their look; the air vents' bubbles rise in all colors. All three share a portal hall of colored wool.
+Every element has a rainbow layout based on one of its others. Every surface is arena wool in large patches of all sixteen colors; rock formations, pillars, and boulders are stacked in rainbow bands, and bridges, stairs, and railings are wool slabs, stairs, and walls. Arena wool looks and sounds like wool but never burns and cannot be mined or obtained. Lava, water, geysers, light sources, and the portal keep their look; the air vents' bubbles rise in all colors. The portal cave is of colored wool too: a hall for lava and lightning, a temple in ruins for water.
 
 - Color streaks reshape across a cloudless sky, with a sheep's head in changing wool colors as the sun.
 - The haze, and under water the water fog, cycle through the rainbow.
-- A cheerful note block melody plays in the arena (a calmer one in the portal hall) in the ambient sound category and pauses the game's music.
+- A cheerful note block melody plays in the arena (a calmer one in the portal cave) in the ambient sound category and pauses the game's music.
 
 ## Visuals and shader packs
 
