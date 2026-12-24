@@ -5,8 +5,9 @@ import java.util.List;
 import java.util.SplittableRandom;
 
 /**
- * The damage of a {@link PortalTemple}, different for every seed: a few holes in its walls and ceilings, floor blocks and one flight of
- * stairs worn down to slabs and stairs, rubble and candles that are gone or burnt out. Positions are the plan's rows, lateral positions and heights.
+ * The damage of a {@link PortalTemple}, different for every seed: a few holes in its walls and ceilings, floor blocks
+ * and one flight of stairs worn down to slabs and stairs, rubble and candles that are gone or burnt out. Positions are
+ * the plan's rows, lateral positions and heights.
  * <p>
  * The mouth with its barrier, the landing before the portal, the chest's place and a way between them stay whole:
  * the middle of both corridors, the half of the hall with the other flight, and that flight. Holes lie within the
@@ -128,7 +129,8 @@ final class PortalTempleDecay {
                     int lateral = left ? PortalTemple.left(r) - 1 - depth : PortalTemple.right(r) + 1 + depth;
                     for (int h = height - reach; h <= height + reach; h++) {
                         double away = (r - row) * (r - row) + (h - height) * (h - height) + 1.5 * depth * depth;
-                        if (away + random.nextDouble() * 0.8 <= radius * radius && fallen < MAX_FALLEN && mayFall(r, lateral, h)
+                        if (away + random.nextDouble() * 0.8 <= radius * radius && fallen < MAX_FALLEN
+                                && mayFall(r, lateral, h)
                                 && (depth == 0 || isGap(r, left ? lateral + 1 : lateral - 1, h))) {
                             gap[r][lateral - LEFT][h] = true;
                             fallen++;

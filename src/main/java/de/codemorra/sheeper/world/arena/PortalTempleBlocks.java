@@ -2,6 +2,7 @@ package de.codemorra.sheeper.world.arena;
 
 import javax.annotation.Nullable;
 
+import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -15,7 +16,8 @@ import net.minecraft.world.level.block.state.properties.SlabType;
 
 /**
  * Gives the {@link PortalTemple} of a layout and its {@link PortalTempleDecay} their blocks, in the layout's
- * coordinates. The masonry follows the undamaged plan, so the layout's rough rock shows in the holes.
+ * coordinates. The masonry follows the undamaged plan, so the layout's rough rock shows in the holes; only beside a hole
+ * in the ceiling the wall goes on.
  */
 final class PortalTempleBlocks {
     /** A cover grows where its noise, at this feature size, exceeds the value (test values). */
@@ -41,6 +43,16 @@ final class PortalTempleBlocks {
     /** Returns the masonry, floor or ceiling at a block outside the temple's air, or null where the layout's rock lies. */
     @Nullable
     Block rock(int x, int y, int z) {
+        Block block = plainRock(x, y, z);
+        if (block == null || !style.rainbow()) {
+            return block;
+        }
+        return ArenaColors.wool(isPilaster(row(x, z), layout.shape().lateral(x, z)) && touchesAir(x, y, z)
+                ? ArenaColors.band(y - entrance.caveFloor(), 1) : BasinArenaTemplate.rainbowColor(layout, x, y, z));
+    }
+
+    @Nullable
+    private Block plainRock(int x, int y, int z) {
         byte kind = layout.entranceAt(x, z);
         if (kind != LavaArenaEntrance.CAVE && kind != LavaArenaEntrance.CAVE_ROCK) {
             return null;
@@ -58,10 +70,10 @@ final class PortalTempleBlocks {
             return pick(style.ceiling(), x, y, z);
         }
         if (!touchesAir(x, y, z)) {
-            return null;
+            // The wall goes on behind a hole in the ceiling beside it.
+            return besideCeilingHole(x, y, z) ? pick(style.masonry(), x, y, z) : null;
         }
-        if (PortalTemple.isPilasterRow(row) && (lateral == -2 || lateral == 3)
-                || PortalTemple.isPier(row, lateral) && (lateral == -1 || lateral == 2)) {
+        if (isPilaster(row, lateral)) {
             return isWallEnd(x, y, z) ? style.capital() : style.pilaster();
         }
         return isBelowCeiling(x, y, z) ? style.band() : pick(style.masonry(), x, y, z);
@@ -77,16 +89,17 @@ final class PortalTempleBlocks {
             return Blocks.AIR.defaultBlockState();
         }
         if (rubble == PortalTempleDecay.SLAB) {
-            return style.slab().defaultBlockState();
+            return slab(x, y, z);
         }
         if (rubble == PortalTempleDecay.CEILING_SLAB) {
-            return style.slab().defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP);
+            return slab(x, y, z).setValue(SlabBlock.TYPE, SlabType.TOP);
         }
         if (rubble == PortalTempleDecay.BLOCK) {
-            return pick(style.masonry(), x, y, z).defaultBlockState();
+            return (style.rainbow() ? ArenaColors.wool(BasinArenaTemplate.rainbowColor(layout, x, y, z))
+                    : pick(style.masonry(), x, y, z)).defaultBlockState();
         }
         if (rubble >= PortalTempleDecay.STAIR) {
-            return style.stairs().defaultBlockState().setValue(StairBlock.FACING,
+            return stairs(x, y, z).setValue(StairBlock.FACING,
                     Direction.from2DDataValue(rubble - PortalTempleDecay.STAIR));
         }
         if (!PortalTemple.isAir(row, lateral, height)) {
@@ -96,10 +109,10 @@ final class PortalTempleBlocks {
             case PortalTemple.CANDLE -> pick(style.candles(), x, y, z).defaultBlockState()
                     .setValue(CandleBlock.CANDLES, 1 + (int) (layout.hash(x ^ (y << 20), z, 601) % 3))
                     .setValue(CandleBlock.LIT, rubble != PortalTempleDecay.BURNT_OUT);
-            case PortalTemple.STAIR -> style.stairs().defaultBlockState().setValue(StairBlock.FACING, inwards());
+            case PortalTemple.STAIR -> stairs(x, y, z).setValue(StairBlock.FACING, inwards());
             // Its closed side faces the corridor, so the ceiling rises behind it.
-            case PortalTemple.CEILING_STAIR -> style.stairs().defaultBlockState()
-                    .setValue(StairBlock.FACING, inwards().getOpposite()).setValue(StairBlock.HALF, Half.TOP);
+            case PortalTemple.CEILING_STAIR -> stairs(x, y, z).setValue(StairBlock.FACING, inwards().getOpposite())
+                    .setValue(StairBlock.HALF, Half.TOP);
             default -> growth(x, y, z, row, lateral);
         };
     }
@@ -127,7 +140,23 @@ final class PortalTempleBlocks {
         }
         return style.ceilingCover() != null && !entrance.isCaveAir(x, y + 1, z)
                 && layout.noise(604, x / COVER_SCALE, z / COVER_SCALE) > CEILING_COVER_FROM
-                ? style.ceilingCover().defaultBlockState() : air;
+                ? style.ceilingCover() : air;
+    }
+
+    private BlockState stairs(int x, int y, int z) {
+        return (style.rainbow() ? ModBlocks.getArenaWoolStairs(BasinArenaTemplate.rainbowColor(layout, x, y, z))
+                : style.stairs()).defaultBlockState();
+    }
+
+    private BlockState slab(int x, int y, int z) {
+        return (style.rainbow() ? ModBlocks.getArenaWoolSlab(BasinArenaTemplate.rainbowColor(layout, x, y, z))
+                : style.slab()).defaultBlockState();
+    }
+
+    /** Returns whether a column of rock is a pilaster or one of the pier's edges. */
+    private static boolean isPilaster(int row, int lateral) {
+        return PortalTemple.isPilasterRow(row) && (lateral == -2 || lateral == 3)
+                || PortalTemple.isPier(row, lateral) && (lateral == -1 || lateral == 2);
     }
 
     /** Returns whether a block belongs to the undamaged temple's air. */
@@ -147,6 +176,19 @@ final class PortalTempleBlocks {
     private boolean touchesAir(int x, int y, int z) {
         for (Direction side : Direction.values()) {
             if (isPlannedAir(x + side.getStepX(), y + side.getStepY(), z + side.getStepZ())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean besideCeilingHole(int x, int y, int z) {
+        int height = y - entrance.caveFloor();
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            int row = row(x + side.getStepX(), z + side.getStepZ());
+            int lateral = layout.shape().lateral(x + side.getStepX(), z + side.getStepZ());
+            if (height == PortalTemple.roomTop(row) + 1 && PortalTemple.isOpen(row, lateral)
+                    && !PortalTemple.isNiche(row, lateral) && decay.isGap(row, lateral, height)) {
                 return true;
             }
         }

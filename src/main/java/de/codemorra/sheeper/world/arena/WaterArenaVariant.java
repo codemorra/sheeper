@@ -26,27 +26,27 @@ public enum WaterArenaVariant {
             new BasinFeatures(false, false, false, false, true, false, false, true).withPortalTemple()),
     /**
      * A flooded, ruined hall of stone bricks, calcite and aged copper: pillars on a grid of bays under a ceiling on the
-     * water with a few broken pockets of air, a sunken fountain ring in the middle; the gallery behind one short side
-     * lies halfway down the water, reached through a dry opening in the wall, one block of land before its barrier.
+     * water with a few broken pockets of air, a sunken fountain ring in the middle; the portal temple behind one short
+     * side lies halfway down the water, reached through a dry opening in the wall, one block of land before its barrier.
      */
     HALL("water_hall", ArenaBiomes.WATER_HALL, 0xd9db7765c4788a3aL,
-            // The basin's outline with its portal hall raised in the rock; only the hall and the axis are used.
-            new BasinFeatures(false, false, true, false, true, false, false, true)),
+            // The basin's outline with its portal temple raised in the rock; only the temple and the axis are used.
+            new BasinFeatures(false, false, true, false, true, false, false, true).withPortalTemple()),
     /**
      * A flooded, closed cave of chambers under a rock ceiling hanging into the water, with pillars, dripstone, a few
-     * domes of air and a ring of boulders and dripstone around the middle, lit only by glowing blocks; the gallery
-     * behind it lies halfway down the water, reached through a dry opening in the cave wall before its barrier.
+     * domes of air and a ring of boulders and dripstone around the middle, lit only by glowing blocks; the portal
+     * temple behind it lies halfway down the water, reached through a dry opening in the cave wall before its barrier.
      */
     GROTTO("water_grotto", ArenaBiomes.WATER_GROTTO, 0xebe6162603b4b8fdL,
-            // The basin's outline with its portal hall raised in the rock; only the hall and the axis are used.
-            new BasinFeatures(false, false, true, false, true, false, false, true)),
+            // The basin's outline with its portal temple raised in the rock; only the temple and the axis are used.
+            new BasinFeatures(false, false, true, false, true, false, false, true).withPortalTemple()),
     /**
      * The grotto in rainbow colours: its cave of arena wool in large colour patches, pillars, boulders, stalactites and
      * stalagmites in rainbow bands, without seagrass or kelp; its glowing blocks stay, the water is bluer.
      */
     RAINBOW("water_rainbow", ArenaBiomes.WATER_RAINBOW, 0x9d8d948f3052f07bL,
             // As the grotto, on whose cave it builds.
-            new BasinFeatures(false, false, true, false, true, false, false, true)),
+            new BasinFeatures(false, false, true, false, true, false, false, true).withPortalTemple()),
     /**
      * A round arena flooded from floor to ceiling, with small floating plateaus over its lower half, inside a ring of
      * water that darkens into black and drowns, enclosed by barriers; the void's floating rock with its shrine stands
