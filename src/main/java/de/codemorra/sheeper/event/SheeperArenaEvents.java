@@ -1,6 +1,7 @@
 package de.codemorra.sheeper.event;
 
 import de.codemorra.sheeper.entity.ElementalBossCore;
+import de.codemorra.sheeper.entity.WaterSheeperEntity;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.world.arena.ArenaBosses;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
@@ -17,6 +18,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.event.CommandEvent;
 import net.minecraftforge.event.TickEvent;
@@ -121,10 +123,12 @@ public final class SheeperArenaEvents {
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onBossDeath(LivingDeathEvent event) {
+    public static void onArenaMobDeath(LivingDeathEvent event) {
         var entity = event.getEntity();
         if (entity.level instanceof ServerLevel level && SheeperArenas.DIMENSION.equals(level.dimension())) {
-            ArenaSlots.get(level).recordVictory(level, entity.getUUID());
+            ArenaSlots slots = ArenaSlots.get(level);
+            slots.recordVictory(level, entity.getUUID());
+            slots.recordPreRoundDeath(entity.getUUID());
         }
     }
 
@@ -134,13 +138,22 @@ public final class SheeperArenaEvents {
             return;
         }
         if (event.loadedFromDisk() && SheeperArenas.DIMENSION.equals(level.dimension())
-                && ArenaSlots.get(level).isDefeatedBoss(event.getEntity().getUUID())
+                && isOutlived(ArenaSlots.get(level), event.getEntity())
                 || !ArenaBosses.admits(level, event.getEntity(), event.loadedFromDisk())) {
             event.setCanceled(true);
             // Forge still calls onAddedToWorld for a refused chunk entity; marking it removed keeps it out of the
             // loaded bosses.
             event.getEntity().discard();
         }
+    }
+
+    /**
+     * Returns whether an entity from a saved chunk has already died or been removed: the chunk may be older than the
+     * arena data, for example after a crash, or was not loaded when the round of regular mobs ended.
+     */
+    private static boolean isOutlived(ArenaSlots slots, Entity entity) {
+        return slots.isDefeatedBoss(entity.getUUID())
+                || entity instanceof WaterSheeperEntity mob && mob.isOfPreRound() && !slots.isInPreRound(mob.getUUID());
     }
 
     @SubscribeEvent

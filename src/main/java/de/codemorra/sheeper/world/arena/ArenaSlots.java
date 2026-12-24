@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -87,7 +88,7 @@ public final class ArenaSlots extends SavedData {
             return BoundingBox.fromCorners(min, max);
         }
 
-        private boolean covers(BlockPos pos) {
+        boolean covers(BlockPos pos) {
             return pos.getX() >= min.getX() && pos.getX() <= max.getX()
                     && pos.getY() >= min.getY() && pos.getY() <= max.getY()
                     && pos.getZ() >= min.getZ() && pos.getZ() <= max.getZ();
@@ -275,13 +276,20 @@ public final class ArenaSlots extends SavedData {
         }
         // The entity is stored separately from the slot. Flush it before committing its UUID.
         level.save(null, true, false);
+        // A boss summoned early ends the round of regular mobs; those in unloaded chunks are refused when they load.
+        ArenaPreRound preRound = slot.preRound;
+        slot.preRound = null;
         // The boss's appearance starts its fight.
         slot.entry = ArenaEntry.fightingFrom(ArenaConfig.entryWindowTicks());
         try {
             saveEncounter(level, slot, new ArenaEncounter(bossId, ArenaEncounter.Phase.ACTIVE, 0));
         } catch (IllegalStateException failure) {
             slot.entry = null;
+            slot.preRound = preRound;
             throw failure;
+        }
+        if (preRound != null) {
+            preRound.alive().keySet().stream().map(level::getEntity).filter(Objects::nonNull).forEach(Entity::discard);
         }
         if (previous != null) {
             bosses.remove(previous.bossId());
@@ -289,6 +297,48 @@ public final class ArenaSlots extends SavedData {
         }
         bosses.put(bossId, slot);
         return true;
+    }
+
+    /**
+     * Starts the round of regular mobs of a ready arena with the arrival of its first player. An arena has only one
+     * round: nothing happens while it runs and once the arena has had a boss.
+     */
+    void startPreRound(ServerLevel level, Reservation reservation) {
+        Slot slot = current(reservation).orElse(null);
+        if (slot != null && slot.state == State.READY && slot.preRound == null && slot.encounter == null) {
+            slot.preRound = ArenaPreRounds.create(reservation.element(), slot.placement(), level.random);
+            setDirty();
+        }
+    }
+
+    /** Returns the running round of regular mobs of an arena; read it only. */
+    public Optional<ArenaPreRound> preRound(Reservation reservation) {
+        return current(reservation).map(slot -> slot.preRound);
+    }
+
+    /** Returns whether a mob belongs to the living ones of a running round; also true while the data is unreadable. */
+    public boolean isInPreRound(UUID mob) {
+        return !readable || slots.values().stream().anyMatch(slot -> slot.preRound != null
+                && slot.preRound.contains(mob));
+    }
+
+    /** Counts a killed mob if it belongs to the running round of an arena. */
+    public void recordPreRoundDeath(UUID mob) {
+        for (Slot slot : slots.values()) {
+            if (slot.preRound != null && slot.preRound.remove(mob)) {
+                setDirty();
+            }
+        }
+    }
+
+    private void tickPreRounds(ServerLevel level) {
+        // The boss's appearance saves the level and ends its arena's round.
+        for (Slot slot : List.copyOf(slots.values())) {
+            if (slot.preRound != null && slot.state == State.READY
+                    && ArenaPreRounds.tick(level, this, slot.reservation, slot.preRound)) {
+                setDirty();
+            }
+        }
     }
 
     /** Records a registered boss's defeat and opens its return window once. */
@@ -685,6 +735,7 @@ public final class ArenaSlots extends SavedData {
             tickCleanup(level);
         }
         tickClosingEncounters(level);
+        tickPreRounds(level);
         tickEntries(level);
         tickStorms(level);
     }
@@ -843,6 +894,8 @@ public final class ArenaSlots extends SavedData {
         private ArenaEncounter encounter;
         // The entry rules of a running encounter; null without one and after victory.
         private ArenaEntry entry;
+        // The round of regular mobs before the first boss; null before the first player and once a boss came.
+        private ArenaPreRound preRound;
         private State state = State.FREE;
         private LightningArenaWeather weather = LightningArenaWeather.SUNNY;
         private int progress;
@@ -861,6 +914,7 @@ public final class ArenaSlots extends SavedData {
             cleanup = null;
             encounter = null;
             entry = null;
+            preRound = null;
             progress = 0;
             cursor = 0;
         }
@@ -906,6 +960,9 @@ public final class ArenaSlots extends SavedData {
                 if (entry != null) {
                     tag.put("Entry", entry.save());
                 }
+                if (preRound != null) {
+                    tag.put("PreRound", preRound.save());
+                }
             }
             return tag;
         }
@@ -934,6 +991,12 @@ public final class ArenaSlots extends SavedData {
                     if (slot.weather == null) {
                         throw new IllegalArgumentException("Invalid saved arena weather");
                     }
+                }
+                if (tag.contains("PreRound", Tag.TAG_COMPOUND)) {
+                    if (slot.state == State.BUILDING || tag.contains("Encounter", Tag.TAG_COMPOUND)) {
+                        throw new IllegalArgumentException("Round of regular mobs in an unfinished arena or beside a boss");
+                    }
+                    slot.preRound = ArenaPreRound.load(tag.getCompound("PreRound"));
                 }
                 if (tag.contains("Encounter", Tag.TAG_COMPOUND)) {
                     if (slot.state == State.BUILDING) {

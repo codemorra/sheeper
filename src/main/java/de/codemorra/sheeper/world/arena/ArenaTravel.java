@@ -98,6 +98,7 @@ public final class ArenaTravel {
             return;
         }
         ArenaLayoutUnlocks.unlock(player, reservation);
+        slots.startPreRound(arenas, reservation);
     }
 
     /**

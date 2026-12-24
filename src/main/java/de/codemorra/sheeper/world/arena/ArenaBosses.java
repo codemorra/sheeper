@@ -7,8 +7,10 @@ import javax.annotation.Nullable;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.entity.LeviaramEntity;
+import de.codemorra.sheeper.registry.ModEntities;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -215,6 +217,33 @@ public final class ArenaBosses {
             tellOperators(level, boss, refusal);
         }
         return refusal == null;
+    }
+
+    /**
+     * Brings Leviaram to its arena after the round of regular mobs, as near to a position as its body fits. Failures are
+     * only logged, since nobody has asked for the boss.
+     *
+     * @param pos a position in the loaded water of a ready water arena
+     * @return whether the boss has come and its encounter runs
+     */
+    static boolean spawnLeviaram(ServerLevel level, BlockPos pos) {
+        LeviaramEntity boss = ModEntities.LEVIARAM.get().create(level);
+        boss.setPos(Vec3.atBottomCenterOf(pos));
+        Vec3 position = placeInWater(level, boss);
+        Refusal refusal = Refusal.NO_ROOM;
+        if (position != null) {
+            boss.setPos(position);
+            refusal = refusal(level, boss, element(boss), false);
+            if (refusal == null && level.addFreshEntity(boss)) {
+                if (startEncounter(level, boss)) {
+                    return true;
+                }
+                boss.discard();
+            }
+        }
+        SheeperMod.LOGGER.warn("Leviaram could not come to its arena at {}: {}", pos,
+                refusal == null ? "its encounter did not start" : refusal);
+        return false;
     }
 
     private static boolean startEncounter(ServerLevel level, LivingEntity boss) {
