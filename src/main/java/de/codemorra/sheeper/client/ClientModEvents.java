@@ -155,6 +155,8 @@ public class ClientModEvents {
     public static void registerOverlays(RegisterGuiOverlaysEvent event) {
         event.registerAbove(VanillaGuiOverlay.VIGNETTE.id(), "quicksand", QuicksandScreenOverlay::render);
         event.registerAbove(VanillaGuiOverlay.VIGNETTE.id(), "mutton_tint", MuttonScreenOverlay::render);
+        event.registerAbove(VanillaGuiOverlay.RECORD_OVERLAY.id(), "portal_inscription",
+                PortalInscriptionOverlay::render);
     }
 
     /**
