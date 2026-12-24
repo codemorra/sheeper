@@ -16,7 +16,7 @@ import net.minecraft.nbt.Tag;
  * admitted. A player who leaves the running fight stays out until it ends. When every admitted player has left, entry
  * locks until the boss is back in its home zone, has recovered fully and at least {@link #MIN_LOCK_TICKS} have passed,
  * which resets the rules to waiting. Without recovery the rules return to waiting at once, so the arena never stays
- * locked.
+ * locked. A fight that nobody has joined, for example after a summon in creative mode, returns to waiting as well.
  */
 public final class ArenaEntry {
     /** A window that never ends, for a disabled entry window. */
@@ -173,8 +173,9 @@ public final class ArenaEntry {
             }
         }
         if (admitted.isEmpty()) {
-            this.windowTicks = 0;
-            if (recoveryEnabled) {
+            // With nobody having joined there is no fight to recover from, and no player to lock out.
+            if (recoveryEnabled && joinedCount() > 0) {
+                this.windowTicks = 0;
                 stage = Stage.RECOVERING;
                 lockTicks = 0;
             } else {
