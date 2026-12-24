@@ -30,11 +30,24 @@ Settings in `lava.toml`: health, follow range, and speed under `[mob]`, the atta
 
 A Lava Sheeper killed by a player rarely drops a Lava Core (`sheeper:lava_core`), which opens a [lava arena](#arenas). The chance is `mob.drops.coreChancePercent` (default 5) plus `mob.drops.coreLootingBonusPercent` per Looting level (default 2), at most 100 percent, for mobs that die afterwards. The core is fire- and lava-resistant, stacks to 64, and has no recipe.
 
+## Water Sheeper
+
+- Spawn it with its spawn egg or `/summon sheeper:water_sheeper`. It is hostile, sheep-sized, never drowns, and swims as freely as it walks on land. A fresh [water arena](#water-arenas) starts with a round of them.
+- It pursues players, then circles and fires weak water shots with a slight knockback when it has a clear line.
+- It does not back away. If you stay right beside it, it pushes you away without damage.
+- In void and rainbow arenas it takes on their colors.
+
+Settings in `water.toml`: health, follow range, and speed under `[mob]`, the shot under `[mob.attacks.projectile]`, the push under `[mob.attacks.pushback]` (`radiusBlocks = 0` disables it).
+
+### Water Core
+
+A Water Sheeper killed by a player rarely drops a Water Core (`sheeper:water_core`), which opens a [water arena](#arenas). The chance settings and defaults are those of the [Lava Core](#lava-core), in `water.toml`. The Water Sheepers that a water arena starts with never drop one.
+
 ## Elemental bosses
 
 | Boss | Summon command | Where |
 | --- | --- | --- |
-| Water: [Leviaram, King of the Abyss](#leviaram-king-of-the-abyss) | `/summon sheeper:leviaram` | Only inside a ready [water arena](#arenas) |
+| Water: [Leviaram, King of the Abyss](#leviaram-king-of-the-abyss) | `/summon sheeper:leviaram`; comes by itself in a fresh water arena | Only inside a ready [water arena](#arenas) |
 | Lightning | `/summon sheeper:lightning_sheeper` | Anywhere; builds a local arena |
 
 Each boss has an elemental appearance and its own health bar, size, and health settings. Shared fight rules:
@@ -46,6 +59,16 @@ Each boss has an elemental appearance and its own health bar, size, and health s
 - The boss bar is purple in void layouts and pink in rainbow layouts, otherwise in the boss's own color.
 
 Leviaram fights in an arena of its element. Summoned in a water arena that is ready and has no living boss, it starts that arena's encounter and its fight at once; anywhere else, also in the portal temple, it is removed at once, and nearby operators see the reason in the chat. With nobody to fight, for example only players in Creative, it waits for its next fight instead. Defeating it wins the arena; until the portal then collapses, another summon starts a new encounter there.
+
+A fresh water arena brings Leviaram by itself, once:
+
+1. **Water Sheepers:** when the first player arrives, six Water Sheepers (`boss.preRound.mobCount` in `water.toml`, 0–20) are spread over the arena. No fight runs yet, so everyone may come and go.
+2. **Vortex:** with every one gone, a harmless vortex of bubbles in the middle grows. After every kill Leviaram screams in the distance, louder each time.
+3. **Appearance:** once all are gone and a player is outside the portal temple, the vortex swells, fills the players' air, pulls them to the middle, and turns them around the boss as it takes shape. Then it bursts and pushes them away. None of this hurts, and the boss is invulnerable until it is over. The entry window already runs.
+
+Summoning Leviaram during the round ends it and skips the appearance.
+
+The rules of its fight:
 
 - **Rest zone:** the portal temple behind the barrier. Players there are safe and not in the fight; a player still touching the barrier is.
 - **Entry window:** for 30 seconds from the fight start new players may join. Afterwards only the players in the fight stay in, and nobody else can enter. A player who leaves the running fight, by the barrier, the return portal, logging out, or a [rescue](#rescue-instead-of-death), stays out until it ends.
@@ -112,7 +135,7 @@ An elemental core opens an arena of its element in the dimension `sheeper:arenas
 
 The surfaces are translucent.
 
-Lightning and Water Cores are for now only in the Creative tab or by command, for example `/give @s sheeper:water_core`.
+Lava and Water Cores drop from [Lava](#lava-core) and [Water Sheepers](#water-core). Lightning Cores are for now only in the Creative tab or by command, for example `/give @s sheeper:lightning_core`.
 
 Players using the same portal share its arena and return next to it. They arrive in a portal cave in front of a return portal. A fog veil seals the cave: players pass slowly, mobs and projectiles stay out. Operators can return stuck players with `/sheeper arena return <targets>`.
 
@@ -266,7 +289,7 @@ With a shader pack (not OptiFine's internal shader):
 | `<world>/serverconfig/sheeper/general.toml` | Regular Sheeper, spawning, breeding, wool, carpets, and mutton |
 | `<world>/serverconfig/sheeper/arenas.toml` | Rules shared by all arenas: special layout share, layout unlocks, limiting configured cores to the random ranges, the rescue in hardcore worlds and from `/kill` (`arena.rescue.hardcoreEnabled`, `arena.rescue.killCommandEnabled`), the bosses' entry window (`boss.entryWindow.enabled`, `boss.entryWindow.seconds`) |
 | `<world>/serverconfig/sheeper/lava.toml` | Lava Sheeper; lava arena area, layouts, lava forms, and geysers |
-| `<world>/serverconfig/sheeper/water.toml` | Water boss with its body (`boss.body`: severing the tail and its effect on speed), attacks (`boss.attacks`: number of attacks between two special attacks, special attacks on or off), recovery, and health scaling (`boss.healthScaling.exceedHealthLimit` lifts the 1024 limit); water arena area, depth, layouts, air vents, and air supply |
+| `<world>/serverconfig/sheeper/water.toml` | Water Sheeper; the round of Water Sheepers before the boss (`boss.preRound`); water boss with its body (`boss.body`: severing the tail and its effect on speed), attacks (`boss.attacks`: number of attacks between two special attacks, special attacks on or off), recovery, and health scaling (`boss.healthScaling.exceedHealthLimit` lifts the 1024 limit); water arena area, depth, layouts, air vents, and air supply |
 | `<world>/serverconfig/sheeper/lightning.toml` | Lightning boss and its attacks; lightning arena area, layouts, water share, and quicksand |
 | `config/sheeper-client.toml` | Local visuals, particles, and sound volumes |
 
