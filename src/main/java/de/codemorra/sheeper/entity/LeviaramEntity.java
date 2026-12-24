@@ -170,7 +170,7 @@ public class LeviaramEntity extends ElementalBossEntity {
 
     public LeviaramEntity(EntityType<? extends LeviaramEntity> type, Level level) {
         super(type, level, Element.WATER);
-        moveControl = new WaterSwimMoveControl(this);
+        moveControl = new WaterSwimMoveControl(this, this::isInArenaWater, this::getSpeedFactor);
         getNavigation().setCanFloat(true);
         // This boss lives in water; ordinary mob water avoidance must not apply.
         setPathfindingMalus(BlockPathTypes.WATER, 0.0F);

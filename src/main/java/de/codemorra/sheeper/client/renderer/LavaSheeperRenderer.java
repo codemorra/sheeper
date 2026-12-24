@@ -1,7 +1,5 @@
 package de.codemorra.sheeper.client.renderer;
 
-import java.util.List;
-
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import de.codemorra.sheeper.client.renderer.layer.ElementalFleeceLayer;
@@ -49,7 +47,7 @@ public final class LavaSheeperRenderer extends MobRenderer<LavaSheeperEntity, Qu
     private static final float MAGMA_HEAD_ALPHA = MAGMA_BODY_ALPHA;
 
     public LavaSheeperRenderer(EntityRendererProvider.Context context) {
-        super(context, new LavaModel(context.bakeLayer(ModelLayers.SHEEP)) {
+        super(context, new TintedSheepModel<>(context.bakeLayer(ModelLayers.SHEEP)) {
             @Override
             public void renderToBuffer(PoseStack poses, VertexConsumer vertices, int light, int overlay,
                     float red, float green, float blue, float alpha) {
@@ -77,34 +75,12 @@ public final class LavaSheeperRenderer extends MobRenderer<LavaSheeperEntity, Qu
         return new float[] {tint[0] * red, tint[1] * green, tint[2] * blue, alpha};
     }
 
-    // Bake the vanilla sheep layers and use their quadruped animation without grazing.
-    private static class LavaModel extends QuadrupedModel<LavaSheeperEntity> {
-        private LavaModel(ModelPart root) {
-            super(root, false, 8.0F, 4.0F, 2.0F, 2.0F, 24);
-        }
-
-        /** Renders head, body and legs, each with its own {red, green, blue, alpha} color. */
-        void renderParts(PoseStack poses, VertexConsumer vertices, int light, int overlay,
-                float[] headColor, float[] bodyColor, float[] legColor) {
-            renderPart(head, poses, vertices, light, overlay, headColor);
-            renderPart(body, poses, vertices, light, overlay, bodyColor);
-            for (ModelPart leg : List.of(rightHindLeg, leftHindLeg, rightFrontLeg, leftFrontLeg)) {
-                renderPart(leg, poses, vertices, light, overlay, legColor);
-            }
-        }
-
-        private static void renderPart(ModelPart part, PoseStack poses, VertexConsumer vertices, int light,
-                int overlay, float[] color) {
-            part.render(poses, vertices, light, overlay, color[0], color[1], color[2], color[3]);
-        }
-    }
-
     private final class MagmaFleeceLayer extends RenderLayer<LavaSheeperEntity, QuadrupedModel<LavaSheeperEntity>> {
-        private final LavaModel fleece;
+        private final TintedSheepModel<LavaSheeperEntity> fleece;
 
         private MagmaFleeceLayer(ModelPart root) {
             super(LavaSheeperRenderer.this);
-            fleece = new LavaModel(root);
+            fleece = new TintedSheepModel<>(root);
         }
 
         @Override

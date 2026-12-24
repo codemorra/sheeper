@@ -16,11 +16,29 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.event.config.ModConfigEvent;
 
-/** World-specific water boss and arena settings. */
+/** World-specific settings of the regular Water Sheeper, the water boss and water arenas. */
 @Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class WaterSheeperConfig {
     public static final String FILE_NAME = "sheeper/water.toml";
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
+
+    /** Regular Water Sheeper. */
+    public static final ForgeConfigSpec.DoubleValue MOB_MAX_HEALTH = BUILDER
+            .comment("Maximum health in health points (2 = one heart).",
+                    "Applies when the mob is created or loaded. Saved health is capped at the new maximum.")
+            .defineInRange("mob.maxHealth", 20.0, 8.0, 60.0);
+
+    public static final ForgeConfigSpec.DoubleValue MOB_FOLLOW_RANGE = BUILDER
+            .comment("Base target acquisition and pursuit range in blocks.",
+                    "Like other hostile mobs, each spawned Water Sheeper receives vanilla's random spawn bonus of up to",
+                    "11.5 percent, so its effective range varies slightly around this value.",
+                    "Applies when the mob is created or loaded.")
+            .defineInRange("mob.followRange", 24.0, 8.0, 48.0);
+
+    public static final ForgeConfigSpec.DoubleValue MOB_MOVEMENT_SPEED_MULTIPLIER = BUILDER
+            .comment("Multiplier for the mob's base movement speed in water and on land (1.0 = unmodified).",
+                    "Applies when the mob is created or loaded.")
+            .defineInRange("mob.movementSpeedMultiplier", 1.0, 0.5, 2.0);
 
     /** Water boss attributes and health scaling. */
     public static final ForgeConfigSpec.DoubleValue WATER_MAX_HEALTH = ElementalConfigValues
