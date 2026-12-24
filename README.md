@@ -243,7 +243,7 @@ Settings are under `[arena]` in `<world>/serverconfig/sheeper/water.toml`. Water
 - Nobody can climb out of the water except by the way to the portal.
 - Under water every player sees 64 blocks at once; in the void, up to the render distance.
 - `arena.environment.airSupplySeconds`: how long a full air bar lasts (default 40, vanilla 15; applies at once).
-- Air vents in the floor send up bubbles that restore air quickly and lift gently; in the void the bubbles are purple. `arena.environment.airVents.densityPercent` sets their number (default 50; `0` none, `100` one per 300 blocks²). The void has no other air: every plateau gets at least one vent, and its density is at least 10.
+- Air vents in the floor send up bubbles that restore air quickly and lift gently; in the void the bubbles are purple. Minecraft's particle setting thins them out, but always leaves enough to find the vents. `arena.environment.airVents.densityPercent` sets their number (default 50; `0` none, `100` one per 300 blocks²). The void has no other air: every plateau gets at least one vent, and its density is at least 10.
 
 The reef is clear and blue-green with shafts of daylight through its roof, the hall dimmer and greenish, the grotto dark, the void black-blue. Each layout has its own sounds under and above water.
 
