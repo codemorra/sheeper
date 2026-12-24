@@ -249,7 +249,13 @@ public final class ArenaSlots extends SavedData {
                 && slot.placement().contains(player.blockPosition())).isPresent();
     }
 
-    /** Associates an existing, tracked boss with a ready arena and persists the association. */
+    /**
+     * Associates an existing, tracked boss with a ready arena and persists the association. During the return window
+     * after a victory this starts a new encounter: the countdown ends and the defeated boss no longer belongs to the
+     * arena.
+     *
+     * @return whether the boss is the arena's encounter boss afterwards
+     */
     public boolean startEncounter(ServerLevel level, Reservation reservation, LivingEntity boss) {
         Slot slot = current(reservation).orElse(null);
         UUID bossId = boss.getUUID();
@@ -257,8 +263,9 @@ public final class ArenaSlots extends SavedData {
                 || level.getEntity(bossId) != boss || !slot.placement().contains(boss.blockPosition())) {
             return false;
         }
-        if (slot.encounter != null) {
-            return slot.encounter.phase() == ArenaEncounter.Phase.ACTIVE && slot.encounter.bossId().equals(bossId);
+        ArenaEncounter previous = slot.encounter;
+        if (previous != null && previous.phase() != ArenaEncounter.Phase.VICTORY) {
+            return previous.phase() == ArenaEncounter.Phase.ACTIVE && previous.bossId().equals(bossId);
         }
         if (bosses.containsKey(bossId)) {
             return false;
@@ -275,6 +282,10 @@ public final class ArenaSlots extends SavedData {
         } catch (IllegalStateException failure) {
             slot.entry = null;
             throw failure;
+        }
+        if (previous != null) {
+            bosses.remove(previous.bossId());
+            closingEncounters.remove(slot);
         }
         bosses.put(bossId, slot);
         return true;

@@ -14,8 +14,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Keeps bosses inside arenas of their element: a boss that joins a ready arena without an encounter starts that
- * arena's encounter, every other boss is refused. A boss loaded from disk stays only as its arena's encounter boss.
+ * Keeps bosses inside arenas of their element: a boss that joins a ready arena without a living boss starts that
+ * arena's encounter, also in the return window after a victory; every other boss is refused. A boss loaded from disk
+ * stays only as its arena's encounter boss.
  */
 public final class ArenaBosses {
     private ArenaBosses() {
@@ -81,10 +82,12 @@ public final class ArenaBosses {
         if (slots.readyPlacement(reservation.get()).isEmpty()) {
             return "the arena is not ready";
         }
-        if (slots.encounter(reservation.get()).isPresent()) {
-            return "the arena already has an encounter";
+        ArenaEncounter.Phase phase = slots.encounter(reservation.get()).map(ArenaEncounter::phase).orElse(null);
+        if (phase == ArenaEncounter.Phase.ACTIVE) {
+            return "the arena's boss still lives";
         }
-        return null;
+        // During the return window after a victory a new boss starts the next encounter.
+        return phase == null || phase == ArenaEncounter.Phase.VICTORY ? null : "the arena is collapsing";
     }
 
     /**
