@@ -24,13 +24,16 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Circles the target at a distance, in water at changing heights, and fires at it along a clear line; without one the
- * mob follows the target through water and over land.
+ * mob follows the target through water and over land. It never retreats: a target that comes closer is circled more
+ * closely, and one right beside it makes the mob stay where it is.
  */
 public final class WaterSheeperCombatGoal extends Goal {
     private static final double SHOT_BELOW_EYES = 0.15D;
     /** Preferred distance from the target in blocks; less if the shots do not reach that far. */
     private static final double ORBIT_RADIUS = 9.0D;
     private static final double RANGE_SHARE = 0.75D;
+    /** Distance from the target below which the mob stays where it is, in blocks. */
+    private static final double HOLD_DISTANCE = 6.0D;
     private static final double ORBIT_WAYPOINT_SPACING = 4.0D;
     /** Lowest and highest swimming height relative to the target, in blocks. */
     private static final int LOWEST = -2;
@@ -114,6 +117,13 @@ public final class WaterSheeperCombatGoal extends Goal {
     }
 
     private void orbit(LivingEntity target, Vec3 aim, double range, long now) {
+        double farthest = Math.min(ORBIT_RADIUS, range * RANGE_SHARE);
+        double nearest = Math.min(HOLD_DISTANCE, farthest);
+        if (mob.distanceToSqr(target) <= nearest * nearest) {
+            orbiting = false;
+            restartMovement();
+            return;
+        }
         if (!orbiting || now >= nextOrbitChangeTick) {
             orbitDirection = orbiting ? -orbitDirection : mob.getRandom().nextBoolean() ? 1 : -1;
             orbiting = true;
@@ -123,8 +133,8 @@ public final class WaterSheeperCombatGoal extends Goal {
         if (!shouldRepath(target.blockPosition())) {
             return;
         }
-        double radius = Math.min(ORBIT_RADIUS, range * RANGE_SHARE);
         Vec3 offset = mob.position().subtract(target.position());
+        double radius = Mth.clamp(offset.horizontalDistance(), nearest, farthest);
         double angle = Math.atan2(offset.z, offset.x);
         double turn = Math.min(Math.PI / 4.0D, ORBIT_WAYPOINT_SPACING / radius);
         if (moveToOrbitPoint(target, aim, range, radius, angle + orbitDirection * turn)) {

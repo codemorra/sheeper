@@ -75,6 +75,23 @@ public final class WaterSheeperConfig {
     public static final ForgeConfigSpec.DoubleValue MOB_PROJECTILE_COOLDOWN_SECONDS = BUILDER
             .comment("Minimum time between shots in seconds. Changes apply when the next shot starts a cooldown.")
             .defineInRange("mob.attacks.projectile.cooldownSeconds", 3.0, 1.0, 10.0);
+    public static final ForgeConfigSpec.DoubleValue MOB_PUSHBACK_RADIUS_BLOCKS = BUILDER
+            .comment("Distance in blocks between the centers of the mob and a player within which the player triggers",
+                    "and is hit by the pushback, along a clear line. It does no damage. 0 disables it.",
+                    "Changes apply at once.")
+            .defineInRange("mob.attacks.pushback.radiusBlocks", 3.5, 0.0, 8.0);
+    public static final ForgeConfigSpec.DoubleValue MOB_PUSHBACK_DELAY_SECONDS = BUILDER
+            .comment("Seconds a player must stay within the radius without a break to trigger the pushback against",
+                    "everyone in it. 0 pushes at once. Changes apply at once.")
+            .defineInRange("mob.attacks.pushback.delaySeconds", 1.0, 0.0, 10.0);
+    public static final ForgeConfigSpec.DoubleValue MOB_PUSHBACK_COOLDOWN_SECONDS = BUILDER
+            .comment("Minimum time between two pushbacks in seconds. 0 leaves only the delay.",
+                    "Changes apply when the next pushback starts a cooldown.")
+            .defineInRange("mob.attacks.pushback.cooldownSeconds", 3.0, 0.0, 30.0);
+    public static final ForgeConfigSpec.DoubleValue MOB_PUSHBACK_KNOCKBACK = BUILDER
+            .comment("Speed in blocks per tick at which players are pushed away from the mob. In water this carries",
+                    "them about five times as many blocks. 0 stops them without pushing. Changes apply at once.")
+            .defineInRange("mob.attacks.pushback.knockback", 1.0, 0.0, 3.0);
 
     /** Water boss attributes and health scaling. */
     public static final ForgeConfigSpec.DoubleValue WATER_MAX_HEALTH = ElementalConfigValues
