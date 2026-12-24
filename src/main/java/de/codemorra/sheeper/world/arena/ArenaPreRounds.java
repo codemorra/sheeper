@@ -182,13 +182,16 @@ final class ArenaPreRounds {
         round.dropped(place);
     }
 
+    /** Returns where the boss appears: halfway up the vortex in the middle of the arena. */
+    static BlockPos bossPlace(ArenaPlacement placement) {
+        WaterArenaTemplate template = (WaterArenaTemplate) placement.template();
+        return placement.origin().offset(template.center().getX(),
+                (template.surface() + template.lowestWater()) / 2, template.center().getZ());
+    }
+
     private static void bringBoss(ServerLevel level, ArenaSlots slots, ArenaSlots.Reservation reservation,
             ArenaPreRound round) {
-        ArenaPlacement placement = slots.readyPlacement(reservation).orElseThrow();
-        WaterArenaTemplate template = (WaterArenaTemplate) placement.template();
-        // Halfway up the vortex in the middle of the arena.
-        BlockPos center = placement.origin().offset(template.center().getX(),
-                (template.surface() + template.lowestWater()) / 2, template.center().getZ());
+        BlockPos center = bossPlace(slots.readyPlacement(reservation).orElseThrow());
         if (!isLoaded(level, center)) {
             ChunkPos chunk = new ChunkPos(center);
             level.getChunkSource().addRegionTicket(BOSS_TICKET, chunk, BOSS_TICKET_RADIUS, chunk);

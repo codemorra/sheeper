@@ -111,6 +111,11 @@ public final class ArenaPreRound {
         return missing.merge(mob, 1, Integer::sum) >= MISSING_TICKS && remove(mob);
     }
 
+    /** Returns how far the round has come, from 0 with the first mob gone to 1 with the last one. */
+    float progress() {
+        return total <= 1 ? 1 : (gone() - 1F) / (total - 1);
+    }
+
     /** Returns whether the boss may try to come in this tick; waits out the delay of {@link #delayBoss}. */
     boolean isBossDue() {
         return isOver() && (bossDelay == 0 || --bossDelay == 0);
