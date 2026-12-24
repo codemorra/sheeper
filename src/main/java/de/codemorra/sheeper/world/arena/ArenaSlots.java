@@ -20,6 +20,7 @@ import javax.annotation.Nullable;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.config.ArenaConfig;
+import de.codemorra.sheeper.entity.LeviaramEntity;
 import de.codemorra.sheeper.event.ArenaPortalCollapsedEvent;
 import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.SharedConstants;
@@ -216,10 +217,14 @@ public final class ArenaSlots extends SavedData {
 
     /** Returns the vortex of the arena a placement belongs to; null without one and for a placement of no slot. */
     @Nullable
-    ArenaVortex vortex(ArenaPlacement placement) {
+    ArenaVortex vortex(ServerLevel level, ArenaPlacement placement) {
         for (Slot slot : slots.values()) {
             if (slot.placement == placement && slot.reservation != null) {
-                return slot.preRound == null ? null : ArenaVortex.of(placement, slot.preRound);
+                if (slot.preRound != null) {
+                    return ArenaVortex.of(placement, slot.preRound);
+                }
+                return slot.encounter != null && level.getEntity(slot.encounter.bossId()) instanceof LeviaramEntity boss
+                        && boss.isAppearing() ? ArenaVortex.swollen(placement) : null;
             }
         }
         return null;

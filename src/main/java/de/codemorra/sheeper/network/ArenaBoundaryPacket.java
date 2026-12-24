@@ -90,6 +90,7 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningAre
             buffer.writeDouble(vortex.surface());
             buffer.writeDouble(vortex.bottom());
             buffer.writeFloat(vortex.growth());
+            buffer.writeBoolean(vortex.swollen());
         }
         buffer.writeBoolean(boundary != null);
         if (boundary != null) {
@@ -145,7 +146,7 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningAre
                 buffer.readInt(), buffer.readInt(), buffer.readInt()) : null;
         // The vortex rejects non-finite values, water without depth and an implausible growth.
         ArenaVortex vortex = buffer.readBoolean() ? new ArenaVortex(buffer.readDouble(), buffer.readDouble(),
-                buffer.readDouble(), buffer.readDouble(), buffer.readFloat()) : null;
+                buffer.readDouble(), buffer.readDouble(), buffer.readFloat(), buffer.readBoolean()) : null;
         if (!buffer.readBoolean()) {
             return new ArenaBoundaryPacket(null, weather, layout, List.copyOf(shafts), cave, vortex, entryClosed,
                 barriers);

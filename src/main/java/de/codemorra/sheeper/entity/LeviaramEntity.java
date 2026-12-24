@@ -99,6 +99,9 @@ public class LeviaramEntity extends ElementalBossEntity {
     /** Settings and start of the water orb, see {@link #showWaterOrb}; empty without one. */
     private static final EntityDataAccessor<CompoundTag> DATA_WATER_ORB = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.COMPOUND_TAG);
+    /** Remaining ticks of the appearance in the vortex. */
+    private static final EntityDataAccessor<Integer> DATA_APPEARANCE_TICKS = SynchedEntityData
+            .defineId(LeviaramEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_COMBAT_READY = SynchedEntityData
             .defineId(LeviaramEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_DEATH_TICKS = SynchedEntityData
@@ -156,6 +159,7 @@ public class LeviaramEntity extends ElementalBossEntity {
     private final WaterOrbDisplay waterOrb = new WaterOrbDisplay(this);
     private final WaterVortexBubbles vortexBubbles = new WaterVortexBubbles(this);
     private final LeviaramVoice voice = new LeviaramVoice(this);
+    private final LeviaramAppearance appearance = new LeviaramAppearance(this);
     private int previousBubbleFade;
     private int bubbleFade;
     private WaterOrbitGoal orbitGoal;
@@ -425,6 +429,7 @@ public class LeviaramEntity extends ElementalBossEntity {
     @Override
     protected void defineSynchedData() {
         super.defineSynchedData();
+        entityData.define(DATA_APPEARANCE_TICKS, 0);
         entityData.define(DATA_COMBAT_READY, false);
         entityData.define(DATA_DEATH_TICKS, 0);
         entityData.define(DATA_DEATH_SINK_TICKS, 0);
@@ -518,13 +523,36 @@ public class LeviaramEntity extends ElementalBossEntity {
         }
     }
 
-    /** @return eased body opacity for the client-side transition to or from bubbles */
+    /** @return eased body opacity for the client-side transition to or from bubbles and while the boss appears */
     public float getBubbleBodyOpacity(float partialTick) {
         if (!isAlive()) {
             return 1;
         }
         float fade = Mth.lerp(partialTick, (float) previousBubbleFade, bubbleFade) / BUBBLE_FADE_TICKS;
-        return 1 - fade * fade * (3 - 2 * fade);
+        return (1 - fade * fade * (3 - 2 * fade)) * getAppearanceOpacity(partialTick);
+    }
+
+    /** Lets the boss appear slowly in its arena's vortex. Call before it joins the level. */
+    public void startAppearance() {
+        appearance.start();
+    }
+
+    /** @return whether the boss still appears in its arena's vortex and cannot fight yet */
+    public boolean isAppearing() {
+        return isAlive() && appearance.isRunning();
+    }
+
+    int getAppearanceTicks() {
+        return entityData.get(DATA_APPEARANCE_TICKS);
+    }
+
+    void setAppearanceTicks(int ticks) {
+        entityData.set(DATA_APPEARANCE_TICKS, ticks);
+    }
+
+    /** @return the whole boss's opacity, below 1 only while it appears */
+    public float getAppearanceOpacity(float partialTick) {
+        return isAlive() ? appearance.opacity(partialTick) : 1;
     }
 
     /** Applies the validated dimensions without using a size change to relocate the boss. */
@@ -1320,7 +1348,8 @@ public class LeviaramEntity extends ElementalBossEntity {
                 if (!bindEncounter()) {
                     return;
                 }
-                entityData.set(DATA_COMBAT_READY, true);
+                appearance.tick();
+                entityData.set(DATA_COMBAT_READY, !appearance.isRunning());
                 if (!isCombatReady()) {
                     stopMovement();
                 }
@@ -1361,6 +1390,7 @@ public class LeviaramEntity extends ElementalBossEntity {
             waterOrb.tick();
         }
         if (level.isClientSide && isAlive()) {
+            appearance.tick();
             tickBubbleAnimation();
             if (isEvading() && !isInvisible()) {
                 spawnEvasionBubbles();
@@ -1604,6 +1634,7 @@ public class LeviaramEntity extends ElementalBossEntity {
         tag.put("WaterArenaCombat", arenaCombat.save());
         tag.put("WaterSpecialAttacks", specialAttacks.save());
         tag.put("WaterBubbleTravel", bubbleTravel.save());
+        tag.putInt("AppearanceTicks", getAppearanceTicks());
         tag.putInt("SeveredSegments", getSeveredSegments());
         tag.putFloat("SeverProgress", getSeverProgress());
     }
@@ -1612,6 +1643,7 @@ public class LeviaramEntity extends ElementalBossEntity {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         entityData.set(DATA_COMBAT_READY, false);
+        setAppearanceTicks(Mth.clamp(tag.getInt("AppearanceTicks"), 0, LeviaramAppearance.DURATION));
         entityData.set(DATA_DEATH_TICKS, deathTime);
         defaultAttack.load(tag.getCompound("WaterDefaultAttack"));
         pushback.load(tag.getCompound("LeviaramPushback"));

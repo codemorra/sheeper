@@ -34,7 +34,7 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Draws Leviaram's body at the server's size with luminous spots and a faint water shimmer, its tail hanging from the
  * waist, the water forming in its hand and at its trident, its water beam and orb, the maelstrom's circling, the fade
- * into bubble form and the sinking, dissolving death.
+ * into bubble form and at its appearance and the sinking, dissolving death.
  */
 public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel> {
     private static final Map<ArenaLook, ResourceLocation> TEXTURES = Map.of(
@@ -189,6 +189,7 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
         List<TailPose> poses = boss.getTailPoses(partialTick);
         Vec3 origin = boss.getPosition(partialTick);
         float size = boss.getSizeMultiplier();
+        float appearance = boss.getAppearanceOpacity(partialTick);
         int severedFrom = boss.getLastAttachedSegment() + 1;
         List<TailPiece> pieces = new ArrayList<>();
         for (int index = 0; index < poses.size(); index++) {
@@ -201,7 +202,7 @@ public class LeviaramRenderer extends MobRenderer<LeviaramEntity, LeviaramModel>
                         : index == 0 ? boss.getBellyOpacity(partialTick)
                                 : boss.getSegmentOpacity(index - 1, partialTick);
                 pieces.add(new TailPiece(stump ? tailStumps[index] : tailSegments[index],
-                        pose.center().subtract(origin), pose, size, 0, opacity));
+                        pose.center().subtract(origin), pose, size, 0, opacity * appearance));
             }
         }
         for (SeveredSegment severed : boss.getSinkingSegments()) {
