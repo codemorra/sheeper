@@ -1299,7 +1299,7 @@ public class LeviaramEntity extends ElementalBossEntity {
             if (!ArenaBosses.isEncounterBoss(server, this)) {
                 Vec3 placement = ArenaBosses.placeInWater(server, this);
                 if (placement == null) {
-                    SheeperMod.LOGGER.info("Removed boss {} at {}: no position in its arena's water below it fits it.",
+                    SheeperMod.LOGGER.info("Removed boss {} at {}: no position in its arena's water fits it.",
                             getUUID(), blockPosition());
                     discard();
                     return false;
