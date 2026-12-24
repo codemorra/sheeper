@@ -12,6 +12,7 @@ import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 /** Checks the generated water layouts without building them into the shared test world. */
@@ -80,8 +81,8 @@ public final class WaterArenaTemplateGameTests {
 
     /**
      * A water layout: a different seed changes it, and from the smallest to the largest area and depth it
-     * meets its area, reaches its depth exactly, keeps its portal room dry with a way into the water, buries air
-     * vents only as its density asks, and leaves its boss room to wait in its middle clearing.
+     * meets its area, reaches its depth exactly, keeps its portal cave dry and closed with a way into the water, buries
+     * air vents only as its density asks, and leaves its boss room to wait in its middle clearing.
      */
     private static void layouts(GameTestContext context, WaterArenaVariant variant) {
         int smallArea = ArenaSizeLimits.MIN_AREA;
@@ -112,6 +113,7 @@ public final class WaterArenaTemplateGameTests {
         verifyDepth(context, name, template, depth);
         verifyVents(context, name, template, ventPercent);
         verifyWayIntoTheWater(context, name, template);
+        verifyDryCave(context, name, template);
         verifyHome(context, name, template);
     }
 
@@ -221,6 +223,41 @@ public final class WaterArenaTemplateGameTests {
             }
         }
         context.expect(false, "A dry way must lead from the arrival in the " + name + " to the water");
+    }
+
+    /**
+     * Behind its barrier the portal cave, with every hole in its walls, holds no water and lies in solid rock: nothing
+     * beside its air is water or open, so no water runs in and nobody gets out there.
+     */
+    static void verifyDryCave(GameTestContext context, String name, WaterArenaTemplate template) {
+        LavaArenaEntrance entrance = template.layout.entrance();
+        ArenaShape shape = template.layout.shape();
+        int width = template.size().getX();
+        int blocks = 0;
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                if (shape.axial(x, z) <= entrance.mouth() + 1) {
+                    continue;
+                }
+                for (int y = template.depth(); y < template.size().getY(); y++) {
+                    if (!entrance.isCaveAir(x, y - template.depth(), z)) {
+                        continue;
+                    }
+                    blocks++;
+                    context.expect(!isWater(template, x, y, z),
+                            "The " + name + " must keep its portal cave dry at " + x + ", " + y + ", " + z);
+                    for (Direction side : Direction.values()) {
+                        BlockPos beside = new BlockPos(x, y, z).relative(side);
+                        if (!entrance.isCaveAir(beside.getX(), beside.getY() - template.depth(), beside.getZ())) {
+                            BlockState block = template.blockAt(beside.getX(), beside.getY(), beside.getZ());
+                            context.expect(!block.isAir() && block.getFluidState().isEmpty(), "The " + name
+                                    + " must close its portal cave at " + beside + ", found " + block);
+                        }
+                    }
+                }
+            }
+        }
+        context.expect(blocks > 0, "The " + name + " must have a portal cave behind its barrier");
     }
 
     private static boolean isWater(WaterArenaTemplate template, int x, int y, int z) {
