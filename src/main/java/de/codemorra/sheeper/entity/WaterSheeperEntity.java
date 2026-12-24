@@ -6,14 +6,19 @@ import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.entity.goal.WaterSheeperCombatGoal;
 import de.codemorra.sheeper.entity.navigation.WaterSwimMoveControl;
 import de.codemorra.sheeper.registry.ModParticles;
+import de.codemorra.sheeper.world.arena.ArenaPlacement;
+import de.codemorra.sheeper.world.arena.ArenaProtection;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -36,8 +41,8 @@ import net.minecraftforge.fluids.FluidType;
 /** A sheep-sized hostile elemental mob that swims freely in water and walks on land. */
 public final class WaterSheeperEntity extends Monster {
     private static final double BASE_MOVEMENT_SPEED = 0.23F;
-    /** Makes the mob swim at about 3.7 blocks per second at its base speed, faster than it walks. */
-    private static final double SWIM_SPEED = 8.0D;
+    /** Makes the mob swim at about 2.7 blocks per second at its base speed, a little faster than it walks. */
+    private static final double SWIM_SPEED = 6.0D;
     /** Share of the body that must be under water for it to float instead of sinking slowly. */
     private static final double FLOATING_SHARE = 0.75D;
     /** Average ticks between two strolls, shorter in water, where the mob would otherwise hang still for long. */
@@ -81,6 +86,8 @@ public final class WaterSheeperEntity extends Monster {
         getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(WaterSheeperConfig.MOB_FOLLOW_RANGE.get());
         getAttribute(Attributes.MOVEMENT_SPEED)
                 .setBaseValue(BASE_MOVEMENT_SPEED * WaterSheeperConfig.MOB_MOVEMENT_SPEED_MULTIPLIER.get());
+        // Saved with the mob, so a loaded one would otherwise keep the value it was created with.
+        getAttribute(ForgeMod.SWIM_SPEED.get()).setBaseValue(SWIM_SPEED);
     }
 
     @Override
@@ -103,6 +110,27 @@ public final class WaterSheeperEntity extends Monster {
                 super.findTarget();
             }
         });
+    }
+
+    /** Never attacks players in the portal cave of an arena, where they are safe. */
+    @Override
+    public boolean canAttack(LivingEntity target) {
+        if (!super.canAttack(target)) {
+            return false;
+        }
+        ArenaPlacement arena = arenaAt(target.blockPosition());
+        return arena == null || arena.isInFightArea(target.position());
+    }
+
+    /** Returns whether an arena lets mobs be at a place: anywhere except in the water void's ring. */
+    public boolean mayBeAt(Vec3 point) {
+        ArenaPlacement arena = arenaAt(new BlockPos(point));
+        return arena == null || arena.holdsMobs(point.x, point.z);
+    }
+
+    @Nullable
+    private ArenaPlacement arenaAt(BlockPos pos) {
+        return level instanceof ServerLevel server ? ArenaProtection.placementAt(server, pos) : null;
     }
 
     @Override
