@@ -70,9 +70,8 @@ public final class WaterVoidGameTests {
     }
 
     /**
-     * A different seed changes the void; it meets its area, fits the
-     * generator's envelope, a dry way leads from the arrival to the water, and its
-     * middle clearing leaves the boss room to wait.
+     * A different seed changes the void; it meets its area, fits the generator's envelope, keeps its portal temple dry
+     * and closed with a way into the water, and its middle clearing leaves the boss room to wait.
      */
     private static void scalesAndChanges(GameTestContext context) {
         WaterVoidTemplate first = template(ArenaSizeLimits.MIN_AREA, WaterDepthSettings.MIN_DEPTH, 23);
@@ -163,10 +162,11 @@ public final class WaterVoidGameTests {
     }
 
     /**
-     * No water touches open air outside the portal hall, no air stands in the water's volume outside it, and every
+     * No water touches open air outside the portal temple, no air stands in the water's volume outside it, and every
      * block there that can hold water holds it. At the sides a wall of water barriers stands right behind the ring's
      * last water and the water runs on through it for {@link WaterVoidTemplate#BEYOND} blocks to vanilla barriers;
      * below the floor and above the ceiling the water ends the ring's width away with a vanilla barrier right behind.
+     * The temple itself is checked by {@link WaterArenaTemplateGameTests#verifyDryCave}.
      */
     private static void sealed(GameTestContext context) {
         for (WaterVoidTemplate template : samples()) {
@@ -273,7 +273,7 @@ public final class WaterVoidGameTests {
 
     /**
      * In a built water void, a swimmer with Water Breathing deep in the ring loses the air bar and takes drowning
-     * damage every second; nobody drowns in the warning part, in creative mode or in the portal hall.
+     * damage every second; nobody drowns in the warning part, in creative mode or in the portal temple.
      */
     private static void drowning(GameTestContext context) {
         ServerLevel level = context.level.getServer().getLevel(SheeperArenas.DIMENSION);
@@ -320,7 +320,7 @@ public final class WaterVoidGameTests {
                 context.expect(warned.getAirSupply() > 0, "In the warning part the air bar must last, was "
                         + warned.getAirSupply());
                 expectNoDrowning(context, creative, "in creative mode");
-                expectNoDrowning(context, inHall, "in the portal hall");
+                expectNoDrowning(context, inHall, "in the portal temple");
                 context.pass();
             });
         });
