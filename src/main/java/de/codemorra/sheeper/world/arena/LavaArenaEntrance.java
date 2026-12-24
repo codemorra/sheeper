@@ -104,6 +104,8 @@ final class LavaArenaEntrance {
     private final boolean built;
     /** Whether the cave is a {@link PortalTemple}. */
     private final boolean temple;
+    /** The temple's damage; null for another cave. */
+    private PortalTempleDecay decay;
     private final int caveFloor;
     private final int mouth;
     private final int tunnelLength;
@@ -319,9 +321,11 @@ final class LavaArenaEntrance {
         return row >= 0 && row < tunnelLength - 1;
     }
 
-    /** Returns whether the block lies in the cave's air, which includes the return portal. */
+    /** Returns whether the block lies in the cave's air, which includes the return portal and a temple's damage. */
     boolean isCaveAir(int x, int y, int z) {
-        return kind[x][z] == CAVE && y > surface[x][z] && y <= airTop(x, z);
+        return kind[x][z] == CAVE && y > surface[x][z] && y <= airTop(x, z)
+                || decay != null && (kind[x][z] == CAVE || kind[x][z] == CAVE_ROCK)
+                        && decay.isGap(shape.axial(x, z) - mouth, shape.lateral(x, z), y - caveFloor);
     }
 
     /**
@@ -514,6 +518,16 @@ final class LavaArenaEntrance {
                 }
             }
         }
+        decay = new PortalTempleDecay(seed, (row, lateral) -> {
+            int x = shape.columnX(mouth + row, lateral);
+            int z = shape.columnZ(mouth + row, lateral);
+            return kind[x][z] == CAVE_ROCK && shape.contains(x, z);
+        });
+    }
+
+    /** Returns the damage of the cave's temple; null for another cave. */
+    PortalTempleDecay decay() {
+        return decay;
     }
 
     private void markTerrace() {

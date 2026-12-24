@@ -3,7 +3,8 @@ package de.codemorra.sheeper.world.arena;
 /**
  * The plan of a portal temple, the same in every layout that has one: a front corridor with candle niches between
  * pilasters, a wide hall whose floor climbs over two flights of stairs beside a solid pier, and a second corridor to
- * the portal in a raised alcove. Geometry only; {@link PortalTempleBlocks} gives it its blocks.
+ * the portal in a raised alcove. Geometry only: {@link PortalTempleDecay} damages it, {@link PortalTempleBlocks} gives
+ * it its blocks.
  * <p>
  * Rows count from the cave's mouth to the portal, lateral positions are those of {@link LavaArenaEntrance}, whose
  * portal spans -1 to 2, and heights are blocks above the floor at the mouth.
@@ -47,7 +48,7 @@ final class PortalTemple {
         if (row < FRONT_CORRIDOR || row >= PORTAL_ROW || isPilasterRow(row)) {
             return -1;
         }
-        if (row >= HALL && row <= UPPER_HALL_END) {
+        if (isHall(row)) {
             return row == HALL || row == UPPER_HALL_END ? -3 : -4;
         }
         return -2;
@@ -69,7 +70,7 @@ final class PortalTemple {
         if (row < FRONT_CORRIDOR || row >= PORTAL_ROW || lateral != left(row) - 1 && lateral != right(row) + 1) {
             return false;
         }
-        if (row >= HALL && row <= UPPER_HALL_END) {
+        if (isHall(row)) {
             return row >= FIRST_STAIR && row <= SECOND_STAIR + 1;
         }
         return !isPilasterRow(row);
@@ -77,7 +78,7 @@ final class PortalTemple {
 
     /** Returns whether a column belongs to the solid pier between the hall's flights of stairs. */
     static boolean isPier(int row, int lateral) {
-        return (row == FIRST_STAIR || row == SECOND_STAIR) && lateral >= -1 && lateral <= 2;
+        return isStairs(row) && lateral >= -1 && lateral <= 2;
     }
 
     /** Returns whether a column holds air above its floor: the rooms, their niches and the portal's row. */
@@ -91,6 +92,11 @@ final class PortalTemple {
         if (isNiche(row, lateral)) {
             return (row < HALL ? 0 : UPPER_FLOOR) + NICHE_HEIGHT - 1;
         }
+        return roomFloor(row);
+    }
+
+    /** Returns the height of a row's floor blocks outside its niches. */
+    static int roomFloor(int row) {
         return row <= FIRST_STAIR ? 0 : row == SECOND_STAIR ? 1 : row < PORTAL_ROW ? UPPER_FLOOR : PORTAL_BASE;
     }
 
@@ -99,7 +105,32 @@ final class PortalTemple {
         if (isNiche(row, lateral)) {
             return floor(row, lateral) + 1;
         }
+        return roomTop(row);
+    }
+
+    /** Returns the height of a row's highest air block outside its niches. */
+    static int roomTop(int row) {
         return row < HALL ? FRONT_TOP : row < ALCOVE_EDGE ? HALL_TOP : ALCOVE_TOP;
+    }
+
+    /** Returns whether a block belongs to the temple's air. */
+    static boolean isAir(int row, int lateral, int height) {
+        return isOpen(row, lateral) && height > floor(row, lateral) && height <= airTop(row, lateral);
+    }
+
+    /** Returns whether a row belongs to the hall. */
+    static boolean isHall(int row) {
+        return row >= HALL && row <= UPPER_HALL_END;
+    }
+
+    /** Returns whether a row holds the hall's flights of stairs. */
+    static boolean isStairs(int row) {
+        return row == FIRST_STAIR || row == SECOND_STAIR;
+    }
+
+    /** Returns whether a row holds the hall's flights of stairs or lies at their upper end. */
+    static boolean isBesideStairs(int row) {
+        return isStairs(row) || row == SECOND_STAIR + 1;
     }
 
     /** Returns the fixture in a block of the temple's air. */
@@ -110,7 +141,7 @@ final class PortalTemple {
         if (row == ALCOVE_EDGE && height == ALCOVE_TOP) {
             return CEILING_STAIR;
         }
-        boolean stairs = row == FIRST_STAIR || row == SECOND_STAIR || row == PORTAL_STEP;
+        boolean stairs = isStairs(row) || row == PORTAL_STEP;
         return stairs && height == floor(row, lateral) + 1 ? STAIR : NO_FIXTURE;
     }
 
