@@ -571,17 +571,8 @@ public final class ArenaFogRenderer {
         // Under an open sky the fog leaves the sky above the horizon and its clouds clear (D181); from below the
         // sea's surface the water's end could show up there, so it stays.
         shader.getUniform("FogOpenSky").set(dark || boundary.roofed() ? 0.0F : 1.0F, (float) sea);
-        ArenaCave shelter = ring ? ArenaCave.client() : null;
-        if (shelter != null) {
-            // The portal hall lies in the ring, but stays clear of it.
-            shader.getUniform("FogShelterMin").set((float) (shelter.minX() - camera.x),
-                    (float) (shelter.minY() - camera.y), (float) (shelter.minZ() - camera.z));
-            shader.getUniform("FogShelterMax").set((float) (shelter.maxX() + 1 - camera.x),
-                    (float) (shelter.maxY() + 1 - camera.y), (float) (shelter.maxZ() + 1 - camera.z));
-        } else {
-            shader.getUniform("FogShelterMin").set(0.0F, 0.0F, 0.0F);
-            shader.getUniform("FogShelterMax").set(0.0F, 0.0F, 0.0F);
-        }
+        // The portal hall lies in the ring, but stays clear of it.
+        setShelter(ring ? ArenaCave.client() : null, camera);
         if (ring) {
             // Darkness all around: darkening into black over the warning part beyond the circle, below the floor and
             // above the ceiling, each the ring's width inside the barriers.
@@ -694,6 +685,19 @@ public final class ArenaFogRenderer {
         }
     }
 
+    /** Keeps the fog drawn next out of a portal cave, or lets it lie everywhere without one. */
+    private static void setShelter(@Nullable ArenaCave cave, Vec3 camera) {
+        if (cave == null) {
+            shader.getUniform("FogShelterMin").set(0.0F, 0.0F, 0.0F);
+            shader.getUniform("FogShelterMax").set(0.0F, 0.0F, 0.0F);
+            return;
+        }
+        shader.getUniform("FogShelterMin").set((float) (cave.minX() - camera.x), (float) (cave.minY() - camera.y),
+                (float) (cave.minZ() - camera.z));
+        shader.getUniform("FogShelterMax").set((float) (cave.maxX() + 1 - camera.x),
+                (float) (cave.maxY() + 1 - camera.y), (float) (cave.maxZ() + 1 - camera.z));
+    }
+
     /** Sets the edge's curve around its centre, relative to the camera. */
     private static void setEdgeCurve(ArenaEdge edge, Vec3 camera) {
         shader.getUniform("FogCylinder").set((float) (edge.centerX() - camera.x), (float) (edge.centerZ() - camera.z),
@@ -723,6 +727,8 @@ public final class ArenaFogRenderer {
         shader.getUniform("FogBoxMax").set((float) SHAFT_FADE_DEPTH, 0.0F, 0.0F);
         shader.getUniform("FogLimits").set(fogged ? terrainFogStart : (float) UNFADED,
                 fogged ? terrainFogEnd : (float) (UNFADED + 1), 0.0F, 0.0F);
+        // The shafts know no walls: one slanting towards the entrance would go on inside the portal cave.
+        setShelter(ArenaCave.client(), camera);
         for (ArenaLightShaft shaft : shafts) {
             shader.getUniform("FogCylinder").set((float) (shaft.x() - camera.x), (float) (shaft.z() - camera.z),
                     (float) shaft.radius());

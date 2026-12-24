@@ -27,7 +27,8 @@ uniform float FogDensity;
 // 4: a shaft of light: a horizontal disc of radius FogCylinder.z around FogCylinder.xy at FogHeights.y, shifted by
 // FogBoxMin.xy per block it falls, from FogHeights.y down to FogHeights.x. It is densest along its axis; above the
 // water's surface at FogBoxMin.z it stays even, below it fades over FogBoxMax.x blocks. The terrain's fog hides it
-// from FogLimits.x to FogLimits.y blocks away. FogSwirl splits it into streaks along the light that drift slowly.
+// from FogLimits.x to FogLimits.y blocks away. FogSwirl splits it into streaks along the light that drift slowly. The
+// box between FogShelterMin and FogShelterMax stays clear as in shape 2.
 uniform float FogVolumeShape;
 uniform vec4 FogPolarA;
 uniform vec4 FogPolarB;
@@ -95,6 +96,11 @@ float wisps(vec3 p) {
     q.xz += 0.7 * vec2(sin(q.y * 0.9 + FogTime * 0.6), cos(q.y * 0.7 - FogTime * 0.5));
     float n = 0.65 * noise(q) + 0.35 * noise(q * 2.3 + vec3(FogTime * 0.25, 0.0, -FogTime * 0.2));
     return 0.2 + 1.6 * n;
+}
+
+bool sheltered(vec3 position) {
+    return FogShelterMax.x > FogShelterMin.x && all(greaterThanEqual(position, FogShelterMin))
+            && all(lessThanEqual(position, FogShelterMax));
 }
 
 float edgeRadius(vec2 p) {
@@ -195,6 +201,7 @@ void main() {
         for (int i = 0; i < SHAFT_SAMPLES; i++) {
             float along = low + (float(i) + jitter) * stepLength;
             vec3 position = RayOrigin + ray * along;
+            if (sheltered(position)) continue;
             vec2 across = position.xz - FogCylinder.xy - shift * (top - position.y);
             float edge = 1.0 - min(1.0, dot(across, across) / (FogCylinder.z * FogCylinder.z));
             float light = edge * edge;
@@ -296,8 +303,7 @@ void main() {
                         ? smoothstep(FogLimits.w, FogLimitClose, above) * END_DENSITY : 0.0;
                 fog = max(fog, smoothstep(0.0, FogLimits.w, above) + closed);
             }
-            if (FogShelterMax.x > FogShelterMin.x && all(greaterThanEqual(position, FogShelterMin))
-                    && all(lessThanEqual(position, FogShelterMax))) {
+            if (sheltered(position)) {
                 fog = 0.0;
             }
             optical += stepLength * fog;
