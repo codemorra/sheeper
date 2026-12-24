@@ -40,6 +40,16 @@ public final class WaterSheeperConfig {
                     "Applies when the mob is created or loaded.")
             .defineInRange("mob.movementSpeedMultiplier", 1.0, 0.5, 2.0);
 
+    public static final ForgeConfigSpec.DoubleValue MOB_CORE_CHANCE_PERCENT = BUILDER
+            .comment("Percent chance that a Water Sheeper killed by a player drops a Water Core, before Looting.",
+                    "At most one core drops per mob. 0 disables the drop. Changes apply to mobs that die afterwards.")
+            .defineInRange("mob.drops.coreChancePercent", 5.0, 0.0, 100.0);
+
+    public static final ForgeConfigSpec.DoubleValue MOB_CORE_LOOTING_BONUS_PERCENT = BUILDER
+            .comment("Additional percentage points of Water Core drop chance per Looting level.",
+                    "The total chance is limited to 100 percent. Changes apply to mobs that die afterwards.")
+            .defineInRange("mob.drops.coreLootingBonusPercent", 2.0, 0.0, 100.0);
+
     public static final ForgeConfigSpec.DoubleValue MOB_PROJECTILE_DAMAGE = BUILDER
             .comment("Damage of a water shot in health points (2 = one heart).",
                     "0 disables the damage but not the knockback. Changes apply to newly fired shots.")

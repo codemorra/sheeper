@@ -183,13 +183,9 @@ public final class LavaSheeperEntity extends Monster {
      */
     @Override
     protected void dropCustomDeathLoot(DamageSource source, int lootingLevel, boolean recentlyHitByPlayer) {
-        if (!recentlyHitByPlayer) {
-            return;
-        }
-        double chancePercent = LavaCoreDrops.chancePercent(LavaSheeperConfig.CORE_CHANCE_PERCENT.get(),
-                LavaSheeperConfig.CORE_LOOTING_BONUS_PERCENT.get(), lootingLevel);
-        if (random.nextDouble() * 100.0D < chancePercent) {
-            spawnAtLocation(ModItems.LAVA_CORE.get());
+        if (recentlyHitByPlayer) {
+            ElementalCoreDrops.drop(this, ModItems.LAVA_CORE.get(), LavaSheeperConfig.CORE_CHANCE_PERCENT.get(),
+                    LavaSheeperConfig.CORE_LOOTING_BONUS_PERCENT.get(), lootingLevel);
         }
     }
 
