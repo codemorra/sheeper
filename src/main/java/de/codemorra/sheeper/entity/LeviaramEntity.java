@@ -1290,12 +1290,16 @@ public class LeviaramEntity extends ElementalBossEntity {
 
     /**
      * Starts its arena's encounter once the boss is part of the level, or confirms it after loading. A boss that
-     * cannot become its arena's encounter boss, such as a second one summoned in the same tick, is removed.
+     * cannot become its arena's encounter boss, such as a second one summoned in the same tick, is removed. While the
+     * arena data is unreadable nothing tells whether a saved boss belongs to its arena, so it stays and stands still.
      *
      * @return whether the boss is its arena's encounter boss
      */
     private boolean bindEncounter() {
         if (!encounterBound) {
+            if (ArenaBosses.isArenaDataUnreadable((ServerLevel) level)) {
+                return false;
+            }
             if (!ArenaBosses.bind((ServerLevel) level, this)) {
                 discard();
                 return false;
