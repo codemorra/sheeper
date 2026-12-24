@@ -152,7 +152,8 @@ final class ArenaEncounterGameTests {
         });
     }
 
-    private static void touch(TestPlayer player, Vec3 point) {
+    /** Lets a player step into a portal surface. */
+    static void touch(TestPlayer player, Vec3 point) {
         player.standAt(point);
         player.move(MoverType.SELF, Vec3.ZERO);
     }

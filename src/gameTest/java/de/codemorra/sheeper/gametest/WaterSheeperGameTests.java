@@ -114,6 +114,9 @@ final class WaterSheeperGameTests {
         context.set(WaterSheeperConfig.MOB_CORE_LOOTING_BONUS_PERCENT, 0.0D);
         TestPlayer player = context.player(12, 1, 8);
         kill(context, 4, DamageSource.playerAttack(player), 1, "A player kill with 100 percent chance must drop a core");
+        var ofPreRound = context.spawn(ModEntities.WATER_SHEEPER.get(), 10, 1, 8);
+        ofPreRound.joinPreRound();
+        kill(context, ofPreRound, DamageSource.playerAttack(player), 1, "A Sheeper of a pre-round must not drop a core");
         kill(context, 8, DamageSource.OUT_OF_WORLD, 1, "A kill without a player must not drop a core");
         context.set(WaterSheeperConfig.MOB_CORE_CHANCE_PERCENT, 0.0D);
         kill(context, 6, DamageSource.playerAttack(player), 1, "A player kill with 0 percent chance must drop nothing");
@@ -121,7 +124,11 @@ final class WaterSheeperGameTests {
     }
 
     private static void kill(GameTestContext context, int x, DamageSource source, int cores, String message) {
-        var mob = context.spawn(ModEntities.WATER_SHEEPER.get(), x, 1, 8);
+        kill(context, context.spawn(ModEntities.WATER_SHEEPER.get(), x, 1, 8), source, cores, message);
+    }
+
+    private static void kill(GameTestContext context, WaterSheeperEntity mob, DamageSource source, int cores,
+            String message) {
         mob.setNoAi(true);
         mob.hurt(source, mob.getMaxHealth() + 1.0F);
         int found = context.count(ModItems.WATER_CORE.get());

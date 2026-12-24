@@ -12,6 +12,7 @@ import de.codemorra.sheeper.entity.ElementalBossCore;
 import de.codemorra.sheeper.entity.LeviaramEntity;
 import de.codemorra.sheeper.entity.LeviaramPart;
 import de.codemorra.sheeper.entity.WaterProjectile;
+import de.codemorra.sheeper.entity.WaterSheeperEntity;
 import de.codemorra.sheeper.gametest.GameTestContext;
 import de.codemorra.sheeper.gametest.SheeperGameTests;
 import de.codemorra.sheeper.gametest.TestPlayer;
@@ -43,11 +44,11 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 
 /**
  * Leviaram in a built reef, one arena for the whole flow because each arena scene costs its build and
- * cleanup: where a summon is admitted, who fights and may hurt the boss through its body and tail, the entry rules
- * with window, lock, recovery and fight start, severing the tail and its regrowth on the return to its home zone,
- * health scaling, its bar, swimming, the rescue of players from lethal hits, reload, victory, the dead body's way
- * to the ground and the next encounter summoned after the victory. The arena's entry rules advance by explicit arena
- * ticks, so the flow runs within one game tick.
+ * cleanup: where a summon is admitted and that it ends a running round of Water Sheepers, who fights and may hurt the
+ * boss through its body and tail, the entry rules with window, lock, recovery and fight start, severing the tail and
+ * its regrowth on the return to its home zone, health scaling, its bar, swimming, the rescue of players from lethal
+ * hits, reload, victory, the dead body's way to the ground and the next encounter summoned after the victory. The
+ * arena's entry rules advance by explicit arena ticks, so the flow runs within one game tick.
  * {@link LeviaramCombatGameTests} covers its defense.
  */
 public final class LeviaramArenaGameTests {
@@ -166,6 +167,16 @@ public final class LeviaramArenaGameTests {
                     && water.fits(buried, buried.getBoundingBox().move(nearest.subtract(buried.position()))),
                     "A boss in the ground at " + buried.position() + " must find the water above it, found " + nearest);
 
+            // A round of Water Sheepers runs, with one still to appear.
+            context.set(WaterSheeperConfig.WATER_PRE_ROUND_MOB_COUNT, 2);
+            slots.startPreRound(level, reservation);
+            ArenaPreRound round = slots.preRound(reservation).orElseThrow();
+            WaterSheeperEntity regular = ModEntities.WATER_SHEEPER.get().create(level);
+            regular.setPos(water.center());
+            regular.joinPreRound();
+            context.expect(level.addFreshEntity(regular), "A Water Sheeper must join the arena");
+            round.appeared(round.pending().get(0), regular.getUUID(), regular.blockPosition());
+
             // Just above the surface: the boss must move into the water.
             LeviaramEntity boss = leviaram(level, water.center().add(0, 1, 0));
             context.expect(level.addFreshEntity(boss), "A summon above the reef's water must be admitted");
@@ -173,6 +184,8 @@ public final class LeviaramArenaGameTests {
             context.expect(boss.isAlive() && boss.isCombatReady() && slots.encounter(reservation)
                     .filter(e -> e.bossId().equals(boss.getUUID()) && e.phase() == ArenaEncounter.Phase.ACTIVE)
                     .isPresent(), "The summoned boss must start the encounter: " + slots.encounter(reservation));
+            context.expect(slots.preRound(reservation).isEmpty() && regular.isRemoved(),
+                    "A summon must end the running round and remove its Water Sheepers");
             context.expect(water.fits(boss, boss.getBoundingBox().deflate(0.01D)),
                     "The admitted boss must lie in the water at " + boss.position());
             context.expect(!level.addFreshEntity(leviaram(level, water.center().add(0, 1, 0))),
