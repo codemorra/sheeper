@@ -1273,10 +1273,12 @@ public class LeviaramEntity extends ElementalBossEntity {
     }
 
     /**
-     * Restores attack and movement controllers after full empty-arena recovery.
+     * Restores the tail and the attack and movement controllers after full empty-arena recovery, also of a waiting
+     * boss that was hurt without a fight, for example in creative mode.
      * The encounter and its arena remain bound.
      */
     void resetArenaEncounter() {
+        regrowTail();
         defaultAttack.reset();
         pushback.reset();
         specialAttacks.reset();
@@ -1336,7 +1338,6 @@ public class LeviaramEntity extends ElementalBossEntity {
                         && ArenaBosses.entry(server, this).filter(
                                 entry -> entry.stage() == ArenaEntry.Stage.RECOVERING).isPresent()
                         && ArenaBosses.completeRecovery(server, this)) {
-                    regrowTail();
                     arenaCombat.completeRecovery();
                 }
                 if (isInBubbleForm() && bubbleTravel.tick()) {

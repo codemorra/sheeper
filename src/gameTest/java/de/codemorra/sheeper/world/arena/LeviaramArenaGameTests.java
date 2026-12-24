@@ -565,7 +565,7 @@ public final class LeviaramArenaGameTests {
     /**
      * Severs a tail segment, moves the boss a few blocks out of its home zone and lets every fighter leave: it swims
      * back while it recovers, regrows its tail on full recovery and then roams only inside the zone while it
-     * waits. Starts the next fight afterwards, so the scene goes on with a running fight.
+     * waits, where it also recovers from a creative player's hits. Starts the next fight afterwards, so the scene goes on with a running fight.
      */
     private static void home(GameTestContext context, ServerLevel level, ArenaSlots slots, ArenaWaterBody water,
             LeviaramEntity boss, TestPlayer swimmer, Vec3 sheltered) {
@@ -581,6 +581,9 @@ public final class LeviaramArenaGameTests {
         context.expect(boss.getSeveredSegments() == 0 && boss.getSeverProgress() == 0,
                 "Full recovery must regrow the tail and forget the progress on it: " + boss.getSeveredSegments()
                         + " severed, progress " + boss.getSeverProgress());
+        TestPlayer creative = context.player(level, fighting);
+        creative.setGameMode(GameType.CREATIVE);
+        sever(context, boss, creative);
         boss.setNoAi(false);
         for (int tick = 0; tick < HOME_TICKS; tick++) {
             slots.tick(level);
@@ -590,6 +593,9 @@ public final class LeviaramArenaGameTests {
         }
         boss.setNoAi(true);
         context.expect(entry.stage() == ArenaEntry.Stage.WAITING, "The boss must wait without players");
+        context.expect(boss.getSeveredSegments() == 0 && boss.getHealth() >= boss.getMaxHealth(),
+                "A waiting boss hurt in creative mode must heal and regrow its tail: " + boss.getSeveredSegments()
+                        + " severed, health " + boss.getHealth());
         swimmer.standAt(fighting);
         context.expect(slots.startFight(boss.getUUID()), "The waiting boss's fight must start again");
     }
