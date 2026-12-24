@@ -180,7 +180,7 @@ final class LavaArenaEntrance {
         return (int) Math.ceil(shape.entranceRim() + depth);
     }
 
-    /** Returns the top face of the cave floor. */
+    /** Returns the y of the cave's floor block at its mouth, its lowest floor. */
     int caveFloor() {
         return caveFloor;
     }
@@ -214,7 +214,10 @@ final class LavaArenaEntrance {
         return kind[x][z];
     }
 
-    /** Returns the y of the top block of a terrace, stairway, apron or railing column; for a railing, of its base. */
+    /**
+     * Returns the y of the top block of a terrace, stairway, apron or railing column, for a railing of its base, and of
+     * the floor block of a cave column.
+     */
     int surface(int x, int z) {
         return surface[x][z];
     }
@@ -274,7 +277,7 @@ final class LavaArenaEntrance {
     }
 
     int arrivalY() {
-        return caveFloor + 1;
+        return surface(arrivalX(), arrivalZ()) + 1;
     }
 
     /** Returns the x step of the direction that leads from the portal out of the cave. */
@@ -294,7 +297,7 @@ final class LavaArenaEntrance {
 
     /** Returns whether the block lies in the cave's air, which includes the return portal. */
     boolean isCaveAir(int x, int y, int z) {
-        return kind[x][z] == CAVE && y > caveFloor && y <= airTop(x, z);
+        return kind[x][z] == CAVE && y > surface[x][z] && y <= airTop(x, z);
     }
 
     /**
