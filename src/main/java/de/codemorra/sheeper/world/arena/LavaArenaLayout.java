@@ -1062,14 +1062,14 @@ final class LavaArenaLayout {
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
                 byte kind = entrance.kind(x, z);
-                open[x][z] = !shape.contains(x, z) || shape.distanceToRim(x, z) < 0
+                open[x][z] = !contains(x, z) || shape.distanceToRim(x, z) < 0
                         && (kind == LavaArenaEntrance.OPEN || kind == LavaArenaEntrance.APRON) && !isRockColumn(x, z);
             }
         }
         float[][] archSide = distanceToNearest(open, true);
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
-                if (!shape.contains(x, z) || shape.distanceToRim(x, z) >= 0) {
+                if (!contains(x, z) || shape.distanceToRim(x, z) >= 0) {
                     continue;
                 }
                 byte kind = entrance.kind(x, z);
@@ -1238,6 +1238,11 @@ final class LavaArenaLayout {
         // Below a lava pool the points hang from its lower cover, so the underside stays jagged there too.
         int cap = Math.max(0, ground[x][z] - UNDERSIDE_COVER);
         return (int) Math.max(0, Math.min(cap, Math.round(Math.min(raise, cap) - points)));
+    }
+
+    /** Returns whether a column belongs to the arena: to its outline or to a temple that reaches beyond it. */
+    boolean contains(int x, int z) {
+        return shape.contains(x, z) || x >= 0 && z >= 0 && x < width && z < width && entrance.isFloatingTemple(x, z);
     }
 
     /** Returns whether a column above the void holds no blocks. */

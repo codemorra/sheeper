@@ -50,7 +50,7 @@ final class LavaArenaDebris {
         boolean[][] solid = new boolean[width][width];
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
-                solid[x][z] = shape.contains(x, z) && !layout.isVoidColumn(x, z);
+                solid[x][z] = layout.contains(x, z) && !layout.isVoidColumn(x, z);
             }
         }
         plateauDistance = LavaArenaLayout.distanceToNearest(solid, true);

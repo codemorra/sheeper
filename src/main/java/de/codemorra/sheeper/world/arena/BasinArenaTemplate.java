@@ -322,7 +322,7 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
     /** The arena's columns and those of the void layout's floating debris around it. */
     @Override
     public boolean containsColumn(int x, int z) {
-        return layout.shape().contains(x, z) || layout.debris() != null && x >= 0 && z >= 0 && x < layout.width()
+        return layout.contains(x, z) || layout.debris() != null && x >= 0 && z >= 0 && x < layout.width()
                 && z < layout.width() && layout.debris().isColumn(x, z);
     }
 
@@ -402,7 +402,7 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
             if (debris.isRock(x, y, z)) {
                 return debrisRock(x, y, z).defaultBlockState();
             }
-            if (!layout.shape().contains(x, z)) {
+            if (!layout.contains(x, z)) {
                 return Blocks.AIR.defaultBlockState();
             }
         }

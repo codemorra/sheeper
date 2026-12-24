@@ -521,8 +521,16 @@ final class LavaArenaEntrance {
         decay = new PortalTempleDecay(seed, (row, lateral) -> {
             int x = shape.columnX(mouth + row, lateral);
             int z = shape.columnZ(mouth + row, lateral);
-            return kind[x][z] == CAVE_ROCK && shape.contains(x, z);
+            return kind[x][z] == CAVE_ROCK && (shape.contains(x, z) || isFloatingTemple(x, z));
         });
+    }
+
+    /**
+     * Returns whether a column belongs to a temple above the void, which brings its own rock where it is longer than
+     * the floating rock.
+     */
+    boolean isFloatingTemple(int x, int z) {
+        return temple && shape.skeleton() == ArenaSkeleton.VOID && (kind[x][z] == CAVE || kind[x][z] == CAVE_ROCK);
     }
 
     /** Returns the damage of the cave's temple; null for another cave. */

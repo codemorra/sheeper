@@ -18,16 +18,18 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 /**
  * The water arena's void layout (D177, D178): a round arena flooded from its floor to its ceiling, with no surface and
- * no air outside the portal hall. Small floating plateaus at different heights spread over its lower half, none in the
- * clearing in the middle, their undersides jagged dark rock tapering downwards. Around the arena's circle a ring of
- * water {@link ArenaBoundary#WATER_RING} blocks wide surrounds it on every side, above and below too. At its sides a
- * wall of {@link de.codemorra.sheeper.block.WaterBarrierBlock water barriers} stands right behind its last block, and
- * the water runs on through it for {@link #BEYOND} blocks more, so its end lies deep in the ring's black fog; vanilla
- * barriers enclose the water right behind that and right above and below it. The lava void's floating rock with its deepslate shrine stands at the circle on the
- * entrance axis, its hall's floor about halfway down, its mouth dry before the barrier; the rock arch with its flooded
- * stairway runs inwards from it and ends in the open water. Air vents lie buried only under the plateaus' tops, at least one in
- * each while the density is above zero, as the water holds no other air (D179). The tops are seabed: sand, gravel
- * and clay with corals, seagrass and kelp, lit by groups of sea pickles and one or two sea lanterns buried flush.
+ * no air outside the portal temple. Small floating plateaus at different heights spread over its lower half, none in
+ * the clearing in the middle, their undersides jagged dark rock tapering downwards. Around the arena's circle a ring
+ * of water {@link ArenaBoundary#WATER_RING} blocks wide surrounds it on every side, above and below too. At its sides
+ * a wall of {@link de.codemorra.sheeper.block.WaterBarrierBlock water barriers} stands right behind its last block,
+ * and the water runs on through it for {@link #BEYOND} blocks more, so its end lies deep in the ring's black fog;
+ * vanilla barriers enclose the water right behind that and right above and below it. The lava void's floating rock
+ * stands at the circle on the entrance axis with a ruined {@link PortalTemple} of deepslate, its lower floor about
+ * halfway down, its mouth dry before the barrier; behind the rock the temple reaches out through the barriers, out of
+ * sight. The rock arch with its flooded stairway runs inwards from it and ends in the open water. Air vents lie buried
+ * only under the plateaus' tops, at least one in each while the density is above zero, as the water holds no other air
+ * (D179). The tops are seabed: sand, gravel and clay with corals, seagrass and kelp, lit by groups of sea pickles and
+ * one or two sea lanterns buried flush.
  */
 final class WaterVoidTemplate extends WaterArenaTemplate {
     /** Blocks of water beyond the arena's circle, on every side: the warning ring, then the drowning ring. */
@@ -44,7 +46,7 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
 
     /** Columns that carry nothing of the portal's structure. */
     private static final byte OPEN = 0;
-    /** The floating rock: the portal hall, its terrace and the rock around them, placed as the layout builds it. */
+    /** The floating rock: the portal temple, its terrace and the rock around them, placed as the layout builds it. */
     private static final byte ROCK_PART = 1;
     /** The arch and the stairway beyond the plateau's rim, placed as the layout builds them. */
     private static final byte ARCH = 2;
@@ -182,6 +184,7 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
     private final short[][] plateauBottom;
     /** The plateau of a column, by its index, or -1; and whether an air vent lies buried under its top. */
     private final byte[][] plateauIndex;
+    private final PortalTempleBlocks temple = new PortalTempleBlocks(layout, PortalTempleStyle.VOID);
     private final boolean[][] vent;
     /** A plateau column's top block and decoration, and for kelp the y of its tip. */
     private final byte[][] seabed;
@@ -203,7 +206,7 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
      * @param seed the arena seed
      */
     WaterVoidTemplate(int area, int depth, int ventPercent, long seed) {
-        // The portal hall's floor lies halfway down the water, as in the hall and the grotto.
+        // The portal temple's lower floor lies halfway down the water, as in the hall and the grotto.
         super(WaterArenaVariant.VOID, new LavaArenaLayout(ArenaSkeleton.VOID, layoutArea(area, seed),
                 new LavaTerrain(LavaArenaLimits.MIN_CRATER_LAKE_PERCENT, 0, false, false, false, 0),
                 WaterArenaVariant.VOID.generationSeed(seed), WaterArenaVariant.VOID.features()), depth,
@@ -759,7 +762,7 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
     /**
      * Returns the block of the portal's structure at a block, or null where its column holds water or nothing: the
      * floating rock and the arch as the layout builds them, lifted by the depth; steps inside the plateau's rim keep only
-     * a thin arch below them. Torches outside the hall give way to water, and blocks that can hold water hold it.
+     * a thin arch below them. Torches outside the temple give way to water, and blocks that can hold water hold it.
      */
     private BlockState structureBlock(int x, int y, int z) {
         int layoutY = y - depth;
@@ -771,7 +774,7 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
         }
         BlockState block = super.blockAt(x, layoutY, z);
         if (layout.entrance().isCaveAir(x, layoutY, z)) {
-            // The hall stays dry.
+            // The temple stays dry, with its stairs, slabs and candles.
             return block;
         }
         if (block.isAir() || block.is(Blocks.SOUL_TORCH) || block.is(Blocks.SOUL_WALL_TORCH)
@@ -817,9 +820,10 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
     protected Block solid(int x, int y, int z, int ground) {
         byte kind = layout.entranceAt(x, z);
         if (kind == LavaArenaEntrance.CAVE || kind == LavaArenaEntrance.CAVE_ROCK) {
-            // The shrine's masonry where it touches the hall's air; the rest is the floating rock's.
-            Block hall = hallRock(PortalHallStyle.DEEPSLATE, x, y, z);
-            return hall != null ? hall : floatingRock(x, y, z);
+            // The temple's masonry where it touches its air, else the floating rock's, without veins in the holes.
+            Block masonry = temple.rock(x, y, z);
+            return masonry != null ? masonry
+                    : touchesCaveAir(x, y, z) ? mountainRock(x, y, z) : floatingRock(x, y, z);
         }
         if (kind != LavaArenaEntrance.OPEN && kind != LavaArenaEntrance.APRON) {
             // Terrace, landings, worn steps, the railing's base and the arch below them.
@@ -836,7 +840,7 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
 
     @Override
     protected BlockState caveAir(int x, int y, int z) {
-        return hallAir(PortalHallStyle.DEEPSLATE, x, y, z);
+        return temple.air(x, y, z);
     }
 
     @Override
