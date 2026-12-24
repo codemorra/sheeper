@@ -58,8 +58,8 @@ final class WaterReefTemplate extends WaterArenaTemplate {
             Blocks.STONE, new Block[] { Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS,
                     Blocks.CRACKED_STONE_BRICKS },
             Blocks.POLISHED_ANDESITE, Blocks.CHISELED_STONE_BRICKS, Blocks.MOSSY_STONE_BRICK_STAIRS,
-            Blocks.MOSSY_STONE_BRICK_SLAB, new Block[] { Blocks.CANDLE }, Blocks.MOSS_CARPET, Blocks.VINE,
-            Blocks.HANGING_ROOTS.defaultBlockState());
+            Blocks.MOSSY_STONE_BRICK_SLAB, new Block[] { Blocks.CANDLE }, Blocks.DARK_PRISMARINE, Blocks.MOSS_CARPET,
+            Blocks.VINE, Blocks.HANGING_ROOTS.defaultBlockState());
 
     private static final Block[] ROCK = { Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.ANDESITE, Blocks.ANDESITE,
             Blocks.TUFF };

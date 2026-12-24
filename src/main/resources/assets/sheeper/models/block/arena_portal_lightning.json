@@ -1,5 +1,6 @@
 {
   "parent": "minecraft:block/block",
+  "render_type": "minecraft:translucent",
   "ambientocclusion": false,
   "textures": {
     "portal": "sheeper:block/lightning_portal",
@@ -12,9 +13,7 @@
       "shade": false,
       "faces": {
         "north": { "texture": "#portal" },
-        "south": { "texture": "#portal" },
-        "east": { "texture": "#portal" },
-        "west": { "texture": "#portal" }
+        "south": { "texture": "#portal" }
       }
     }
   ]
