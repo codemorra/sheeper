@@ -27,11 +27,13 @@ class ArenaPreRoundTest {
         assertTrue(round.remove(FIRST), "A living mob must count when it is gone");
         assertFalse(round.remove(FIRST), "A mob must count only once");
         assertEquals(1, round.gone());
+        assertEquals(0, round.progress(), "The first one gone must be the start of the progress");
         assertFalse(round.isOver(), "A mob still to appear must keep the round running");
 
         round.appeared(FAR, SECOND, FAR);
         assertTrue(round.remove(SECOND) && round.isOver() && round.gone() == round.total(),
                 "The last mob must end the round");
+        assertEquals(1, round.progress(), "The last one gone must complete the progress");
         assertTrue(ArenaPreRound.of(List.of()).isOver(), "A round without mobs must be over at once");
     }
 
@@ -47,6 +49,7 @@ class ArenaPreRoundTest {
             assertFalse(round.missed(FIRST), "A mob that came back must start its time anew");
         }
         assertTrue(round.missed(FIRST) && round.isOver(), "A mob missing for the whole time must count as gone");
+        assertEquals(1, round.progress(), "The only one gone must complete the progress");
     }
 
     @Test

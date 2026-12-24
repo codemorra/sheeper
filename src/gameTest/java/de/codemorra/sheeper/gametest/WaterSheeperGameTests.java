@@ -13,7 +13,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 
-/** Covers the regular water mob's movement between water and land, its shots and its drop. */
+/** Covers the regular water mob's movement between water and land, its shots, its pushback and its drop. */
 final class WaterSheeperGameTests {
     /** Last column of the pool; the bank beside it is level with the water. */
     private static final int SHORE_X = 8;
@@ -23,6 +23,11 @@ final class WaterSheeperGameTests {
     private static final float DAMAGE = 5.0F;
     /** Ticks after which every direct shot has hit or ended. */
     private static final int SHOTS_DONE = 40;
+    /** Delay and cooldown of the pushback in ticks. */
+    private static final int PUSH_DELAY = 10;
+    private static final int PUSH_COOLDOWN = 30;
+    /** Least motion of a push in the packet's units, half of the configured one. */
+    private static final double PUSH_MOTION = 4000;
 
     private WaterSheeperGameTests() {
     }
@@ -32,6 +37,8 @@ final class WaterSheeperGameTests {
                 WaterSheeperGameTests::movement));
         tests.add(new SheeperGameTests.Scenario("water_sheeper_shots_hurt_players_and_stop_at_cover", 300,
                 WaterSheeperGameTests::shots));
+        tests.add(new SheeperGameTests.Scenario("water_sheeper_stays_and_pushes_close_players_away", 200,
+                WaterSheeperGameTests::pushback));
         tests.add(new SheeperGameTests.Scenario("water_core_drops_only_on_player_kill",
                 WaterSheeperGameTests::coreDrop));
     }
@@ -107,6 +114,56 @@ final class WaterSheeperGameTests {
         shooter.setNoAi(true);
         var origin = shooter.getEyePosition();
         context.level.addFreshEntity(new WaterShot(shooter, origin, target.getEyePosition().subtract(origin), 16.0D));
+    }
+
+    /** One player stays close after a short step aside, another one is as close behind a wall. */
+    private static void pushback(GameTestContext context) {
+        context.difficulty(Difficulty.NORMAL);
+        context.set(WaterSheeperConfig.MOB_PROJECTILE_DAMAGE, 0.0D);
+        context.set(WaterSheeperConfig.MOB_PROJECTILE_KNOCKBACK, 0.0D);
+        context.set(WaterSheeperConfig.MOB_PUSHBACK_DELAY_SECONDS, PUSH_DELAY / 20.0D);
+        context.set(WaterSheeperConfig.MOB_PUSHBACK_COOLDOWN_SECONDS, PUSH_COOLDOWN / 20.0D);
+        for (int x = 6; x <= 10; x++) {
+            for (int y = 1; y <= 3; y++) {
+                context.setBlock(x, y, 6, Blocks.STONE);
+            }
+        }
+        var mob = context.spawn(ModEntities.WATER_SHEEPER.get(), 8, 1, 8);
+        mob.getRandom().setSeed(55831);
+        var start = mob.position();
+        TestPlayer close = context.player(10, 1, 8);
+        TestPlayer covered = context.player(8, 1, 5);
+        context.at(PUSH_DELAY / 2, () -> close.standAt(context.point(13, 1, 8)));
+        int back = PUSH_DELAY / 2 + 2;
+        context.at(back, () -> close.standAt(context.point(10, 1, 8)));
+        context.awaitCondition(1, back + 2 * PUSH_DELAY, "the mob to push the close player", () -> pushes(close) == 1,
+                () -> state(mob, close), () -> {
+            int first = context.tick();
+            context.expect(first >= back + PUSH_DELAY, "Leaving must clear the timer, pushed at tick " + first);
+            var motion = close.ownMotion().get(close.ownMotion().size() - 1);
+            context.expect(motion.getXa() > 0 && motion.getYa() > 0, "The push must lead away from the mob and up,"
+                    + " was " + motion.getXa() + ", " + motion.getYa() + ", " + motion.getZa());
+            context.awaitCondition(first + 1, first + 2 * PUSH_COOLDOWN, "the mob to push again",
+                    () -> pushes(close) == 2, () -> state(mob, close), () -> {
+                context.expect(context.tick() >= first + PUSH_COOLDOWN, "The pushback must wait for its cooldown");
+                context.expect(pushes(covered) == 0, "A wall must protect from the pushback");
+                context.expect(mob.position().distanceTo(start) < 1.0D, "The mob must not retreat from a close player,"
+                        + " went from " + start + " to " + mob.position());
+                context.near(close.getHealth(), close.getMaxHealth(), "The pushback must not hurt");
+                context.set(WaterSheeperConfig.MOB_PUSHBACK_RADIUS_BLOCKS, 0.0D);
+                // A fixed period: a disabled pushback must never come.
+                context.at(context.tick() + PUSH_COOLDOWN + PUSH_DELAY, () -> {
+                    context.expect(pushes(close) == 2, "A radius of 0 must disable the pushback");
+                    context.pass();
+                });
+            });
+        });
+    }
+
+    /** Counts the pushes that a player's client was told, not the shots, which do not move anyone in this scene. */
+    private static long pushes(TestPlayer player) {
+        return player.ownMotion().stream()
+                .filter(motion -> Math.hypot(motion.getXa(), motion.getZa()) > PUSH_MOTION).count();
     }
 
     private static void coreDrop(GameTestContext context) {
