@@ -239,6 +239,7 @@ Settings are under `[arena]` in `<world>/serverconfig/sheeper/water.toml`. Water
 - **Rainbow**: the grotto built of wool (see [Rainbow layouts](#rainbow-layouts)), with bright blue water, pillars and boulders in rainbow bands, and wool posts instead of dripstone.
 
 - The portal lies at the end of a temple in ruins, built of its layout's blocks: a corridor with candles in niches, a hall with two flights of stairs, and a second corridor. The seed decides what has crumbled; the way through always stays clear.
+- A broken stone tablet with glowing signs hangs in the temple's hall, straight ahead of the arrival. Look at it from within three blocks, and its signs turn into a hint at what to do in the arena.
 - Nobody can climb out of the water except by the way to the portal.
 - Under water every player sees 64 blocks at once; in the void, up to the render distance.
 - `arena.environment.airSupplySeconds`: how long a full air bar lasts (default 40, vanilla 15; applies at once).
