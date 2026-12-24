@@ -11,21 +11,26 @@ import de.codemorra.sheeper.entity.LeviaramEntity;
 import de.codemorra.sheeper.entity.WaterSheeperEntity;
 import de.codemorra.sheeper.registry.ModEntities;
 import de.codemorra.sheeper.registry.ModItems;
+import de.codemorra.sheeper.world.arena.ArenaBosses;
 import de.codemorra.sheeper.world.arena.ArenaEncounter;
+import de.codemorra.sheeper.world.arena.ArenaEntry;
 import de.codemorra.sheeper.world.arena.ArenaPreRound;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
 import de.codemorra.sheeper.world.arena.ArenaTravel;
 import de.codemorra.sheeper.world.arena.ArenaWaterBody;
+import de.codemorra.sheeper.world.arena.LavaArenaBoundaryGameTests;
 import de.codemorra.sheeper.world.arena.PortalFrame;
 import de.codemorra.sheeper.world.arena.SavedArenaSlots;
 import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 
@@ -36,7 +41,7 @@ final class WaterPreRoundGameTests {
     private static final int ARRIVAL_DEADLINE = 240;
     /** Time in which a mob that vanished without dying must have been counted. */
     private static final int VANISHED_TICKS = 100;
-    /** Time without players in which the boss must not come. */
+    /** Time with players in the portal cave only in which the boss must not come. */
     private static final int EMPTY_TICKS = 20;
     /** Time a portal cooldown, a transfer or the boss's arrival may take. */
     private static final int TRANSFER_TICKS = 60;
@@ -51,12 +56,24 @@ final class WaterPreRoundGameTests {
     private static final TicketType<ChunkPos> ARENA_TICKET = TicketType.create("sheeper_test_arena",
             Comparator.comparingLong(ChunkPos::toLong), 500);
     private static final int ARENA_TICKET_RADIUS = 8;
+    /** Longest way from the arrival to the barrier in blocks. */
+    private static final int CAVE_LENGTH = 32;
+    /** Latest end of the appearance, and the time in which the players circle around the boss, from its start. */
+    private static final int APPEARANCE_TICKS = 170;
+    private static final int CIRCLING_TICKS = 100;
+    /** Time after which the air must be filled; the vortex does not move anyone yet until twice that time. */
+    private static final int AIR_TICKS = 9;
+    /** Largest distance from the axis while circling and smallest one after the pushback, in blocks. */
+    private static final double CIRCLE_DISTANCE = 6.5;
+    private static final double PUSHED_DISTANCE = 8;
+    /** Motion packets carry blocks per tick in these units. */
+    private static final double MOTION_UNITS = 8000;
 
     private WaterPreRoundGameTests() {
     }
 
     static void add(List<SheeperGameTests.Scenario> tests) {
-        tests.add(new SheeperGameTests.Scenario("water_pre_round_leads_to_leviaram_in_the_reef", 500,
+        tests.add(new SheeperGameTests.Scenario("water_pre_round_leads_to_leviaram_in_the_reef", 700,
                 WaterPreRoundGameTests::preRound));
     }
 
@@ -149,32 +166,134 @@ final class WaterPreRoundGameTests {
             context.expect(round(slots, reservation).isOver(), "The last kill must end the round");
             // From here on the boss has to load the middle of the arena by itself.
             arenas.getChunkSource().removeRegionTicket(ARENA_TICKET, middle, ARENA_TICKET_RADIUS, middle);
-            // A fixed period: the boss must not come at any time while nobody is there.
-            context.at(context.tick() + EMPTY_TICKS, () -> {
-                context.expect(slots.encounter(reservation).isEmpty(), "The boss must wait for a player");
-                boss(context, arenas, slots, reservation, visitor, opening);
+            context.awaitCondition(context.tick(), context.tick() + TRANSFER_TICKS, "the portal cooldowns to expire",
+                    () -> !visitor.isOnPortalCooldown() && !second.isOnPortalCooldown(), () -> {
+                ArenaEncounterGameTests.touch(visitor, opening);
+                ArenaEncounterGameTests.touch(second, opening);
+                context.awaitCondition(context.tick() + 1, context.tick() + TRANSFER_TICKS, "both visitors to be back",
+                        () -> visitor.getLevel() == arenas && second.getLevel() == arenas,
+                        () -> ArenaPortalStates.player("visitor", visitor) + ", "
+                                + ArenaPortalStates.player("second", second),
+                        // A fixed period: the boss must not come at any time while nobody is in the fight area.
+                        () -> context.at(context.tick() + EMPTY_TICKS, () -> {
+                            context.expect(slots.encounter(reservation).isEmpty(),
+                                    "The boss must wait for a player outside the portal cave");
+                            boss(context, arenas, slots, reservation, visitor, second);
+                        }));
             });
         });
     }
 
+    /** Lets the visitor leave the portal cave, which brings the boss, and follows its appearance to the end. */
     private static void boss(GameTestContext context, ServerLevel arenas, ArenaSlots slots,
-            ArenaSlots.Reservation reservation, TestPlayer visitor, Vec3 opening) {
-        context.awaitCondition(context.tick(), context.tick() + TRANSFER_TICKS, "the portal cooldown to expire",
-                () -> !visitor.isOnPortalCooldown(), () -> {
-            ArenaEncounterGameTests.touch(visitor, opening);
-            context.awaitCondition(context.tick() + 1, context.tick() + TRANSFER_TICKS,
-                    "Leviaram to come once a player is back",
-                    () -> slots.encounter(reservation).filter(e -> e.phase() == ArenaEncounter.Phase.ACTIVE).isPresent(),
-                    () -> ArenaPortalStates.player("visitor", visitor) + ", " + state(slots, reservation), () -> {
-                UUID bossId = slots.encounter(reservation).orElseThrow().bossId();
-                context.expect(arenas.getEntity(bossId) instanceof LeviaramEntity boss && boss.isAlive()
-                                && ArenaWaterBody.at(arenas, boss.blockPosition())
-                                        .fits(boss, boss.getBoundingBox().deflate(0.01D)),
-                        "The boss must be in the arena's water: " + arenas.getEntity(bossId));
-                context.expect(slots.preRound(reservation).isEmpty(), "The boss must end the round for good");
-                context.pass();
+            ArenaSlots.Reservation reservation, TestPlayer visitor, TestPlayer second) {
+        Vec3 outside = outside(context, arenas, visitor);
+        visitor.standAt(outside);
+        second.motionPackets.clear();
+        Vec3 cave = second.position();
+        int air = visitor.getMaxAirSupply();
+        visitor.setAirSupply(air / 3);
+        context.awaitCondition(context.tick() + 1, context.tick() + TRANSFER_TICKS,
+                "Leviaram to come once a player is in the fight area",
+                () -> slots.encounter(reservation).filter(e -> e.phase() == ArenaEncounter.Phase.ACTIVE).isPresent(),
+                () -> ArenaPortalStates.player("visitor", visitor) + ", " + state(slots, reservation), () -> {
+            UUID bossId = slots.encounter(reservation).orElseThrow().bossId();
+            context.expect(arenas.getEntity(bossId) instanceof LeviaramEntity found && found.isAlive()
+                            && ArenaWaterBody.at(arenas, found.blockPosition())
+                                    .fits(found, found.getBoundingBox().deflate(0.01D)),
+                    "The boss must be in the arena's water: " + arenas.getEntity(bossId));
+            context.expect(slots.preRound(reservation).isEmpty(), "The boss must end the round for good");
+            LeviaramEntity boss = (LeviaramEntity) arenas.getEntity(bossId);
+            context.expect(ArenaBosses.entry(arenas, boss).filter(ArenaEntry::isWindowOpen).isPresent(),
+                    "Others must be able to join from the beginning of the appearance");
+            expectUntouchable(context, boss, visitor);
+            ChunkPos middle = new ChunkPos(boss.blockPosition());
+            arenas.getChunkSource().addRegionTicket(ARENA_TICKET, middle, ARENA_TICKET_RADIUS, middle);
+
+            float health = visitor.getHealth();
+            int start = context.tick();
+            follow(context, visitor, visitor.motionPackets.size(), start + APPEARANCE_TICKS);
+            context.at(start + AIR_TICKS, () -> {
+                context.expect(visitor.getAirSupply() > air * 0.9, "The vortex must fill the air, was "
+                        + visitor.getAirSupply() + " of " + air);
+                visitor.setAirSupply(air / 3);
+            });
+            context.at(start + 2 * AIR_TICKS, () -> context.expect(visitor.getAirSupply() < air / 2,
+                    "The vortex must fill the air only once, was " + visitor.getAirSupply() + " of " + air));
+            context.at(start + CIRCLING_TICKS, () -> {
+                context.expect(horizontalDistance(visitor, boss) <= CIRCLE_DISTANCE, "The vortex must have carried the"
+                        + " visitor from " + outside + " to the boss at " + boss.position() + ", was at "
+                        + visitor.position());
+                context.expect(LavaArenaBoundaryGameTests.received(visitor,
+                                packet -> packet.vortex() != null && packet.vortex().swollen()),
+                        "The visitor's client must know the swollen vortex");
+                LeviaramEntity loaded = reload(context, arenas, boss);
+                expectUntouchable(context, loaded, visitor);
+                context.awaitCondition(context.tick() + 1, start + APPEARANCE_TICKS, "the fight to begin",
+                        loaded::isCombatReady, () -> {
+                    context.expect(horizontalDistance(visitor, loaded) >= PUSHED_DISTANCE, "The visitor must be pushed"
+                            + " away from the boss at " + loaded.position() + ", was at " + visitor.position());
+                    context.expect(visitor.getHealth() == health && visitor.damageEvents.isEmpty(),
+                            "The appearance must not hurt: " + visitor.damageEvents);
+                    context.expect(second.ownMotion().isEmpty() && second.position().equals(cave),
+                            "The vortex must not reach into the portal cave");
+                    context.expect(loaded.hurt(DamageSource.playerAttack(visitor), 5),
+                            "The boss must be vulnerable after its appearance");
+                    arenas.getChunkSource().removeRegionTicket(ARENA_TICKET, middle, ARENA_TICKET_RADIUS, middle);
+                    context.pass();
+                });
             });
         });
+    }
+
+    /** Returns the first place of the fight area on the way out of the portal cave. */
+    private static Vec3 outside(GameTestContext context, ServerLevel arenas, TestPlayer arrived) {
+        Vec3 step = Vec3.atLowerCornerOf(Direction.fromYRot(arrived.getYRot()).getNormal());
+        Vec3 place = arrived.position();
+        for (int blocks = 0; blocks < CAVE_LENGTH && !ArenaWaterBody.isInFightArea(arenas, place); blocks++) {
+            place = place.add(step);
+        }
+        context.expect(ArenaWaterBody.isInFightArea(arenas, place) && arenas.noCollision(arrived,
+                        arrived.getBoundingBox().move(place.subtract(arrived.position()))),
+                "The way out of the portal cave must be straight ahead of the arrival at " + arrived.position()
+                        + ", facing " + arrived.getYRot());
+        return place;
+    }
+
+    /** Moves the player in every tick as its client would on the motion that the server sent last. */
+    private static void follow(GameTestContext context, TestPlayer player, int seen, int until) {
+        if (context.tick() == until) {
+            return;
+        }
+        context.at(context.tick() + 1, () -> {
+            int sent = player.motionPackets.size();
+            player.motionPackets.subList(seen, sent).stream().filter(packet -> packet.getId() == player.getId())
+                    .reduce((first, last) -> last).ifPresent(packet -> {
+                        player.move(MoverType.SELF, new Vec3(packet.getXa(), packet.getYa(), packet.getZa())
+                                .scale(1 / MOTION_UNITS));
+                        player.standAt(player.position());
+                    });
+            follow(context, player, sent, until);
+        });
+    }
+
+    private static LeviaramEntity reload(GameTestContext context, ServerLevel arenas, LeviaramEntity boss) {
+        CompoundTag saved = boss.saveWithoutId(new CompoundTag());
+        boss.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        LeviaramEntity loaded = ModEntities.LEVIARAM.get().create(arenas);
+        loaded.load(saved);
+        arenas.addLegacyChunkEntities(Stream.of(loaded));
+        context.expect(arenas.getEntity(boss.getUUID()) == loaded, "The appearing boss must come back from its chunk");
+        return loaded;
+    }
+
+    private static void expectUntouchable(GameTestContext context, LeviaramEntity boss, TestPlayer attacker) {
+        context.expect(!boss.isCombatReady() && !boss.hurt(DamageSource.playerAttack(attacker), 5)
+                && boss.getHealth() == boss.getMaxHealth(), "The boss must be invulnerable while it appears");
+    }
+
+    private static double horizontalDistance(Entity first, Entity second) {
+        return first.position().subtract(second.position()).horizontalDistance();
     }
 
     private static void load(ServerLevel arenas, CompoundTag saved) {

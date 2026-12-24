@@ -1,5 +1,6 @@
 package de.codemorra.sheeper.world.arena;
 
+import java.util.function.Predicate;
 
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.gametest.GameTestContext;
@@ -328,13 +329,17 @@ public final class LavaArenaBoundaryGameTests {
         return true;
     }
 
-    /** Decodes the mod channel packets the player received and looks for this arena's planes. */
     private static boolean receivedBoundary(TestPlayer player, ArenaBoundary boundary) {
+        return received(player, packet -> boundary.equals(packet.boundary()));
+    }
+
+    /** Decodes the arena descriptions that the player's client received and looks for a matching one. */
+    public static boolean received(TestPlayer player, Predicate<ArenaBoundaryPacket> wanted) {
         for (var payload : player.payloadPackets) {
             FriendlyByteBuf data = new FriendlyByteBuf(payload.getData().copy());
             if (payload.getIdentifier().getNamespace().equals(SheeperMod.MODID)
                     && data.readUnsignedByte() == BOUNDARY_PACKET
-                    && boundary.equals(ArenaBoundaryPacket.decode(data).boundary())) {
+                    && wanted.test(ArenaBoundaryPacket.decode(data))) {
                 return true;
             }
         }
