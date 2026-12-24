@@ -90,6 +90,7 @@ public final class WaterVoidGameTests {
             context.expect(template.size().getX() <= 2 * ArenaShape.MAX_HALF_SPAN + 1,
                     "The " + name + " must fit the generator envelope, width " + template.size().getX());
             WaterArenaTemplateGameTests.verifyWayIntoTheWater(context, name, template);
+            WaterArenaTemplateGameTests.verifyDryCave(context, name, template);
             WaterArenaTemplateGameTests.verifyHome(context, name, template);
         }
         context.pass();
