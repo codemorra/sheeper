@@ -49,6 +49,11 @@ public final class ArenaSlotGameTests {
     private static final int CLEANUP_DEADLINE = 500;
     private static final int CHUNK_LOAD_DEADLINE = 540;
     private static final int REBUILD_DEADLINE = 640;
+    /**
+     * Latest scene tick by which released arenas must be free; the test's timeout is 640 ticks. Their chunks load in
+     * real time, while a server that catches up after a slow test may rush through more than 100 ticks at once.
+     */
+    private static final int RELEASE_DEADLINE = 600;
 
     private ArenaSlotGameTests() {
     }
@@ -59,7 +64,7 @@ public final class ArenaSlotGameTests {
                 ArenaSlotGameTests::cleanup));
         tests.add(new SheeperGameTests.Scenario("arena_instances_protect_terrain_and_entrances",
                 ArenaSlotGameTests::protectInstances));
-        tests.add(new SheeperGameTests.Scenario("arena_state_is_released_between_tests", 400,
+        tests.add(new SheeperGameTests.Scenario("arena_state_is_released_between_tests", 640,
                 ArenaSlotGameTests::releaseBetweenTests));
     }
 
@@ -256,7 +261,7 @@ public final class ArenaSlotGameTests {
         context.expect(ArenaTestState.awaitIdleAndReset(level).isPresent(),
                 "The registry must not be reset while an arena is still being cleaned up");
 
-        context.awaitCondition(1, 300, "the released arenas to be cleaned up",
+        context.awaitCondition(1, RELEASE_DEADLINE, "the released arenas to be cleaned up",
                 () -> ArenaTestState.pending(level).isEmpty(), () -> ArenaTestState.pending(level).orElse("idle"),
                 () -> {
                     context.expect(ArenaTestState.awaitIdleAndReset(level).isEmpty(),
