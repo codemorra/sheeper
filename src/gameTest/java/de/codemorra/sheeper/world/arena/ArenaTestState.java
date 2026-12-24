@@ -11,6 +11,8 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 
 /**
  * Releases the shared arena registry between GameTests. It lives in the arena package because the
@@ -94,6 +96,11 @@ public final class ArenaTestState {
             empty.savePortalChanges(arenas);
         }
         return Optional.empty();
+    }
+
+    /** Removes a block that the arena protects from every normal change. */
+    public static void removeBlock(ServerLevel arenas, BlockPos pos) {
+        ArenaProtection.setInfrastructureBlock(arenas, pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_KNOWN_SHAPE);
     }
 
     /** Looks the registry up without creating it, so tests that never use arenas leave no data behind. */
