@@ -1,5 +1,6 @@
 package de.codemorra.sheeper.block;
 
+import de.codemorra.sheeper.client.AirVentBubbles;
 import de.codemorra.sheeper.client.WaterArenaSight;
 import de.codemorra.sheeper.registry.ModBlockEntities;
 import de.codemorra.sheeper.registry.ModParticles;
@@ -34,6 +35,8 @@ public final class AirVentBlockEntity extends BlockEntity {
      * farther in the water void, whose view reaches the render distance. Measured with the column.
      */
     private double visibleDistance = WaterArenaSight.SIGHT;
+    /** The share of the bubbles that the player's particle setting leaves; read when the column is measured. */
+    private float bubbleShare = 1;
 
     public AirVentBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.AIR_VENT.get(), pos, state);
@@ -49,6 +52,7 @@ public final class AirVentBlockEntity extends BlockEntity {
             measure(level, pos);
             visibleDistance = DistExecutor.unsafeCallWhenOn(Dist.CLIENT,
                     () -> () -> WaterArenaSight.sightAt(level, pos));
+            bubbleShare = DistExecutor.unsafeCallWhenOn(Dist.CLIENT, () -> AirVentBubbles::share);
         }
         double x = pos.getX() + 0.5;
         double z = pos.getZ() + 0.5;
@@ -56,14 +60,19 @@ public final class AirVentBlockEntity extends BlockEntity {
             return;
         }
         RandomSource random = level.getRandom();
+        // Forced past the 32 blocks beyond which the game drops ordinary particles, so only the fog hides them. Forced
+        // ones also ignore the particle setting, so its share is applied here.
         for (int i = 0; i < 2; i++) {
-            // Forced past the 32 blocks beyond which the game drops ordinary particles, so only the fog hides them.
-            level.addParticle(ModParticles.ARENA_BUBBLE_COLUMN.get(), true,
-                    x + (random.nextDouble() - 0.5) * 0.6, columnBottom + random.nextDouble() * columnHeight,
-                    z + (random.nextDouble() - 0.5) * 0.6, 0, 0.04, 0);
+            if (random.nextFloat() < bubbleShare) {
+                level.addParticle(ModParticles.ARENA_BUBBLE_COLUMN.get(), true,
+                        x + (random.nextDouble() - 0.5) * 0.6, columnBottom + random.nextDouble() * columnHeight,
+                        z + (random.nextDouble() - 0.5) * 0.6, 0, 0.04, 0);
+            }
         }
-        level.addParticle(ModParticles.ARENA_BUBBLE.get(), true, x + (random.nextDouble() - 0.5) * 0.4,
-                columnBottom + 0.05, z + (random.nextDouble() - 0.5) * 0.4, 0, 0.1, 0);
+        if (random.nextFloat() < bubbleShare) {
+            level.addParticle(ModParticles.ARENA_BUBBLE.get(), true, x + (random.nextDouble() - 0.5) * 0.4,
+                    columnBottom + 0.05, z + (random.nextDouble() - 0.5) * 0.4, 0, 0.1, 0);
+        }
         if (random.nextInt(200) == 0) {
             level.playLocalSound(x, columnBottom + 0.5, z, SoundEvents.BUBBLE_COLUMN_UPWARDS_AMBIENT,
                     SoundSource.BLOCKS, 0.6F, 0.9F + random.nextFloat() * 0.2F, false);
