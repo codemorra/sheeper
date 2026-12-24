@@ -50,6 +50,9 @@ public final class WaterSheeperEntity extends Monster {
     private static final int STROLL_INTERVAL_WATER = 40;
     private static final int STROLL_INTERVAL_LAND = 120;
     private static final int PARTICLE_INTERVAL = 8;
+    private static final String PRE_ROUND_TAG = "PreRound";
+
+    private boolean ofPreRound;
 
     public WaterSheeperEntity(EntityType<? extends WaterSheeperEntity> type, Level level) {
         super(type, level);
@@ -72,9 +75,28 @@ public final class WaterSheeperEntity extends Monster {
                 .add(ForgeMod.SWIM_SPEED.get(), SWIM_SPEED);
     }
 
+    /** Makes this a mob of the round before an arena's boss: it never despawns and drops no core. */
+    public void joinPreRound() {
+        ofPreRound = true;
+        setPersistenceRequired();
+    }
+
+    public boolean isOfPreRound() {
+        return ofPreRound;
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        if (ofPreRound) {
+            tag.putBoolean(PRE_ROUND_TAG, true);
+        }
+    }
+
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        ofPreRound = tag.getBoolean(PRE_ROUND_TAG);
         if (!level.isClientSide) {
             applyConfiguredAttributes();
             // Reapply the health cap after vanilla has loaded the saved attributes.
@@ -200,12 +222,12 @@ public final class WaterSheeperEntity extends Monster {
     }
 
     /**
-     * Drops at most one Water Core when a player killed the mob. Equipment, loot tables and experience stay suppressed,
-     * so the super call is deliberately omitted.
+     * Drops at most one Water Core when a player killed the mob, never in the round before an arena's boss. Equipment,
+     * loot tables and experience stay suppressed, so the super call is deliberately omitted.
      */
     @Override
     protected void dropCustomDeathLoot(DamageSource source, int lootingLevel, boolean recentlyHitByPlayer) {
-        if (recentlyHitByPlayer) {
+        if (recentlyHitByPlayer && !ofPreRound) {
             ElementalCoreDrops.drop(this, ModItems.WATER_CORE.get(), WaterSheeperConfig.MOB_CORE_CHANCE_PERCENT.get(),
                     WaterSheeperConfig.MOB_CORE_LOOTING_BONUS_PERCENT.get(), lootingLevel);
         }
