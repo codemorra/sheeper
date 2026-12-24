@@ -20,6 +20,7 @@ import javax.annotation.Nullable;
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.config.ArenaConfig;
+import de.codemorra.sheeper.entity.LeviaramCalls;
 import de.codemorra.sheeper.entity.LeviaramEntity;
 import de.codemorra.sheeper.event.ArenaPortalCollapsedEvent;
 import de.codemorra.sheeper.registry.ModBlocks;
@@ -56,6 +57,7 @@ public final class ArenaSlots extends SavedData {
     private final ArenaPortals portalStructures = new ArenaPortals();
     private final Map<UUID, Slot> bosses = new LinkedHashMap<>();
     private final Set<Slot> closingEncounters = new LinkedHashSet<>();
+    private final LeviaramCalls bossCalls = new LeviaramCalls();
     private final ArrayDeque<Slot> builds = new ArrayDeque<>();
     private final ArrayDeque<Slot> cleanups = new ArrayDeque<>();
     private long nextSlotId;
@@ -338,16 +340,21 @@ public final class ArenaSlots extends SavedData {
                 && slot.preRound.contains(mob));
     }
 
-    /** Counts a killed mob if it belongs to the running round of an arena. */
-    public void recordPreRoundDeath(UUID mob) {
+    /** Counts a killed mob if it belongs to the running round of an arena, whose boss then screams in the distance. */
+    public void recordPreRoundDeath(ServerLevel level, Entity mob) {
         for (Slot slot : slots.values()) {
-            if (slot.preRound != null && slot.preRound.remove(mob)) {
+            if (slot.preRound != null && slot.preRound.remove(mob.getUUID())) {
                 setDirty();
+                Reservation reservation = slot.reservation;
+                bossCalls.call(level, ArenaLook.at(level, mob.blockPosition()),
+                        ArenaPreRounds.bossPlace(slot.placement()),
+                        player -> reservation.covers(player.blockPosition()), slot.preRound.progress());
             }
         }
     }
 
     private void tickPreRounds(ServerLevel level) {
+        bossCalls.tick(level);
         // The boss's appearance saves the level and ends its arena's round.
         for (Slot slot : List.copyOf(slots.values())) {
             if (slot.preRound != null && slot.state == State.READY

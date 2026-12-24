@@ -53,6 +53,26 @@
     "subtitle": "subtitles.sheeper.leviaram_death",
     "sounds": [{ "name": "minecraft:entity.goat.death", "type": "event" }]
   },
+  "leviaram_call": {
+    "subtitle": "subtitles.sheeper.leviaram_call",
+    "sounds": [
+      { "name": "minecraft:mob/goat/scream1", "volume": 0.83 },
+      { "name": "minecraft:mob/goat/scream2", "volume": 0.72 },
+      { "name": "minecraft:mob/goat/scream3", "volume": 0.94 },
+      { "name": "minecraft:mob/goat/scream5", "volume": 0.89 },
+      { "name": "minecraft:mob/goat/scream6", "volume": 0.77 },
+      { "name": "minecraft:mob/goat/scream7", "volume": 0.79 }
+    ]
+  },
+  "leviaram_call_bright": {
+    "subtitle": "subtitles.sheeper.leviaram_call",
+    "sounds": [
+      { "name": "minecraft:mob/goat/pre_ram1", "volume": 0.76 },
+      { "name": "minecraft:mob/goat/pre_ram2" },
+      { "name": "minecraft:mob/goat/pre_ram3" },
+      { "name": "minecraft:mob/goat/pre_ram4", "volume": 0.59 }
+    ]
+  },
   "leviaram_ambient_echo": {
     "sounds": [
       { "name": "minecraft:mob/goat/idle1", "attenuation_distance": 24 },

@@ -128,7 +128,7 @@ public final class SheeperArenaEvents {
         if (entity.level instanceof ServerLevel level && SheeperArenas.DIMENSION.equals(level.dimension())) {
             ArenaSlots slots = ArenaSlots.get(level);
             slots.recordVictory(level, entity.getUUID());
-            slots.recordPreRoundDeath(entity.getUUID());
+            slots.recordPreRoundDeath(level, entity);
         }
     }
 

@@ -335,6 +335,7 @@
   "subtitles.sheeper.leviaram_ambient": "Leviaram bleats",
   "subtitles.sheeper.leviaram_hurt": "Leviaram hurts",
   "subtitles.sheeper.leviaram_death": "Leviaram dies",
+  "subtitles.sheeper.leviaram_call": "Leviaram screams in the distance",
   "config.sheeper.client.title": "Sheeper Client Settings",
   "config.sheeper.client.default": "Default: %s",
   "config.sheeper.client.tint": "Mutton Tint",

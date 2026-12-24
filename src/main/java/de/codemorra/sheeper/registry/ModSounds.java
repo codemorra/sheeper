@@ -28,6 +28,9 @@ public final class ModSounds {
     public static final RegistryObject<SoundEvent> LEVIARAM_HURT = register("leviaram_hurt");
     public static final RegistryObject<SoundEvent> LEVIARAM_DEATH = register("leviaram_death");
     public static final RegistryObject<SoundEvent> LEVIARAM_DEATH_BRIGHT = register("leviaram_death_bright");
+    /** Leviaram's scream from afar before it appears, and the one of the rainbow layout. */
+    public static final RegistryObject<SoundEvent> LEVIARAM_CALL = register("leviaram_call");
+    public static final RegistryObject<SoundEvent> LEVIARAM_CALL_BRIGHT = register("leviaram_call_bright");
     // The echoes have no subtitle and list the samples in the order of the sound they repeat, so the same seed picks
     // the same sample. They reach as far as the voice although they are quieter.
     public static final RegistryObject<SoundEvent> LEVIARAM_AMBIENT_ECHO = registerEcho("leviaram_ambient_echo");

@@ -6,6 +6,7 @@ import java.util.List;
 import de.codemorra.sheeper.registry.ModSounds;
 import de.codemorra.sheeper.world.arena.ArenaLook;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.util.RandomSource;
 
 /**
  * Leviaram's own sounds: two layers of a goat's voice, deep and slightly discordant. In the void they echo, in the
@@ -65,7 +66,7 @@ final class LeviaramVoice {
     private void play(SoundEvent sound, SoundEvent echoSound, Echo echo) {
         repeats.clear();
         ArenaLook look = look();
-        List<Layer> layers = layers(look);
+        List<Layer> layers = layers(look, boss.getRandom());
         layers.forEach(layer -> send(sound, VOLUME, layer));
         if (look != ArenaLook.VOID) {
             return;
@@ -79,18 +80,19 @@ final class LeviaramVoice {
         }
     }
 
-    private List<Layer> layers(ArenaLook look) {
+    /** Returns the two sounds that make up the voice in a layout. */
+    static List<Layer> layers(ArenaLook look, RandomSource random) {
         if (look == ArenaLook.RAINBOW) {
             // Only the same sample twice makes a clean chord.
-            Layer first = new Layer(pitch(BRIGHT_PITCH), boss.getRandom().nextLong());
+            Layer first = new Layer(pitch(BRIGHT_PITCH, random), random.nextLong());
             return List.of(first, new Layer(first.pitch * THIRD, first.seed));
         }
-        return List.of(new Layer(pitch(PITCH), boss.getRandom().nextLong()),
-                new Layer(pitch(PITCH) * DISCORD, boss.getRandom().nextLong()));
+        return List.of(new Layer(pitch(PITCH, random), random.nextLong()),
+                new Layer(pitch(PITCH, random) * DISCORD, random.nextLong()));
     }
 
-    private float pitch(float middle) {
-        return middle + (boss.getRandom().nextFloat() - 0.5F) * PITCH_SPREAD;
+    private static float pitch(float middle, RandomSource random) {
+        return middle + (random.nextFloat() - 0.5F) * PITCH_SPREAD;
     }
 
     private void send(SoundEvent sound, float volume, Layer layer) {
@@ -109,11 +111,11 @@ final class LeviaramVoice {
      * @param interval ticks between them
      * @param decay volume of each repeat relative to the one before
      */
-    private record Echo(int count, int interval, float decay) {
+    record Echo(int count, int interval, float decay) {
     }
 
     /** @param seed picks the sample, so a repeat sounds like its original */
-    private record Layer(float pitch, long seed) {
+    record Layer(float pitch, long seed) {
     }
 
     private record Repeat(int tick, SoundEvent sound, float volume, Layer layer) {
