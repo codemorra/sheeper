@@ -13,8 +13,10 @@ import net.minecraft.core.BlockPos;
  * @param surface the y of the water's surface, which the full-grown vortex almost reaches
  * @param bottom the y of the deepest floor where the fight takes place, below which the vortex never reaches
  * @param growth from 0 with the first one gone to 1 once only the last one is left
+ * @param swollen whether the boss is appearing in it; the vortex then is many times stronger, and bursts at its end
  */
-public record ArenaVortex(double x, double z, double surface, double bottom, float growth) {
+public record ArenaVortex(double x, double z, double surface, double bottom, float growth,
+        boolean swollen) {
     @Nullable
     private static ArenaVortex client;
 
@@ -30,13 +32,24 @@ public record ArenaVortex(double x, double z, double surface, double bottom, flo
     /** Returns the vortex of a water arena's running round, or null while none of its mobs is gone. */
     @Nullable
     static ArenaVortex of(ArenaPlacement placement, ArenaPreRound round) {
-        if (round.gone() == 0 || !(placement.template() instanceof WaterArenaTemplate template)) {
+        return round.gone() == 0 ? null : create(placement, growth(round.gone(), round.total()), false);
+    }
+
+    /** Returns the vortex in which a water arena's boss appears; null for an arena of another element. */
+    @Nullable
+    static ArenaVortex swollen(ArenaPlacement placement) {
+        return create(placement, 1, true);
+    }
+
+    @Nullable
+    private static ArenaVortex create(ArenaPlacement placement, float growth, boolean swollen) {
+        if (!(placement.template() instanceof WaterArenaTemplate template)) {
             return null;
         }
         BlockPos center = placement.origin().offset(template.center());
         return new ArenaVortex(center.getX() + 0.5, center.getZ() + 0.5,
                 placement.origin().getY() + template.surface() + 1,
-                placement.origin().getY() + template.lowestWater(), growth(round.gone(), round.total()));
+                placement.origin().getY() + template.lowestWater(), growth, swollen);
     }
 
     /** Returns the growth, which is complete before the last mob is gone. */

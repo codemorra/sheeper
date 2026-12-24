@@ -101,7 +101,8 @@ public final class WaterSheeperConfig {
     public static final ForgeConfigSpec.IntValue WATER_PRE_ROUND_MOB_COUNT = BUILDER
             .comment("Number of Water Sheepers in a fresh water arena, whatever the number of players. The boss comes once",
                     "all of them are gone. Starts when the first player arrives through the portal, once per arena.",
-                    "0 brings the boss as soon as a player is there. Changes apply to rounds started afterwards.")
+                    "0 brings the boss as soon as a player leaves the portal cave.",
+                    "Changes apply to rounds started afterwards.")
             .defineInRange("boss.preRound.mobCount", 6, 0, 20);
 
     /** Fight timing (arena). */

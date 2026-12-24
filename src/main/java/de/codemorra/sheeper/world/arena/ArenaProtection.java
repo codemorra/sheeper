@@ -34,7 +34,7 @@ public final class ArenaProtection {
     /** Returns the vortex of the arena a placement in the arena dimension belongs to, or null without one. */
     @Nullable
     public static ArenaVortex vortex(ServerLevel level, ArenaPlacement placement) {
-        return ArenaSlots.get(level).vortex(placement);
+        return ArenaSlots.get(level).vortex(level, placement);
     }
 
     /**

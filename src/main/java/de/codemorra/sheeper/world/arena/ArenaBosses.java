@@ -220,14 +220,15 @@ public final class ArenaBosses {
     }
 
     /**
-     * Brings Leviaram to its arena after the round of regular mobs, as near to a position as its body fits. Failures are
-     * only logged, since nobody has asked for the boss.
+     * Lets Leviaram appear in its arena after the round of regular mobs, as near to a position as its body fits. Failures
+     * are only logged, since nobody has asked for the boss.
      *
      * @param pos a position in the loaded water of a ready water arena
      * @return whether the boss has come and its encounter runs
      */
     static boolean spawnLeviaram(ServerLevel level, BlockPos pos) {
         LeviaramEntity boss = ModEntities.LEVIARAM.get().create(level);
+        boss.startAppearance();
         boss.setPos(Vec3.atBottomCenterOf(pos));
         Vec3 position = placeInWater(level, boss);
         Refusal refusal = Refusal.NO_ROOM;

@@ -127,8 +127,8 @@ final class ArenaPreRounds {
     }
 
     /**
-     * Advances the round of a ready arena by one tick. Once it is over, the boss comes as soon as a player is there,
-     * which ends the round with the start of the encounter.
+     * Advances the round of a ready arena by one tick. Once it is over, the boss comes as soon as a player is in
+     * the fight area, which ends the round with the start of the encounter.
      *
      * @return whether the round has changes to save
      */
@@ -150,7 +150,8 @@ final class ArenaPreRounds {
         }
         // The covered area is checked first, so that a visitor of another arena does not restore this one's template.
         if (round.isOver() && level.players().stream().anyMatch(player -> player.isAlive() && !player.isSpectator()
-                && reservation.covers(player.blockPosition()) && slots.containsPlayer(reservation, player))
+                && reservation.covers(player.blockPosition()) && slots.readyPlacement(reservation)
+                        .filter(placement -> placement.isInFightArea(player.position())).isPresent())
                 && round.isBossDue()) {
             bringBoss(level, slots, reservation, round);
         }
@@ -184,7 +185,10 @@ final class ArenaPreRounds {
     private static void bringBoss(ServerLevel level, ArenaSlots slots, ArenaSlots.Reservation reservation,
             ArenaPreRound round) {
         ArenaPlacement placement = slots.readyPlacement(reservation).orElseThrow();
-        BlockPos center = placement.origin().offset(placement.template().center());
+        WaterArenaTemplate template = (WaterArenaTemplate) placement.template();
+        // Halfway up the vortex in the middle of the arena.
+        BlockPos center = placement.origin().offset(template.center().getX(),
+                (template.surface() + template.lowestWater()) / 2, template.center().getZ());
         if (!isLoaded(level, center)) {
             ChunkPos chunk = new ChunkPos(center);
             level.getChunkSource().addRegionTicket(BOSS_TICKET, chunk, BOSS_TICKET_RADIUS, chunk);
