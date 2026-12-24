@@ -25,7 +25,7 @@ public final class PortalInscriptionReading {
     private static final double MAX_DISTANCE = 3;
     private static final int DELAY = 10;
     private static final float FADE_IN = 8;
-    private static final float FADE_OUT = 20;
+    private static final float FADE_OUT = PortalInscriptionOverlay.APPEARANCE;
 
     @Nullable
     private static ClientLevel level;
