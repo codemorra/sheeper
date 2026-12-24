@@ -537,9 +537,9 @@ public class LeviaramEntity extends ElementalBossEntity {
         appearance.start();
     }
 
-    /** @return whether the boss still appears in its arena's vortex and cannot fight yet */
-    public boolean isAppearing() {
-        return isAlive() && appearance.isRunning();
+    /** @return whether the vortex in which the boss appears still turns, before it bursts with the pushback */
+    public boolean isAppearanceVortexTurning() {
+        return isAlive() && appearance.isVortexTurning();
     }
 
     int getAppearanceTicks() {
