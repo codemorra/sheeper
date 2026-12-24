@@ -2,13 +2,17 @@ package de.codemorra.sheeper.gametest;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import de.codemorra.sheeper.block.ArenaPortalBlock;
+import de.codemorra.sheeper.block.PortalInscriptionBlock;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.entity.LeviaramEntity;
 import de.codemorra.sheeper.entity.WaterSheeperEntity;
+import de.codemorra.sheeper.registry.ModBlocks;
 import de.codemorra.sheeper.registry.ModEntities;
 import de.codemorra.sheeper.registry.ModItems;
 import de.codemorra.sheeper.registry.ModSounds;
@@ -17,6 +21,7 @@ import de.codemorra.sheeper.world.arena.ArenaEncounter;
 import de.codemorra.sheeper.world.arena.ArenaEntry;
 import de.codemorra.sheeper.world.arena.ArenaPreRound;
 import de.codemorra.sheeper.world.arena.ArenaSlots;
+import de.codemorra.sheeper.world.arena.ArenaTestState;
 import de.codemorra.sheeper.world.arena.ArenaTravel;
 import de.codemorra.sheeper.world.arena.ArenaWaterBody;
 import de.codemorra.sheeper.world.arena.LavaArenaBoundaryGameTests;
@@ -34,6 +39,8 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 /** Covers the round of Water Sheepers that a fresh water arena starts with, from the first arrival to its boss. */
@@ -67,6 +74,8 @@ final class WaterPreRoundGameTests {
     private static final double NEXT_ARENA = 400;
     /** Longest way from the arrival to the barrier in blocks. */
     private static final int CAVE_LENGTH = 32;
+    /** Farthest place of the inscription beside and above the arrival in blocks. */
+    private static final int INSCRIPTION_REACH = 4;
     /** Latest end of the appearance, and the time in which the players circle around the boss, from its start. */
     private static final int APPEARANCE_TICKS = 170;
     private static final int CIRCLING_TICKS = 100;
@@ -130,11 +139,17 @@ final class WaterPreRoundGameTests {
                             + " with the arrival at " + visitor.position());
         }
 
+        Map<BlockPos, BlockState> inscription = inscription(arenas, visitor);
+        expectReadable(context, arenas, visitor, inscription);
+        ArenaTestState.removeBlock(arenas, inscription.keySet().iterator().next());
+
         TestPlayer second = context.player(context.level, opening);
         ArenaEncounterGameTests.touch(second, opening);
         context.awaitCondition(context.tick(), context.tick() + TRANSFER_TICKS, "a second visitor to arrive",
                 () -> second.getLevel() == arenas, () -> ArenaPortalStates.player("second", second), () -> {
             expectRound(context, slots, reservation, MOBS, 0, "A second arrival must not start the round again");
+            context.expect(inscription(arenas, visitor).equals(inscription), "An arrival must put up what is missing of"
+                    + " the inscription " + inscription + ", found " + inscription(arenas, visitor));
             WaterSheeperEntity stranger = ModEntities.WATER_SHEEPER.get().create(arenas);
             stranger.setPos(mobs.get(0).position());
             context.expect(arenas.addFreshEntity(stranger) && stranger.hurt(DamageSource.OUT_OF_WORLD, 1000),
@@ -151,6 +166,38 @@ final class WaterPreRoundGameTests {
                 restart(context, arenas, reservation, mobs, killed, visitor, second, opening);
             });
         });
+    }
+
+    /** Returns the parts of the inscription in the portal temple, straight ahead of the arrived player. */
+    private static Map<BlockPos, BlockState> inscription(ServerLevel arenas, TestPlayer arrived) {
+        Direction ahead = Direction.fromYRot(arrived.getYRot());
+        Direction right = ahead.getClockWise();
+        BlockPos feet = arrived.blockPosition();
+        return BlockPos.betweenClosedStream(feet.relative(right, -INSCRIPTION_REACH),
+                        feet.relative(ahead, CAVE_LENGTH).relative(right, INSCRIPTION_REACH).above(INSCRIPTION_REACH))
+                .filter(pos -> arenas.getBlockState(pos).is(ModBlocks.PORTAL_INSCRIPTION.get()))
+                .map(BlockPos::immutable).collect(Collectors.toMap(pos -> pos, arenas::getBlockState));
+    }
+
+    /** Without it nobody would learn what to do in the arena. */
+    private static void expectReadable(GameTestContext context, ServerLevel arenas, TestPlayer arrived,
+            Map<BlockPos, BlockState> inscription) {
+        Direction ahead = Direction.fromYRot(arrived.getYRot());
+        context.expect(inscription.size() == PortalInscriptionBlock.Part.values().length
+                        && inscription.entrySet().stream().allMatch(entry -> {
+                            BlockPos pos = entry.getKey();
+                            var part = PortalInscriptionBlock.Part.of(inscription.containsKey(pos.below()),
+                                    inscription.containsKey(pos.relative(ahead.getCounterClockWise())));
+                            return entry.getValue().getValue(PortalInscriptionBlock.PART) == part
+                                    && entry.getValue().getValue(PortalInscriptionBlock.FACING) == ahead.getOpposite();
+                        }), "The whole inscription must face the arrival at " + arrived.position() + ", found "
+                + inscription);
+        Vec3 behind = inscription.keySet().stream().map(Vec3::atCenterOf).reduce(Vec3.ZERO, Vec3::add)
+                .scale(1.0 / inscription.size()).add(Vec3.atLowerCornerOf(ahead.getNormal()));
+        BlockPos seen = arenas.clip(new ClipContext(arrived.getEyePosition(), behind, ClipContext.Block.OUTLINE,
+                ClipContext.Fluid.NONE, arrived)).getBlockPos();
+        context.expect(inscription.containsKey(seen), "The arrival must see the inscription " + inscription.keySet()
+                + ", but sees " + seen + " " + arenas.getBlockState(seen));
     }
 
     /** Loads the registry and the mobs again as after a restart, whose chunks still hold the killed mob. */

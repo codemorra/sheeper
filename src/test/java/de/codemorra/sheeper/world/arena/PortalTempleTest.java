@@ -41,7 +41,10 @@ class PortalTempleTest {
         }
     }
 
-    /** Otherwise players would fall into a pit, or water would run in or show behind the temple. */
+    /**
+     * Otherwise players would fall into a pit, water would run in or show behind the temple, or the inscription on the
+     * pier would lose its wall.
+     */
     @Test
     void holesLieInTheTemplesOwnRockAndNoFloorBlockIsMissing() {
         for (long seed = 0; seed < SEEDS; seed++) {
@@ -54,6 +57,7 @@ class PortalTempleTest {
                         }
                         String at = " in row " + row + " at " + lateral + ", height " + height + ", seed " + seed;
                         assertTrue(row > BARRIER_END && row < LANDING, "Damage beside the barrier or the portal" + at);
+                        assertTrue(!PortalTemple.isPier(row, lateral), "A hole in the pier" + at);
                         if (isRoom(row, lateral) && height <= PortalTemple.roomFloor(row)) {
                             assertEquals(PortalTemple.roomFloor(row), height, "A hole below the floor" + at);
                             byte rest = decay.rubble(row, lateral, height);
