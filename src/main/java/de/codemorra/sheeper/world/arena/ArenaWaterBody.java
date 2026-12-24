@@ -131,6 +131,55 @@ public final class ArenaWaterBody {
     }
 
     /**
+     * Finds the position nearest to a boss where its body {@link #fits}: its own, else in whole blocks around it, the
+     * lower one of equally near ones. Searches the arena's loaded water in growing cubes and stops once no farther cube
+     * can hold a nearer position.
+     *
+     * @return the feet position, or null when the body fits nowhere
+     */
+    @Nullable
+    public Vec3 nearestFit(Entity boss) {
+        Vec3 from = boss.position();
+        AABB body = boss.getBoundingBox();
+        if (fits(boss, body)) {
+            return from;
+        }
+        BlockPos start = boss.blockPosition();
+        BlockPos min = placement.origin();
+        BlockPos max = min.offset(template.size());
+        int lowest = bottom - start.getY();
+        int highest = surface - start.getY();
+        int reach = Math.max(Math.max(Math.abs(lowest), Math.abs(highest)),
+                Math.max(Math.max(start.getX() - min.getX(), max.getX() - start.getX()),
+                        Math.max(start.getZ() - min.getZ(), max.getZ() - start.getZ())));
+        BlockPos best = null;
+        int bestDistance = Integer.MAX_VALUE;
+        for (int cube = 1; cube <= reach && cube * cube <= bestDistance; cube++) {
+            for (int dx = -cube; dx <= cube; dx++) {
+                for (int dz = -cube; dz <= cube; dz++) {
+                    // Beside the cube's side faces only its bottom and top layer are new.
+                    int step = Math.max(Math.abs(dx), Math.abs(dz)) == cube ? 1 : 2 * cube;
+                    if (step > 1 && -cube < lowest && cube > highest
+                            || !placement.holdsMobs(start.getX() + dx + 0.5, start.getZ() + dz + 0.5)) {
+                        continue;
+                    }
+                    for (int dy = -cube; dy <= cube; dy += step) {
+                        int distance = dx * dx + dy * dy + dz * dz;
+                        if (dy < lowest || dy > highest || distance > bestDistance
+                                || distance == bestDistance && dy >= best.getY()
+                                || !isSwimCell(start.offset(dx, dy, dz)) || !fits(boss, body.move(dx, dy, dz))) {
+                            continue;
+                        }
+                        best = new BlockPos(dx, dy, dz);
+                        bestDistance = distance;
+                    }
+                }
+            }
+        }
+        return best == null ? null : from.add(best.getX(), best.getY(), best.getZ());
+    }
+
+    /**
      * Returns whether a point belongs to the fight area: anywhere in the arena, also above the water and in the water
      * void's ring, except the portal cave behind the barrier.
      */

@@ -79,8 +79,12 @@ public final class ArenaBosses {
         if (!element.equals(reservation.get().element())) {
             return "in an arena of another element";
         }
-        if (slots.readyPlacement(reservation.get()).isEmpty()) {
+        Optional<ArenaPlacement> placement = slots.readyPlacement(reservation.get());
+        if (placement.isEmpty()) {
             return "the arena is not ready";
+        }
+        if (!placement.get().isInFightArea(boss.position())) {
+            return "in the arena's portal hall";
         }
         ArenaEncounter.Phase phase = slots.encounter(reservation.get()).map(ArenaEncounter::phase).orElse(null);
         if (phase == ArenaEncounter.Phase.ACTIVE) {
@@ -91,25 +95,15 @@ public final class ArenaBosses {
     }
 
     /**
-     * Finds where a newly joined boss fits in its arena's water: its own position, else straight below it, so a
-     * summon near the surface lowers the body into the water.
+     * Finds where a newly joined boss fits in its arena's water: its own position, else the nearest one around it, so
+     * a summon in the air, in rock or close to a wall moves the body into the water beside it.
      *
-     * @return the feet position, or null when no position in that column fits
+     * @return the feet position, or null when the boss fits nowhere in the arena
      */
     @Nullable
     public static Vec3 placeInWater(ServerLevel level, Entity boss) {
         ArenaWaterBody water = ArenaWaterBody.at(level, boss.blockPosition());
-        if (water == null) {
-            return null;
-        }
-        Vec3 position = boss.position();
-        for (double drop = 0; position.y - drop >= water.bottomY(); drop += 0.5) {
-            Vec3 candidate = position.subtract(0, drop, 0);
-            if (water.fits(boss, boss.getBoundingBox().move(candidate.subtract(position)))) {
-                return candidate;
-            }
-        }
-        return null;
+        return water == null ? null : water.nearestFit(boss);
     }
 
     /** Returns whether the entity is the boss of its arena's running encounter. */
