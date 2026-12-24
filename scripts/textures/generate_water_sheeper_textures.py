@@ -5,15 +5,19 @@ The wool is deep blue and lies in rows of small curls, lighter on the back than 
 Leviaram's membranes with rays. The glow texture holds only the luminous spots on the crest, on black, for the additive
 glow layer. Face, skin and legs are not part of it: they keep the texture of the vanilla sheep.
 
+The void and rainbow layouts have variants of both: purple, and all colors from the head to the tail.
+
 BOXES mirrors the cubes of WaterSheeperFleeceModel (texture offset, size and place in model units); change both
 together. Every model unit is SCALE texels wide.
 
 Usage:
     python3 scripts/textures/generate_water_sheeper_textures.py
 
-Writes water_sheeper.png and water_sheeper_glow.png to src/main/resources/assets/sheeper/textures/entity.
+Writes water_sheeper.png and water_sheeper_glow.png, and the same with _void and _rainbow after "water_sheeper", to
+src/main/resources/assets/sheeper/textures/entity.
 """
 
+from colorsys import hsv_to_rgb, rgb_to_hsv
 from math import floor
 from pathlib import Path
 
@@ -36,7 +40,8 @@ BOXES = {
     "ruff": ((0, 26), (10, 9.5, 4), (-5, 2.5, -9.5)),
     "ruff_wide": ((27, 45), (13, 9.5, 3), (-6.5, 2.5, -6.5)),
     "ruff_top": ((59, 45), (9, 1.5, 3.5), (-4.5, 1.3, -9)),
-    "leg": ((103, 0), (5, 4.5, 5), (0.5, 12, -7.5)),
+    "front_leg": ((103, 0), (5, 4.5, 5), (0.5, 12, -7.5)),
+    "hind_leg": ((91, 45), (5, 4.5, 5), (0.5, 12, 4.5)),
     "cap": ((0, 40), (7, 6.5, 6.5), (-3.5, 1.5, -12)),
     "cap_top": ((106, 26), (6, 1.5, 5), (-3, 0.5, -11.5)),
     "forelock": ((50, 40), (5, 2, 3), (-2.5, -0.5, -13)),
@@ -53,7 +58,8 @@ BOXES = {
 WOOL = [(10, 24, 48), (15, 40, 72), (24, 62, 98), (38, 90, 126), (62, 126, 154), (104, 168, 184)]
 # Membranes and their darker rays, as on Leviaram's crest and fin.
 FIN = [(18, 58, 72), (34, 100, 108), (62, 146, 142), (112, 190, 172)]
-GLOW = (90, 220, 205)
+# Luminous spots per look; the normal one has no name.
+GLOW = {"": (90, 220, 205), "void": (222, 140, 255), "rainbow": (255, 244, 190)}
 BLACK = (0, 0, 0)
 TRANSPARENT = (0, 0, 0, 0)
 
@@ -63,6 +69,9 @@ CURL_WIDTH = 5
 ROW_HEIGHT = 4
 # Heights in the model between which the wool darkens from the back to the belly.
 BACK_Y, BELLY_Y = 4, 13
+# The rainbow variant's hue at the forelock; one full turn leads from there to the rump.
+FRONT_HUE = 0.95
+FRONT_Z, REAR_Z = -15, 10
 # Parts whose wool is lighter, so that head and ruff stand out from the body.
 LIGHTER = {"ruff": 0.32, "ruff_wide": 0.32, "cap": 0.2, "cap_top": 0.2, "forelock": 0.2, "forelock_curl": 0.2,
            "forelock_tip": 0.2}
@@ -139,43 +148,81 @@ def ear_fin(side: str, x: int, y: int, width: int) -> tuple:
 
 
 def crest(box: str, side: str, x: int, y: int, width: int) -> tuple:
-    """Color and glow of a membrane between upright rays, lighter toward its edge."""
+    """Color of a membrane between upright rays, lighter toward its edge, and whether the texel shines."""
     tip = box.endswith("tip")
     if side not in ("left", "right"):
-        return FIN[3 if tip else 1], None
+        return FIN[3 if tip else 1], False
     along = x if side == "right" else width - 1 - x
     if along % 3 == 0:
-        return FIN[0], None
+        return FIN[0], False
     if tip:
-        return FIN[3 if y == 0 else 2], GLOW if y == 1 and along == 1 else None
-    return FIN[2 if y == 0 else 1], None
+        return FIN[3 if y == 0 else 2], y == 1 and along == 1
+    return FIN[2 if y == 0 else 1], False
 
 
 def texel(box: str, side: str, x: int, y: int, width: int) -> tuple:
-    """Color and glow, which is None where nothing shines."""
+    """Color, and whether the texel shines."""
     if box == "ear_fin":
-        return ear_fin(side, x, y, width), None
+        return ear_fin(side, x, y, width), False
     if box.startswith("crest"):
         return crest(box, side, x, y, width)
-    return wool(box, side, x, y), None
+    return wool(box, side, x, y), False
 
 
-def main() -> None:
-    size = WIDTH * SCALE * HEIGHT * SCALE
-    base = [TRANSPARENT] * size
-    glow = [TRANSPARENT] * size
+def hsv(hue: float, saturation: float, value: float) -> tuple:
+    return tuple(round(255 * part) for part in hsv_to_rgb(hue % 1, min(1, saturation), min(1, value)))
+
+
+def recolor(look: str, box: str, side: str, x: int, y: int, normal: tuple) -> tuple:
+    """Turns a texel of the normal texture into the look's: purple, or a rainbow that runs from the head to the tail."""
+    hue, saturation, value = rgb_to_hsv(*(part / 255 for part in normal))
+    fin = box.startswith(("ear", "crest"))
+    if look == "void":
+        # The membranes stay a little redder than the wool, as they are greener in the normal look.
+        return hsv(0.76 + (0.05 if fin else 0), saturation * (0.8 if fin else 0.9), value * 1.05)
+    along = (place(box, side, x, y)[2] - FRONT_Z) / (REAR_Z - FRONT_Z)
+    return hsv(FRONT_HUE + along + (0.5 if fin else 0), 0.35 + 0.45 * saturation, 1 - (1 - value) ** 2.2)
+
+
+def draw(look: str) -> tuple:
+    """Draws a look's fleece and glow texture as {(x, y): (r, g, b, a)}; the normal look's name is empty."""
+    fleece, glow = {}, {}
     for box in BOXES:
         for side, (left, top, width, height) in faces(box).items():
             for y in range(height):
                 for x in range(width):
+                    assert (left + x, top + y) not in fleece, f"{box} overlaps another cube"
                     color, light = texel(box, side, x, y, width)
-                    index = (top + y) * WIDTH * SCALE + left + x
-                    if base[index] != TRANSPARENT:
-                        raise ValueError(f"{box} overlaps another cube's texture")
-                    base[index] = (*color, 255)
-                    glow[index] = (*(light or BLACK), 255)
-    for name, pixels in (("water_sheeper", base), ("water_sheeper_glow", glow)):
-        (DESTINATION / f"{name}.png").write_bytes(encode_png(WIDTH * SCALE, HEIGHT * SCALE, pixels))
+                    if look:
+                        color = recolor(look, box, side, x, y, color)
+                    fleece[(left + x, top + y)] = color + (255,)
+                    if light:
+                        glow[(left + x, top + y)] = GLOW[look] + (255,)
+    return pad(fleece), glow
+
+
+def pad(image: dict) -> dict:
+    """Continues every face by one texel into the unused area around it.
+
+    A pixel on a cube's edge may read the texel beyond the face. A transparent one would leave a hole there, which shows
+    as a thin line of background between two cubes.
+    """
+    padded = dict(image)
+    for x, y in image:
+        for beside in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+            if 0 <= beside[0] < WIDTH * SCALE and 0 <= beside[1] < HEIGHT * SCALE:
+                padded.setdefault(beside, image[(x, y)])
+    return padded
+
+
+def main() -> None:
+    width, height = WIDTH * SCALE, HEIGHT * SCALE
+    for look in ("", "void", "rainbow"):
+        fleece, glow = draw(look)
+        name = f"water_sheeper_{look}" if look else "water_sheeper"
+        for suffix, image, empty in (("", fleece, TRANSPARENT), ("_glow", glow, BLACK + (255,))):
+            pixels = [image.get((x, y), empty) for y in range(height) for x in range(width)]
+            (DESTINATION / f"{name}{suffix}.png").write_bytes(encode_png(width, height, pixels))
 
 
 if __name__ == "__main__":

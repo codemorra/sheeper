@@ -44,14 +44,19 @@ public final class WaterSheeperFleeceModel extends TintedSheepModel<WaterSheeper
         PartDefinition root = mesh.getRoot();
         addBody(root);
         addHead(root);
-        // Slightly inflated, so the sides of legs and trunk do not lie in the same plane and flicker.
-        CubeListBuilder leg = CubeListBuilder.create().texOffs(103, 0)
-                .addBox(-2.5F, 0, -2.5F, 5, 4.5F, 5, new CubeDeformation(0.1F));
-        root.addOrReplaceChild("right_hind_leg", leg, PartPose.offset(-3, 12, 7));
-        root.addOrReplaceChild("left_hind_leg", leg, PartPose.offset(3, 12, 7));
-        root.addOrReplaceChild("right_front_leg", leg, PartPose.offset(-3, 12, -5));
-        root.addOrReplaceChild("left_front_leg", leg, PartPose.offset(3, 12, -5));
+        CubeListBuilder frontLeg = leg(103, 0);
+        CubeListBuilder hindLeg = leg(91, 45);
+        root.addOrReplaceChild("right_hind_leg", hindLeg, PartPose.offset(-3, 12, 7));
+        root.addOrReplaceChild("left_hind_leg", hindLeg, PartPose.offset(3, 12, 7));
+        root.addOrReplaceChild("right_front_leg", frontLeg, PartPose.offset(-3, 12, -5));
+        root.addOrReplaceChild("left_front_leg", frontLeg, PartPose.offset(3, 12, -5));
         return LayerDefinition.create(mesh, TEXTURE_WIDTH, TEXTURE_HEIGHT);
+    }
+
+    /** Slightly inflated, so the sides of legs and trunk do not lie in the same plane and flicker. */
+    private static CubeListBuilder leg(int u, int v) {
+        return CubeListBuilder.create().texOffs(u, v)
+                .addBox(-2.5F, 0, -2.5F, 5, 4.5F, 5, new CubeDeformation(0.1F));
     }
 
     private static void addBody(PartDefinition root) {
