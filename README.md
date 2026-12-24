@@ -45,7 +45,7 @@ Each boss has an elemental appearance and its own health bar, size, and health s
 - Both bosses dodge incoming projectiles when they have time and room to react.
 - The boss bar is purple in void layouts and pink in rainbow layouts, otherwise in the boss's own color.
 
-Leviaram fights in an arena of its element. Summoned in a water arena that is ready and has no living boss, it starts that arena's encounter and its fight at once; anywhere else it is removed at once. With nobody to fight, for example only players in Creative, it waits for its next fight instead. Defeating it wins the arena; until the portal then collapses, another summon starts a new encounter there.
+Leviaram fights in an arena of its element. Summoned in a water arena that is ready and has no living boss, it starts that arena's encounter and its fight at once; anywhere else, also in the portal hall, it is removed at once, and nearby operators see the reason in the chat. With nobody to fight, for example only players in Creative, it waits for its next fight instead. Defeating it wins the arena; until the portal then collapses, another summon starts a new encounter there.
 
 - **Rest zone:** the portal hall behind the barrier. Players there are safe and not in the fight; a player still touching the barrier is.
 - **Entry window:** for 30 seconds from the fight start new players may join. Afterwards only the players in the fight stay in, and nobody else can enter. A player who leaves the running fight, by the barrier, the return portal, logging out, or a [rescue](#rescue-instead-of-death), stays out until it ends.
