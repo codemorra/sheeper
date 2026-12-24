@@ -1436,7 +1436,8 @@ public class LeviaramEntity extends ElementalBossEntity {
         double compactCenterY = getY() + bubbleSize.height * 0.5;
         double centerY = ArenaWater.isClearWaterColumn(level, torso, compactCenterY) ? torso.y : compactCenterY;
         for (int i = 0; i < count; i++) {
-            level.addAlwaysVisibleParticle(ModParticles.ARENA_BUBBLE.get(),
+            // addAlwaysVisibleParticle would ignore that this type overrides the particle setting and the distance.
+            level.addParticle(ModParticles.BUBBLE_FORM.get(),
                     getX() + (random.nextDouble() - 0.5) * bubbleSize.width,
                     centerY + (random.nextDouble() - 0.5) * bubbleSize.height,
                     getZ() + (random.nextDouble() - 0.5) * bubbleSize.width, 0, 0.04, 0);

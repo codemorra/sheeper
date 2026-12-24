@@ -125,6 +125,8 @@ public class ClientModEvents {
                 sprites -> new ArenaBubbleParticle.Provider(sprites, BubbleParticle.Provider::new));
         event.register(ModParticles.ARENA_BUBBLE_COLUMN.get(),
                 sprites -> new ArenaBubbleParticle.Provider(sprites, BubbleColumnUpParticle.Provider::new));
+        event.register(ModParticles.BUBBLE_FORM.get(),
+                sprites -> new ArenaBubbleParticle.Provider(sprites, BubbleParticle.Provider::new));
         event.register(ModParticles.WATER_MINE.get(), WaterMineParticle.Provider::new);
         event.register(ModParticles.WATER_MINE_WAVE.get(), WaterMineWaveParticle.Provider::new);
         event.register(ModParticles.MAELSTROM_WAVE.get(), MaelstromWaveParticle.Provider::new);
