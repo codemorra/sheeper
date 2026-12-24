@@ -3,6 +3,7 @@ package de.codemorra.sheeper.client;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.world.arena.ArenaBiomes;
@@ -14,10 +15,12 @@ import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -27,6 +30,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.sound.PlaySoundEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -36,7 +40,8 @@ import net.minecraftforge.fml.common.Mod;
  * single sounds now and then around the camera, in the ambient sound category, quieter in the portal cave. Lava
  * arenas take theirs from their biomes, apart from the void; the lightning layouts share one biome, so theirs come
  * from here, and fade as the weather takes over. The void sounds the same for lava and lightning. The rainbow layouts
- * of all three elements have no ambience but their melody ({@link RainbowMusic}), which the weather does not mask.
+ * of all three elements have no ambience but their melody ({@link RainbowMusic}), which the weather does not mask, and
+ * not even vanilla's underwater sounds.
  * Water arenas sound by layout under the water, alike above it, and only of muffled water in the portal room.
  */
 @Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
@@ -109,6 +114,13 @@ public final class ArenaAmbience {
             List.of(new Addition(SoundEvents.AMBIENT_CAVE, 0.0015F, 0.35F, 0.5F, 0.1F, 10)), WATER_CAVE);
     private static final Soundscape WATER_ABOVE = new Soundscape(List.of(), ABOVE_WATER, WATER_CAVE);
 
+    /** What vanilla plays under water in every biome: a rush, and now and then a single sound, some of them eerie. */
+    private static final Set<ResourceLocation> VANILLA_UNDERWATER = Set.of(
+            SoundEvents.AMBIENT_UNDERWATER_LOOP.getLocation(),
+            SoundEvents.AMBIENT_UNDERWATER_LOOP_ADDITIONS.getLocation(),
+            SoundEvents.AMBIENT_UNDERWATER_LOOP_ADDITIONS_RARE.getLocation(),
+            SoundEvents.AMBIENT_UNDERWATER_LOOP_ADDITIONS_ULTRA_RARE.getLocation());
+
     private static final Map<Loop, LoopSound> PLAYING = new HashMap<>();
 
     private ArenaAmbience() {
@@ -150,6 +162,17 @@ public final class ArenaAmbience {
         RainbowMusic.tick(minecraft, rainbow, inCave, camera.getFluidInCamera() == FogType.WATER);
         if (level != null && strength > 0) {
             playAdditions(level, position, soundscape, strength);
+        }
+    }
+
+    /** Keeps vanilla's underwater sounds out of the rainbow layouts; the sounds of diving in and out stay. */
+    @SubscribeEvent
+    public static void muteUnderwater(PlaySoundEvent event) {
+        SoundInstance sound = event.getSound();
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (sound != null && player != null && VANILLA_UNDERWATER.contains(sound.getLocation())
+                && ArenaBiomes.isRainbow(player.level.getBiome(player.blockPosition()))) {
+            event.setSound(null);
         }
     }
 
