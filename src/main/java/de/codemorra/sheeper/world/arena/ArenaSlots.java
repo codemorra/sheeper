@@ -224,7 +224,7 @@ public final class ArenaSlots extends SavedData {
                     return ArenaVortex.of(placement, slot.preRound);
                 }
                 return slot.encounter != null && level.getEntity(slot.encounter.bossId()) instanceof LeviaramEntity boss
-                        && boss.isAppearing() ? ArenaVortex.swollen(placement) : null;
+                        && boss.isAppearanceVortexTurning() ? ArenaVortex.swollen(placement) : null;
             }
         }
         return null;
