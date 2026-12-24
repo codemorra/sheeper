@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.SplittableRandom;
 
+import de.codemorra.sheeper.block.PortalInscriptionBlock;
 import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -48,7 +49,8 @@ class WaterGrottoTemplate extends WaterArenaTemplate {
             Blocks.STONE, new Block[] { Blocks.COBBLESTONE, Blocks.TUFF, Blocks.ANDESITE, Blocks.DRIPSTONE_BLOCK },
             Blocks.DRIPSTONE_BLOCK, Blocks.CRACKED_STONE_BRICKS, Blocks.COBBLESTONE_STAIRS, Blocks.COBBLESTONE_SLAB,
             new Block[] { Blocks.CANDLE }, Blocks.DARK_PRISMARINE, null, Blocks.GLOW_LICHEN,
-            Blocks.POINTED_DRIPSTONE.defaultBlockState().setValue(PointedDripstoneBlock.TIP_DIRECTION, Direction.DOWN));
+            Blocks.POINTED_DRIPSTONE.defaultBlockState().setValue(PointedDripstoneBlock.TIP_DIRECTION, Direction.DOWN),
+            PortalInscriptionBlock.Style.CAVE);
 
     /** The rock lies in layers of these, a few blocks thick each, speckled with the loose stones. */
     private static final Block[] LAYERS = { Blocks.STONE, Blocks.ANDESITE, Blocks.STONE, Blocks.TUFF, Blocks.STONE,
@@ -1219,5 +1221,10 @@ class WaterGrottoTemplate extends WaterArenaTemplate {
     /** Returns the portal temple's materials. */
     protected PortalTempleStyle templeStyle() {
         return TEMPLE;
+    }
+
+    @Override
+    PortalTempleBlocks temple() {
+        return temple;
     }
 }

@@ -91,6 +91,7 @@
   "block.sheeper.black_arena_wool_wall": "Black Arena Wool Wall",
   "block.sheeper.air_vent": "Air Vent",
   "block.sheeper.water_barrier": "Water Barrier",
+  "block.sheeper.portal_inscription": "Portal Inscription",
   "death.attack.sheeper.geyser": "%1$s was scalded by a geyser",
   "death.attack.sheeper.geyser.player": "%1$s was scalded by a geyser whilst fighting %2$s",
   "block.sheeper.quicksand": "Quicksand",

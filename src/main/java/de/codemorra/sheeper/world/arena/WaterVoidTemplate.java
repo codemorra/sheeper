@@ -858,4 +858,9 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
     protected BlockState decoration(int x, int y, int z, int ground) {
         return null;
     }
+
+    @Override
+    PortalTempleBlocks temple() {
+        return temple;
+    }
 }

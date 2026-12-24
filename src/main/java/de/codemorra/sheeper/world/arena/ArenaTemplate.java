@@ -1,6 +1,7 @@
 package de.codemorra.sheeper.world.arena;
 
 import java.util.List;
+import java.util.Map;
 
 import javax.annotation.Nullable;
 
@@ -88,6 +89,14 @@ interface ArenaTemplate {
 
     /** Returns the block state at an in-bounds template position. */
     BlockState blockAt(int x, int y, int z);
+
+    /**
+     * Returns the tablet in the portal cave that tells players what to do, by relative position; empty without one. It
+     * is not part of the generated arena, which seeds keep forever: the placement puts it up when a player arrives.
+     */
+    default Map<BlockPos, BlockState> inscription() {
+        return Map.of();
+    }
 
     /**
      * Returns the biome at a relative position, which may lie outside the template: the placement writes it into

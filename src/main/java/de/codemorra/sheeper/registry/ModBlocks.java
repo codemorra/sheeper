@@ -13,6 +13,7 @@ import de.codemorra.sheeper.block.ArenaWoolSlabBlock;
 import de.codemorra.sheeper.block.ArenaWoolStairBlock;
 import de.codemorra.sheeper.block.ArenaWoolWallBlock;
 import de.codemorra.sheeper.block.GeyserBlock;
+import de.codemorra.sheeper.block.PortalInscriptionBlock;
 import de.codemorra.sheeper.block.QuicksandBlock;
 import de.codemorra.sheeper.block.RainbowGeyserBlock;
 import de.codemorra.sheeper.block.QuicksandSlabBlock;
@@ -76,6 +77,11 @@ public class ModBlocks {
     // No item: only water arena templates place air vents, buried under the floor. Unlike sand it does not fall.
     public static final RegistryObject<AirVentBlock> AIR_VENT = BLOCKS.register("air_vent",
             () -> new AirVentBlock(BlockBehaviour.Properties.copy(Blocks.SAND).noLootTable()));
+
+    // No item: arenas put it up in their portal temple once a player arrives. Unbreakable in Survival like bedrock.
+    public static final RegistryObject<PortalInscriptionBlock> PORTAL_INSCRIPTION = BLOCKS.register(
+            "portal_inscription", () -> new PortalInscriptionBlock(BlockBehaviour.Properties.of(Material.STONE)
+                    .strength(-1.0F, 3600000.0F).noCollission().noOcclusion().noLootTable()));
 
     // Placed by lightning arena templates; the items exist only in the Creative tab, for testing. Quicksand never
     // suffocates; a sunken player's view is covered by QuicksandScreenOverlay, which also covers a slab's half.
