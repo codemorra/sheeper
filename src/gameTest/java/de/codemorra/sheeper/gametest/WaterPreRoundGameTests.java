@@ -11,6 +11,7 @@ import de.codemorra.sheeper.entity.LeviaramEntity;
 import de.codemorra.sheeper.entity.WaterSheeperEntity;
 import de.codemorra.sheeper.registry.ModEntities;
 import de.codemorra.sheeper.registry.ModItems;
+import de.codemorra.sheeper.registry.ModSounds;
 import de.codemorra.sheeper.world.arena.ArenaBosses;
 import de.codemorra.sheeper.world.arena.ArenaEncounter;
 import de.codemorra.sheeper.world.arena.ArenaEntry;
@@ -25,6 +26,7 @@ import de.codemorra.sheeper.world.arena.SheeperArenas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.Difficulty;
@@ -56,6 +58,13 @@ final class WaterPreRoundGameTests {
     private static final TicketType<ChunkPos> ARENA_TICKET = TicketType.create("sheeper_test_arena",
             Comparator.comparingLong(ChunkPos::toLong), 500);
     private static final int ARENA_TICKET_RADIUS = 8;
+    /** Time in which a scream must follow a kill, its layers, and its largest distance from a player. */
+    private static final int CALL_TICKS = 30;
+    private static final int CALL_LAYERS = 2;
+    private static final double CALL_DISTANCE = 8;
+    private static final float FIRST_CALL_VOLUME = 0.2F;
+    /** A way in blocks that leads out of the arena. */
+    private static final double NEXT_ARENA = 400;
     /** Longest way from the arrival to the barrier in blocks. */
     private static final int CAVE_LENGTH = 32;
     /** Latest end of the appearance, and the time in which the players circle around the boss, from its start. */
@@ -135,7 +144,12 @@ final class WaterPreRoundGameTests {
             CompoundTag killed = mobs.get(0).saveWithoutId(new CompoundTag());
             mobs.get(0).hurt(DamageSource.OUT_OF_WORLD, 1000);
             expectRound(context, slots, reservation, MOBS - 1, 1, "A kill without a player must count");
-            restart(context, arenas, reservation, mobs, killed, visitor, second, opening);
+            context.awaitCondition(context.tick() + 1, context.tick() + CALL_TICKS, "Leviaram to scream",
+                    () -> !calls(visitor).isEmpty(), () -> {
+                expectCall(context, visitor, FIRST_CALL_VOLUME);
+                expectCall(context, second, FIRST_CALL_VOLUME);
+                restart(context, arenas, reservation, mobs, killed, visitor, second, opening);
+            });
         });
     }
 
@@ -161,26 +175,45 @@ final class WaterPreRoundGameTests {
         context.awaitCondition(context.tick() + 1, context.tick() + VANISHED_TICKS,
                 "a vanished Water Sheeper to be counted", () -> round(slots, reservation).gone() == 2,
                 () -> state(slots, reservation), () -> {
-            context.expect(ArenaTravel.leave(visitor) && ArenaTravel.leave(second), "Both visitors must get out");
+            Vec3 cave = second.position();
+            // In the same dimension, like a visitor of another arena.
+            second.standAt(cave.add(NEXT_ARENA, 0, 0));
+            visitor.soundPackets.clear();
+            second.soundPackets.clear();
             last.hurt(DamageSource.OUT_OF_WORLD, 1000);
             context.expect(round(slots, reservation).isOver(), "The last kill must end the round");
-            // From here on the boss has to load the middle of the arena by itself.
-            arenas.getChunkSource().removeRegionTicket(ARENA_TICKET, middle, ARENA_TICKET_RADIUS, middle);
-            context.awaitCondition(context.tick(), context.tick() + TRANSFER_TICKS, "the portal cooldowns to expire",
-                    () -> !visitor.isOnPortalCooldown() && !second.isOnPortalCooldown(), () -> {
-                ArenaEncounterGameTests.touch(visitor, opening);
-                ArenaEncounterGameTests.touch(second, opening);
-                context.awaitCondition(context.tick() + 1, context.tick() + TRANSFER_TICKS, "both visitors to be back",
-                        () -> visitor.getLevel() == arenas && second.getLevel() == arenas,
-                        () -> ArenaPortalStates.player("visitor", visitor) + ", "
-                                + ArenaPortalStates.player("second", second),
-                        // A fixed period: the boss must not come at any time while nobody is in the fight area.
-                        () -> context.at(context.tick() + EMPTY_TICKS, () -> {
-                            context.expect(slots.encounter(reservation).isEmpty(),
-                                    "The boss must wait for a player outside the portal cave");
-                            boss(context, arenas, slots, reservation, visitor, second);
-                        }));
+            context.awaitCondition(context.tick() + 1, context.tick() + CALL_TICKS, "Leviaram to scream again",
+                    () -> !calls(visitor).isEmpty(), () -> {
+                // A scream for the vanished one would sound at the same time.
+                expectCall(context, visitor, 1);
+                context.expect(second.getLevel() == arenas && calls(second).isEmpty(),
+                        "Nobody outside the arena may hear Leviaram");
+                second.standAt(cave);
+                context.expect(ArenaTravel.leave(visitor) && ArenaTravel.leave(second), "Both visitors must get out");
+                // From here on the boss has to load the middle of the arena by itself.
+                arenas.getChunkSource().removeRegionTicket(ARENA_TICKET, middle, ARENA_TICKET_RADIUS, middle);
+                comeBack(context, arenas, slots, reservation, visitor, second, opening);
             });
+        });
+    }
+
+    /** Lets both visitors return to the portal cave, where the boss does not come for them. */
+    private static void comeBack(GameTestContext context, ServerLevel arenas, ArenaSlots slots,
+            ArenaSlots.Reservation reservation, TestPlayer visitor, TestPlayer second, Vec3 opening) {
+        context.awaitCondition(context.tick(), context.tick() + TRANSFER_TICKS, "the portal cooldowns to expire",
+                () -> !visitor.isOnPortalCooldown() && !second.isOnPortalCooldown(), () -> {
+            ArenaEncounterGameTests.touch(visitor, opening);
+            ArenaEncounterGameTests.touch(second, opening);
+            context.awaitCondition(context.tick() + 1, context.tick() + TRANSFER_TICKS, "both visitors to be back",
+                    () -> visitor.getLevel() == arenas && second.getLevel() == arenas,
+                    () -> ArenaPortalStates.player("visitor", visitor) + ", "
+                            + ArenaPortalStates.player("second", second),
+                    // A fixed period: the boss must not come at any time while nobody is in the fight area.
+                    () -> context.at(context.tick() + EMPTY_TICKS, () -> {
+                        context.expect(slots.encounter(reservation).isEmpty(),
+                                "The boss must wait for a player outside the portal cave");
+                        boss(context, arenas, slots, reservation, visitor, second);
+                    }));
         });
     }
 
@@ -294,6 +327,23 @@ final class WaterPreRoundGameTests {
 
     private static double horizontalDistance(Entity first, Entity second) {
         return first.position().subtract(second.position()).horizontalDistance();
+    }
+
+    /** Checks the one scream that has just begun, in both its layers and played near the player however far away the middle is. */
+    private static void expectCall(GameTestContext context, TestPlayer player, float volume) {
+        List<ClientboundSoundPacket> calls = calls(player);
+        context.expect(calls.size() == CALL_LAYERS && calls.stream().allMatch(call ->
+                        Math.abs(call.getVolume() - volume) < 1.0E-3
+                                && player.getEyePosition().distanceTo(new Vec3(call.getX(), call.getY(), call.getZ()))
+                                        < CALL_DISTANCE),
+                "One scream of volume " + volume + " must sound near the player, heard " + calls.stream()
+                        .map(call -> call.getVolume() + " at " + call.getX() + ", " + call.getY() + ", " + call.getZ())
+                        .toList() + " at " + player.getEyePosition());
+    }
+
+    private static List<ClientboundSoundPacket> calls(TestPlayer player) {
+        return player.soundPackets.stream().filter(sound -> sound.getSound() == ModSounds.LEVIARAM_CALL.get())
+                .toList();
     }
 
     private static void load(ServerLevel arenas, CompoundTag saved) {

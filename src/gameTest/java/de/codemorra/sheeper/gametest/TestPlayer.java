@@ -17,6 +17,7 @@ import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
 import net.minecraft.network.protocol.game.ClientboundCustomPayloadPacket;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -42,6 +43,7 @@ public final class TestPlayer extends ServerPlayer {
     /** Mod channel packets sent to this player, in order. */
     public final List<ClientboundCustomPayloadPacket> payloadPackets = new ArrayList<>();
     final List<ClientboundLevelParticlesPacket> particlePackets = new ArrayList<>();
+    final List<ClientboundSoundPacket> soundPackets = new ArrayList<>();
     /** The chat messages and failures sent to this player, in order. */
     public final List<Component> messages = new ArrayList<>();
     float foodDamage;
@@ -62,6 +64,8 @@ public final class TestPlayer extends ServerPlayer {
                     motionPackets.add(motion);
                 } else if (packet instanceof ClientboundLevelParticlesPacket particles) {
                     particlePackets.add(particles);
+                } else if (packet instanceof ClientboundSoundPacket sound) {
+                    soundPackets.add(sound);
                 } else if (packet instanceof ClientboundBossEventPacket boss) {
                     bossPackets.add(boss);
                 } else if (packet instanceof ClientboundSystemChatPacket chat) {
