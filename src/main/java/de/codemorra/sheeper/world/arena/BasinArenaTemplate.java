@@ -187,8 +187,8 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
         LavaArenaEntrance entrance = layout.entrance();
         byte kind = layout.entranceAt(x, z);
         int caveFloor = entrance.caveFloor();
-        if (kind == LavaArenaEntrance.CAVE && y <= caveFloor) {
-            if (y < caveFloor) {
+        if (kind == LavaArenaEntrance.CAVE && y <= entrance.surface(x, z)) {
+            if (y < entrance.surface(x, z)) {
                 return style.belowFloor();
             }
             return Math.floorMod(layout.hash(x, z, 112), 100) < HALL_CRACKED_FLOOR_PERCENT ? style.crackedFloor()
@@ -338,16 +338,19 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
         return caveBox(origin, layout.entrance()::isBehindBarrier);
     }
 
-    /** Returns the box around the cave columns that match, from the cave's floor up to its roof; null without any. */
+    /** Returns the box around the cave columns that match, from their lowest floor up to the roof; null without any. */
     @Nullable
     private ArenaCave caveBox(BlockPos origin, ColumnFilter columns) {
         int minX = Integer.MAX_VALUE;
         int minZ = Integer.MAX_VALUE;
         int maxX = Integer.MIN_VALUE;
         int maxZ = Integer.MIN_VALUE;
+        int floor = Integer.MAX_VALUE;
+        LavaArenaEntrance entrance = layout.entrance();
         for (int x = 0; x < layout.width(); x++) {
             for (int z = 0; z < layout.width(); z++) {
                 if (columns.test(x, z)) {
+                    floor = Math.min(floor, entrance.surface(x, z));
                     minX = Math.min(minX, x);
                     minZ = Math.min(minZ, z);
                     maxX = Math.max(maxX, x);
@@ -358,10 +361,10 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
         if (maxX < minX) {
             return null;
         }
-        int floor = arrival().getY() - 1;
-        return new ArenaCave(origin.getX() + minX, origin.getY() + floor, origin.getZ() + minZ, origin.getX() + maxX,
-                origin.getY() + floor + LavaArenaEntrance.ROOF_TOP - LavaArenaEntrance.CAVE_FLOOR,
-                origin.getZ() + maxZ);
+        // An element may lift the layout, and its arrival with it.
+        int base = origin.getY() + arrival().getY() - layout.arrivalY();
+        return new ArenaCave(origin.getX() + minX, base + floor, origin.getZ() + minZ, origin.getX() + maxX,
+                base + entrance.roofTop(), origin.getZ() + maxZ);
     }
 
     @Override

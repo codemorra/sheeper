@@ -1516,7 +1516,7 @@ final class LavaArenaLayout {
         if (isDeck(x, z)) {
             return Math.max(valleyWater.deck(x, z), ground[x][z]);
         }
-        return entrance.kind(x, z) == LavaArenaEntrance.CAVE ? entrance.caveFloor() : ground[x][z];
+        return entrance.kind(x, z) == LavaArenaEntrance.CAVE ? entrance.surface(x, z) : ground[x][z];
     }
 
     /** Returns the entrance kind of a column, one of the kinds of {@link LavaArenaEntrance}. */
