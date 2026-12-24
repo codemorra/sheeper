@@ -1,5 +1,6 @@
 package de.codemorra.sheeper.world.arena;
 
+import java.util.Locale;
 import java.util.Optional;
 import javax.annotation.Nullable;
 
@@ -7,8 +8,13 @@ import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.entity.LeviaramEntity;
 
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
@@ -19,6 +25,18 @@ import net.minecraft.world.phys.Vec3;
  * stays only as its arena's encounter boss.
  */
 public final class ArenaBosses {
+    /** Operators this close to a refused boss, in blocks, are told the reason. */
+    private static final double REPORT_DISTANCE = 64;
+    /** The permission level of vanilla's {@code /summon}. */
+    private static final int REPORT_PERMISSION = 2;
+
+    /** Why a boss may not stay; the chat text of each is {@code arena.sheeper.boss_refused.<name in lower case>}. */
+    private enum Refusal {
+        NOT_IN_ITS_ARENA, DATA_UNREADABLE, ARENA_NOT_READY, PORTAL_HALL, BOSS_LIVES, COLLAPSING, NO_ROOM,
+        /** Only for a boss loaded from disk, which is never reported in the chat. */
+        NOT_ENCOUNTER_BOSS
+    }
+
     private ArenaBosses() {
     }
 
@@ -37,7 +55,8 @@ public final class ArenaBosses {
     }
 
     /**
-     * Decides whether a boss may join the level. Refusals are logged with their reason.
+     * Decides whether a boss may join the level. Refusals are logged with their reason, those of new bosses also told
+     * to nearby operators.
      *
      * @param loadedFromDisk whether the boss comes from a saved chunk rather than a summon or spawn
      * @return true for entities this rule does not cover and for admitted bosses
@@ -47,51 +66,74 @@ public final class ArenaBosses {
         if (element == null) {
             return true;
         }
-        String refusal = refusal(level, boss, element, loadedFromDisk);
-        if (refusal != null) {
-            SheeperMod.LOGGER.info("Removed boss {} ({}) at {}: {}", boss.getUUID(),
-                    boss.getType().getDescriptionId(), boss.blockPosition(), refusal);
-            return false;
+        Refusal refusal = refusal(level, boss, element, loadedFromDisk);
+        if (refusal == null) {
+            return true;
         }
-        return true;
+        log(boss, refusal);
+        if (!loadedFromDisk) {
+            tellOperators(level, boss, refusal);
+        }
+        return false;
+    }
+
+    private static void log(Entity boss, Refusal refusal) {
+        SheeperMod.LOGGER.info("Removed boss {} ({}) at {}: {}", boss.getUUID(), boss.getType().getDescriptionId(),
+                boss.blockPosition(), refusal);
+    }
+
+    /**
+     * Tells operators near a refused boss the reason, once the running command is done: the summon command reports a
+     * success even then, and the reason should follow that line.
+     */
+    private static void tellOperators(ServerLevel level, Entity boss, Refusal refusal) {
+        Component message = Component.translatable("arena.sheeper.boss_refused", boss.getDisplayName(),
+                Component.translatable("arena.sheeper.boss_refused." + refusal.name().toLowerCase(Locale.ROOT)))
+                .withStyle(ChatFormatting.RED);
+        MinecraftServer server = level.getServer();
+        // Queued rather than executed: on the server thread, execute may run the task at once.
+        server.tell(new TickTask(server.getTickCount(), () -> {
+            for (ServerPlayer player : level.players()) {
+                if (player.hasPermissions(REPORT_PERMISSION) && player.closerThan(boss, REPORT_DISTANCE)) {
+                    player.sendSystemMessage(message);
+                }
+            }
+        }));
     }
 
     @Nullable
-    private static String refusal(ServerLevel level, Entity boss, ResourceLocation element, boolean loadedFromDisk) {
+    private static Refusal refusal(ServerLevel level, Entity boss, ResourceLocation element, boolean loadedFromDisk) {
         if (!SheeperArenas.DIMENSION.equals(level.dimension())) {
-            return "bosses exist only in arenas of their element";
+            return Refusal.NOT_IN_ITS_ARENA;
         }
         ArenaSlots slots = ArenaSlots.get(level);
         if (!slots.isReadable()) {
             // Unreadable arena data must not destroy saved bosses; new ones have no arena to bind to.
-            return loadedFromDisk ? null : "the arena data is unreadable";
+            return loadedFromDisk ? null : Refusal.DATA_UNREADABLE;
         }
         if (slots.isActiveBoss(boss.getUUID())) {
             return null;
         }
         if (loadedFromDisk) {
-            return "it is not the encounter boss of an arena";
+            return Refusal.NOT_ENCOUNTER_BOSS;
         }
         Optional<ArenaSlots.Reservation> reservation = slots.reservationAt(boss.blockPosition());
-        if (reservation.isEmpty()) {
-            return "outside every arena";
-        }
-        if (!element.equals(reservation.get().element())) {
-            return "in an arena of another element";
+        if (reservation.isEmpty() || !element.equals(reservation.get().element())) {
+            return Refusal.NOT_IN_ITS_ARENA;
         }
         Optional<ArenaPlacement> placement = slots.readyPlacement(reservation.get());
         if (placement.isEmpty()) {
-            return "the arena is not ready";
+            return Refusal.ARENA_NOT_READY;
         }
         if (!placement.get().isInFightArea(boss.position())) {
-            return "in the arena's portal hall";
+            return Refusal.PORTAL_HALL;
         }
         ArenaEncounter.Phase phase = slots.encounter(reservation.get()).map(ArenaEncounter::phase).orElse(null);
         if (phase == ArenaEncounter.Phase.ACTIVE) {
-            return "the arena's boss still lives";
+            return Refusal.BOSS_LIVES;
         }
         // During the return window after a victory a new boss starts the next encounter.
-        return phase == null || phase == ArenaEncounter.Phase.VICTORY ? null : "the arena is collapsing";
+        return phase == null || phase == ArenaEncounter.Phase.VICTORY ? null : Refusal.COLLAPSING;
     }
 
     /**
@@ -101,7 +143,7 @@ public final class ArenaBosses {
      * @return the feet position, or null when the boss fits nowhere in the arena
      */
     @Nullable
-    public static Vec3 placeInWater(ServerLevel level, Entity boss) {
+    private static Vec3 placeInWater(ServerLevel level, Entity boss) {
         ArenaWaterBody water = ArenaWaterBody.at(level, boss.blockPosition());
         return water == null ? null : water.nearestFit(boss);
     }
@@ -142,15 +184,35 @@ public final class ArenaBosses {
     }
 
     /**
-     * Starts the encounter of the arena the boss stands in, or confirms it when the boss already is its boss. Call
-     * once the boss is part of the level.
+     * Places a new boss in its arena's water and starts the arena's encounter, or confirms it when the boss already is
+     * its boss. Call once the boss is part of the level, and remove a refused one; refusals are reported as in
+     * {@link #admits}.
      *
      * @return whether the boss is its arena's encounter boss afterwards
      */
     public static boolean bind(ServerLevel level, LivingEntity boss) {
-        if (!SheeperArenas.DIMENSION.equals(level.dimension())) {
-            return false;
+        if (isEncounterBoss(level, boss)) {
+            return true;
         }
+        // Checked again since joining: another boss summoned in the same tick may have taken the arena.
+        Refusal refusal = refusal(level, boss, element(boss), false);
+        if (refusal == null) {
+            Vec3 position = placeInWater(level, boss);
+            if (position == null) {
+                refusal = Refusal.NO_ROOM;
+            } else {
+                boss.setPos(position);
+                refusal = startEncounter(level, boss) ? null : Refusal.ARENA_NOT_READY;
+            }
+        }
+        if (refusal != null) {
+            log(boss, refusal);
+            tellOperators(level, boss, refusal);
+        }
+        return refusal == null;
+    }
+
+    private static boolean startEncounter(ServerLevel level, LivingEntity boss) {
         ArenaSlots slots = ArenaSlots.get(level);
         return slots.reservationAt(boss.blockPosition())
                 .filter(reservation -> reservation.element().equals(element(boss)))

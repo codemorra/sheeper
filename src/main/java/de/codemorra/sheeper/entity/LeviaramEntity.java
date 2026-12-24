@@ -5,7 +5,6 @@ import java.util.List;
 
 import javax.annotation.Nullable;
 
-import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.entity.goal.WaterOrbitGoal;
 import de.codemorra.sheeper.entity.goal.WaterIdleSwimGoal;
@@ -1295,20 +1294,7 @@ public class LeviaramEntity extends ElementalBossEntity {
      */
     private boolean bindEncounter() {
         if (!encounterBound) {
-            ServerLevel server = (ServerLevel) level;
-            if (!ArenaBosses.isEncounterBoss(server, this)) {
-                Vec3 placement = ArenaBosses.placeInWater(server, this);
-                if (placement == null) {
-                    SheeperMod.LOGGER.info("Removed boss {} at {}: no position in its arena's water fits it.",
-                            getUUID(), blockPosition());
-                    discard();
-                    return false;
-                }
-                setPos(placement);
-            }
-            if (!ArenaBosses.bind(server, this)) {
-                SheeperMod.LOGGER.info("Removed boss {} at {}: it could not start its arena's encounter.", getUUID(),
-                        blockPosition());
+            if (!ArenaBosses.bind((ServerLevel) level, this)) {
                 discard();
                 return false;
             }
