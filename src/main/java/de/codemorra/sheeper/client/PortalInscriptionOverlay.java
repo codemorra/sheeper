@@ -35,10 +35,13 @@ public final class PortalInscriptionOverlay {
     /** The time in which the runes appear in random order, and how long each of them takes. */
     private static final float APPEARING = 26;
     private static final float APPEAR = 8;
-    /** The share of the fading time that each letter takes to vanish, in random order. */
-    private static final float VANISH = 0.3F;
-    /** The time until the first letter turns, when all runes have appeared. */
-    private static final float RUNES_ONLY = 38;
+    /**
+     * The time until all runes have appeared and the letters begin to turn. The text also vanishes in this time, letter
+     * by letter in random order.
+     */
+    static final float APPEARANCE = APPEARING + APPEAR;
+    /** The share of that time that each letter takes to vanish. */
+    private static final float VANISH = APPEAR / APPEARANCE;
     /** The time from the first letter's turn to the last one's, and how long each of them takes. */
     private static final float TURNING = 28;
     private static final float TURN = 8;
@@ -105,7 +108,7 @@ public final class PortalInscriptionOverlay {
             float appeared = Mth.clamp((age - random.nextFloat() * APPEARING) / APPEAR, 0, 1);
             float remaining = Mth.clamp((strength - random.nextFloat() * (1 - VANISH)) / VANISH, 0, 1);
             float opacity = appeared * remaining;
-            float turnsAt = RUNES_ONLY + Mth.lerp(DISORDER, place, random.nextFloat()) * TURNING;
+            float turnsAt = APPEARANCE + Mth.lerp(DISORDER, place, random.nextFloat()) * TURNING;
             float turned = hasRune(letter) ? Mth.clamp((age - turnsAt) / TURN, 0, 1) : 1;
             if (turned < 1) {
                 Component rune = Component.literal(String.valueOf(letter)).withStyle(RUNES);
