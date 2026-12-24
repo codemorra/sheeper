@@ -39,19 +39,26 @@ import net.minecraft.world.level.block.state.properties.DripstoneThickness;
  * faces of the wall and the pillars; nothing reaches the surface or fills the clearing. Above the water, inlets reach
  * from hollows of the wall up through the surface, and niches with moss and plants open in the wall out of reach from
  * the water; pointed dripstone and glow berry vines hang from the vault, vines cover faces of rock and leaves crown the
- * holes' rims, all ending high enough above the water that nobody climbs out. The portal room is the basin's built hall
- * at floor level, its floor flush with the water's top block, standing out of the wall into the lagoon: its mouth,
- * marked by a torch on either side, opens at the waterline, the only way between land and water, and the barrier seals
- * the hall one row behind it.
+ * holes' rims, all ending high enough above the water that nobody climbs out. The portal room is an overgrown
+ * {@link PortalTemple} at floor level, its lower floor flush with the water's top block, standing out of the wall into
+ * the lagoon: its mouth, marked by a torch on either side, opens at the waterline, the only way between land and water,
+ * and the barrier seals the temple one row behind it.
  */
 final class WaterReefTemplate extends WaterArenaTemplate {
-    /** The hall in the rock: stone bricks, partly mossy and cracked, with chiseled bands and andesite pillars. */
-    static final PortalHallStyle HALL = new PortalHallStyle(
-            new Block[] { Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS,
-                    Blocks.MOSSY_STONE_BRICKS, Blocks.CRACKED_STONE_BRICKS },
-            Blocks.CHISELED_STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS, Blocks.STONE,
-            Blocks.STONE_BRICKS, Blocks.POLISHED_ANDESITE.defaultBlockState(), Blocks.WALL_TORCH, Blocks.LANTERN,
-            Blocks.MOSSY_COBBLESTONE_SLAB);
+    /** The overgrown temple in the rock: mossy and cracked stone bricks with andesite pilasters, moss, vines and roots. */
+    private static final PortalTempleStyle TEMPLE = new PortalTempleStyle(
+            new Block[] { Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS,
+                    Blocks.MOSSY_STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS, Blocks.CRACKED_STONE_BRICKS,
+                    Blocks.CRACKED_STONE_BRICKS, Blocks.MOSSY_COBBLESTONE },
+            Blocks.CHISELED_STONE_BRICKS,
+            new Block[] { Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS, Blocks.CRACKED_STONE_BRICKS,
+                    Blocks.MOSSY_COBBLESTONE },
+            new Block[] { Blocks.POLISHED_ANDESITE, Blocks.POLISHED_ANDESITE, Blocks.POLISHED_ANDESITE,
+                    Blocks.CRACKED_STONE_BRICKS },
+            Blocks.STONE, new Block[] { Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS,
+                    Blocks.CRACKED_STONE_BRICKS },
+            Blocks.POLISHED_ANDESITE, Blocks.CHISELED_STONE_BRICKS, Blocks.MOSSY_STONE_BRICK_STAIRS,
+            new Block[] { Blocks.CANDLE }, Blocks.MOSS_CARPET, Blocks.VINE, Blocks.HANGING_ROOTS);
 
     private static final Block[] ROCK = { Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.ANDESITE, Blocks.ANDESITE,
             Blocks.TUFF };
@@ -356,6 +363,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
     private record Circle(double x, double z, double radius) {
     }
 
+    private final PortalTempleBlocks temple = new PortalTempleBlocks(layout, TEMPLE);
     private final byte[][] kind;
     /** The y of each lagoon column's highest solid block, in template coordinates. */
     private final short[][] top;
@@ -426,7 +434,8 @@ final class WaterReefTemplate extends WaterArenaTemplate {
                 byte hall = layout.entranceAt(x, z);
                 kind[x][z] = hall == LavaArenaEntrance.CAVE || hall == LavaArenaEntrance.CAVE_ROCK ? HALL_ROCK
                         : OUTSIDE;
-                entrance[x][z] = kind[x][z] != OUTSIDE;
+                // The lagoon keeps its distance from the rock around the mouth, not from the niches' behind it.
+                entrance[x][z] = kind[x][z] != OUTSIDE && !layout.entrance().isAddedFrontRock(x, z);
             }
         }
         entranceDistance = LavaArenaLayout.distanceToNearest(entrance, true);
@@ -1583,19 +1592,19 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         return mountainRock(x, y, z);
     }
 
-    /** The hall's rock, in the layout's coordinates: its masonry where it touches the hall's air, rock elsewhere. */
+    /** The temple's rock, in the layout's coordinates: its masonry where it touches the temple's air, rock elsewhere. */
     @Override
     protected Block solid(int x, int y, int z, int ground) {
-        Block hall = hallRock(HALL, x, y, z);
-        if (hall != null) {
-            return hall;
+        Block masonry = temple.rock(x, y, z);
+        if (masonry != null) {
+            return masonry;
         }
         return y > LavaArenaLayout.FLOOR ? patch(ROCK_ABOVE, 224, x, y, z) : mountainRock(x, y, z);
     }
 
     @Override
     protected BlockState caveAir(int x, int y, int z) {
-        return hallAir(HALL, x, y, z);
+        return temple.air(x, y, z);
     }
 
     @Override

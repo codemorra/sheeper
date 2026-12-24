@@ -102,6 +102,8 @@ final class LavaArenaEntrance {
     private final boolean raised;
     /** Whether the cave is a built hall with straight walls and flat ceilings rather than natural rock. */
     private final boolean built;
+    /** Whether the cave is a {@link PortalTemple}. */
+    private final boolean temple;
     private final int caveFloor;
     private final int mouth;
     private final int tunnelLength;
@@ -120,7 +122,7 @@ final class LavaArenaEntrance {
     private int minAxial = Integer.MAX_VALUE;
 
     LavaArenaEntrance(ArenaShape shape, long seed) {
-        this(shape, seed, true, 0, false, null, false);
+        this(shape, seed, true, 0, false, null, false, false);
     }
 
     /**
@@ -134,13 +136,15 @@ final class LavaArenaEntrance {
      *        then ends on the level where it reaches the floor rather than always at {@link #STAIR_BOTTOM}; null
      *        otherwise
      * @param behindRing whether a floor-level cave lies in the wall behind a ring of plateaus
+     * @param temple whether the cave is a {@link PortalTemple} rather than a tunnel and a hall
      */
     LavaArenaEntrance(ArenaShape shape, long seed, boolean raised, int floorLift, boolean built,
-            IntBinaryOperator stairFloor, boolean behindRing) {
+            IntBinaryOperator stairFloor, boolean behindRing, boolean temple) {
         this.shape = shape;
         this.seed = seed;
         this.raised = raised;
         this.built = built;
+        this.temple = temple;
         this.stairFloor = stairFloor;
         caveFloor = raised ? CAVE_FLOOR : LavaArenaLayout.FLOOR + floorLift;
         int width = shape.width();
@@ -150,14 +154,19 @@ final class LavaArenaEntrance {
         SplittableRandom random = new SplittableRandom(seed ^ 0x51b6e3c1d2a4f987L);
         mouth = raised ? (int) Math.ceil(shape.entranceRim() + MOUTH_DEPTH) : lowMouth(shape, behindRing);
         tunnelLength = 3 + random.nextInt(MAX_TUNNEL_LENGTH - 2);
-        back = mouth + tunnelLength + CHAMBER_LENGTH - 1;
+        // A temple has its own length; its rock starts as the tunnel's, whose length the stairway's draws follow.
+        back = temple ? mouth + PortalTemple.PORTAL_ROW : mouth + tunnelLength + CHAMBER_LENGTH - 1;
         airLeft = new int[back - mouth + 1];
         airRight = new int[back - mouth + 1];
         shapeCave(random);
         int drawn = random.nextInt(3) - 1;
         // Straight across the void, so the rock arch stays short.
         side = shape.skeleton() == ArenaSkeleton.VOID ? 0 : drawn;
-        markCave();
+        if (temple) {
+            markTemple();
+        } else {
+            markCave();
+        }
         if (raised) {
             markTerrace();
             markStairway(random);
@@ -295,6 +304,21 @@ final class LavaArenaEntrance {
         return kind[x][z] == CAVE && shape.axial(x, z) < mouth + tunnelLength;
     }
 
+    /**
+     * Returns whether a column is rock that a temple's first niches need beside the narrow rock around the mouth, where
+     * the tunnel's rock would leave the layout's own.
+     */
+    boolean isAddedFrontRock(int x, int z) {
+        int lateral = shape.lateral(x, z);
+        return temple && kind[x][z] != OPEN && isNarrowRow(shape.axial(x, z) - mouth)
+                && (lateral < -1 - ROCK || lateral > 2 + ROCK);
+    }
+
+    /** Returns whether a row's rock is narrow, so the mouth sits in a solid face of its own. */
+    private boolean isNarrowRow(int row) {
+        return row >= 0 && row < tunnelLength - 1;
+    }
+
     /** Returns whether the block lies in the cave's air, which includes the return portal. */
     boolean isCaveAir(int x, int y, int z) {
         return kind[x][z] == CAVE && y > surface[x][z] && y <= airTop(x, z);
@@ -319,7 +343,7 @@ final class LavaArenaEntrance {
      */
     int fixtureAt(int x, int y, int z) {
         int lateral = shape.lateral(x, z);
-        if (!raised && !built || kind[x][z] != CAVE || shape.axial(x, z) != back - ARRIVAL_SETBACK + 1 || lateral != -1 && lateral != 2) {
+        if (temple || !raised && !built || kind[x][z] != CAVE || shape.axial(x, z) != back - ARRIVAL_SETBACK + 1 || lateral != -1 && lateral != 2) {
             return NO_FIXTURE;
         }
         int lantern = caveFloor + LANTERN_HEIGHT;
@@ -350,6 +374,9 @@ final class LavaArenaEntrance {
     /** Returns the highest air block of a cave column. */
     int airTop(int x, int z) {
         int row = shape.axial(x, z) - mouth;
+        if (temple) {
+            return caveFloor + PortalTemple.airTop(row, shape.lateral(x, z));
+        }
         if (built) {
             return caveFloor + (row < tunnelLength ? TUNNEL_HEIGHT : CHAMBER_HEIGHT - 1);
         }
@@ -375,7 +402,7 @@ final class LavaArenaEntrance {
     /** Returns the part of the return portal at a block. */
     int portalAt(int x, int y, int z) {
         int lateral = shape.lateral(x, z);
-        int up = y - caveFloor;
+        int up = y - caveFloor - (temple ? PortalTemple.PORTAL_BASE : 0);
         if (shape.axial(x, z) != back || lateral < -1 || lateral > 2 || up < 0 || up > 4) {
             return NO_PORTAL;
         }
@@ -408,6 +435,13 @@ final class LavaArenaEntrance {
      * with a ragged mouth, and a chamber whose two walls wander independently, so they never mirror each other.
      */
     private void shapeCave(SplittableRandom random) {
+        if (temple) {
+            for (int row = 0; row <= back - mouth; row++) {
+                airLeft[row] = PortalTemple.left(row);
+                airRight[row] = PortalTemple.right(row);
+            }
+            return;
+        }
         if (built) {
             for (int row = 0; row <= back - mouth; row++) {
                 airLeft[row] = row < tunnelLength ? -1 : BUILT_HALL_LEFT;
@@ -461,6 +495,21 @@ final class LavaArenaEntrance {
                 if (air) {
                     set(axial, lateral, CAVE, caveFloor);
                 } else if (rock) {
+                    set(axial, lateral, CAVE_ROCK, caveFloor);
+                }
+            }
+        }
+    }
+
+    /** Marks the temple's columns with their floors, in the same rock around the mouth as a built hall. */
+    private void markTemple() {
+        for (int axial = mouth; axial <= back + ROCK; axial++) {
+            int row = axial - mouth;
+            for (int lateral = 1 - ROCK_HALF_WIDTH; lateral <= ROCK_HALF_WIDTH; lateral++) {
+                if (PortalTemple.isOpen(row, lateral)) {
+                    set(axial, lateral, CAVE, caveFloor + PortalTemple.floor(row, lateral));
+                } else if (!isNarrowRow(row) || lateral >= -1 - ROCK && lateral <= 2 + ROCK
+                        || PortalTemple.isOpen(row, lateral - 1) || PortalTemple.isOpen(row, lateral + 1)) {
                     set(axial, lateral, CAVE_ROCK, caveFloor);
                 }
             }

@@ -33,10 +33,11 @@ package de.codemorra.sheeper.world.arena;
  *        the arena's ceiling; the floor-level cave lies in the wall behind the plateaus, reached through a cut in the
  *        ring at floor level. With {@code valleyWater}, the valley's three levels lie one block apart, as an island's,
  *        and the water stays inland: rivers rise as springs and keep away from the rim, as on an island
+ * @param portalTemple whether the portal cave is a {@link PortalTemple} instead of a tunnel and a hall; needs a built cave
  */
 record BasinFeatures(boolean craterLake, boolean rockFormations, boolean raisedCave, boolean valleyWater,
         boolean steepFoot, boolean islandRange, boolean quicksand, boolean builtCave, boolean flatFloor,
-        boolean plateauRing) {
+        boolean plateauRing, boolean portalTemple) {
     /** Everything, with a built portal hall: the lava arena. */
     static final BasinFeatures ALL = new BasinFeatures(true, true, true, false, false, true, false, true);
 
@@ -44,18 +45,24 @@ record BasinFeatures(boolean craterLake, boolean rockFormations, boolean raisedC
     BasinFeatures(boolean craterLake, boolean rockFormations, boolean raisedCave, boolean valleyWater,
             boolean steepFoot, boolean islandRange, boolean quicksand, boolean builtCave) {
         this(craterLake, rockFormations, raisedCave, valleyWater, steepFoot, islandRange, quicksand, builtCave, false,
-                false);
+                false, false);
     }
 
     /** Returns these parameters with the floor beyond the crater's surroundings on three terraces. */
     BasinFeatures withFlatFloor() {
         return new BasinFeatures(craterLake, rockFormations, raisedCave, valleyWater, steepFoot, islandRange,
-                quicksand, builtCave, true, plateauRing);
+                quicksand, builtCave, true, plateauRing, portalTemple);
     }
 
     /** Returns these parameters with a ring of plateaus in place of the mountains' foot. */
     BasinFeatures withPlateauRing() {
         return new BasinFeatures(craterLake, rockFormations, raisedCave, valleyWater, steepFoot, islandRange,
-                quicksand, builtCave, flatFloor, true);
+                quicksand, builtCave, flatFloor, true, portalTemple);
+    }
+
+    /** Returns these parameters with a portal temple in place of the built hall. */
+    BasinFeatures withPortalTemple() {
+        return new BasinFeatures(craterLake, rockFormations, raisedCave, valleyWater, steepFoot, islandRange,
+                quicksand, builtCave, flatFloor, plateauRing, true);
     }
 }
