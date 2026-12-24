@@ -24,14 +24,17 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Draws the glowing signs of a portal inscription over its stone, in the colour of the arena's layout. They light up
- * while the player reads them.
+ * Draws the glowing signs of a portal inscription over its stone, in the colour of the arena's layout. They pulse
+ * faintly and light up while the player reads them.
  */
 public final class PortalInscriptionRenderer implements BlockEntityRenderer<PortalInscriptionBlockEntity> {
     /** The signs' colour outside the void and rainbow layouts. */
     public static final Vec3 COLOR = new Vec3(0.27, 0.92, 0.84);
-    /** The signs' opacity while nobody reads them. */
-    private static final float FAINT = 0.45F;
+    // Test values: the bounds of the signs' opacity, which pulses while the player does not read them, and
+    // the ticks that a pulse takes.
+    private static final float MIN_FAINT = 0.3F;
+    private static final float MAX_FAINT = 0.5F;
+    private static final int PULSE = 80;
     /** Keeps the signs from flickering with the stone below them, in blocks. */
     private static final float GAP = 0.004F;
     private static final float FACE = 1 - PortalInscriptionBlock.THICKNESS / 16F - GAP;
@@ -57,7 +60,9 @@ public final class PortalInscriptionRenderer implements BlockEntityRenderer<Port
         var part = state.getValue(PortalInscriptionBlock.PART);
         ArenaEffectColors colors = ArenaEffectColors.at(inscription.getLevel(), inscription.getBlockPos(), COLOR,
                 partialTick);
-        float opacity = Mth.lerp(PortalInscriptionReading.glow(inscription.getBlockPos(), partialTick), FAINT, 1);
+        float pulse = (inscription.getLevel().getGameTime() % PULSE + partialTick) / PULSE;
+        float faint = Mth.lerp((1 - Mth.cos(pulse * Mth.TWO_PI)) / 2, MIN_FAINT, MAX_FAINT);
+        float opacity = Mth.lerp(PortalInscriptionReading.glow(inscription.getBlockPos(), partialTick), faint, 1);
         VertexConsumer buffer = buffers.getBuffer(signs.get(state.getValue(PortalInscriptionBlock.STYLE)));
         poses.pushPose();
         // Like the models, the signs are laid out for a tablet that faces north.
