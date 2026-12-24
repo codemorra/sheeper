@@ -49,12 +49,12 @@ public enum WaterArenaVariant {
             new BasinFeatures(false, false, true, false, true, false, false, true).withPortalTemple()),
     /**
      * A round arena flooded from floor to ceiling, with small floating plateaus over its lower half, inside a ring of
-     * water that darkens into black and drowns, enclosed by barriers; the void's floating rock with its shrine stands
+     * water that darkens into black and drowns, enclosed by barriers; the void's floating rock with its temple stands
      * at the circle, its flooded stairway ending in the open water.
      */
     VOID("water_void", ArenaBiomes.WATER_VOID, 0x5f3a9c1e7d2b4860L,
-            // The lava void's floating rock with its built hall, arch and stairway; only these are used.
-            new BasinFeatures(false, false, true, false, false, true, false, true));
+            // The lava void's floating rock with a portal temple, arch and stairway; only these are used.
+            new BasinFeatures(false, false, true, false, false, true, false, true).withPortalTemple());
 
     // Keeps the layout draw independent of the other random choices made from the same seed.
     private static final long LAYOUT_SALT = 0x6a94d3e17b0c25f8L;
