@@ -28,6 +28,7 @@ import de.codemorra.sheeper.client.renderer.LightningStrikeRenderer;
 import de.codemorra.sheeper.client.renderer.RainbowLightningBoltRenderer;
 import de.codemorra.sheeper.client.renderer.SheeperRenderer;
 import de.codemorra.sheeper.client.renderer.WaterProjectileRenderer;
+import de.codemorra.sheeper.client.renderer.WaterSheeperFleeceModel;
 import de.codemorra.sheeper.client.renderer.WaterSheeperRenderer;
 import de.codemorra.sheeper.client.renderer.WaterShotRenderer;
 import de.codemorra.sheeper.client.renderer.PrimedSheeperWoolRenderer;
@@ -166,6 +167,7 @@ public class ClientModEvents {
     public static void registerLayerDefinitions(EntityRenderersEvent.RegisterLayerDefinitions event) {
         event.registerLayerDefinition(LeviaramModel.LAYER, LeviaramModel::createBodyLayer);
         event.registerLayerDefinition(LeviaramModel.TAIL_LAYER, LeviaramModel::createTailLayer);
+        event.registerLayerDefinition(WaterSheeperFleeceModel.LAYER, WaterSheeperFleeceModel::createLayer);
     }
 
     /**
