@@ -47,8 +47,8 @@ class WaterGrottoTemplate extends WaterArenaTemplate {
                     Blocks.ANDESITE },
             Blocks.STONE, new Block[] { Blocks.COBBLESTONE, Blocks.TUFF, Blocks.ANDESITE, Blocks.DRIPSTONE_BLOCK },
             Blocks.DRIPSTONE_BLOCK, Blocks.CRACKED_STONE_BRICKS, Blocks.COBBLESTONE_STAIRS, Blocks.COBBLESTONE_SLAB,
-            new Block[] { Blocks.CANDLE }, null, Blocks.GLOW_LICHEN, Blocks.POINTED_DRIPSTONE.defaultBlockState()
-                    .setValue(PointedDripstoneBlock.TIP_DIRECTION, Direction.DOWN));
+            new Block[] { Blocks.CANDLE }, Blocks.DARK_PRISMARINE, null, Blocks.GLOW_LICHEN,
+            Blocks.POINTED_DRIPSTONE.defaultBlockState().setValue(PointedDripstoneBlock.TIP_DIRECTION, Direction.DOWN));
 
     /** The rock lies in layers of these, a few blocks thick each, speckled with the loose stones. */
     private static final Block[] LAYERS = { Blocks.STONE, Blocks.ANDESITE, Blocks.STONE, Blocks.TUFF, Blocks.STONE,

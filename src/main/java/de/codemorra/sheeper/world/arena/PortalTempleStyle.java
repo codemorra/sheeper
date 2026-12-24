@@ -24,15 +24,17 @@ import net.minecraft.world.level.block.state.BlockState;
  * @param stairs the flights of stairs, the step to the portal, the edge of its alcove and fallen pieces
  * @param slab fallen pieces and the worn floor
  * @param candles the candles in the niches
+ * @param backdrop the wall right behind the portal, dark and plain, as it shows through the portal's surface
  * @param floorCover a flat cover in patches on the floor, or null
  * @param wallCover vines or another cover with a property per face, in patches on the walls, or null
  * @param ceilingCover what hangs from the ceiling in patches, one block long, or null
  * @param rainbow whether arena wool, its stairs and its slabs in the layout's colour patches take the place of every
- *        block but the candles, with the pilasters in rainbow bands
+ *        block but the candles and the backdrop, with the pilasters in rainbow bands
  */
 record PortalTempleStyle(Block[] masonry, Block band, Block[] floor, Block[] aisle, @Nullable Block belowFloor,
         Block[] ceiling, Block pilaster, Block capital, Block stairs, Block slab, Block[] candles,
-        @Nullable Block floorCover, @Nullable Block wallCover, @Nullable BlockState ceilingCover, boolean rainbow) {
+        Block backdrop, @Nullable Block floorCover, @Nullable Block wallCover, @Nullable BlockState ceilingCover,
+        boolean rainbow) {
     /**
      * The void layouts' temple: broken deepslate bricks and tiles with chiseled pilasters and purple candles, without
      * any obsidian. Any element's void layout may use it, so it holds nothing typical of one.
@@ -48,7 +50,8 @@ record PortalTempleStyle(Block[] masonry, Block band, Block[] floor, Block[] ais
                     Blocks.CRACKED_DEEPSLATE_TILES },
             null, new Block[] { Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_TILES, Blocks.CRACKED_DEEPSLATE_TILES },
             Blocks.CHISELED_DEEPSLATE, Blocks.POLISHED_DEEPSLATE, Blocks.DEEPSLATE_BRICK_STAIRS,
-            Blocks.DEEPSLATE_BRICK_SLAB, new Block[] { Blocks.PURPLE_CANDLE }, null, null, null);
+            Blocks.DEEPSLATE_BRICK_SLAB, new Block[] { Blocks.PURPLE_CANDLE }, Blocks.POLISHED_BLACKSTONE, null, null,
+            null);
     /**
      * The rainbow layouts' temple, all of arena wool with candles in every colour of the rainbow. Any element's rainbow
      * layout may use it, so it holds nothing typical of one. The wool given here stands for the patches.
@@ -56,13 +59,14 @@ record PortalTempleStyle(Block[] masonry, Block band, Block[] floor, Block[] ais
     static final PortalTempleStyle RAINBOW = new PortalTempleStyle(new Block[] { white() }, white(),
             new Block[] { white() }, new Block[] { white() }, white(), new Block[] { white() }, white(), white(),
             ModBlocks.getArenaWoolStairs(DyeColor.WHITE), ModBlocks.getArenaWoolSlab(DyeColor.WHITE),
-            Arrays.stream(ArenaColors.RAINBOW).map(ArenaColors::candle).toArray(Block[]::new), null, null, null, true);
+            Arrays.stream(ArenaColors.RAINBOW).map(ArenaColors::candle).toArray(Block[]::new),
+            ArenaColors.wool(DyeColor.BLACK), null, null, null, true);
 
     PortalTempleStyle(Block[] masonry, Block band, Block[] floor, Block[] aisle, @Nullable Block belowFloor,
             Block[] ceiling, Block pilaster, Block capital, Block stairs, Block slab, Block[] candles,
-            @Nullable Block floorCover, @Nullable Block wallCover, @Nullable BlockState ceilingCover) {
-        this(masonry, band, floor, aisle, belowFloor, ceiling, pilaster, capital, stairs, slab, candles, floorCover,
-                wallCover, ceilingCover, false);
+            Block backdrop, @Nullable Block floorCover, @Nullable Block wallCover, @Nullable BlockState ceilingCover) {
+        this(masonry, band, floor, aisle, belowFloor, ceiling, pilaster, capital, stairs, slab, candles, backdrop,
+                floorCover, wallCover, ceilingCover, false);
     }
 
     private static Block white() {

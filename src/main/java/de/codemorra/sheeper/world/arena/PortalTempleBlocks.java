@@ -43,6 +43,10 @@ final class PortalTempleBlocks {
     /** Returns the masonry, floor or ceiling at a block outside the temple's air, or null where the layout's rock lies. */
     @Nullable
     Block rock(int x, int y, int z) {
+        if (entrance.portalAt(x - layout.shape().outX(), y, z - layout.shape().outZ())
+                == LavaArenaEntrance.PORTAL_OPENING) {
+            return style.backdrop();
+        }
         Block block = plainRock(x, y, z);
         if (block == null || !style.rainbow()) {
             return block;

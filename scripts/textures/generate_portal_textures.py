@@ -4,6 +4,7 @@
 The lava surface is rising molten rock with drifting dark crust plates. The lightning surface is
 a dark violet storm of swirling clouds that lights up in flashes, with forked bolts across it. The
 water surface is blue-green water under drifting bright light waves, with bubbles rising through it.
+The surfaces are translucent, their dark parts more than their bright ones, so the block behind a portal shows through.
 Every frame is periodic in x, y and time, so the texture tiles seamlessly and loops without a jump.
 The frames are stacked vertically; the .mcmeta file sets the frame time.
 
@@ -25,6 +26,8 @@ FRAME_TIME_TICKS = 2
 
 SIZE = 32
 FRAMES = 32
+# Opacity of a palette's darkest and brightest color, and of the lights on the surface: bolts, light waves, bubbles.
+DARK_ALPHA, BRIGHT_ALPHA, LIGHT_ALPHA = 140, 215, 235
 LAVA_PALETTE = [(46, 10, 6), (84, 16, 8), (138, 30, 10), (196, 62, 14), (236, 112, 24), (255, 168, 44),
                 (255, 214, 96), (255, 246, 196)]
 
@@ -65,6 +68,11 @@ CLOUD_GRID, SWIRL_GRID = noise_grid(4, 4), noise_grid(8, 5)
 DEPTH_GRID, WAVE_GRID = noise_grid(4, 6), noise_grid(8, 7)
 
 
+def translucent(palette: list, level: int) -> tuple:
+    """The palette's color at a level, more opaque the brighter it is."""
+    return palette[level] + (round(DARK_ALPHA + (BRIGHT_ALPHA - DARK_ALPHA) * level / (len(palette) - 1)),)
+
+
 def lava_frame(index: int) -> list:
     phase = index / FRAMES
     pixels = []
@@ -80,7 +88,7 @@ def lava_frame(index: int) -> list:
                 value -= (0.3 - crust) * 2.2
             value += 0.06 * math.sin(2 * math.pi * (x / SIZE * 3 + y / SIZE * 2 + 3 * phase))  # shimmer
             level = max(0, min(len(LAVA_PALETTE) - 1, int((value - 0.12) / 0.8 * len(LAVA_PALETTE))))
-            pixels.append(LAVA_PALETTE[level] + (255,))
+            pixels.append(translucent(LAVA_PALETTE, level))
     return pixels
 
 
@@ -116,10 +124,10 @@ def lightning_frame(index: int) -> list:
             swirl = sample(SWIRL_GRID, x - 2 * phase * SIZE, warped_y + phase * SIZE)  # faster churning
             value = 0.6 * cloud + 0.4 * swirl + flash * (0.5 + 0.5 * cloud)
             level = max(0, min(len(STORM_PALETTE) - 1, int((value - 0.15) / 0.75 * len(STORM_PALETTE))))
-            color = STORM_PALETTE[level]
+            color = translucent(STORM_PALETTE, level)
             if (x, y) in bolt_pixels:
-                color = BOLT_COLORS[bolt_pixels[(x, y)]]
-            pixels.append(color + (255,))
+                color = BOLT_COLORS[bolt_pixels[(x, y)]] + (LIGHT_ALPHA,)
+            pixels.append(color)
     return pixels
 
 
@@ -144,17 +152,17 @@ def water_frame(index: int) -> list:
             wave = sample(WAVE_GRID, warped_x - phase * SIZE, y - phase * SIZE)  # light waves drifting across
             value = 0.65 * depth + 0.35 * wave
             level = max(0, min(len(WATER_PALETTE) - 1, int((value - 0.12) / 0.78 * len(WATER_PALETTE))))
-            color = WATER_PALETTE[level]
+            color = translucent(WATER_PALETTE, level)
             # Caustics: thin bright bands where two moving ripple patterns cross.
             ripple = (math.sin(2 * math.pi * (warped_x / SIZE * 2 + y / SIZE + phase))
                       + math.sin(2 * math.pi * (y / SIZE * 3 - x / SIZE - 2 * phase)))
             if ripple > 1.7:
-                color = CAUSTIC_COLORS[1]
+                color = CAUSTIC_COLORS[1] + (LIGHT_ALPHA,)
             elif ripple > 1.45:
-                color = CAUSTIC_COLORS[0]
+                color = CAUSTIC_COLORS[0] + (LIGHT_ALPHA,)
             if (x, y) in bubble_pixels:
-                color = BUBBLE_COLORS[bubble_pixels[(x, y)]]
-            pixels.append(color + (255,))
+                color = BUBBLE_COLORS[bubble_pixels[(x, y)]] + (LIGHT_ALPHA,)
+            pixels.append(color)
     return pixels
 
 
