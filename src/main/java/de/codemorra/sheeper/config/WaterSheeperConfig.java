@@ -40,6 +40,32 @@ public final class WaterSheeperConfig {
                     "Applies when the mob is created or loaded.")
             .defineInRange("mob.movementSpeedMultiplier", 1.0, 0.5, 2.0);
 
+    public static final ForgeConfigSpec.DoubleValue MOB_PROJECTILE_DAMAGE = BUILDER
+            .comment("Damage of a water shot in health points (2 = one heart).",
+                    "0 disables the damage but not the knockback. Changes apply to newly fired shots.")
+            .defineInRange("mob.attacks.projectile.damage", 3.0, 0.0, 12.0);
+
+    public static final ForgeConfigSpec.DoubleValue MOB_PROJECTILE_KNOCKBACK = BUILDER
+            .comment("Speed in blocks per tick that a hit adds in the shot's direction. 0 disables the knockback.",
+                    "Changes apply to shots already in flight.")
+            .defineInRange("mob.attacks.projectile.knockback", 0.3, 0.0, 3.0);
+
+    public static final ForgeConfigSpec.DoubleValue MOB_PROJECTILE_RANGE_BLOCKS = BUILDER
+            .comment("Maximum firing distance and travel distance of a water shot in blocks.",
+                    "Target acquisition uses mob.followRange independently. The mob pursues its target within follow",
+                    "range when it is too far to shoot. Changes apply to movement and firing decisions and to newly",
+                    "fired shots.")
+            .defineInRange("mob.attacks.projectile.rangeBlocks", 16.0, 4.0, 48.0);
+
+    public static final ForgeConfigSpec.DoubleValue MOB_PROJECTILE_SPEED_BLOCKS_PER_SECOND = BUILDER
+            .comment("Speed of a water shot in blocks per second, the same in water and in the air.",
+                    "Changes apply to newly fired shots.")
+            .defineInRange("mob.attacks.projectile.speedBlocksPerSecond", 14.0, 4.0, 40.0);
+
+    public static final ForgeConfigSpec.DoubleValue MOB_PROJECTILE_COOLDOWN_SECONDS = BUILDER
+            .comment("Minimum time between shots in seconds. Changes apply when the next shot starts a cooldown.")
+            .defineInRange("mob.attacks.projectile.cooldownSeconds", 3.0, 1.0, 10.0);
+
     /** Water boss attributes and health scaling. */
     public static final ForgeConfigSpec.DoubleValue WATER_MAX_HEALTH = ElementalConfigValues
             .bossMaxHealth(BUILDER, 300.0);
