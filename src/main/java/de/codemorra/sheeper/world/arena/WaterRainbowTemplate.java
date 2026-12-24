@@ -8,7 +8,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 /**
- * The water arena's rainbow layout: the grotto's cave built of arena wool. Walls, ceiling, floor, the portal hall and
+ * The water arena's rainbow layout: the grotto's cave built of arena wool. Walls, ceiling, floor, the portal temple and
  * its frame lie in large colour patches; pillars, boulders, stalactites and stalagmites in stacked rainbow bands, the
  * dripping forms ending in a wool wall as their tip. Seagrass and kelp do not grow; glow lichen, glow berries, sea
  * pickles, the sea lanterns around the exit, the portal and its white barrier stay, and the whole arena lies in the
@@ -89,7 +89,7 @@ final class WaterRainbowTemplate extends WaterGrottoTemplate {
     }
 
     @Override
-    protected PortalHallStyle hallStyle() {
-        return PortalHallStyle.RAINBOW;
+    protected PortalTempleStyle templeStyle() {
+        return PortalTempleStyle.RAINBOW;
     }
 }

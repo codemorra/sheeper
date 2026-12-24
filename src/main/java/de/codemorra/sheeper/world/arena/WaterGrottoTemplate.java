@@ -25,24 +25,30 @@ import net.minecraft.world.level.block.state.properties.DripstoneThickness;
 /**
  * The water arena's grotto layout (D147): a fully flooded, closed cave on the basin's outline. A main chamber around
  * the middle and three to five side chambers of different sizes run into each other, their walls wandering in bays, and
- * a wide passage leads from the main chamber to the portal hall. The rock ceiling lies on the water and hangs down into
- * it in lobes, with stalactites; a few rock pillars reach from the floor to the ceiling, and a few domes of air open
+ * a wide passage leads from the main chamber to the portal temple. The rock ceiling lies on the water and hangs down
+ * into it in lobes, with stalactites; a few rock pillars reach from the floor to the ceiling, and a few domes of air open
  * under it. The floor undulates in gravel, sand and clay, rising towards the walls, with outcrops of rock and
  * stalagmites, loose rocks, sparse seagrass and short kelp. The walls step back in shallow recesses under overhangs
  * without crevices to hide in, the rock lies in layers with patches of dripstone, deepslate at the bottom and streaks
  * of calcite. In the middle a clearing at full depth lies inside a gapped ring of boulders and dripstone. Light comes
  * only from glow lichen in patches on the rock, groups of sea pickles and glow berries in the domes. Air vents lie
- * buried under open floor, spread evenly. The basin's raised portal hall, built as a rough grotto, lies behind the
- * passage, its floor halfway down the water: a dry opening one block deep in the cave wall, framed by sea lanterns
+ * buried under open floor, spread evenly. The basin's raised portal temple, a ruin half given back to the cave, lies
+ * behind the passage, its floor halfway down the water: a dry opening one block deep in the cave wall, framed by sea lanterns
  * and glow lichen, leads to its barrier, so swimmers step out of the water onto land before it.
  */
 class WaterGrottoTemplate extends WaterArenaTemplate {
-    /** The portal hall as a rough grotto: rock and cobblestone with bands of dripstone, a stone floor. */
-    static final PortalHallStyle GROTTO = new PortalHallStyle(
-            new Block[] { Blocks.STONE, Blocks.STONE, Blocks.ANDESITE, Blocks.TUFF, Blocks.COBBLESTONE,
-                    Blocks.MOSSY_COBBLESTONE },
-            Blocks.DRIPSTONE_BLOCK, Blocks.STONE, Blocks.COBBLESTONE, Blocks.STONE, Blocks.STONE,
-            Blocks.DRIPSTONE_BLOCK.defaultBlockState(), Blocks.WALL_TORCH, Blocks.LANTERN, Blocks.COBBLESTONE_SLAB);
+    /** The temple, half given back to the cave: rough stone with remains of bricks, dripstone and glow lichen. */
+    private static final PortalTempleStyle TEMPLE = new PortalTempleStyle(
+            new Block[] { Blocks.COBBLESTONE, Blocks.COBBLESTONE, Blocks.MOSSY_COBBLESTONE, Blocks.TUFF, Blocks.TUFF,
+                    Blocks.ANDESITE, Blocks.CRACKED_STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS },
+            Blocks.CRACKED_STONE_BRICKS,
+            new Block[] { Blocks.COBBLESTONE, Blocks.MOSSY_COBBLESTONE, Blocks.TUFF, Blocks.ANDESITE },
+            new Block[] { Blocks.CRACKED_STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS, Blocks.COBBLESTONE,
+                    Blocks.ANDESITE },
+            Blocks.STONE, new Block[] { Blocks.COBBLESTONE, Blocks.TUFF, Blocks.ANDESITE, Blocks.DRIPSTONE_BLOCK },
+            Blocks.DRIPSTONE_BLOCK, Blocks.CRACKED_STONE_BRICKS, Blocks.COBBLESTONE_STAIRS, Blocks.COBBLESTONE_SLAB,
+            new Block[] { Blocks.CANDLE }, null, Blocks.GLOW_LICHEN, Blocks.POINTED_DRIPSTONE.defaultBlockState()
+                    .setValue(PointedDripstoneBlock.TIP_DIRECTION, Direction.DOWN));
 
     /** The rock lies in layers of these, a few blocks thick each, speckled with the loose stones. */
     private static final Block[] LAYERS = { Blocks.STONE, Blocks.ANDESITE, Blocks.STONE, Blocks.TUFF, Blocks.STONE,
@@ -55,9 +61,9 @@ class WaterGrottoTemplate extends WaterArenaTemplate {
             Blocks.COBBLESTONE };
 
     private static final byte OUTSIDE = 0;
-    /** The portal hall and its rock behind the cave wall, placed by the layout as they are. */
+    /** The portal temple and its rock behind the cave wall, placed by the layout as they are. */
     private static final byte HALL_ROCK = 1;
-    /** The cave wall in the portal hall's mouth, where the dry opening leads through it to the barrier. */
+    /** The cave wall in the portal temple's mouth, where the dry opening leads through it to the barrier. */
     private static final byte PASSAGE = 2;
     private static final byte ROCK = 3;
     private static final byte INTERIOR = 4;
@@ -76,7 +82,7 @@ class WaterGrottoTemplate extends WaterArenaTemplate {
     private static final double SIDE_RADIUS = 0.45;
     private static final double SIDE_RADIUS_SPAN = 0.25;
     private static final double PASSAGE_ANGLE = 0.6;
-    /** The passage from the main chamber to the portal hall is about this wide on either side (test value). */
+    /** The passage from the main chamber to the portal temple is about this wide on either side (test value). */
     private static final double PASSAGE_RADIUS = 5;
     /** The walls wander by up to these many blocks at two sizes, the smaller one forming bays (test values). */
     private static final double WALL_WANDER = 10;
@@ -204,6 +210,7 @@ class WaterGrottoTemplate extends WaterArenaTemplate {
     private final List<Dome> domes = new ArrayList<>();
     private final List<Pillar> pillars = new ArrayList<>();
 
+    private final PortalTempleBlocks temple = new PortalTempleBlocks(layout, templeStyle());
     private final byte[][] kind;
     /** For interior columns: the floor's top, the top of a boulder on it, and the ceiling's lowest y. */
     private final short[][] floorTop;
@@ -243,7 +250,7 @@ class WaterGrottoTemplate extends WaterArenaTemplate {
      * @param seed the arena seed
      */
     protected WaterGrottoTemplate(WaterArenaVariant variant, int area, int depth, int ventPercent, long seed) {
-        // The raised portal hall's floor lies halfway down the water, so swimmers leave the water through its mouth.
+        // The raised portal temple's floor lies halfway down the water, so swimmers leave the water through its mouth.
         super(variant, new LavaArenaLayout(variant.skeleton(), area,
                 new LavaTerrain(LavaArenaLimits.MIN_CRATER_LAKE_PERCENT, 0, false, false, false, 0),
                 variant.generationSeed(seed), variant.features()), depth,
@@ -276,7 +283,7 @@ class WaterGrottoTemplate extends WaterArenaTemplate {
                         && lateral <= entrance.mouthRight() + 3) {
                     kind[x][z] = PASSAGE;
                 } else if (axial <= mouth && toInterior[x][z] <= WALL_THICKNESS + 0.5) {
-                    // The cave's rock replaces the portal hall's rock in front of its barrier.
+                    // The cave's rock replaces the portal temple's rock in front of its barrier.
                     kind[x][z] = ROCK;
                 } else if (hall == LavaArenaEntrance.CAVE || hall == LavaArenaEntrance.CAVE_ROCK) {
                     kind[x][z] = HALL_ROCK;
@@ -317,7 +324,7 @@ class WaterGrottoTemplate extends WaterArenaTemplate {
     }
 
     /**
-     * Carves the cave's plan: the main chamber, the side chambers and the passage to the portal hall, their walls
+     * Carves the cave's plan: the main chamber, the side chambers and the passage to the portal temple, their walls
      * wandering; scaled until the plan holds about the target area, then kept to the part connected with the middle.
      *
      * @return the interior's columns
@@ -861,7 +868,7 @@ class WaterGrottoTemplate extends WaterArenaTemplate {
         return true;
     }
 
-    /** The portal hall and the cave wall with the dry opening into it, the only way out. */
+    /** The portal temple and the cave wall with the dry opening into it, the only way out. */
     @Override
     public boolean protectsEntrance(int x, int y, int z) {
         return containsColumn(x, z) && (kind[x][z] == HALL_ROCK || kind[x][z] == PASSAGE);
@@ -884,7 +891,7 @@ class WaterGrottoTemplate extends WaterArenaTemplate {
         byte columnKind = kind[x][z];
         if (columnKind == HALL_ROCK) {
             BlockState lifted = liftedBlock(x, y, z);
-            // The grotto's rock reaches at least up to the roof, so the cave stays closed around it, and fills what
+            // The temple's rock reaches at least up to the roof, so the cave stays closed around it, and fills what
             // the lifting would flood where the layout's ground lies below the water's top.
             boolean open = lifted.isAir() || lifted.equals(fluid());
             return open && y <= roofTop && !layout.entrance().isCaveAir(x, y - depth, z)
@@ -910,7 +917,7 @@ class WaterGrottoTemplate extends WaterArenaTemplate {
     }
 
     /**
-     * Returns a block of the cave wall in the portal hall's mouth: air where the mouth leads through it, sea lanterns
+     * Returns a block of the cave wall in the portal temple's mouth: air where the mouth leads through it, sea lanterns
      * framing the opening all around, marking the way out (D151), else rock.
      */
     private BlockState passageBlock(int x, int y, int z) {
@@ -929,7 +936,7 @@ class WaterGrottoTemplate extends WaterArenaTemplate {
         return mountainRock(x, y, z).defaultBlockState();
     }
 
-    /** Returns whether the portal hall's mouth has air at this lateral position and height; the opening goes on. */
+    /** Returns whether the portal temple's mouth has air at this lateral position and height; the opening goes on. */
     private boolean isOpening(int lateral, int y) {
         ArenaShape shape = layout.shape();
         return y > depth && layout.entrance().isCaveAir(shape.columnX(mouth, lateral), y - depth,
@@ -1103,7 +1110,7 @@ class WaterGrottoTemplate extends WaterArenaTemplate {
 
     /**
      * Returns glow lichen at a block of water or air in its patches, on every face of rock beside it or above it, and
-     * always around the opening to the portal hall, marking the way out; not on the floor, nor elsewhere in front of
+     * always around the opening to the portal temple, marking the way out; not on the floor, nor elsewhere in front of
      * the exit; or null.
      */
     private BlockState lichen(int x, int y, int z, boolean water) {
@@ -1192,16 +1199,16 @@ class WaterGrottoTemplate extends WaterArenaTemplate {
         return mountainRock(x, y, z);
     }
 
-    /** The grotto's rock, in the layout's coordinates: its masonry where it touches the hall's air, rock elsewhere. */
+    /** The temple's rock, in the layout's coordinates: masonry where it touches the temple's air, rock elsewhere. */
     @Override
     protected Block solid(int x, int y, int z, int ground) {
-        Block hall = hallRock(hallStyle(), x, y, z);
-        return hall != null ? hall : mountainRock(x, y, z);
+        Block masonry = temple.rock(x, y, z);
+        return masonry != null ? masonry : mountainRock(x, y, z);
     }
 
     @Override
     protected BlockState caveAir(int x, int y, int z) {
-        return hallAir(hallStyle(), x, y, z);
+        return temple.air(x, y, z);
     }
 
     @Override
@@ -1209,8 +1216,8 @@ class WaterGrottoTemplate extends WaterArenaTemplate {
         return null;
     }
 
-    /** Returns the portal hall's masonry. */
-    protected PortalHallStyle hallStyle() {
-        return GROTTO;
+    /** Returns the portal temple's materials. */
+    protected PortalTempleStyle templeStyle() {
+        return TEMPLE;
     }
 }

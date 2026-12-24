@@ -73,6 +73,11 @@ final class ArenaColors {
         return ForgeRegistries.BLOCKS.getValue(ResourceLocations.create("minecraft", color.getName() + "_carpet"));
     }
 
+    /** Returns the vanilla candle of a colour. */
+    static Block candle(DyeColor color) {
+        return ForgeRegistries.BLOCKS.getValue(ResourceLocations.create("minecraft", color.getName() + "_candle"));
+    }
+
     /** Returns how far the patches' borders shift at a block along one axis, given by the seed. */
     private static double warp(long seed, int x, int y, int z) {
         return (noise(seed, x / WARP_SIZE, y / WARP_SIZE, z / WARP_SIZE) * 2 - 1) * WARP_BLOCKS;

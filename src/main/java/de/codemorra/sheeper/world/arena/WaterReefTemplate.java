@@ -39,7 +39,7 @@ import net.minecraft.world.level.block.state.properties.DripstoneThickness;
  * faces of the wall and the pillars; nothing reaches the surface or fills the clearing. Above the water, inlets reach
  * from hollows of the wall up through the surface, and niches with moss and plants open in the wall out of reach from
  * the water; pointed dripstone and glow berry vines hang from the vault, vines cover faces of rock and leaves crown the
- * holes' rims, all ending high enough above the water that nobody climbs out. The portal room is an ruined
+ * holes' rims, all ending high enough above the water that nobody climbs out. The portal room is a ruined
  * {@link PortalTemple} at floor level, its lower floor flush with the water's top block, standing out of the wall into
  * the lagoon: its mouth, marked by a torch on either side, opens at the waterline, the only way between land and water,
  * and the barrier seals the temple one row behind it.
@@ -58,7 +58,8 @@ final class WaterReefTemplate extends WaterArenaTemplate {
             Blocks.STONE, new Block[] { Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS,
                     Blocks.CRACKED_STONE_BRICKS },
             Blocks.POLISHED_ANDESITE, Blocks.CHISELED_STONE_BRICKS, Blocks.MOSSY_STONE_BRICK_STAIRS,
-            Blocks.MOSSY_STONE_BRICK_SLAB, new Block[] { Blocks.CANDLE }, Blocks.MOSS_CARPET, Blocks.VINE, Blocks.HANGING_ROOTS);
+            Blocks.MOSSY_STONE_BRICK_SLAB, new Block[] { Blocks.CANDLE }, Blocks.MOSS_CARPET, Blocks.VINE,
+            Blocks.HANGING_ROOTS.defaultBlockState());
 
     private static final Block[] ROCK = { Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.ANDESITE, Blocks.ANDESITE,
             Blocks.TUFF };
@@ -1592,7 +1593,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
         return mountainRock(x, y, z);
     }
 
-    /** The temple's rock, in the layout's coordinates: its masonry where it touches the temple's air, rock elsewhere. */
+    /** The temple's rock, in the layout's coordinates: masonry where it touches the temple's air, rock elsewhere. */
     @Override
     protected Block solid(int x, int y, int z, int ground) {
         Block masonry = temple.rock(x, y, z);

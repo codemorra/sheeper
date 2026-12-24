@@ -28,7 +28,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
  * from the ceiling and the shaft lies beside them among rubble. Stones are missing in walls and pillars, the floor of
  * tiles has broken open one or two levels deep, drifts of sand and gravel and loose slabs and stairs lie about; sparse
  * seagrass, a few groves of kelp, sea pickles and corals on the rubble; sea lanterns glow in some pillars and
- * pilasters. Air vents lie buried under the floor, spread evenly. The basin's raised portal hall lies behind the near
+ * pilasters. Air vents lie buried under the floor, spread evenly. The basin's raised portal temple lies behind the near
  * short side, its floor halfway down the water, its mouth the end wall of the middle bay at that end: a dry opening
  * framed in copper, marked by a copper mosaic between four lit pillars: the water ends at the wall's face, and swimmers
  * step out of it onto the opening's dry floor, one block before the hall's barrier.
@@ -40,14 +40,20 @@ final class WaterHallTemplate extends WaterArenaTemplate {
             Blocks.OXIDIZED_CUT_COPPER };
     private static final Block[] AGED_COPPER = { Blocks.EXPOSED_COPPER, Blocks.WEATHERED_COPPER,
             Blocks.OXIDIZED_COPPER, Blocks.OXIDIZED_COPPER };
-    /** The gallery: stone bricks with calcite and weathered copper, a copper ceiling and copper pillars. */
-    static final PortalHallStyle GALLERY = new PortalHallStyle(
-            new Block[] { Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS,
-                    Blocks.CRACKED_STONE_BRICKS, Blocks.CALCITE, Blocks.WEATHERED_CUT_COPPER,
-                    Blocks.OXIDIZED_CUT_COPPER },
-            Blocks.OXIDIZED_CUT_COPPER, Blocks.POLISHED_ANDESITE, Blocks.CRACKED_STONE_BRICKS, Blocks.STONE,
-            Blocks.WEATHERED_CUT_COPPER, Blocks.OXIDIZED_COPPER.defaultBlockState(), Blocks.WALL_TORCH, Blocks.LANTERN,
-            Blocks.OXIDIZED_CUT_COPPER_SLAB);
+    /** The temple: weathered stone bricks with calcite, and aged copper in ceilings, pilasters and the floor. */
+    private static final PortalTempleStyle TEMPLE = new PortalTempleStyle(
+            new Block[] { Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS,
+                    Blocks.MOSSY_STONE_BRICKS, Blocks.CRACKED_STONE_BRICKS, Blocks.CRACKED_STONE_BRICKS,
+                    Blocks.CALCITE, Blocks.OXIDIZED_CUT_COPPER },
+            Blocks.OXIDIZED_CUT_COPPER,
+            new Block[] { Blocks.OXIDIZED_CUT_COPPER, Blocks.WEATHERED_CUT_COPPER, Blocks.CRACKED_STONE_BRICKS,
+                    Blocks.MOSSY_STONE_BRICKS },
+            new Block[] { Blocks.POLISHED_ANDESITE, Blocks.POLISHED_ANDESITE, Blocks.CALCITE,
+                    Blocks.CRACKED_STONE_BRICKS },
+            Blocks.STONE, new Block[] { Blocks.OXIDIZED_CUT_COPPER, Blocks.OXIDIZED_CUT_COPPER,
+                    Blocks.WEATHERED_CUT_COPPER, Blocks.CRACKED_STONE_BRICKS },
+            Blocks.OXIDIZED_COPPER, Blocks.CHISELED_STONE_BRICKS, Blocks.OXIDIZED_CUT_COPPER_STAIRS,
+            Blocks.OXIDIZED_CUT_COPPER_SLAB, new Block[] { Blocks.CANDLE }, null, null, null);
 
     private static final Block[] MASONRY = { Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.STONE_BRICKS,
             Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS, Blocks.CRACKED_STONE_BRICKS,
@@ -75,11 +81,11 @@ final class WaterHallTemplate extends WaterArenaTemplate {
             Blocks.BUBBLE_CORAL_FAN, Blocks.FIRE_CORAL_FAN, Blocks.HORN_CORAL_FAN };
 
     private static final byte OUTSIDE = 0;
-    /** The portal hall and its rock, placed by the layout as they are. */
+    /** The portal temple and its rock, placed by the layout as they are. */
     private static final byte HALL_ROCK = 1;
-    /** The end wall in the portal hall's mouth, where the dry opening leads through it to the barrier. */
+    /** The end wall in the portal temple's mouth, where the dry opening leads through it to the barrier. */
     private static final byte PASSAGE = 2;
-    /** The hall's walls, and the masonry around the portal hall. */
+    /** The hall's walls, and the masonry around the portal temple. */
     private static final byte WALL = 3;
     private static final byte INTERIOR = 4;
 
@@ -101,7 +107,7 @@ final class WaterHallTemplate extends WaterArenaTemplate {
     private static final byte STAIR = 8;
 
     /**
-     * The walls are this thick, but for the end wall in the portal hall's mouth, and the masonry around the portal
+     * The walls are this thick, but for the end wall in the portal temple's mouth, and the masonry around the portal
      * hall reaches this far (test values).
      */
     private static final int WALL_THICKNESS = 3;
@@ -217,6 +223,7 @@ final class WaterHallTemplate extends WaterArenaTemplate {
     private final List<Pocket> pockets = new ArrayList<>();
     private final List<Pillar> pillars = new ArrayList<>();
 
+    private final PortalTempleBlocks temple = new PortalTempleBlocks(layout, TEMPLE);
     private final byte[][] kind;
     private final float[][] entranceDistance;
     /** For interior columns: the pillar standing on it plus one, or 0; and whether it is a pilaster on the wall. */
@@ -242,7 +249,7 @@ final class WaterHallTemplate extends WaterArenaTemplate {
      * @throws IllegalStateException if the hall does not fit the basin's footprint
      */
     WaterHallTemplate(int area, int depth, int ventPercent, long seed) {
-        // The raised portal hall's floor lies halfway down the water, so swimmers leave the water through its mouth.
+        // The raised portal temple's floor lies halfway down the water, so swimmers leave the water through its mouth.
         super(WaterArenaVariant.HALL, new LavaArenaLayout(WaterArenaVariant.HALL.skeleton(), area,
                 new LavaTerrain(LavaArenaLimits.MIN_CRATER_LAKE_PERCENT, 0, false, false, false, 0),
                 WaterArenaVariant.HALL.generationSeed(seed), WaterArenaVariant.HALL.features()), depth,
@@ -254,7 +261,7 @@ final class WaterHallTemplate extends WaterArenaTemplate {
         int width = layout.width();
         floor = surface() - depth + FLOOR_LEVELS;
         roofTop = Math.max(depth + ArenaBoundary.CEILING, surface() + POCKET_HEIGHT) + ROOF_ABOVE_CEILING;
-        // The near short side's wall is the portal hall's mouth, so its barrier lies one block into the wall; the
+        // The near short side's wall is the portal temple's mouth, so its barrier lies one block into the wall; the
         // width makes up the area.
         axialEnd = entrance.mouth() - 1;
         int length = 2 * axialEnd + 1;
@@ -289,7 +296,7 @@ final class WaterHallTemplate extends WaterArenaTemplate {
                     kind[x][z] = PASSAGE;
                 } else if (axial == entrance.mouth() && lateral >= lateralMin - WALL_THICKNESS
                         && lateral <= lateralMax + WALL_THICKNESS) {
-                    // The end wall replaces the portal hall's rock in front of its barrier.
+                    // The end wall replaces the portal temple's rock in front of its barrier.
                     kind[x][z] = WALL;
                 } else if (hall == LavaArenaEntrance.CAVE || hall == LavaArenaEntrance.CAVE_ROCK) {
                     kind[x][z] = HALL_ROCK;
@@ -753,7 +760,7 @@ final class WaterHallTemplate extends WaterArenaTemplate {
         return true;
     }
 
-    /** The portal hall and the wall with the dry opening into it, the only way out. */
+    /** The portal temple and the wall with the dry opening into it, the only way out. */
     @Override
     public boolean protectsEntrance(int x, int y, int z) {
         return containsColumn(x, z) && (kind[x][z] == HALL_ROCK || kind[x][z] == PASSAGE);
@@ -776,7 +783,7 @@ final class WaterHallTemplate extends WaterArenaTemplate {
         byte columnKind = kind[x][z];
         if (columnKind == HALL_ROCK) {
             BlockState lifted = liftedBlock(x, y, z);
-            // The gallery's rock reaches at least up to the roof, so the hall stays closed around it, and fills what
+            // The temple's rock reaches at least up to the roof, so the hall stays closed around it, and fills what
             // the lifting would flood where the layout's ground lies below the water's top.
             boolean open = lifted.isAir() || lifted.equals(fluid());
             return open && y <= roofTop && !layout.entrance().isCaveAir(x, y - depth, z)
@@ -796,7 +803,7 @@ final class WaterHallTemplate extends WaterArenaTemplate {
     }
 
     /**
-     * Returns a block of the end wall in the portal hall's mouth: air where the mouth leads through it, a
+     * Returns a block of the end wall in the portal temple's mouth: air where the mouth leads through it, a
      * frame of copper with two sea lanterns around the opening on the hall's side, the wall elsewhere.
      */
     private BlockState passageBlock(int x, int y, int z) {
@@ -823,7 +830,7 @@ final class WaterHallTemplate extends WaterArenaTemplate {
     }
 
     /**
-     * Returns whether the portal hall's mouth has air at this lateral position and height; the opening continues it.
+     * Returns whether the portal temple's mouth has air at this lateral position and height; the opening continues it.
      */
     private boolean isOpening(int lateral, int y) {
         ArenaShape shape = layout.shape();
@@ -832,7 +839,7 @@ final class WaterHallTemplate extends WaterArenaTemplate {
                 shape.columnZ(mouth, lateral));
     }
 
-    /** Returns the y of the portal hall's floor at its mouth. */
+    /** Returns the y of the portal temple's floor at its mouth. */
     private int mouthFloor() {
         return layout.entrance().caveFloor() + depth;
     }
@@ -1173,18 +1180,16 @@ final class WaterHallTemplate extends WaterArenaTemplate {
         return mountainRock(x, y, z);
     }
 
-    /**
-     * The gallery's rock, in the layout's coordinates: its masonry where it touches the gallery's air, rock elsewhere.
-     */
+    /** The temple's rock, in the layout's coordinates: masonry where it touches the temple's air, rock elsewhere. */
     @Override
     protected Block solid(int x, int y, int z, int ground) {
-        Block hall = hallRock(GALLERY, x, y, z);
-        return hall != null ? hall : mountainRock(x, y, z);
+        Block masonry = temple.rock(x, y, z);
+        return masonry != null ? masonry : mountainRock(x, y, z);
     }
 
     @Override
     protected BlockState caveAir(int x, int y, int z) {
-        return hallAir(GALLERY, x, y, z);
+        return temple.air(x, y, z);
     }
 
     @Override

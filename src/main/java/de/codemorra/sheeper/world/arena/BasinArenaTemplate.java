@@ -254,6 +254,11 @@ abstract class BasinArenaTemplate implements ArenaTemplate {
 
     /** Returns the colour of a rainbow layout's patches at a block, the same for every pass over the layout. */
     protected DyeColor rainbowColor(int x, int y, int z) {
+        return rainbowColor(layout, x, y, z);
+    }
+
+    /** Returns the colour of a rainbow layout's patches at a block in the layout's coordinates. */
+    static DyeColor rainbowColor(LavaArenaLayout layout, int x, int y, int z) {
         return ArenaColors.patch(layout.hash(0, 0, RAINBOW_COLOR_SALT), x, y, z);
     }
 

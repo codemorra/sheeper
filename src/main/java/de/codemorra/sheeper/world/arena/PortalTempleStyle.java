@@ -2,7 +2,11 @@ package de.codemorra.sheeper.world.arena;
 
 import javax.annotation.Nullable;
 
+import de.codemorra.sheeper.registry.ModBlocks;
+import java.util.Arrays;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * The materials of a {@link PortalTemple} as {@link PortalTempleBlocks} places them. Where a palette is given, each
@@ -22,8 +26,29 @@ import net.minecraft.world.level.block.Block;
  * @param floorCover a flat cover in patches on the floor, or null
  * @param wallCover vines or another cover with a property per face, in patches on the walls, or null
  * @param ceilingCover what hangs from the ceiling in patches, one block long, or null
+ * @param rainbow whether arena wool, its stairs and its slabs in the layout's colour patches take the place of every
+ *        block but the candles, with the pilasters in rainbow bands
  */
 record PortalTempleStyle(Block[] masonry, Block band, Block[] floor, Block[] aisle, Block belowFloor, Block[] ceiling,
         Block pilaster, Block capital, Block stairs, Block slab, Block[] candles, @Nullable Block floorCover,
-        @Nullable Block wallCover, @Nullable Block ceilingCover) {
+        @Nullable Block wallCover, @Nullable BlockState ceilingCover, boolean rainbow) {
+    /**
+     * The rainbow layouts' temple, all of arena wool with candles in every colour of the rainbow. Any element's rainbow
+     * layout may use it, so it holds nothing typical of one. The wool given here stands for the patches.
+     */
+    static final PortalTempleStyle RAINBOW = new PortalTempleStyle(new Block[] { white() }, white(),
+            new Block[] { white() }, new Block[] { white() }, white(), new Block[] { white() }, white(), white(),
+            ModBlocks.getArenaWoolStairs(DyeColor.WHITE), ModBlocks.getArenaWoolSlab(DyeColor.WHITE),
+            Arrays.stream(ArenaColors.RAINBOW).map(ArenaColors::candle).toArray(Block[]::new), null, null, null, true);
+
+    PortalTempleStyle(Block[] masonry, Block band, Block[] floor, Block[] aisle, Block belowFloor, Block[] ceiling,
+            Block pilaster, Block capital, Block stairs, Block slab, Block[] candles, @Nullable Block floorCover,
+            @Nullable Block wallCover, @Nullable BlockState ceilingCover) {
+        this(masonry, band, floor, aisle, belowFloor, ceiling, pilaster, capital, stairs, slab, candles, floorCover,
+                wallCover, ceilingCover, false);
+    }
+
+    private static Block white() {
+        return ArenaColors.wool(DyeColor.WHITE);
+    }
 }
