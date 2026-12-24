@@ -11,6 +11,7 @@ import de.codemorra.sheeper.world.arena.ArenaCave;
 import de.codemorra.sheeper.world.arena.ArenaEdge;
 import de.codemorra.sheeper.world.arena.ArenaLightShaft;
 import de.codemorra.sheeper.world.arena.ArenaProtection;
+import de.codemorra.sheeper.world.arena.ArenaVortex;
 import de.codemorra.sheeper.world.arena.ArenaBoundary;
 import de.codemorra.sheeper.world.arena.ArenaConfinement;
 import de.codemorra.sheeper.world.arena.LightningArenaVariant;
@@ -22,19 +23,20 @@ import net.minecraftforge.network.NetworkEvent;
 /**
  * Tells a player which arena bounds enclose them, so the client can predict collisions with them and draw the
  * fog of the arena's edge, the arena's weather stage with the layout that decides how it looks, and the shafts of
- * daylight through its roof and the box around its portal cave.
+ * daylight through its roof, the box around its portal cave and the vortex in its middle.
  *
  * @param boundary the enclosing bounds, or null outside every arena
  * @param weather the enclosing arena's weather stage; sunny outside every arena and in arenas without weather
  * @param layout the enclosing lightning arena's layout, or null outside every lightning arena
  * @param shafts the shafts of daylight through the enclosing arena's roof; none outside every arena
  * @param cave the box around the enclosing arena's portal cave, or null outside every arena or without one
+ * @param vortex the vortex in the enclosing arena's middle, or null outside every arena or without one
  * @param entryClosed whether the fight of the enclosing arena is closed to the player, so its barriers block them
  * @param barriers how the enclosing arena's barriers look; shown outside every arena
  */
 public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningArenaWeather weather,
         @Nullable LightningArenaVariant layout, List<ArenaLightShaft> shafts, @Nullable ArenaCave cave,
-        boolean entryClosed, ArenaBarrierBlock.Visibility barriers) {
+        @Nullable ArenaVortex vortex, boolean entryClosed, ArenaBarrierBlock.Visibility barriers) {
     /** Limits the footprint a client accepts; arena footprints are far smaller. */
     private static final int MAX_SPAN = 4096;
 
@@ -49,10 +51,11 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningAre
             placement = ArenaProtection.voidPlacementAround(player.getLevel(), player.blockPosition());
         }
         return placement == null
-                ? new ArenaBoundaryPacket(null, LightningArenaWeather.SUNNY, null, List.of(), null, false,
+                ? new ArenaBoundaryPacket(null, LightningArenaWeather.SUNNY, null, List.of(), null, null, false,
                         ArenaBarrierBlock.Visibility.SHOWN)
                 : new ArenaBoundaryPacket(placement.boundary(), ArenaProtection.weather(player.getLevel(), placement),
                         placement.lightningLayout(), placement.lightShafts(), placement.portalCave(),
+                        ArenaProtection.vortex(player.getLevel(), placement),
                         ArenaProtection.isEntryClosedTo(player),
                         ArenaProtection.barrierVisibility(player, placement));
     }
@@ -79,6 +82,14 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningAre
             buffer.writeInt(cave.maxX());
             buffer.writeInt(cave.maxY());
             buffer.writeInt(cave.maxZ());
+        }
+        buffer.writeBoolean(vortex != null);
+        if (vortex != null) {
+            buffer.writeDouble(vortex.x());
+            buffer.writeDouble(vortex.z());
+            buffer.writeDouble(vortex.surface());
+            buffer.writeDouble(vortex.bottom());
+            buffer.writeFloat(vortex.growth());
         }
         buffer.writeBoolean(boundary != null);
         if (boundary != null) {
@@ -132,8 +143,12 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningAre
         // The cave rejects inverted and implausibly large boxes.
         ArenaCave cave = buffer.readBoolean() ? new ArenaCave(buffer.readInt(), buffer.readInt(), buffer.readInt(),
                 buffer.readInt(), buffer.readInt(), buffer.readInt()) : null;
+        // The vortex rejects non-finite values, water without depth and an implausible growth.
+        ArenaVortex vortex = buffer.readBoolean() ? new ArenaVortex(buffer.readDouble(), buffer.readDouble(),
+                buffer.readDouble(), buffer.readDouble(), buffer.readFloat()) : null;
         if (!buffer.readBoolean()) {
-            return new ArenaBoundaryPacket(null, weather, layout, List.copyOf(shafts), cave, entryClosed, barriers);
+            return new ArenaBoundaryPacket(null, weather, layout, List.copyOf(shafts), cave, vortex, entryClosed,
+                barriers);
         }
         int minX = buffer.readInt();
         int minZ = buffer.readInt();
@@ -165,7 +180,8 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningAre
         if (spanX < 0 || spanZ < 0 || spanX > MAX_SPAN || spanZ > MAX_SPAN || boundary.ceiling() <= boundary.bottom()) {
             throw new IllegalArgumentException("Invalid arena boundary: " + boundary);
         }
-        return new ArenaBoundaryPacket(boundary, weather, layout, List.copyOf(shafts), cave, entryClosed, barriers);
+        return new ArenaBoundaryPacket(boundary, weather, layout, List.copyOf(shafts), cave, vortex, entryClosed,
+                barriers);
     }
 
     public void handle(Supplier<NetworkEvent.Context> context) {
@@ -174,6 +190,7 @@ public record ArenaBoundaryPacket(@Nullable ArenaBoundary boundary, LightningAre
         LightningArenaWeather.receive(weather, layout);
         ArenaLightShaft.receive(shafts);
         ArenaCave.receive(cave);
+        ArenaVortex.receive(vortex);
         ArenaBarrierBlock.receive(barriers);
     }
 }
