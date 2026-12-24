@@ -22,7 +22,7 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid = SheeperMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public final class PortalInscriptionReading {
     // Test values. Times are in ticks.
-    private static final double MAX_DISTANCE = 5;
+    private static final double MAX_DISTANCE = 3;
     private static final int DELAY = 10;
     private static final float FADE_IN = 8;
     private static final float FADE_OUT = 20;
