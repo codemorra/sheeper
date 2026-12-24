@@ -77,9 +77,21 @@ class ArenaEntryTest {
         assertEquals(Stage.WAITING, entry.stage(), "Without recovery everyone leaving must not lock");
 
         ArenaEntry locked = ArenaEntry.fightingFrom(WINDOW);
+        locked.tick(Set.of(FIRST), false, true, WINDOW);
         locked.tick(Set.of(), false, true, WINDOW);
+        assertEquals(Stage.RECOVERING, locked.stage());
         locked.tick(Set.of(), false, false, WINDOW);
         assertEquals(Stage.WAITING, locked.stage(), "Switching recovery off must end a lock");
+    }
+
+    @Test
+    void aFightNobodyJoinedWaitsAgain() {
+        ArenaEntry entry = ArenaEntry.fightingFrom(100);
+        entry.tick(Set.of(), false, true, 100);
+        assertEquals(Stage.WAITING, entry.stage(), "Without any player the boss must wait instead of locking entry");
+        assertFalse(entry.isClosedTo(FIRST), "Nobody may be shut out of a fight that nobody joined");
+        entry.tick(Set.of(FIRST), true, true, WINDOW);
+        assertTrue(entry.isParticipant(FIRST) && entry.isWindowOpen(), "An approach must then start the fight");
     }
 
     @Test
