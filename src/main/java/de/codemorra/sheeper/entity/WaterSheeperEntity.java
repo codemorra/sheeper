@@ -5,6 +5,7 @@ import javax.annotation.Nullable;
 import de.codemorra.sheeper.config.WaterSheeperConfig;
 import de.codemorra.sheeper.entity.goal.WaterSheeperCombatGoal;
 import de.codemorra.sheeper.entity.navigation.WaterSwimMoveControl;
+import de.codemorra.sheeper.registry.ModItems;
 import de.codemorra.sheeper.registry.ModParticles;
 import de.codemorra.sheeper.world.arena.ArenaPlacement;
 import de.codemorra.sheeper.world.arena.ArenaProtection;
@@ -196,6 +197,18 @@ public final class WaterSheeperEntity extends Monster {
     @Override
     protected SoundEvent getDeathSound() {
         return SoundEvents.SHEEP_DEATH;
+    }
+
+    /**
+     * Drops at most one Water Core when a player killed the mob. Equipment, loot tables and experience stay suppressed,
+     * so the super call is deliberately omitted.
+     */
+    @Override
+    protected void dropCustomDeathLoot(DamageSource source, int lootingLevel, boolean recentlyHitByPlayer) {
+        if (recentlyHitByPlayer) {
+            ElementalCoreDrops.drop(this, ModItems.WATER_CORE.get(), WaterSheeperConfig.MOB_CORE_CHANCE_PERCENT.get(),
+                    WaterSheeperConfig.MOB_CORE_LOOTING_BONUS_PERCENT.get(), lootingLevel);
+        }
     }
 
     /** Swims to random places in the water around it, and strolls like other mobs on land. */
