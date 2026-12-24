@@ -325,7 +325,8 @@ final class LavaArenaLayout {
         // Above the void the raised cave's stairway ends on the level that its foot meets.
         entrance = new LavaArenaEntrance(shape, seed, features.raisedCave(),
                 terraces != null && !features.raisedCave() ? terraces.caveLift(shape) : 0, features.builtCave(),
-                terraces != null && features.raisedCave() ? terraces::levelFloor : null, features.plateauRing());
+                terraces != null && features.raisedCave() ? terraces::levelFloor : null, features.plateauRing(),
+                features.portalTemple());
         double heading = StrictMath.atan2(shape.outZ(), shape.outX());
         double rim = shape.entranceRim();
         boolean[][] entranceColumns = new boolean[width][width];
