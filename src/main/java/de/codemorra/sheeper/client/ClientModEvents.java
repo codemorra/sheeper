@@ -5,6 +5,7 @@ import java.io.IOException;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.client.particle.BubbleColumnUpParticle;
 import net.minecraft.client.particle.BubbleParticle;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import de.codemorra.sheeper.SheeperMod;
@@ -30,6 +31,7 @@ import de.codemorra.sheeper.client.renderer.WaterProjectileRenderer;
 import de.codemorra.sheeper.client.renderer.PrimedSheeperWoolRenderer;
 import de.codemorra.sheeper.client.renderer.layer.PlayerMuttonTintLayer;
 import de.codemorra.sheeper.client.particle.ArenaBubbleParticle;
+import de.codemorra.sheeper.client.particle.ArenaUnderwaterParticle;
 import de.codemorra.sheeper.client.particle.MuttonCloudParticle;
 import de.codemorra.sheeper.client.particle.MaelstromWaveParticle;
 import de.codemorra.sheeper.client.particle.WaterMineParticle;
@@ -124,6 +126,8 @@ public class ClientModEvents {
         event.register(ModParticles.MAELSTROM_WAVE.get(), MaelstromWaveParticle.Provider::new);
         event.register(ModParticles.LIGHTNING_SURFACE_SPARK.get(), LightningSurfaceSparkParticle.Provider::new);
         event.register(ModParticles.VOID_ASH.get(), VoidAshParticle.Provider::new);
+        // Replaces vanilla's provider, whose colour is fixed.
+        event.register(ParticleTypes.UNDERWATER, ArenaUnderwaterParticle.Provider::new);
     }
 
     /**
