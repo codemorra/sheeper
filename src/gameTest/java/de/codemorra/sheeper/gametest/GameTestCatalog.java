@@ -73,6 +73,7 @@ public final class GameTestCatalog {
         register(scenarios, LavaSparkGameTests::add, LAVA);
         register(scenarios, LavaContactGameTests::add, LAVA);
         register(scenarios, LavaGeyserGameTests::add, LAVA);
+        register(scenarios, WaterSheeperGameTests::add, WATER);
         register(scenarios, WaterArenaGameTests::add, WATER);
         register(scenarios, WaterAttackGameTests::add, WATER);
         register(scenarios, LightningGameTests::add, LIGHTNING);
