@@ -10,6 +10,7 @@ import de.codemorra.sheeper.config.SheeperClientConfig;
 import de.codemorra.sheeper.world.arena.ArenaAtmosphere;
 import de.codemorra.sheeper.world.arena.ArenaBiomes;
 import de.codemorra.sheeper.world.arena.ArenaBoundary;
+import de.codemorra.sheeper.world.arena.ArenaCave;
 import de.codemorra.sheeper.world.arena.ArenaConfinement;
 import de.codemorra.sheeper.world.arena.LightningArenaVariant;
 import de.codemorra.sheeper.world.arena.LightningArenaWeather;
@@ -50,6 +51,18 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
      * overworld's clouds above its sea.
      */
     private static final float CLOUD_HEIGHT = 232;
+
+    /**
+     * The ambient light in the water arenas' portal temples, which their candles light; more in the rainbow layout, so
+     * it stays cheerful (test values).
+     */
+    private static final double TEMPLE_LIGHT = 0.08;
+    private static final double RAINBOW_TEMPLE_LIGHT = 0.3;
+    /**
+     * The camera counts as inside a temple from this height above its lowest floor block's bottom: below the eyes of a
+     * sneaking visitor, above those of someone swimming beside the reef's mouth, where the temple's box covers water.
+     */
+    private static final int TEMPLE_EYE_HEIGHT = 2;
 
     /** Blended over time, so crossing into or out of an arena or its cave never switches colours abruptly. */
     private static ArenaAtmosphere atmosphere = ArenaAtmosphere.NEUTRAL;
@@ -200,6 +213,9 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
         } else if (inArenas && ArenaBiomes.isWater(level.getBiome(camera))) {
             target = configured(target, SheeperClientConfig.WATER_TINT_STRENGTH.get(),
                     SheeperClientConfig.WATER_HAZE_INTENSITY.get());
+            if (isInTemple(minecraft.gameRenderer.getMainCamera().getPosition())) {
+                target = target.withAmbientLight(rainbowTarget ? RAINBOW_TEMPLE_LIGHT : TEMPLE_LIGHT);
+            }
         } else {
             target = configured(target, SheeperClientConfig.LAVA_TINT_STRENGTH.get(),
                     SheeperClientConfig.LAVA_FOG_INTENSITY.get());
@@ -211,6 +227,11 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
         rainbow = level == atmosphereLevel ? rainbow + (rainbowShare - rainbow) * (float) ATMOSPHERE_BLEND
                 : rainbowShare;
         atmosphereLevel = level;
+    }
+
+    private static boolean isInTemple(Vec3 camera) {
+        ArenaCave cave = ArenaCave.client();
+        return cave != null && cave.distanceTo(camera) <= 0 && camera.y >= cave.minY() + TEMPLE_EYE_HEIGHT;
     }
 
     @SubscribeEvent

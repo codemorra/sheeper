@@ -133,6 +133,11 @@ public record ArenaAtmosphere(Vec3 fogTint, Vec3 lightTint, double fogDensity, d
         return biome.is(ArenaBiomes.LAVA_CAVE) ? LAVA_CAVE : NEUTRAL;
     }
 
+    /** Returns this atmosphere with another ambient light. */
+    public ArenaAtmosphere withAmbientLight(double light) {
+        return new ArenaAtmosphere(fogTint, lightTint, fogDensity, fogLight, light);
+    }
+
     /** Returns the atmosphere a fraction of the way towards another one. */
     public ArenaAtmosphere lerp(ArenaAtmosphere target, double delta) {
         return new ArenaAtmosphere(fogTint.lerp(target.fogTint, delta), lightTint.lerp(target.lightTint, delta),
