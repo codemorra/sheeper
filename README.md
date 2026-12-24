@@ -45,7 +45,7 @@ Each boss has an elemental appearance and its own health bar, size, and health s
 - Both bosses dodge incoming projectiles when they have time and room to react.
 - The boss bar is purple in void layouts and pink in rainbow layouts, otherwise in the boss's own color.
 
-Leviaram fights in an arena of its element. Summoned in a water arena that is ready and has had no boss yet, it starts that arena's encounter and its fight at once; anywhere else it is removed at once. Defeating it wins the arena.
+Leviaram fights in an arena of its element. Summoned in a water arena that is ready and has no living boss, it starts that arena's encounter and its fight at once; anywhere else it is removed at once. With nobody to fight, for example only players in Creative, it waits for its next fight instead. Defeating it wins the arena; until the portal then collapses, another summon starts a new encounter there.
 
 - **Rest zone:** the portal hall behind the barrier. Players there are safe and not in the fight; a player still touching the barrier is.
 - **Entry window:** for 30 seconds from the fight start new players may join. Afterwards only the players in the fight stay in, and nobody else can enter. A player who leaves the running fight, by the barrier, the return portal, logging out, or a [rescue](#rescue-instead-of-death), stays out until it ends.
@@ -152,7 +152,7 @@ A player unlocks a layout by entering an arena of it. A core keeps a locked layo
 - Every frame block takes 10 seconds to mine. Mining one deactivates the portal and gives up its arena: with shears the frame drops its wool; with anything else every portal block explodes as in the collapse and drops nothing.
 - In Creative mode, breaking a portal block removes only that block and the surface; the rest stays plain Sheeper wool. The same happens when a command or another mod changes a portal block.
 - None of this is possible while players are in the arena, or after a victory until the portal has collapsed.
-- After a registered boss is defeated, the entrance closes and visitors have up to 90 seconds to return. Then the portal collapses over five seconds: each second a harmless blast pushes nearby players back, and at the end every portal block explodes. Each nearby player or mob is hurt and pushed once (`wool.unsafeMiningExplosionStrength`, `0` disables it); no other block breaks and nothing drops.
+- After a registered boss is defeated, the entrance closes and visitors have up to 90 seconds to return, unless a newly summoned boss starts the next encounter and reopens it. Then the portal collapses over five seconds: each second a harmless blast pushes nearby players back, and at the end every portal block explodes. Each nearby player or mob is hurt and pushed once (`wool.unsafeMiningExplosionStrength`, `0` disables it); no other block breaks and nothing drops.
 
 ### Lava arenas
 
