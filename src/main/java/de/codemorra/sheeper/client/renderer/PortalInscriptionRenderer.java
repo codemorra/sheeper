@@ -11,6 +11,7 @@ import de.codemorra.sheeper.SheeperMod;
 import de.codemorra.sheeper.block.PortalInscriptionBlock;
 import de.codemorra.sheeper.block.PortalInscriptionBlockEntity;
 import de.codemorra.sheeper.client.ArenaEffectColors;
+import de.codemorra.sheeper.client.PortalInscriptionReading;
 import de.codemorra.sheeper.util.ResourceLocations;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -18,12 +19,17 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
-/** Draws the glowing signs of a portal inscription over its stone, in the colour of the arena's layout. */
+/**
+ * Draws the glowing signs of a portal inscription over its stone, in the colour of the arena's layout. They light up
+ * while the player reads them.
+ */
 public final class PortalInscriptionRenderer implements BlockEntityRenderer<PortalInscriptionBlockEntity> {
-    private static final Vec3 COLOR = new Vec3(0.27, 0.92, 0.84);
+    /** The signs' colour outside the void and rainbow layouts. */
+    public static final Vec3 COLOR = new Vec3(0.27, 0.92, 0.84);
     /** The signs' opacity while nobody reads them. */
     private static final float FAINT = 0.45F;
     /** Keeps the signs from flickering with the stone below them, in blocks. */
@@ -51,6 +57,7 @@ public final class PortalInscriptionRenderer implements BlockEntityRenderer<Port
         var part = state.getValue(PortalInscriptionBlock.PART);
         ArenaEffectColors colors = ArenaEffectColors.at(inscription.getLevel(), inscription.getBlockPos(), COLOR,
                 partialTick);
+        float opacity = Mth.lerp(PortalInscriptionReading.glow(inscription.getBlockPos(), partialTick), FAINT, 1);
         VertexConsumer buffer = buffers.getBuffer(signs.get(state.getValue(PortalInscriptionBlock.STYLE)));
         poses.pushPose();
         // Like the models, the signs are laid out for a tablet that faces north.
@@ -59,10 +66,10 @@ public final class PortalInscriptionRenderer implements BlockEntityRenderer<Port
         poses.translate(-0.5, 0, -0.5);
         for (int column = 0; column < SQUARES; column++) {
             for (int row = 0; row < SQUARES; row++) {
-                corner(buffer, poses.last(), part, colors, column, row);
-                corner(buffer, poses.last(), part, colors, column, row + 1);
-                corner(buffer, poses.last(), part, colors, column + 1, row + 1);
-                corner(buffer, poses.last(), part, colors, column + 1, row);
+                corner(buffer, poses.last(), part, colors, opacity, column, row);
+                corner(buffer, poses.last(), part, colors, opacity, column, row + 1);
+                corner(buffer, poses.last(), part, colors, opacity, column + 1, row + 1);
+                corner(buffer, poses.last(), part, colors, opacity, column + 1, row);
             }
         }
         poses.popPose();
@@ -70,14 +77,14 @@ public final class PortalInscriptionRenderer implements BlockEntityRenderer<Port
 
     /** Adds the corner of a square, counted from the part's upper left as its readers see it. */
     private static void corner(VertexConsumer buffer, PoseStack.Pose pose, PortalInscriptionBlock.Part part,
-            ArenaEffectColors colors, int column, int row) {
+            ArenaEffectColors colors, float opacity, int column, int row) {
         float right = (float) column / SQUARES;
         float down = (float) row / SQUARES;
         float u = ((part.isRight() ? 1 : 0) + right) / 2;
         float v = ((part.isUpper() ? 0 : 1) + down) / 2;
         Vec3 color = colors.flowing((u + v) / 2 * RAINBOW_TURNS);
         buffer.vertex(pose.pose(), 1 - right, 1 - down, FACE)
-                .color((float) color.x, (float) color.y, (float) color.z, FAINT)
+                .color((float) color.x, (float) color.y, (float) color.z, opacity)
                 .uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT)
                 .normal(pose.normal(), 0, 0, -1).endVertex();
     }

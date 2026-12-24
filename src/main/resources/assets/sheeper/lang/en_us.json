@@ -140,6 +140,7 @@
   "portal.sheeper.activation.lava_form_disabled": "This server has disabled lava %s on this core.",
   "portal.sheeper.activation.geysers_disabled": "This server has disabled geysers on this core.",
   "portal.sheeper.activation.unavailable": "No arena is available right now.",
+  "portal.sheeper.inscription": "A flock drifts in the deep.\nSilence it, and the king shall await you.",
   "arena.sheeper.boss_refused": "%s was removed: %s",
   "arena.sheeper.boss_refused.not_in_its_arena": "this boss exists only inside an arena of its element.",
   "arena.sheeper.boss_refused.data_unreadable": "the arena data of this world cannot be read.",
