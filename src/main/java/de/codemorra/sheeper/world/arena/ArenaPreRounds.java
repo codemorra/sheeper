@@ -88,7 +88,7 @@ final class ArenaPreRounds {
         return places;
     }
 
-    /** Returns a random feet position in a random column of open water, or null if the drawn column has none. */
+    /** Returns a random feet position in a random column of the water, or null if the drawn column has no room. */
     @Nullable
     private static BlockPos place(WaterArenaTemplate template, ArenaPlacement placement, RandomSource random) {
         int x = random.nextInt(template.size().getX());
@@ -96,16 +96,27 @@ final class ArenaPreRounds {
         if (!template.containsColumn(x, z) || !template.holdsMobs(x, z)) {
             return null;
         }
-        // Only water open up to the surface, so nobody appears in a closed pocket.
-        int depth = 0;
-        while (isOpenWater(template.blockAt(x, template.surface() - depth, z))) {
-            depth++;
+        // Water open up to the surface, or below a cave's hanging roof the water around half the depth: nobody appears in
+        // a closed pocket.
+        int top = template.surface();
+        if (!isOpenWater(template.blockAt(x, top, z))) {
+            top = (template.surface() + template.lowestWater()) / 2;
+            if (!isOpenWater(template.blockAt(x, top, z))) {
+                return null;
+            }
+            while (isOpenWater(template.blockAt(x, top + 1, z))) {
+                top++;
+            }
         }
-        if (depth < 2) {
+        int height = 1;
+        while (isOpenWater(template.blockAt(x, top - height, z))) {
+            height++;
+        }
+        if (height < 2) {
             return null;
         }
         // The body is two blocks high.
-        BlockPos place = placement.origin().offset(x, template.surface() - 1 - random.nextInt(depth - 1), z);
+        BlockPos place = placement.origin().offset(x, top - 1 - random.nextInt(height - 1), z);
         ArenaCave cave = placement.portalCave();
         return cave == null || cave.distanceTo(Vec3.atBottomCenterOf(place)) >= CAVE_DISTANCE ? place : null;
     }
