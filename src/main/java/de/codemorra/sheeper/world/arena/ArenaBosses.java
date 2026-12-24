@@ -148,6 +148,11 @@ public final class ArenaBosses {
         return water == null ? null : water.nearestFit(boss);
     }
 
+    /** Returns whether the level is the arena dimension and its saved arena data could not be read. */
+    public static boolean isArenaDataUnreadable(ServerLevel level) {
+        return SheeperArenas.DIMENSION.equals(level.dimension()) && !ArenaSlots.get(level).isReadable();
+    }
+
     /** Returns whether the entity is the boss of its arena's running encounter. */
     public static boolean isEncounterBoss(ServerLevel level, Entity boss) {
         return SheeperArenas.DIMENSION.equals(level.dimension()) && ArenaSlots.get(level).isActiveBoss(boss.getUUID());
