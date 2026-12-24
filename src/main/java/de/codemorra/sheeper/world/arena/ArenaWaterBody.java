@@ -51,8 +51,9 @@ public final class ArenaWaterBody {
     }
 
     /**
-     * Returns the middle of the layout's central clearing at its floor: the reef's coral ring, the hall's fountain,
-     * the grotto's boulder ring, the void's open clearing. The maelstrom turns here.
+     * Returns the middle of the layout's central clearing: the reef's coral ring, the hall's fountain, the grotto's
+     * boulder ring, the void's open clearing. The maelstrom turns around it. Its height is the lifted basin's floor
+     * level, which is not the clearing's floor in every layout: in the reef it is the water's top block.
      */
     public Vec3 center() {
         return center;
