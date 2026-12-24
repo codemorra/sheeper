@@ -214,6 +214,17 @@ public final class ArenaSlots extends SavedData {
         return LightningArenaWeather.SUNNY;
     }
 
+    /** Returns the vortex of the arena a placement belongs to; null without one and for a placement of no slot. */
+    @Nullable
+    ArenaVortex vortex(ArenaPlacement placement) {
+        for (Slot slot : slots.values()) {
+            if (slot.placement == placement && slot.reservation != null) {
+                return slot.preRound == null ? null : ArenaVortex.of(placement, slot.preRound);
+            }
+        }
+        return null;
+    }
+
     /**
      * Returns how the barriers of the arena a placement belongs to look: hidden without a running fight, locked while
      * its entry is closed, shown otherwise and for a placement of no slot.

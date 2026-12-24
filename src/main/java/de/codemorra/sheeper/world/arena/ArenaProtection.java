@@ -31,6 +31,12 @@ public final class ArenaProtection {
         return ArenaSlots.get(level).weather(placement);
     }
 
+    /** Returns the vortex of the arena a placement in the arena dimension belongs to, or null without one. */
+    @Nullable
+    public static ArenaVortex vortex(ServerLevel level, ArenaPlacement placement) {
+        return ArenaSlots.get(level).vortex(placement);
+    }
+
     /**
      * Returns whether the fight of the arena the player is in is closed to them: entry is locked and they are not
      * admitted. Creative and spectating players are never shut out.
