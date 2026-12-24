@@ -52,6 +52,7 @@ public final class WaterSheeperEntity extends Monster {
     private static final int PARTICLE_INTERVAL = 8;
     private static final String PRE_ROUND_TAG = "PreRound";
 
+    private final WaterSheeperPushback pushback = new WaterSheeperPushback(this);
     private boolean ofPreRound;
 
     public WaterSheeperEntity(EntityType<? extends WaterSheeperEntity> type, Level level) {
@@ -159,6 +160,7 @@ public final class WaterSheeperEntity extends Monster {
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
+        pushback.tick();
         if (!isInWater()) {
             // Walking uses only forward input; what swimming left of the others would push the mob sideways.
             setXxa(0);
