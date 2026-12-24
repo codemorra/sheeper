@@ -153,12 +153,6 @@ final class PortalTemple {
         return row > FRONT_CORRIDOR && row < ALCOVE_EDGE;
     }
 
-    /** Returns whether a block of air holds the inscription: on the pier at eye level, straight ahead of the arrival. */
-    static boolean isInscription(int row, int lateral, int height) {
-        return row == INSCRIPTION_ROW && (lateral == 0 || lateral == 1)
-                && (height == INSCRIPTION_HEIGHT || height == INSCRIPTION_HEIGHT + 1);
-    }
-
     /** Returns whether a column is kept free for a chest: before the pier, out of sight from the portal. */
     static boolean isChestPlace(int row, int lateral) {
         return row == FIRST_STAIR - 1 && (lateral == 0 || lateral == 1);
