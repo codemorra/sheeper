@@ -19,17 +19,17 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 /**
  * The water arena's void layout (D177, D178): a round arena flooded from its floor to its ceiling, with no surface and
  * no air outside the portal temple. Small floating plateaus at different heights spread over its lower half, none in
- * the clearing in the middle, their undersides jagged dark rock tapering downwards. Around the arena's circle a ring
- * of water {@link ArenaBoundary#WATER_RING} blocks wide surrounds it on every side, above and below too. At its sides
- * a wall of {@link de.codemorra.sheeper.block.WaterBarrierBlock water barriers} stands right behind its last block,
- * and the water runs on through it for {@link #BEYOND} blocks more, so its end lies deep in the ring's black fog;
- * vanilla barriers enclose the water right behind that and right above and below it. The lava void's floating rock
- * stands at the circle on the entrance axis with a ruined {@link PortalTemple} of deepslate, its lower floor about
- * halfway down, its mouth dry before the barrier; behind the rock the temple reaches out through the barriers, out of
- * sight. The rock arch with its flooded stairway runs inwards from it and ends in the open water. Air vents lie buried
- * only under the plateaus' tops, at least one in each while the density is above zero, as the water holds no other air
- * (D179). The tops are seabed: sand, gravel and clay with corals, seagrass and kelp, lit by groups of sea pickles and
- * one or two sea lanterns buried flush.
+ * the clearing in the middle, their undersides jagged dark rock with veins of obsidian tapering downwards. Around the
+ * arena's circle a ring of water {@link ArenaBoundary#WATER_RING} blocks wide surrounds it on every side, above and
+ * below too. At its sides a wall of {@link de.codemorra.sheeper.block.WaterBarrierBlock water barriers} stands right
+ * behind its last block, and the water runs on through it for {@link #BEYOND} blocks more, so its end lies deep in the
+ * ring's black fog; vanilla barriers enclose the water right behind that and right above and below it. The lava void's
+ * floating rock stands at the circle on the entrance axis with a ruined {@link PortalTemple} of deepslate, its lower
+ * floor about halfway down, its mouth dry before the barrier; behind the rock the temple reaches out through the
+ * barriers, out of sight. The rock arch with its flooded stairway runs inwards from it and ends in the open water. Air
+ * vents lie buried only under the plateaus' tops, at least one in each while the density is above zero, as the water
+ * holds no other air (D179). The tops are seabed: sand, gravel and clay with corals, seagrass and kelp, lit by groups
+ * of sea pickles and one or two sea lanterns buried flush, with single blocks of obsidian where the rock lies bare.
  */
 final class WaterVoidTemplate extends WaterArenaTemplate {
     /** Blocks of water beyond the arena's circle, on every side: the warning ring, then the drowning ring. */
@@ -108,6 +108,8 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
      */
     private static final double RIM_SHARE = 0.8;
     private static final double RIM_ROCK_FROM = 0.55;
+    /** Share of a plateau's bare top blocks that are obsidian or crying obsidian, in percent (test value). */
+    private static final int BARE_OBSIDIAN_PERCENT = 15;
     /**
      * Decoration, each in patches drawn by noise and then rolled in percent per column (test values): coral blocks and
      * corals or fans in coral patches, groups of sea pickles, kelp groves, and seagrass anywhere else.
@@ -564,7 +566,7 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
 
     /**
      * Returns a plateau's block: its top's seabed, sand of the same patch below it where the rock is thick enough to
-     * hold it, and dark rock beneath.
+     * hold it, and dark rock with veins of obsidian beneath.
      */
     private BlockState plateauBlock(int x, int y, int z) {
         int surface = plateauTop[x][z];
@@ -576,13 +578,22 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
                 case CLAY -> Blocks.CLAY.defaultBlockState();
                 case CORAL_BLOCK -> CORAL_BLOCKS[coralKind(x, z)].defaultBlockState();
                 case LANTERN -> Blocks.SEA_LANTERN.defaultBlockState();
-                default -> mountainRock(x, y, z).defaultBlockState();
+                default -> bareTop(x, y, z).defaultBlockState();
             };
         }
         if (y == surface - 1 && kind != BARE && plateauBottom[x][z] < y) {
             return (kind == GRAVEL ? Blocks.GRAVEL : kind == CLAY ? Blocks.CLAY : Blocks.SAND).defaultBlockState();
         }
-        return mountainRock(x, y, z).defaultBlockState();
+        return floatingRock(x, y, z).defaultBlockState();
+    }
+
+    /** Returns a block of a plateau's bare top: dark rock with single blocks of obsidian and crying obsidian. */
+    private Block bareTop(int x, int y, int z) {
+        if (Math.floorMod(layout.hash(x, z, 330), 100) >= BARE_OBSIDIAN_PERCENT) {
+            return mountainRock(x, y, z);
+        }
+        return Math.floorMod(layout.hash(x, z, 331), 100) < CRYING_OBSIDIAN_PERCENT ? Blocks.CRYING_OBSIDIAN
+                : Blocks.OBSIDIAN;
     }
 
     /** Returns the decoration above a plateau column's top, or null where there is none at that height. */
@@ -832,7 +843,7 @@ final class WaterVoidTemplate extends WaterArenaTemplate {
         return floatingRock(x, y, z);
     }
 
-    /** The floating rock's own rock, with veins of obsidian and some crying obsidian, as the other voids'. */
+    /** The floating rock's and the plateaus' rock, with veins of obsidian, some of it crying, as in other voids. */
     private Block floatingRock(int x, int y, int z) {
         Block vein = obsidianVein(x, y, z);
         return vein != null ? vein : mountainRock(x, y, z);
