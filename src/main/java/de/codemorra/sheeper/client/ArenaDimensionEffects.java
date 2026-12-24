@@ -60,9 +60,10 @@ public final class ArenaDimensionEffects extends DimensionSpecialEffects {
     private static final double RAINBOW_TEMPLE_LIGHT = 0.3;
     /**
      * The camera counts as inside a temple from this height above its lowest floor block's bottom: below the eyes of a
-     * sneaking visitor, above those of someone swimming beside the reef's mouth, where the temple's box covers water.
+     * sneaking visitor on its worn floor, above those of someone swimming beside the reef's mouth, where the temple's
+     * box covers water.
      */
-    private static final int TEMPLE_EYE_HEIGHT = 2;
+    private static final double TEMPLE_EYE_HEIGHT = 1.5;
 
     /** Blended over time, so crossing into or out of an arena or its cave never switches colours abruptly. */
     private static ArenaAtmosphere atmosphere = ArenaAtmosphere.NEUTRAL;

@@ -16,13 +16,14 @@ import net.minecraft.world.level.block.Block;
  * @param ceiling the ceilings
  * @param pilaster the pilasters and the pier's edges
  * @param capital a pilaster's lowest and highest block
- * @param stairs the flights of stairs, the step to the portal and the edge of its alcove
+ * @param stairs the flights of stairs, the step to the portal, the edge of its alcove and fallen pieces
+ * @param slab fallen pieces and the worn floor
  * @param candles the candles in the niches
  * @param floorCover a flat cover in patches on the floor, or null
  * @param wallCover vines or another cover with a property per face, in patches on the walls, or null
  * @param ceilingCover what hangs from the ceiling in patches, one block long, or null
  */
 record PortalTempleStyle(Block[] masonry, Block band, Block[] floor, Block[] aisle, Block belowFloor, Block[] ceiling,
-        Block pilaster, Block capital, Block stairs, Block[] candles, @Nullable Block floorCover,
+        Block pilaster, Block capital, Block stairs, Block slab, Block[] candles, @Nullable Block floorCover,
         @Nullable Block wallCover, @Nullable Block ceilingCover) {
 }

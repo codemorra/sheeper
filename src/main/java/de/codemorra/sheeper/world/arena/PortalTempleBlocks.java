@@ -7,11 +7,16 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CandleBlock;
 import net.minecraft.world.level.block.PipeBlock;
+import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.block.state.properties.SlabType;
 
-/** Gives the {@link PortalTemple} of a layout its blocks, in the layout's coordinates. */
+/**
+ * Gives the {@link PortalTemple} of a layout and its {@link PortalTempleDecay} their blocks, in the layout's
+ * coordinates. The masonry follows the undamaged plan, so the layout's rough rock shows in the holes.
+ */
 final class PortalTempleBlocks {
     /** A cover grows where its noise, at this feature size, exceeds the value (test values). */
     private static final double COVER_SCALE = 3;
@@ -23,11 +28,13 @@ final class PortalTempleBlocks {
 
     private final LavaArenaLayout layout;
     private final LavaArenaEntrance entrance;
+    private final PortalTempleDecay decay;
     private final PortalTempleStyle style;
 
     PortalTempleBlocks(LavaArenaLayout layout, PortalTempleStyle style) {
         this.layout = layout;
         entrance = layout.entrance();
+        decay = entrance.decay();
         this.style = style;
     }
 
@@ -47,7 +54,7 @@ final class PortalTempleBlocks {
             }
             return touchesAir(x, y, z) ? pick(style.masonry(), x, y, z) : style.belowFloor();
         }
-        if (!niche && entrance.isCaveAir(x, y - 1, z)) {
+        if (!niche && isPlannedAir(x, y - 1, z)) {
             return pick(style.ceiling(), x, y, z);
         }
         if (!touchesAir(x, y, z)) {
@@ -60,14 +67,35 @@ final class PortalTempleBlocks {
         return isBelowCeiling(x, y, z) ? style.band() : pick(style.masonry(), x, y, z);
     }
 
-    /** Returns the block in the temple's air: a fixture, growth or air. */
+    /** Returns the block in the temple's air: a fixture, rubble, growth or air. */
     BlockState air(int x, int y, int z) {
         int row = row(x, z);
         int lateral = layout.shape().lateral(x, z);
-        return switch (PortalTemple.fixture(row, lateral, y - entrance.caveFloor())) {
+        int height = y - entrance.caveFloor();
+        byte rubble = decay.rubble(row, lateral, height);
+        if (rubble == PortalTempleDecay.GONE) {
+            return Blocks.AIR.defaultBlockState();
+        }
+        if (rubble == PortalTempleDecay.SLAB) {
+            return style.slab().defaultBlockState();
+        }
+        if (rubble == PortalTempleDecay.CEILING_SLAB) {
+            return style.slab().defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP);
+        }
+        if (rubble == PortalTempleDecay.BLOCK) {
+            return pick(style.masonry(), x, y, z).defaultBlockState();
+        }
+        if (rubble >= PortalTempleDecay.STAIR) {
+            return style.stairs().defaultBlockState().setValue(StairBlock.FACING,
+                    Direction.from2DDataValue(rubble - PortalTempleDecay.STAIR));
+        }
+        if (!PortalTemple.isAir(row, lateral, height)) {
+            return growth(x, y, z, row, lateral);
+        }
+        return switch (PortalTemple.fixture(row, lateral, height)) {
             case PortalTemple.CANDLE -> pick(style.candles(), x, y, z).defaultBlockState()
                     .setValue(CandleBlock.CANDLES, 1 + (int) (layout.hash(x ^ (y << 20), z, 601) % 3))
-                    .setValue(CandleBlock.LIT, true);
+                    .setValue(CandleBlock.LIT, rubble != PortalTempleDecay.BURNT_OUT);
             case PortalTemple.STAIR -> style.stairs().defaultBlockState().setValue(StairBlock.FACING, inwards());
             // Its closed side faces the corridor, so the ceiling rises behind it.
             case PortalTemple.CEILING_STAIR -> style.stairs().defaultBlockState()
@@ -82,7 +110,7 @@ final class PortalTempleBlocks {
             return air;
         }
         if (y == entrance.surface(x, z) + 1) {
-            return style.floorCover() != null && !PortalTemple.isChestPlace(row, lateral)
+            return style.floorCover() != null && !entrance.isCaveAir(x, y - 1, z) && !PortalTemple.isChestPlace(row, lateral)
                     && layout.noise(602, x / COVER_SCALE, z / COVER_SCALE) > FLOOR_COVER_FROM
                     ? style.floorCover().defaultBlockState() : air;
         }
@@ -102,6 +130,11 @@ final class PortalTempleBlocks {
                 ? style.ceilingCover().defaultBlockState() : air;
     }
 
+    /** Returns whether a block belongs to the undamaged temple's air. */
+    private boolean isPlannedAir(int x, int y, int z) {
+        return PortalTemple.isAir(row(x, z), layout.shape().lateral(x, z), y - entrance.caveFloor());
+    }
+
     private int row(int x, int z) {
         return layout.shape().axial(x, z) - entrance.mouth();
     }
@@ -113,7 +146,7 @@ final class PortalTempleBlocks {
 
     private boolean touchesAir(int x, int y, int z) {
         for (Direction side : Direction.values()) {
-            if (entrance.isCaveAir(x + side.getStepX(), y + side.getStepY(), z + side.getStepZ())) {
+            if (isPlannedAir(x + side.getStepX(), y + side.getStepY(), z + side.getStepZ())) {
                 return true;
             }
         }
@@ -125,7 +158,7 @@ final class PortalTempleBlocks {
         for (Direction side : Direction.Plane.HORIZONTAL) {
             int nx = x + side.getStepX();
             int nz = z + side.getStepZ();
-            if (entrance.isCaveAir(nx, y, nz) && !PortalTemple.isNiche(row(nx, nz), layout.shape().lateral(nx, nz))) {
+            if (isPlannedAir(nx, y, nz) && !PortalTemple.isNiche(row(nx, nz), layout.shape().lateral(nx, nz))) {
                 return true;
             }
         }
