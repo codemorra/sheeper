@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.SplittableRandom;
 
+import de.codemorra.sheeper.block.PortalInscriptionBlock;
 import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -59,7 +60,7 @@ final class WaterReefTemplate extends WaterArenaTemplate {
                     Blocks.CRACKED_STONE_BRICKS },
             Blocks.POLISHED_ANDESITE, Blocks.CHISELED_STONE_BRICKS, Blocks.MOSSY_STONE_BRICK_STAIRS,
             Blocks.MOSSY_STONE_BRICK_SLAB, new Block[] { Blocks.CANDLE }, Blocks.DARK_PRISMARINE, Blocks.MOSS_CARPET,
-            Blocks.VINE, Blocks.HANGING_ROOTS.defaultBlockState());
+            Blocks.VINE, Blocks.HANGING_ROOTS.defaultBlockState(), PortalInscriptionBlock.Style.MOSSY);
 
     private static final Block[] ROCK = { Blocks.STONE, Blocks.STONE, Blocks.STONE, Blocks.ANDESITE, Blocks.ANDESITE,
             Blocks.TUFF };
@@ -1611,5 +1612,10 @@ final class WaterReefTemplate extends WaterArenaTemplate {
     @Override
     protected BlockState decoration(int x, int y, int z, int ground) {
         return null;
+    }
+
+    @Override
+    PortalTempleBlocks temple() {
+        return temple;
     }
 }

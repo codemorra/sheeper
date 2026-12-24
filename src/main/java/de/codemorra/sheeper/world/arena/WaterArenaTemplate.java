@@ -1,5 +1,8 @@
 package de.codemorra.sheeper.world.arena;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import de.codemorra.sheeper.block.ArenaBarrierBlock;
 import de.codemorra.sheeper.block.ArenaPortalBlock;
 import net.minecraft.core.BlockPos;
@@ -50,6 +53,16 @@ abstract class WaterArenaTemplate extends BasinArenaTemplate {
      * {@link #center()}: the boss's home zone, where it waits for its fight.
      */
     abstract double homeRadius();
+
+    /** Returns the blocks of the layout's portal temple. */
+    abstract PortalTempleBlocks temple();
+
+    @Override
+    public Map<BlockPos, BlockState> inscription() {
+        Map<BlockPos, BlockState> lifted = new HashMap<>();
+        temple().inscription().forEach((pos, state) -> lifted.put(pos.above(depth), state));
+        return lifted;
+    }
 
     /** Returns blocks from the water surface down to the deepest point of the floor where the fight takes place. */
     int depth() {

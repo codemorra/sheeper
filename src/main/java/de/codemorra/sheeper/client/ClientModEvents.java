@@ -31,6 +31,7 @@ import de.codemorra.sheeper.client.renderer.WaterProjectileRenderer;
 import de.codemorra.sheeper.client.renderer.WaterSheeperFleeceModel;
 import de.codemorra.sheeper.client.renderer.WaterSheeperRenderer;
 import de.codemorra.sheeper.client.renderer.WaterShotRenderer;
+import de.codemorra.sheeper.client.renderer.PortalInscriptionRenderer;
 import de.codemorra.sheeper.client.renderer.PrimedSheeperWoolRenderer;
 import de.codemorra.sheeper.client.renderer.layer.PlayerMuttonTintLayer;
 import de.codemorra.sheeper.client.particle.ArenaBubbleParticle;
@@ -179,6 +180,7 @@ public class ClientModEvents {
     public static void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(ModBlockEntities.ARENA_BARRIER.get(), ArenaBarrierRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.ARENA_ALTAR.get(), ArenaAltarRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.PORTAL_INSCRIPTION.get(), PortalInscriptionRenderer::new);
         event.registerEntityRenderer(ModEntities.LAVA_SHEEPER.get(), LavaSheeperRenderer::new);
         event.registerEntityRenderer(ModEntities.WATER_SHEEPER.get(), WaterSheeperRenderer::new);
         event.registerEntityRenderer(ModEntities.WATER_SHOT.get(), WaterShotRenderer::new);

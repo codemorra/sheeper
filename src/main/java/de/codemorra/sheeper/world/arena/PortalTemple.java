@@ -39,6 +39,9 @@ final class PortalTemple {
     private static final int ALCOVE_TOP = 7;
     /** Candles stand this high above the floor before them, in the hall above its upper floor. */
     private static final int NICHE_HEIGHT = 2;
+    /** The row of air before the pier's face towards the portal, and the height of the inscription's lower half. */
+    static final int INSCRIPTION_ROW = SECOND_STAIR + 1;
+    static final int INSCRIPTION_HEIGHT = UPPER_FLOOR + 2;
 
     private PortalTemple() {
     }
@@ -148,6 +151,12 @@ final class PortalTemple {
     /** Returns whether a row may carry growth: not beside the barrier, on the landing or before the portal. */
     static boolean isOvergrown(int row) {
         return row > FRONT_CORRIDOR && row < ALCOVE_EDGE;
+    }
+
+    /** Returns whether a block of air holds the inscription: on the pier at eye level, straight ahead of the arrival. */
+    static boolean isInscription(int row, int lateral, int height) {
+        return row == INSCRIPTION_ROW && (lateral == 0 || lateral == 1)
+                && (height == INSCRIPTION_HEIGHT || height == INSCRIPTION_HEIGHT + 1);
     }
 
     /** Returns whether a column is kept free for a chest: before the pier, out of sight from the portal. */

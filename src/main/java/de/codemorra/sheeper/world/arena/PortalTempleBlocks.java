@@ -1,8 +1,13 @@
 package de.codemorra.sheeper.world.arena;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import javax.annotation.Nullable;
 
+import de.codemorra.sheeper.block.PortalInscriptionBlock;
 import de.codemorra.sheeper.registry.ModBlocks;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -119,6 +124,30 @@ final class PortalTempleBlocks {
                     .setValue(StairBlock.HALF, Half.TOP);
             default -> growth(x, y, z, row, lateral);
         };
+    }
+
+    /** Returns the inscription on the pier by position; its readers come from the portal. */
+    Map<BlockPos, BlockState> inscription() {
+        Map<BlockPos, BlockState> blocks = new HashMap<>();
+        ArenaShape shape = layout.shape();
+        int axial = entrance.mouth() + PortalTemple.INSCRIPTION_ROW;
+        // The readers look out of the temple.
+        Direction right = inwards().getOpposite().getClockWise();
+        boolean mirrored = shape.columnX(axial, 1) - shape.columnX(axial, 0) != right.getStepX()
+                || shape.columnZ(axial, 1) - shape.columnZ(axial, 0) != right.getStepZ();
+        for (int lateral = 0; lateral <= 1; lateral++) {
+            for (int up = 0; up <= 1; up++) {
+                blocks.put(new BlockPos(shape.columnX(axial, lateral),
+                                entrance.caveFloor() + PortalTemple.INSCRIPTION_HEIGHT + up,
+                                shape.columnZ(axial, lateral)),
+                        ModBlocks.PORTAL_INSCRIPTION.get().defaultBlockState()
+                                .setValue(PortalInscriptionBlock.FACING, inwards())
+                                .setValue(PortalInscriptionBlock.PART,
+                                        PortalInscriptionBlock.Part.of(up == 1, lateral == 1 != mirrored))
+                                .setValue(PortalInscriptionBlock.STYLE, style.inscription()));
+            }
+        }
+        return blocks;
     }
 
     private BlockState growth(int x, int y, int z, int row, int lateral) {

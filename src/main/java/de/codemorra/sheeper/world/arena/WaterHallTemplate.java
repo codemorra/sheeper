@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.SplittableRandom;
 
+import de.codemorra.sheeper.block.PortalInscriptionBlock;
 import de.codemorra.sheeper.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -53,7 +54,8 @@ final class WaterHallTemplate extends WaterArenaTemplate {
             Blocks.STONE, new Block[] { Blocks.OXIDIZED_CUT_COPPER, Blocks.OXIDIZED_CUT_COPPER,
                     Blocks.WEATHERED_CUT_COPPER, Blocks.CRACKED_STONE_BRICKS },
             Blocks.OXIDIZED_COPPER, Blocks.CHISELED_STONE_BRICKS, Blocks.OXIDIZED_CUT_COPPER_STAIRS,
-            Blocks.OXIDIZED_CUT_COPPER_SLAB, new Block[] { Blocks.CANDLE }, Blocks.DARK_PRISMARINE, null, null, null);
+            Blocks.OXIDIZED_CUT_COPPER_SLAB, new Block[] { Blocks.CANDLE }, Blocks.DARK_PRISMARINE, null, null, null,
+            PortalInscriptionBlock.Style.COPPER);
 
     private static final Block[] MASONRY = { Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.STONE_BRICKS,
             Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS, Blocks.CRACKED_STONE_BRICKS,
@@ -1195,5 +1197,10 @@ final class WaterHallTemplate extends WaterArenaTemplate {
     @Override
     protected BlockState decoration(int x, int y, int z, int ground) {
         return null;
+    }
+
+    @Override
+    PortalTempleBlocks temple() {
+        return temple;
     }
 }

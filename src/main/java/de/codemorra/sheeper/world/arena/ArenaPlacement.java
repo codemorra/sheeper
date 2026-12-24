@@ -4,6 +4,7 @@ import java.util.List;
 
 import javax.annotation.Nullable;
 
+import de.codemorra.sheeper.block.PortalInscriptionBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.Registry;
@@ -46,6 +47,22 @@ public final class ArenaPlacement {
     /** Returns the direction an arriving player faces: towards the way out of the portal cave. */
     public Direction arrivalFacing() {
         return template.arrivalFacing();
+    }
+
+    /**
+     * Puts up the inscription in the portal cave where it is missing, over whatever grows there. Without its wall, as
+     * in an arena that an older version built, it stays away.
+     */
+    void placeInscription(ServerLevel level) {
+        template.inscription().forEach((relative, state) -> {
+            BlockPos pos = origin.offset(relative);
+            Direction facing = state.getValue(PortalInscriptionBlock.FACING);
+            BlockPos wall = pos.relative(facing.getOpposite());
+            if (level.getBlockState(pos) != state && level.getBlockState(wall).isFaceSturdy(level, wall, facing)) {
+                ArenaProtection.setInfrastructureBlock(level, pos, state,
+                        Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            }
+        });
     }
 
     BlockPos origin() {

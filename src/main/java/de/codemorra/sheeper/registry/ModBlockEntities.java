@@ -5,6 +5,7 @@ import de.codemorra.sheeper.block.AirVentBlockEntity;
 import de.codemorra.sheeper.block.ArenaAltarBlockEntity;
 import de.codemorra.sheeper.block.ArenaBarrierBlockEntity;
 import de.codemorra.sheeper.block.GeyserBlockEntity;
+import de.codemorra.sheeper.block.PortalInscriptionBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
@@ -37,6 +38,11 @@ public final class ModBlockEntities {
     public static final RegistryObject<BlockEntityType<ArenaAltarBlockEntity>> ARENA_ALTAR = BLOCK_ENTITIES
             .register("arena_altar", () -> BlockEntityType.Builder.of(ArenaAltarBlockEntity::new,
                     ModBlocks.ARENA_ALTAR.get()).build(null));
+
+    @SuppressWarnings("DataFlowIssue") // Vanilla passes null as data fixer type for mod block entities.
+    public static final RegistryObject<BlockEntityType<PortalInscriptionBlockEntity>> PORTAL_INSCRIPTION = BLOCK_ENTITIES
+            .register("portal_inscription", () -> BlockEntityType.Builder.of(PortalInscriptionBlockEntity::new,
+                    ModBlocks.PORTAL_INSCRIPTION.get()).build(null));
 
     private ModBlockEntities() {
     }

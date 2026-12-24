@@ -97,6 +97,7 @@ public final class ArenaTravel {
             player.getPersistentData().remove(VISIT);
             return;
         }
+        placement.placeInscription(arenas);
         ArenaLayoutUnlocks.unlock(player, reservation);
         slots.startPreRound(arenas, reservation);
     }
