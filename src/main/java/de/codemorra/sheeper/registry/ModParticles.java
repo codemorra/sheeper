@@ -30,6 +30,10 @@ public final class ModParticles {
     public static final RegistryObject<SimpleParticleType> ARENA_BUBBLE_COLUMN = PARTICLES.register(
             "arena_bubble_column", () -> new SimpleParticleType(false));
 
+    /** A bubble that alone shows where a boss is, so it ignores the particle setting and shows past 32 blocks. */
+    public static final RegistryObject<SimpleParticleType> BUBBLE_FORM = PARTICLES.register("bubble_form",
+            () -> new SimpleParticleType(true));
+
     public static final RegistryObject<SimpleParticleType> WATER_MINE = PARTICLES.register("water_mine",
             () -> new SimpleParticleType(false));
 
